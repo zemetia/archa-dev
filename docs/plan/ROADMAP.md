@@ -24,7 +24,7 @@ Phases are ordered by dependency. Each has a "done when" that can be checked, no
 
 ## Status (2026-11-18)
 
-MVP built on branch `zemetia/mvp-app`. Covers phase 0 except lint/CI, phase 1, most of phase 2, and phase 5 (listen mode), plus Claude launch mode from phase 6.
+MVP built on branch `zemetia/mvp-app`. Covers phase 0 except lint/CI, phase 1, most of phase 2, and phase 5 (listen mode), plus Claude launch mode from phase 6 and Settings → Agents login profiles (Claude, agy, Codex — blueprint AGENT_BRIDGE/02).
 
 | Departure from the blueprint | Reason | Follow-up |
 |---|---|---|
@@ -33,6 +33,10 @@ MVP built on branch `zemetia/mvp-app`. Covers phase 0 except lint/CI, phase 1, m
 | Approximate text metrics in the core | The core host has no DOM | Renderer-reported metrics or CanvasKit paragraph in Node |
 | No headless core for `archa mcp` | Needs the app open | Phase 5 follow-up |
 | No ESLint / Turbo / CI yet | Time | Phase 0 completion |
+| Images stored inline in the document (data URLs) | Ship image import before the asset store | Phase 3: `assets/<sha256>` + migration |
+| Variables: one theme, not yet bindable to properties | Owner asked for the table first | Phase 7: theme axes, aliases, bindings |
+| PDF export prints the HTML export with Chromium | No Skia PDF backend yet; Chromium keeps text selectable and shapes vector | Phase 3: CanvasKit PDF |
+| Embed pages are drawn above the canvas | A live `<webview>` cannot be composited into Canvas2D | Snapshot-under-overlay or CanvasKit layer |
 
 ## Suggested first milestone (MVP)
 

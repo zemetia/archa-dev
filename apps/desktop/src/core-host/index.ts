@@ -43,8 +43,12 @@ const server = createServer((socket) => {
   channel.onMessage((m) => {
     if (!authed) {
       if (m.t === 'hello' && m.token === token) {
-        authed = true;
-        conn = ws.attach(proxied, m.client);
+        try {
+          conn = ws.attach(proxied, m.client);
+          authed = true;
+        } catch {
+          socket.destroy(); // malformed client info
+        }
       } else socket.destroy();
       return;
     }
@@ -61,6 +65,8 @@ server.listen(path, () => {
 server.on('error', (e) => console.error('[core] socket error', e));
 
 function cleanup() {
+  ws.accounts.shutdown();
+  void ws.chat.shutdown();
   try { rmSync(runtimeFile(), { force: true }); } catch { /* already gone */ }
   server.close();
   process.exit(0);

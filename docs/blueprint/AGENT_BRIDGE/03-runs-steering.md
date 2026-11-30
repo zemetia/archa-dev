@@ -59,6 +59,22 @@ Design changes are transactions in the live document (author = run), so they are
 
 Per agent, up to `maxParallel` (default 3) concurrent runs. Paused runs free their slot. Queue is FIFO per agent.
 
+**Built (0.2.5):** chat runs are parallel per **thread**, not per document — several sessions design on the same canvas at once; only a second turn in a thread that is still working is refused. Each thread works in `ARCHA_HOME/runtime/threads/<threadId>/` (its MCP config + mirrored skills), so runs never share files. `maxParallel` / queueing is not built yet.
+
+---
+
+## Sessions (built, 0.2.5)
+
+| Rule | Detail |
+|---|---|
+| Name | Every thread gets a random two-word name (`personas.ts`, e.g. "Swift Heron") on its first turn and keeps it (stored as `persona` on each `ChatMessage`). Agents never appear as "claude" / "agy" on the canvas |
+| Identity | The run's `archa mcp` sends `runId`; the core makes its author `{ kind: 'agent', id: '<agent>:<threadId>', name: <persona> }`. A terminal (listen-mode) agent gets its own name per connection |
+| Colour | `personaColor(name)` → slot 0-7 → `--color-persona-N`. A new name prefers a slot no active session uses. Same colour for the cursor, chat label and History row |
+| Tool rows | Each tool call is a chat row: one-line summary (`toolSummary`; node ids shown as layer names), `detail` = the full input (the code an `execute` ran, else the arguments as JSON), `callId`. Its result (text only, base64 stripped, ≤ 20k) arrives later as `result` + `failed` on the **same message id**: the chat replaces the row and the history file's later line wins. Rows expand / collapse in the chat (Code / Input, Result / Error, select layers) |
+| Trail | Every tool call that touches nodes broadcasts `agent.trail` `{ author, runId?, threadId?, steps: [{ action, nodeId, name, bounds }] }`. `execute` records each API call in order (`create`, `edit`, `move`, `delete`, `copy`, `read`, `focus`, `look`), bounds from the final layout, ≤ 40 steps |
+| Cursor | The canvas plays each session's trail: the cursor glides step to step, outlines the target, tags "<name> · <Verb> <node>", moves like a person's hand (curved strokes with a small overshoot, a click ripple on create/edit/copy/move/delete, fidgets over the target, wider wander while Thinking, long still pauses; no trail line). Hidden ~1 s after the session finishes. Goal: it should read as a human teammate → [RENDERING/02](../RENDERING/02-layers-hit-testing.md) |
+| UI | Chat header shows the thread's session; other sessions working on the doc appear as chips that open their thread; History rows show name + "working" |
+
 ---
 
 ## Steering
@@ -74,6 +90,19 @@ Per agent, up to `maxParallel` (default 3) concurrent runs. Paused runs free the
 
 No session id seen yet → new session with the original task + previous output. On Windows, stopping kills the whole process tree (`taskkill /T /F` via argv).
 
+**Built (0.3.x) — warm sessions** (`core-host/agents.ts`, plan [CHAT_AGENT](../../plan/CHAT_AGENT.md), D-11 A):
+
+| Rule | Detail |
+|---|---|
+| Process | An adapter with `warm` (Claude, agy) keeps **one CLI process per thread**, fed one NDJSON message per turn (`--input-format stream-json`). Codex stays one process per turn (`exec resume`) |
+| Turn end | Parser emits `{ kind: 'turn', ok, costUsd? }` (Claude `result`, agy `event: result`) → status `Done in N s · $x` |
+| Images | Pasted into the composer (max 6, long side ≤ 1568 px). Saved to the document's `<name>-data/chats/attachments/<threadId>/`; Claude gets them as inline image blocks (no file tools), agy/codex get the paths (codex also `--image=`). History keeps 160 px thumbnails as attachment files (`asset:` references), never base64 |
+| Pre-warm | `chat.warm` on composer focus spawns the process (no thread yet → a thread id is reserved and returned) |
+| Identity | `ARCHA_RUN_ID` = the process id, so its `archa mcp` keeps the thread's session name across turns |
+| Queue | A message to a working thread is queued (`queued: true`); `now: true` stops the turn first. The queue drains in order when a turn ends |
+| Stop | Claude: `control_request` interrupt keeps the process; no answer in 5 s (or agy) → kill tree |
+| Lifetime | Idle 10 min → closed; max 6 processes (least recently used idle first); settings change (model, account, MCP servers, skills) → new process resuming the session; app exit kills all |
+
 ---
 
 ## Accept / Reject
@@ -85,3 +114,23 @@ No session id seen yet → new session with the original task + previous output.
 | Continue | New turn with a message | — |
 
 Failover: `rate_limited` event → offer next profile/agent (auto if setting on), carrying the conversation summary.
+
+---
+
+## Chat History (built, 0.2.1)
+
+| Rule | Detail |
+|---|---|
+| Thread | Every `chat.send` carries `threadId` (none = new thread, returned in the result). The CLI session resumes per `threadId:agent:login`, so New chat starts fresh |
+| Storage | One JSON file per conversation in the document's data folder: `<name>-data/chats/<threadId>.json` = `{ version, threadId, agent, persona, createdAt, updatedAt, messages }` (`core-host/chat-store.ts`). Never inside the `.archa`; opening a document loads its conversations from the folder. Session ids stay per machine in `ARCHA_HOME/chats/sessions.json`. Pre-0.4.1 `chats/<docId>.jsonl` is split into thread files on first load and renamed `.migrated` |
+| Reopen | Activating a document reopens its most recent thread |
+| Delete | `chat.deleteThread` removes the thread's file and attachments; refused while that thread runs |
+
+<!-- backlinks:start — generated by `node scripts/gen-backlinks.mjs`; do not edit by hand -->
+
+---
+
+**Linked from:** [AGENT_BRIDGE/05](./05-skills-mcp.md) · [FILE_FORMATS/01](../FILE_FORMATS/01-archa.md) · [MCP/01](../MCP/01-transports-tools.md) · [STRUCTURE/03](../STRUCTURE/03-runtime-dirs.md)
+
+**Code:** [`apps/desktop/src/core-host/agents.ts`](../../../apps/desktop/src/core-host/agents.ts) · [`apps/desktop/src/core-host/chat-store.ts`](../../../apps/desktop/src/core-host/chat-store.ts) · [`apps/desktop/src/core-host/personas.ts`](../../../apps/desktop/src/core-host/personas.ts) · [`apps/desktop/src/core-host/workspace.ts`](../../../apps/desktop/src/core-host/workspace.ts) · [`apps/desktop/src/renderer/canvas/cursors.ts`](../../../apps/desktop/src/renderer/canvas/cursors.ts) · [`apps/desktop/src/renderer/lib/chatImages.ts`](../../../apps/desktop/src/renderer/lib/chatImages.ts) · [`apps/desktop/src/renderer/ui/ChatPanel.tsx`](../../../apps/desktop/src/renderer/ui/ChatPanel.tsx) · [`apps/desktop/src/renderer/ui/HistoryPanel.tsx`](../../../apps/desktop/src/renderer/ui/HistoryPanel.tsx) · [`apps/desktop/test/agents-live.test.ts`](../../../apps/desktop/test/agents-live.test.ts) · [`apps/desktop/test/chat-details.test.ts`](../../../apps/desktop/test/chat-details.test.ts) · [`apps/desktop/test/sessions.test.ts`](../../../apps/desktop/test/sessions.test.ts) · [`apps/desktop/test/warm.test.ts`](../../../apps/desktop/test/warm.test.ts) · [`packages/protocol/src/index.ts`](../../../packages/protocol/src/index.ts)
+<!-- backlinks:end -->

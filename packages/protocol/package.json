@@ -1,6 +1,6 @@
 {
   "name": "@archa/protocol",
-  "version": "0.1.0",
+  "version": "0.2.3",
   "private": true,
   "type": "module",
   "main": "./src/index.ts",
@@ -13,6 +13,7 @@
     "typecheck": "tsc -p tsconfig.json"
   },
   "dependencies": {
-    "@archa/schema": "workspace:*"
+    "@archa/schema": "workspace:*",
+    "zod": "^4.6.7"
   }
 }

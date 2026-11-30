@@ -1,22 +1,19 @@
-import { insertOpsFor } from '@archa/core';
-import { isContainer, type NodeInput, type Op } from '@archa/schema';
+import { componentMeta, emptiedGroups, groupOps, instanceOf, insertOpsFor, makeComponentOps, subtreeInput, ungroupOps, wrapOps } from '@archa/core';
+import { isContainer, type Node, type NodeInput, type Op } from '@archa/schema';
 import { commit, select, toast, useStore } from './store';
-import { originOf, pageRoot, selectionBounds } from './geometry';
+import { containerAt, originOf, pageRoot, toWorld } from './geometry';
 import type { ArchaDocument } from '@archa/core';
+import { importFile, place, svgInput } from './importers';
+import { isSvgMarkup } from '@archa/formats';
 
 /* Editing commands shared by shortcuts and menus. Every change is one transaction. */
 
 let clipboard: NodeInput[] = [];
+/** Put on the system clipboard by Copy: a paste that still finds it pastes the copied layers, not text. */
+const LAYERS_MARK = 'archadev:layers';
 
-/** Rebuilds friendly input (with inline children) from a subtree, for copy and duplicate. */
-export function toInput(doc: ArchaDocument, id: string): NodeInput {
-  const n = doc.require(id);
-  const { id: _id, parentId: _p, ...rest } = n as typeof n & { children?: string[] };
-  const input = { ...rest } as Record<string, unknown>;
-  delete input.children;
-  if (isContainer(n)) input.children = n.children.map((c) => toInput(doc, c));
-  return input as NodeInput;
-}
+/** Friendly input from a subtree, for copy and duplicate (shared with the agent `copy()`). */
+export const toInput = subtreeInput;
 
 const ctx = () => {
   const { doc, selection } = useStore.getState();
@@ -27,6 +24,8 @@ export async function deleteSelection() {
   const { doc, ids } = ctx();
   if (!doc || !ids.length) return;
   const roots = ids.filter((id) => !ids.some((other) => other !== id && doc.isAncestor(other, id)));
+  // A group left with no layers goes too (it has no box of its own).
+  roots.push(...emptiedGroups(doc, roots));
   if (await commit(`Delete ${roots.length} layer${roots.length > 1 ? 's' : ''}`, roots.map((id) => ({ op: 'delete', id })))) select([]);
 }
 
@@ -53,6 +52,8 @@ export function copy() {
   const { doc, ids } = ctx();
   if (!doc || !ids.length) return;
   clipboard = ids.map((id) => toInput(doc, id));
+  // Replaces whatever the system clipboard held, so a later Ctrl+V knows the layers are the newest copy.
+  void navigator.clipboard.writeText(`${LAYERS_MARK}:${ids.length}`).catch(() => { /* layers still paste */ });
   toast(`Copied ${ids.length} layer${ids.length > 1 ? 's' : ''}`);
 }
 
@@ -71,6 +72,63 @@ export async function paste() {
     created.push(r.rootId);
   }
   if (await commit('Paste', ops)) select(created);
+}
+
+export const hasCopiedLayers = () => clipboard.length > 0;
+
+/** Context menu "Paste here": the copied layers land with their top-left at the pointer, inside the frame under it. */
+export async function pasteAt(at: { x: number; y: number }) {
+  const { doc } = ctx();
+  if (!doc || !clipboard.length) return;
+  const parent = containerAt(doc, at.x, at.y);
+  const o = originOf(doc, parent.id);
+  const inLayout = parent.type === 'frame' && parent.layout !== 'none';
+  const items = clipboard as Array<NodeInput & { x?: number; y?: number }>;
+  const minX = Math.min(...items.map((i) => i.x ?? 0));
+  const minY = Math.min(...items.map((i) => i.y ?? 0));
+  const ops: Op[] = [];
+  const created: string[] = [];
+  for (const item of items) {
+    const input = { ...item };
+    if (!inLayout) { input.x = Math.round(at.x - o.x + (item.x ?? 0) - minX); input.y = Math.round(at.y - o.y + (item.y ?? 0) - minY); }
+    const r = insertOpsFor(input, parent.id);
+    ops.push(...r.ops);
+    created.push(r.rootId);
+  }
+  if (await commit('Paste', ops)) select(created);
+}
+
+/**
+ * Ctrl+V on the canvas: images (screenshots, copied pictures) and SVG markup from the system clipboard
+ * are imported; otherwise the layers copied in ArchaDev are pasted.
+ */
+export async function pasteFrom(data: DataTransfer | null) {
+  const text = data?.getData('text/plain') ?? '';
+  if (text.startsWith(LAYERS_MARK)) return paste();
+  const images = [...(data?.files ?? [])].filter((f) => f.type.startsWith('image/'));
+  if (images.length) {
+    const st = useStore.getState();
+    const host = document.querySelector('[data-canvas-host]');
+    const c = toWorld(st.camera, (host?.clientWidth ?? 800) / 2, (host?.clientHeight ?? 600) / 2);
+    try {
+      for (const [i, f] of images.entries()) {
+        const named = /^image\.\w+$/i.test(f.name) ? new File([f], `Pasted image.${f.name.split('.').pop()}`, { type: f.type }) : f;
+        await importFile(named, { x: c.x + i * 32, y: c.y + i * 32 });
+      }
+    } catch (e) {
+      toast(`Paste failed: ${(e as Error).message}`, 'error');
+    }
+    return;
+  }
+  const svg = text.trim();
+  if (isSvgMarkup(svg)) {
+    try {
+      return void await place(svgInput(svg, 'Pasted SVG'), undefined, 'Paste SVG');
+    } catch (e) {
+      return toast(`Paste failed: ${(e as Error).message}`, 'error');
+    }
+  }
+  return paste();
 }
 
 export async function nudge(dx: number, dy: number) {
@@ -93,25 +151,75 @@ export async function wrapInFrame(layout: boolean) {
       return;
     }
   }
-  const parentId = doc.require(ids[0]!).parentId!;
-  if (!ids.every((id) => doc.get(id)?.parentId === parentId)) { toast('Select layers with the same parent', 'error'); return; }
-  const parent = doc.require(parentId);
-  const b = selectionBounds(doc, ids)!;
-  const o = originOf(doc, parentId);
-  const sorted = isContainer(parent) ? [...ids].sort((a, c) => parent.children.indexOf(a) - parent.children.indexOf(c)) : ids;
-  const index = isContainer(parent) ? parent.children.indexOf(sorted[0]!) : undefined;
-  const frame = { type: 'frame', name: layout ? 'Auto layout' : 'Frame', x: Math.round(b.x - o.x), y: Math.round(b.y - o.y), width: Math.round(b.width), height: Math.round(b.height), clip: false,
-    ...(layout ? { layout: b.width > b.height * 1.5 ? 'row' : 'column', gap: 12, sizing: { horizontal: 'hug', vertical: 'hug' } } : {}) } as unknown as NodeInput;
-  const inserted = insertOpsFor(frame, parentId, index);
-  const rootId = inserted.rootId;
-  const ops: Op[] = [...inserted.ops];
-  const byPos = layout ? [...sorted].sort((a, c) => (b.width > b.height * 1.5 ? doc.require(a).x - doc.require(c).x : doc.require(a).y - doc.require(c).y)) : sorted;
-  for (const id of byPos) {
-    const wb = doc.worldBounds(id);
-    ops.push({ op: 'move', id, parentId: rootId });
-    if (!layout) ops.push({ op: 'update', id, patch: { x: Math.round(wb.x - b.x), y: Math.round(wb.y - b.y) } });
-  }
+  if (!ids.every((id) => doc.get(id)?.parentId === doc.get(ids[0]!)?.parentId)) { toast('Select layers with the same parent', 'error'); return; }
+  const { ops, rootId } = wrapOps(doc, ids, layout ? { layout: 'auto' } : {});
   if (await commit(layout ? 'Wrap in auto layout' : 'Frame selection', ops)) select([rootId]);
+}
+
+/** Ctrl+G: wraps the selection in a group at the top-most layer's place (rules: core `groups.ts`). */
+export async function group() {
+  const { doc, ids } = ctx();
+  if (!doc || !ids.length) return;
+  const r = groupOps(doc, ids);
+  for (const note of r.notes) toast(note, 'error');
+  if (r.ops.length && await commit(r.label, r.ops)) select(r.selection);
+}
+
+/** Ctrl+Shift+G: replaces each selected group (or plain frame) by its layers, kept in place. */
+export async function ungroup() {
+  const { doc, ids } = ctx();
+  if (!doc || !ids.length) return;
+  const r = ungroupOps(doc, ids);
+  if (!r.ops.length) { for (const note of r.notes) toast(note); return; }
+  if (await commit(r.label, r.ops)) select(r.selection);
+}
+
+/** Shift+Alt+A: turns auto layout off, keeping every child where the layout put it. */
+export async function removeLayout() {
+  const { doc, ids } = ctx();
+  if (!doc) return;
+  const frames = ids.map((id) => doc.get(id)).filter((n): n is Node => n?.type === 'frame' && n.layout !== 'none');
+  if (!frames.length) return;
+  const fixed = { horizontal: 'fixed', vertical: 'fixed' } as const;
+  const ops: Op[] = [];
+  for (const f of frames) {
+    const o = originOf(doc, f.id);
+    ops.push({ op: 'update', id: f.id, patch: { layout: 'none', width: f.width, height: f.height, sizing: fixed } });
+    for (const c of doc.children(f.id)) {
+      const wb = doc.worldBounds(c.id);
+      ops.push({ op: 'update', id: c.id, patch: { x: Math.round(wb.x - o.x), y: Math.round(wb.y - o.y), width: c.width, height: c.height, sizing: fixed } });
+    }
+  }
+  await commit('Remove auto layout', ops);
+}
+
+export function canMakeComponent(doc: ArchaDocument, id: string) {
+  const n = doc.get(id);
+  return n?.type === 'frame' && !componentMeta(n) && !instanceOf(n);
+}
+
+/** Ctrl+Alt+K: makes the selected frame a component. */
+export async function createComponent() {
+  const { doc, ids } = ctx();
+  if (!doc || ids.length !== 1 || !canMakeComponent(doc, ids[0]!)) return;
+  try { await commit('Create component', makeComponentOps(doc, ids[0]!)); } catch (e) { toast((e as Error).message, 'error'); }
+}
+
+/** Ctrl+] / Ctrl+[: moves the selection to the top or bottom of its parent, keeping its own order. */
+export async function arrange(edge: 'front' | 'back') {
+  const { doc, ids } = ctx();
+  if (!doc || !ids.length) return;
+  const byParent = new Map<string, string[]>();
+  for (const id of ids) { const p = doc.require(id).parentId!; byParent.set(p, [...(byParent.get(p) ?? []), id]); }
+  const ops: Op[] = [];
+  for (const [pid, list] of byParent) {
+    const parent = doc.require(pid);
+    if (!isContainer(parent)) continue;
+    const sorted = [...list].sort((a, c) => parent.children.indexOf(a) - parent.children.indexOf(c));
+    if (edge === 'front') for (const id of sorted) ops.push({ op: 'move', id, parentId: pid, index: parent.children.length - 1 });
+    else for (const id of sorted.reverse()) ops.push({ op: 'move', id, parentId: pid, index: 0 });
+  }
+  if (ops.length) await commit(edge === 'front' ? 'Bring to front' : 'Send to back', ops);
 }
 
 export async function reorder(delta: 1 | -1) {
@@ -144,4 +252,15 @@ export function selectChildren() {
   if (!doc || ids.length !== 1) return;
   const kids = doc.children(ids[0]!);
   if (kids.length) select(kids.map((k) => k.id));
+}
+
+/** Zoom about the centre of the canvas, clamped to 2%–6400%. */
+export function zoomTo(z: number) {
+  const el = document.querySelector('[data-canvas-host]');
+  if (!el) return;
+  const { camera } = useStore.getState();
+  const cx = el.clientWidth / 2, cy = el.clientHeight / 2;
+  const wx = (cx - camera.x) / camera.zoom, wy = (cy - camera.y) / camera.zoom;
+  const zoom = Math.min(64, Math.max(0.02, z));
+  useStore.setState({ camera: { zoom, x: cx - wx * zoom, y: cy - wy * zoom } });
 }

@@ -30,6 +30,11 @@ export class DocumentSession {
   private listeners = new Set<SessionListener>();
   /** (nodeId) → revision of the last change, for rebasing stale transactions. */
   private lastChanged = new Map<string, number>();
+  /**
+   * Rewrites a transaction's ops before they apply — the core host moves data: images into the
+   * document's asset folder here, so listeners, undo and the file only ever see `asset:` sources.
+   */
+  transformOps: ((ops: Op[]) => Op[]) | null = null;
 
   constructor(data: DocumentData | ArchaDocument, filePath: string | null = null) {
     this.doc = data instanceof ArchaDocument ? data : new ArchaDocument(data);
@@ -48,6 +53,7 @@ export class DocumentSession {
   apply(txn: Omit<Transaction, 'id'> & { id?: string }, opts: { recordUndo?: boolean } = {}): Applied {
     if (txn.baseRevision > this.doc.revision) throw new DocumentError('STALE_REVISION', `baseRevision ${txn.baseRevision} is ahead of ${this.doc.revision}`);
     if (txn.baseRevision < this.doc.revision) this.assertRebaseable(txn);
+    if (this.transformOps) txn = { ...txn, ops: this.transformOps(txn.ops) };
     const { inverse, touched } = applyOps(this.doc, txn.ops);
     const txnId = txn.id ?? newId();
     this.doc.revision += 1;
@@ -95,7 +101,12 @@ export class DocumentSession {
   /** Rebase rule: a stale transaction is accepted when none of the nodes it touches changed since its base. */
   private assertRebaseable(txn: Omit<Transaction, 'id'>) {
     for (const op of txn.ops) {
-      const id = op.op === 'insert' ? op.parentId : op.id;
+      const id = op.op === 'insert' ? op.parentId
+        : op.op === 'setVariable' ? `variable:${op.variable.id}`
+        : op.op === 'deleteVariable' ? `variable:${op.id}`
+        : op.op === 'setComment' ? `comment:${op.comment.id}`
+        : op.op === 'deleteComment' ? `comment:${op.id}`
+        : op.id;
       const changed = this.lastChanged.get(id) ?? 0;
       if (changed > txn.baseRevision && op.op !== 'insert') {
         throw new DocumentError('STALE_REVISION', `"${id}" changed at revision ${changed}, after base ${txn.baseRevision}`);
