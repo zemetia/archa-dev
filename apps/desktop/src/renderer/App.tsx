@@ -16,6 +16,7 @@ import { ZoomBar } from './ui/ZoomBar';
 import { TextToolbar } from './ui/TextToolbar';
 import { TextEffectsPanel } from './ui/TextEffectsPanel';
 import { cn } from './ui/controls';
+import { PdfJobsStack } from './ui/PdfJobsStack';
 import { SettingsDialog } from './ui/SettingsDialog';
 import { OrchestraView } from './ui/OrchestraView';
 import { SlidesView, closeSlidesView } from './ui/SlidesView';
@@ -71,6 +72,7 @@ export function App() {
       </div>
       <OrchestraView />
       <SettingsDialog />
+      <PdfJobsStack />
       <ContextMenu />
       <div className="pointer-events-none fixed bottom-16 left-1/2 z-50 flex -translate-x-1/2 flex-col items-center gap-2">
         {toasts.map((t) => (

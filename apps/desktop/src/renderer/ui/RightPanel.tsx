@@ -8,6 +8,7 @@ import { CommentsPanel } from './CommentsPanel';
 import { AlignmentSection, ArrangeSection, DimensionsSection, LayoutSection, PositionSection } from './inspector/ArrangeSections';
 import { AppearanceSection, EffectsSection, FillSection, StrokeSection, TextSection, TypeExtras } from './inspector/StyleSections';
 import { CodeSection, ComponentRow, ContextSection, ExportSection } from './inspector/OutputSections';
+import { PdfExportPanel } from './inspector/PdfExportPanel';
 import { patchNodes } from './inspector/shared';
 
 export const RIGHT_WIDTH = 280;
@@ -123,6 +124,7 @@ function DocumentSections() {
           className="h-8 w-full rounded-lg bg-panel-2 px-2 text-[12.5px] ring-1 ring-transparent focus:ring-accent" />
         <p className="mt-2 truncate text-[11px] text-fg-subtle">{summary?.filePath ?? 'Not saved yet · Ctrl+S'}</p>
       </Section>
+      <Section title="Export PDF"><PdfExportPanel ids={[]} /></Section>
       <Section title="Shortcuts">
         <dl className="grid grid-cols-[1fr_auto] gap-y-1.5 text-[11.5px] text-fg-muted">
           {[['Frame / Rect / Ellipse / Text', 'F R O T'], ['Pen / Sticky / Web page / Comment', 'P S B C'], ['Move / Scale / Hand', 'V K H'], ['Find layer', 'Ctrl+F'], ['Wrap selection in auto-layout', 'Shift+A'], ['Group into frame', 'Ctrl+Alt+G'], ['Duplicate', 'Ctrl+D'], ['Undo / Redo', 'Ctrl+Z / Ctrl+Shift+Z'], ['Zoom to fit', 'Shift+1'], ['Pan', 'Space + drag'], ['Deep select', 'Ctrl+click'], ['Toggle left / right sidebar', 'Ctrl+\\ / Ctrl+Shift+\\']].map(([a, b]) => (

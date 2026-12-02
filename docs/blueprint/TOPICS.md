@@ -39,7 +39,8 @@ A–Z keyword → the doc that owns the rules → the code that implements it to
 | Embed / web page node | [DOCUMENT_MODEL/01](./DOCUMENT_MODEL/01-nodes-properties.md) | `renderer/canvas/EmbedLayer.tsx`, `main/index.ts` (`guardWebviews`), `main/embed-shot.ts` |
 | Entry points (open, file association) | [ENTRY_POINTS](./ENTRY_POINTS.md) | `main/index.ts` (`parseArgv`), `apps/desktop/electron-builder.yml` |
 | `execute` sandbox (QuickJS) | [MCP/02](./MCP/02-execute-api.md) | `mcp/src/execute.ts`, `packages/protocol/src/agent-docs.ts` |
-| Export (PNG / JPG / SVG / PDF) | [RENDERING/03](./RENDERING/03-export.md) | `packages/render/src/scene.ts`, `packages/formats/src/svg.ts`, `main/pdf.ts` |
+| Export (PNG / JPG / SVG / PDF) | [RENDERING/03](./RENDERING/03-export.md) | `packages/render/src/scene.ts`, `packages/formats/src/svg.ts`, `main/pdf/` |
+| PDF quality, size, presets, background export jobs | [RENDERING/05](./RENDERING/05-pdf-export.md) | `main/pdf/`, `protocol/src/pdf-export.ts`, `renderer/lib/pdf-export.ts` |
 | Format version / migrations | [FILE_FORMATS/03](./FILE_FORMATS/03-migrations-validation.md) | `packages/formats/src/migrations/archa/`, fixtures in `packages/formats/test/fixtures/` |
 | Multi-selection scale / rotate (shared box, pivot) | [RENDERING/02](./RENDERING/02-layers-hit-testing.md) | `renderer/lib/groupTransform.ts`, `renderer/canvas/Canvas.tsx` (`group` gesture), `renderer/canvas/overlay.ts` |
 | Hit testing / selection | [RENDERING/02](./RENDERING/02-layers-hit-testing.md) | `renderer/lib/geometry.ts`, `renderer/canvas/overlay.ts` |

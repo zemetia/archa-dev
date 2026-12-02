@@ -18,6 +18,7 @@ export type HtmlExportOptions = {
   /** Keep images as data: URLs in the markup (for PDF) instead of writing them to `<stem>-assets/`. */
   inlineAssets?: boolean;
 };
+export type PdfSourcePage = { id: string; name: string; width: number; height: number };
 
 type Decl = [prop: string, value: string];
 type El = { tag: string; cls: string; attrs: string; style: Decl[]; children: El[]; text?: string; raw?: string; html?: string };
@@ -34,42 +35,12 @@ export function exportHtml(doc: ArchaDocument, nodeId: string, opts: HtmlExportO
   const root = doc.require(nodeId);
   const stem = opts.name ? opts.name.replace(/[\\/:*?"<>|]+/g, '-') : slug(root.name);
   const assets = new Map<string, ExportFile>();
-  const fonts = new Map<string, Set<number>>();
-  const used = new Map<string, number>();
-  const tokens = new Map<string, string>();
-  const ctx: Ctx = {
-    doc,
-    className: (name) => {
-      const base = /^[a-z]/.test(slug(name)) ? slug(name) : `n-${slug(name)}`;
-      const n = (used.get(base) ?? 0) + 1;
-      used.set(base, n);
-      return n === 1 ? base : `${base}-${n}`;
-    },
-    asset: (src) => (opts.inlineAssets ? src : assetPath(src, `${stem}-assets`, assets)),
-    font: (family, weight) => { if (!fonts.has(family)) fonts.set(family, new Set()); fonts.get(family)!.add(weight); },
-    token: (n, path, literal) => {
-      const v = n.bindings?.[path] ? doc.variables.get(n.bindings[path]!) : undefined;
-      if (!v) return literal;
-      const name = `--${slug(v.name)}`;
-      tokens.set(name, literal);
-      return `var(${name})`;
-    },
-  };
+  const st = newState();
+  const ctx = makeCtx(doc, st, (src) => (opts.inlineAssets ? src : assetPath(src, `${stem}-assets`, assets)));
   const tree = build(ctx, root, null);
   if (!tree) throw new Error(`"${root.name}" is hidden — nothing to export`);
-
-  // Bound tokens become CSS custom properties, so the exported code keeps the design system.
-  const rootVars = tokens.size ? `:root {\n${[...tokens].map(([k, v]) => `  ${k}: ${v};`).join('\n')}\n}` : '';
-  const fontLink = [...fonts].filter(([f]) => !SYSTEM_FONTS.has(f.toLowerCase()));
-  const head = [
-    '<meta charset="utf-8">',
-    '<meta name="viewport" content="width=device-width, initial-scale=1">',
-    `<title>${esc(root.name)}</title>`,
-    ...(fontLink.length ? [
-      '<link rel="preconnect" href="https://fonts.googleapis.com">',
-      `<link rel="stylesheet" href="https://fonts.googleapis.com/css2?${fontLink.map(([f, w]) => `family=${encodeURIComponent(f).replace(/%20/g, '+')}:wght@${[...w].sort((a, b) => a - b).join(';')}`).join('&')}&display=swap">`,
-    ] : []),
-  ];
+  const rootVars = rootVarsOf(st);
+  const head = headFor(root.name, st);
 
   if (opts.style === 'tailwind') {
     const body = print(tree, 1, (el) => tailwindClasses(el.style).join(' '));
@@ -77,15 +48,85 @@ export function exportHtml(doc: ArchaDocument, nodeId: string, opts: HtmlExportO
     return [{ path: `${stem}.html`, data: html }, ...assets.values()];
   }
 
+  const rules = cssRules(st, [tree]);
+  const body = print(tree, 1, (el) => (el.style.length ? el.cls : ''));
+  const html = `<!doctype html>\n<html lang="en">\n<head>\n  ${[...head, `<link rel="stylesheet" href="${stem}.css">`].join('\n  ')}\n</head>\n<body>\n${body}\n</body>\n</html>\n`;
+  return [{ path: `${stem}.html`, data: html }, { path: `${stem}.css`, data: `${rules.join('\n\n')}\n` }, ...assets.values()];
+}
+
+/**
+ * Several nodes as ONE self-contained HTML document for the PDF printer (blueprint RENDERING/05): a
+ * `<div data-archa-page="i">` per node, class names unique across pages, CSS inlined, one font link,
+ * and each image source written once so the printer embeds it once. `resolveAsset` maps `asset:`
+ * sources to URLs the printer loads from disk (no base64 in the markup).
+ */
+export function exportHtmlPages(doc: ArchaDocument, nodeIds: string[], opts: { resolveAsset?: (src: string) => string } = {}): { html: string; pages: PdfSourcePage[] } {
+  const st = newState();
+  const ctx = makeCtx(doc, st, (src) => opts.resolveAsset?.(src) ?? src);
+  const pages: PdfSourcePage[] = [];
+  const trees: El[] = [];
+  for (const id of nodeIds) {
+    const n = doc.require(id);
+    const tree = build(ctx, n, null);
+    if (!tree) continue;
+    trees.push(tree);
+    pages.push({ id, name: n.name, width: n.width, height: n.height });
+  }
+  if (!trees.length) throw new Error('Nothing to export: every page is hidden');
+  const body = trees.map((t, i) => `<div data-archa-page="${i}">\n${print(t, 1, (el) => (el.style.length ? el.cls : ''))}\n</div>`).join('\n');
+  const head = [...headFor(doc.meta.name, st), `<style>\n${cssRules(st, trees).join('\n\n')}\n</style>`];
+  return { html: `<!doctype html>\n<html lang="en">\n<head>\n  ${head.join('\n  ')}\n</head>\n<body>\n${body}\n</body>\n</html>\n`, pages };
+}
+
+type State = { fonts: Map<string, Set<number>>; used: Map<string, number>; tokens: Map<string, string> };
+const newState = (): State => ({ fonts: new Map(), used: new Map(), tokens: new Map() });
+
+function makeCtx(doc: ArchaDocument, st: State, asset: (src: string) => string): Ctx {
+  return {
+    doc,
+    asset,
+    className: (name) => {
+      const base = /^[a-z]/.test(slug(name)) ? slug(name) : `n-${slug(name)}`;
+      const n = (st.used.get(base) ?? 0) + 1;
+      st.used.set(base, n);
+      return n === 1 ? base : `${base}-${n}`;
+    },
+    font: (family, weight) => { if (!st.fonts.has(family)) st.fonts.set(family, new Set()); st.fonts.get(family)!.add(weight); },
+    token: (n, path, literal) => {
+      const v = n.bindings?.[path] ? doc.variables.get(n.bindings[path]!) : undefined;
+      if (!v) return literal;
+      const name = `--${slug(v.name)}`;
+      st.tokens.set(name, literal);
+      return `var(${name})`;
+    },
+  };
+}
+
+// Bound tokens become CSS custom properties, so the exported code keeps the design system.
+const rootVarsOf = (st: State) => (st.tokens.size ? `:root {\n${[...st.tokens].map(([k, v]) => `  ${k}: ${v};`).join('\n')}\n}` : '');
+
+function headFor(title: string, st: State): string[] {
+  const fontLink = [...st.fonts].filter(([f]) => !SYSTEM_FONTS.has(f.toLowerCase()));
+  return [
+    '<meta charset="utf-8">',
+    '<meta name="viewport" content="width=device-width, initial-scale=1">',
+    `<title>${esc(title)}</title>`,
+    ...(fontLink.length ? [
+      '<link rel="preconnect" href="https://fonts.googleapis.com">',
+      `<link rel="stylesheet" href="https://fonts.googleapis.com/css2?${fontLink.map(([f, w]) => `family=${encodeURIComponent(f).replace(/%20/g, '+')}:wght@${[...w].sort((a, b) => a - b).join(';')}`).join('&')}&display=swap">`,
+    ] : []),
+  ];
+}
+
+function cssRules(st: State, trees: El[]): string[] {
+  const rootVars = rootVarsOf(st);
   const rules: string[] = [...(rootVars ? [rootVars] : []), '*, *::before, *::after { box-sizing: border-box; }', 'body { margin: 0; }'];
   const collect = (el: El) => {
     if (el.style.length) rules.push(`.${el.cls} {\n${el.style.map(([p, v]) => `  ${p}: ${v};`).join('\n')}\n}`);
     el.children.forEach(collect);
   };
-  collect(tree);
-  const body = print(tree, 1, (el) => (el.style.length ? el.cls : ''));
-  const html = `<!doctype html>\n<html lang="en">\n<head>\n  ${[...head, `<link rel="stylesheet" href="${stem}.css">`].join('\n  ')}\n</head>\n<body>\n${body}\n</body>\n</html>\n`;
-  return [{ path: `${stem}.html`, data: html }, { path: `${stem}.css`, data: `${rules.join('\n\n')}\n` }, ...assets.values()];
+  trees.forEach(collect);
+  return rules;
 }
 
 /** One self-contained page (CSS inlined, images as data URLs) — the PDF exporter prints this. */

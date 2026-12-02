@@ -2,6 +2,7 @@ import { z } from 'zod';
 import type { DocumentData, NodeInput, Op } from '@archa/schema';
 import { browserCommandSchema, placeImageSchema, type BrowserReply } from './browser';
 import { PHASES } from './reasoning';
+import type { EstimateInput } from './pdf-export';
 import type { McpImportCandidate, McpServer, McpTestResult, MemoryEntry, Skill, SkillsOverview } from './settings';
 import type {
   AccountsOverview, ActivityEntry, AgentAccount, AgentClient, AppInfo, ChatMessage, ChatQueued, ChatRunEvent, CompareResult, CompareStats,
@@ -131,6 +132,10 @@ export const RPC = {
   }), out<{ files: string[] }>(), 'Export a node to a file (path must be absolute)'),
   /** Self-contained HTML page of a node (CSS inlined, images embedded) — main prints it to PDF. */
   'export.page': m(z.object({ docId: z.string().min(1), nodeId: z.string().min(1) }), out<{ html: string; width: number; height: number }>(), 'Standalone HTML page of a node'),
+  /** Several nodes as one printable HTML document (images as file:// URLs, never base64) — main prints it to PDF. */
+  'export.pdfSource': m(z.object({ docId: z.string().min(1), nodeIds: z.array(z.string().min(1)).min(1).max(500) }), out<{ html: string; pages: Array<{ id: string; name: string; width: number; height: number }> }>(), 'Printable multi-page HTML of nodes'),
+  /** What the PDF size estimate needs, read without decoding any image (blueprint RENDERING/05). */
+  'export.pdfEstimate': m(z.object({ docId: z.string().min(1), nodeIds: z.array(z.string().min(1)).min(1).max(500) }), out<EstimateInput>(), 'Image and content summary for the PDF size estimate'),
   /** Code of a node for the clipboard: one HTML file (CSS inlined in a <style>, or Tailwind classes), images embedded. */
   'export.code': m(z.object({ docId: z.string().min(1), nodeId: z.string().min(1), style: z.enum(['css', 'tailwind']) }), out<{ code: string }>(), 'HTML code of a node'),
   // Chat: launch a local agent CLI on this document (blueprint AGENT_BRIDGE/03)
