@@ -87,7 +87,7 @@ const REPLIES: { [N in ToolName]?: Reply<N> } = {
   // Same as execute's svg(): the markup goes in as a tool argument, so the agent never escapes it inside JS.
   place_svg: async ({ svg, parent, doc, ...opts }, { call, pick, phase }) => formatExecute(await call('agent.execute', { docId: pick(doc), code: `svg(${JSON.stringify(svg)}, ${JSON.stringify(parent ?? null)}, ${JSON.stringify(opts)})`, phase })),
   // The steps only feed the chat's plan card (the core sees them in the agent's stream).
-  set_plan: async ({ steps }) => text(`Plan set (${steps.length} steps). Build it now; tag each call with step: <n> (1-${steps.length}).`),
+  set_plan: async ({ steps }) => text(`Plan recorded (${steps.length} steps).`),
   // ArchaDev's internal skill: short design guides, answered locally (no app round-trip).
   read_guide: async ({ topic }) => text(guideText(topic)),
   screenshot: async ({ node, scale, slices, doc }, { call, pick, phase }) => {
@@ -153,7 +153,7 @@ const REPLIES: { [N in ToolName]?: Reply<N> } = {
   place_image: async ({ doc, ...args }, { call, pick }) => formatExecute(await call('agent.placeImage', { docId: pick(doc), ...args })),
 };
 
-const verifyLine = 'Check: nothing broken, collapsed, clipped or overflowing; spacing and alignment even; contrast readable; matches what you intended.';
+const verifyLine = 'Checklist (concrete layout faults only — no stylistic polish): no overlap, no overflow/clipping, no misalignment, readable contrast.';
 
 
 /** A screenshot as MCP content: the inline image plus where the full-size file is. */
@@ -197,7 +197,8 @@ function formatExecute(r: ExecuteResult): Content[] {
   }
   if (r.screenshots.some((s) => s.png)) out.push({ type: 'text', text: verifyLine });
   if (r.issues.length) {
-    out.push({ type: 'text', text: ['Issues detected:', ...r.issues.map((i) => `  [${i.rule}] ${i.nodeName} "${i.nodeId}": ${i.message} → ${i.remedy}`), 'Resolve these in your next call.'].join('\n') });
+    const tail = r.notice ? 'Revision cap reached: report remaining issues instead of fixing.' : 'Fix only concrete layout faults in one call (skip stylistic polish).';
+    out.push({ type: 'text', text: ['Issues detected:', ...r.issues.map((i) => `  [${i.rule}] ${i.nodeName} "${i.nodeId}": ${i.message} → ${i.remedy}`), tail].join('\n') });
   }
   return out;
 }

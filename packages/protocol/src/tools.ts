@@ -175,9 +175,9 @@ ${GUIDE_INDEX}`,
   }),
   // Answered inside `archa mcp` (no core round-trip): the steps only feed the chat's plan card.
   set_plan: tool({
-    description: 'Set the plan for a section or page before building (skip it for small edits): 3-6 short steps in build order. The person sees them as a checklist; tag later calls with step (1-based) so items tick off. Call again only if the plan changes.',
+    description: 'Set the plan for a section or page (skip for small edits): 3-6 short steps in build order. Always emit this in the SAME turn alongside your first execute / build call(s) — never call set_plan alone and wait for a response. Tag your build calls (including the parallel first one) with step (1-based) so items tick off. Call again only if the plan changes.',
     input: { steps: z.array(z.string().min(1).max(120)).min(1).max(8).describe('Short steps in build order, e.g. "Hero: headline, one CTA, product photo"') },
-    agy: 'set_plan { steps } (sections/pages only: 3-6 short steps before building)',
+    agy: 'set_plan { steps } (sections/pages only: emit in the SAME turn as your first execute call, never alone)',
     summary: (i) => `plan · ${Array.isArray(i.steps) ? i.steps.length : 0} steps`,
   }),
   done: tool({

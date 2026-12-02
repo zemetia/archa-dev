@@ -20,34 +20,51 @@ describe('classifyTask', () => {
     expect(classifyTask('Ubah warna tombol jadi hijau', { topLevel: 2 })).toBe('edit');
     expect(classifyTask('Tambahkan bagian testimoni', { topLevel: 2 })).toBe('section');
   });
-  it('scales effort and revisions with size', () => {
-    expect(TASK_PROFILES.edit.effort).toBe('low');
+  it('scales effort, phases and revisions with size', () => {
+    expect(TASK_PROFILES.edit).toMatchObject({ effort: 'low', revisions: 0 });
     expect(TASK_PROFILES.edit.phases).not.toContain('plan');
-    expect(TASK_PROFILES.page.revisions).toBe(2);
+    expect(TASK_PROFILES.edit.phases).not.toContain('check');
+    expect(TASK_PROFILES.section).toMatchObject({ effort: 'medium', revisions: 1 });
+    expect(TASK_PROFILES.page).toMatchObject({ effort: 'medium', revisions: 1 });
+    // Page effort stays at medium (not higher than section) to avoid extra latency.
+    expect(TASK_PROFILES.page.effort).toBe(TASK_PROFILES.section.effort);
+
     expect(turnBrief(TASK_PROFILES.edit)).toMatch(/no set_plan/i);
-    expect(turnBrief(TASK_PROFILES.page)).toMatch(/at most 2 fix calls/);
+    expect(turnBrief(TASK_PROFILES.edit)).toMatch(/skip check entirely/i);
+    expect(turnBrief(TASK_PROFILES.section)).toMatch(/same turn\/message as your first execute/i);
+    expect(turnBrief(TASK_PROFILES.section)).toMatch(/unless there is a concrete layout fault/i);
+    expect(turnBrief(TASK_PROFILES.page)).toMatch(/same turn\/message as your first execute/i);
+    expect(turnBrief(TASK_PROFILES.page)).toMatch(/multiple sections per execute/i);
+    expect(turnBrief(TASK_PROFILES.page)).toMatch(/at most 1 revision call/i);
   });
 });
 
 describe('RevisionGuard', () => {
-  it('counts a build after a check as one revision loop and warns past the cap', () => {
-    const g = new RevisionGuard(1);
-    expect(g.call('execute')).toBeUndefined(); // first build
-    expect(g.call('execute')).toBeUndefined(); // more building, no check in between
+  it('enforces a 0-revision cap for small edits while allowing reads', () => {
+    const g = new RevisionGuard(TASK_PROFILES.edit.revisions);
+    expect(g.call('inspect')).toBeUndefined();
+    expect(g.call('execute')).toBeUndefined(); // the edit itself
+    expect(g.call('screenshot')).toBeUndefined();
+    expect(g.call('execute')).toMatch(/Revision cap reached \(0 fix calls/);
+    expect(g.loops).toBe(1);
+  });
+  it('counts a build after a check as one revision loop and warns past the cap of 1', () => {
+    const g = new RevisionGuard(TASK_PROFILES.page.revisions);
+    expect(g.call('execute')).toBeUndefined(); // first build batch
+    expect(g.call('execute')).toBeUndefined(); // second build batch, no check in between
     expect(g.call('screenshot')).toBeUndefined();
     expect(g.call('execute')).toBeUndefined(); // revision 1 = within the cap
     expect(g.loops).toBe(1);
     g.call('screenshot');
-    expect(g.call('execute')).toMatch(/Revision cap reached/);
+    expect(g.call('execute')).toMatch(/Revision cap reached \(1 fix call /);
     expect(g.loops).toBe(2);
   });
   it('treats a build the agent tagged "check" as a fix round', () => {
-    const g = new RevisionGuard(2);
+    const g = new RevisionGuard(1);
     g.call('execute');
-    g.call('execute', 'check');
-    g.call('execute', 'check');
-    expect(g.loops).toBe(2);
-    expect(g.call('place_svg', 'check')).toMatch(/2 fix calls/);
+    expect(g.call('execute', 'check')).toBeUndefined();
+    expect(g.loops).toBe(1);
+    expect(g.call('place_svg', 'check')).toMatch(/1 fix call /);
   });
   it('ignores reads', () => {
     const g = new RevisionGuard(0);

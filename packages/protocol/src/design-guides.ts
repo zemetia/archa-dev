@@ -23,13 +23,11 @@ export const GUIDES: Record<GuideTopic, { title: string; when: string; body: str
   process: {
     title: 'Working loop',
     when: 'every task',
-    body: `1. Plan in one line: the screens/sections you will build and their order.
-2. Tokens first on an empty document: setVariable for color/bg, color/surface, color/text, color/muted, color/accent, color/border and radius/md. On a document that has variables, use them.
-3. Skeleton: insert every planned top-level frame at findEmptySpace() with its final width, a name and layout:"column". The person sees the plan at once.
-4. Fill one section per execute call (a nav, a hero, a card grid). Big snippets are fine; one call that builds a whole section beats five small ones.
-5. Every reply shows a screenshot of what you built. Look at it, read "Issues", fix in place with update(); never delete and rebuild.
-6. Repeated pieces (button, card, row, nav item): build once, makeComponent(), then instance().
-7. Finish with one sweep over each frame (find(...) for text with no fill, clipped nodes, odd spacing), then the report (what you made, key decisions and why).`,
+    body: `1. Plan in your thinking first; for sections/pages emit set_plan alongside your first execute call in the same turn (never on its own; skip set_plan for small edits).
+2. Build in big batches: on an empty document, define tokens (setVariable for color/bg, color/surface, color/text, color/muted, color/accent, color/border, radius/md), the page frame (findEmptySpace(), layout:"column") and multiple sections together in one execute call where tools allow — never one element or one tiny section per call. On a document that has variables, reuse them.
+3. Repeated pieces (button, card, row, nav item): build once, makeComponent(), then instance().
+4. Check: skip entirely for small edits unless a tool reported an error. Otherwise review the auto-screenshot (or take one screenshot) against concrete layout faults only (overlap, overflow/clipping, misalignment, unreadable contrast) — no stylistic polish, no extra find() sweep; fix only concrete faults in place with update() (at most 1 fix call).
+5. Report: call done, then state what you made, 2-4 key decisions with reasons, and any assumptions or remaining issues.`,
   },
   layout: {
     title: 'Layout vocabulary',

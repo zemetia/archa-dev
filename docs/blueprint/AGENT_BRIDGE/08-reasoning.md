@@ -8,7 +8,7 @@
 
 ## Phases
 
-Every turn follows Understand → Plan → Build → Check → Report (`PHASES`). The rules live in `DESIGNER_PROMPT`: read the canvas state once, plan structure (grid, spacing and type scales, colour roles, reuse) before placing anything, build in batches, one screenshot-backed check against a fixed checklist, then a reply with what was made, 2-4 key decisions with reasons, and assumptions.
+Every turn follows Understand → Plan → Build → Check → Report (`PHASES`). The rules live in `DESIGNER_PROMPT` and `GUIDES.process`: read the canvas state once, plan structure in thinking first, emit `set_plan` in the **same turn** as the first `execute` call(s) (never in a standalone round-trip), build in big multi-section batches, run at most one screenshot-backed Check against concrete layout faults only (overlap, overflow/clipping, misalignment, unreadable contrast — no stylistic polish), then reply with what was made, 2-4 key decisions with reasons, and assumptions.
 
 ## Task size
 
@@ -16,11 +16,11 @@ The core sizes each request before it starts (`classifyTask(request, { topLevel 
 
 | Size | Effort | Phases | Fix rounds after Check |
 |---|---|---|---|
-| `edit` (small edit) | low | Understand, Build, Report — no `set_plan`, no extra screenshot | 1 |
-| `section` | medium | all five | 1 |
-| `page` | medium | all five | 2 |
+| `edit` (small edit) | `low` | Understand, Build, Report — no `set_plan`, skip Check unless a tool errors | `0` |
+| `section` | `medium` | all five — quick self-review, no revision loop unless concrete fault | `1` |
+| `page` | `medium` | all five — big multi-section batches, 1 screenshot, concrete faults only | `1` |
 
-An empty canvas is never an `edit`. The profile reaches the agent as one line under the request (`turnBrief`) and sets the reasoning depth: Claude warm processes get a `control_request` `apply_flag_settings { effortLevel }` before the turn's message, cold Claude runs `--effort`, Codex `-c model_reasoning_effort=…`; agy has no equivalent. `ChatRunEvent.size` tells clients the size.
+Effort mapping: `edit` uses `low`, while `section` and `page` both use `medium` (`page` is not higher than `section` so full pages avoid extra thinking latency). An empty canvas is never an `edit`. The profile reaches the agent as one line under the request (`turnBrief`) and sets the reasoning depth: Claude warm processes get a `control_request` `apply_flag_settings { effortLevel }` before the turn's message, cold Claude runs `--effort`, Codex `-c model_reasoning_effort=…`; agy has no equivalent. `ChatRunEvent.size` tells clients the size.
 
 ## Revision cap
 

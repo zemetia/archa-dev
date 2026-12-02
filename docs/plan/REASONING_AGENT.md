@@ -26,10 +26,22 @@
 | 5 | Revision cap enforced in the core: past it, execute replies carry a notice to stop and report | Prompt rules alone do not stop loops |
 | 6 | Thinking rows live in the chat history (`<name>-data/chats/`), never in the `.archa` | Owner: not saved into the design document |
 
-## 3. Benchmarks
+## 3. Benchmarks & post-PR #29 optimization
 
-Script: `scripts/bench-chat.mjs` (real runs against a dev app with a temp `ARCHA_HOME`). Same three prompts in one new document: page → section → edit. Results and screenshots are in the PR description.
+Script: `scripts/bench-chat.mjs` (real runs against a dev app with a temp `ARCHA_HOME`). Same three prompts in one new document: page → section → edit.
+
+**What the first benchmark showed:** full-page runs slowed from **21.2 s** before to **35.3 s** after (+66%) because:
+1. `set_plan` cost an extra model round-trip before the first `execute`.
+2. `DESIGNER_PROMPT` / `GUIDES.process` encouraged one section per `execute` plus a final `find()` sweep, and Check was strict (7 subjective items + up to 2 fix rounds).
+
+**What we changed (keeping the quality gain):**
+- **Same-turn Plan:** `DESIGNER_PROMPT`, `turnBrief`, `set_plan` tool docs/reply, and `GUIDES.process` now require emitting `set_plan` in the **same turn** alongside the first `execute` call(s) — never alone waiting for a response.
+- **Bigger Build batches:** page builds combine tokens, page shell, and multiple sections per `execute` where tools allow (1–2 build calls instead of one per section) and drop the trailing `find()` sweep.
+- **Lighter Check & tighter limits:** fixed 4-item checklist for concrete layout faults only (overlap, overflow/clipping, misalignment, unreadable contrast — no stylistic polish), at most one screenshot:
+  - `edit` (small edit): effort `low`, phases Understand → Build → Report, `revisions: 0` (skip Check entirely unless a tool errored; failed calls do not increment `RevisionGuard`).
+  - `section`: effort `medium`, all 5 phases, `revisions: 1` (quick self-review of auto-screenshot; no revision loop unless a concrete layout fault exists).
+  - `page`: effort `medium` (already equal to `section`, not lowered further to `low`, documented in `TASK_PROFILES`), all 5 phases, `revisions: 1` (down from 2).
 
 ## Status
 
-Built on `zemetia/agent-reasoning` (2026-12-02). Not built: thinking for agy (its stream has none), per-turn effort for agy.
+Built and optimized on `zemetia/agent-reasoning` (2026-12-02). Not built: thinking for agy (its stream has none), per-turn effort for agy.

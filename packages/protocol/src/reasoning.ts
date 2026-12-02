@@ -6,7 +6,7 @@ import type { ChatMessage } from './index';
  * plan card). No I/O here: everything is unit-tested in test/reasoning.test.ts.
  * ------------------------------------------------------------------------- */
 
-/** The five phases the agent works through; small edits skip Plan and keep Check light. */
+/** The five phases the agent works through; small edits skip Plan and skip Check unless a tool errors. */
 export const PHASES = ['understand', 'plan', 'build', 'check', 'report'] as const;
 export type Phase = (typeof PHASES)[number];
 export const PHASE_LABEL: Record<Phase, string> = { understand: 'Understand', plan: 'Plan', build: 'Build', check: 'Check', report: 'Report' };
@@ -23,10 +23,16 @@ export type TaskProfile = {
   phases: readonly Phase[];
 };
 
+/**
+ * Effort and revision limits per task size:
+ * - `edit`:    effort `low`,    revisions 0 (Check skipped unless a tool reported an error; failed calls are not counted)
+ * - `section`: effort `medium`, revisions 1 (quick self-review; 0 fix calls unless a concrete layout fault exists)
+ * - `page`:    effort `medium`, revisions 1 (kept at `medium`, not higher than `section`, to avoid extra thinking latency; 1 fix round max)
+ */
 export const TASK_PROFILES: Record<TaskSize, TaskProfile> = {
-  edit: { size: 'edit', label: 'small edit', effort: 'low', revisions: 1, phases: ['understand', 'build', 'report'] },
+  edit: { size: 'edit', label: 'small edit', effort: 'low', revisions: 0, phases: ['understand', 'build', 'report'] },
   section: { size: 'section', label: 'new section', effort: 'medium', revisions: 1, phases: PHASES },
-  page: { size: 'page', label: 'full page', effort: 'medium', revisions: 2, phases: PHASES },
+  page: { size: 'page', label: 'full page', effort: 'medium', revisions: 1, phases: PHASES },
 };
 
 const PAGE = /\b(landing|website|web ?site|home ?page|full page|whole page|web ?app|app|dashboard|screens|flow|onboarding|portfolio|halaman|situs)\b/i;
@@ -48,13 +54,20 @@ export function classifyTask(request: string, ctx: { topLevel: number }): TaskSi
   return text.length <= 120 && EDIT.test(text) ? 'edit' : 'section';
 }
 
-/** The per-turn brief the agent gets with the request: size, phases, revision cap. */
+/** The per-turn brief the agent gets with the request: size, phases, batching and check rules. */
 export function turnBrief(p: TaskProfile): string {
   const phases = p.phases.map((ph) => PHASE_LABEL[ph]).join(' → ');
-  const extra = p.size === 'edit'
-    ? 'Small edit: find the target in the canvas state (one inspect only if you must), make every change in ONE execute, then done. No set_plan, no extra screenshot — the execute reply already shows the result. Change only what was asked.'
-    : `Call the set_plan tool { steps } (${p.size === 'page' ? '4-6' : '3-4'} short steps) in the same message as your first build call — no separate round-trip — and tag each call with the step it serves.`;
-  return `Task size: ${p.label} → phases ${phases}. ${extra} Give every tool call why (one line) and phase${p.size === 'edit' ? '' : ', and step'} — the person follows your work through them. Revision cap: at most ${p.revisions} fix call${p.revisions === 1 ? '' : 's'} after Check (put every fix into one call); then report what is left instead of looping.`;
+  if (p.size === 'edit') {
+    return `Task size: ${p.label} → phases ${phases}. Small edit: find the target in the canvas state (one inspect only if you must), make every change in ONE execute, then done. No set_plan. Skip Check entirely (no extra screenshot, no follow-up polish) unless a tool reported an error. Change only what was asked. Give every tool call why (one line) and phase.`;
+  }
+  const planRule = `Emit set_plan { steps } (${p.size === 'page' ? '4-6' : '3-4'} short steps) in the SAME turn/message as your first execute call${p.size === 'page' ? '(s)' : ''} — never call set_plan on its own and wait for a reply — and tag each build call (including the first) with step, why (one line) and phase.`;
+  const buildRule = p.size === 'page'
+    ? 'Build in large batches: combine tokens, page shell, and multiple sections per execute call where tools allow (aim for 1-2 build calls, not one per section).'
+    : 'Build the section in one execute where possible.';
+  const checkRule = p.size === 'page'
+    ? `Check: one screenshot (reuse the auto-screenshot when it covers the page, else one screenshot call) against the fixed checklist (no overlap, no overflow/clipping, no misalignment, readable contrast). Fix ONLY concrete layout faults (no stylistic polish) in at most ${p.revisions} revision call, then done and report what is left.`
+    : `Check: quick self-review of the auto-screenshot against the fixed checklist (no overlap, no overflow/clipping, no misalignment, readable contrast); do NOT run a revision loop unless there is a concrete layout fault (at most ${p.revisions} fix call, no stylistic polish).`;
+  return `Task size: ${p.label} → phases ${phases}. ${planRule} ${buildRule} ${checkRule}`;
 }
 
 const TOOL_PHASE: Record<string, Phase> = {
