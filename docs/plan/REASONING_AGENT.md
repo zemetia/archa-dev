@@ -22,7 +22,7 @@
 | 1 | Show the provider's **real** reasoning only: Claude summaries (`--thinking adaptive --thinking-display summarized`), Codex reasoning items. agy streams none: its turns show steps without thinking rows | Owner: "never fake it" |
 | 2 | Size every request (`classifyTask`: small edit / section / page) and scale effort, phases and the revision cap from it | Reasoning must not slow small edits |
 | 3 | Effort per turn on a warm process via `control_request apply_flag_settings {effortLevel}` (Claude), `--effort` cold, `model_reasoning_effort` for Codex | Keeps warm sessions (D-11) |
-| 4 | `why` / `phase` / `step` on every tool call; a local `plan` tool (no core round-trip) feeds the plan card | One-line rationale per step without extra calls |
+| 4 | `why` / `phase` / `step` on every tool call; a local `set_plan` tool (no core round-trip) feeds the plan card | One-line rationale per step without extra calls |
 | 5 | Revision cap enforced in the core: past it, execute replies carry a notice to stop and report | Prompt rules alone do not stop loops |
 | 6 | Thinking rows live in the chat history (`<name>-data/chats/`), never in the `.archa` | Owner: not saved into the design document |
 

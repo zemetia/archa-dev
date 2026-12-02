@@ -20,9 +20,11 @@ export function agentToolRoutes(ctx: HostContext, skills: SkillManager, executor
   return {
     'agent.state': ({ docId }) => describeState(ctx, ctx.session(docId)),
     'agent.execute': async ({ phase, ...params }, conn) => {
-      const notice = guard(conn, params.code?.startsWith('svg(') ? 'place_svg' : 'execute', phase);
       const r = await executor(conn).run(ctx.session(params.docId), params);
-      return notice && r.ok ? { ...r, notice } : r;
+      // A rolled-back call changed nothing: its retry is not another fix round.
+      if (!r.ok) return r;
+      const notice = guard(conn, params.code?.startsWith('svg(') ? 'place_svg' : 'execute', phase);
+      return notice ? { ...r, notice } : r;
     },
     'agent.screenshot': async ({ docId, node, scale, slices, phase }, conn) => {
       guard(conn, 'screenshot', phase);

@@ -52,15 +52,15 @@ export function classifyTask(request: string, ctx: { topLevel: number }): TaskSi
 export function turnBrief(p: TaskProfile): string {
   const phases = p.phases.map((ph) => PHASE_LABEL[ph]).join(' → ');
   const extra = p.size === 'edit'
-    ? 'Small edit: find the target in the canvas state (one inspect only if you must), make every change in ONE execute, then done. No plan tool, no extra screenshot — the execute reply already shows the result. Change only what was asked.'
-    : `Send plan { steps } (${p.size === 'page' ? '4-6' : '3-4'} short steps) in the same message as your first build call — no separate round-trip — and tag each call with the step it serves.`;
-  return `Task size: ${p.label} → phases ${phases}. ${extra} Revision cap: at most ${p.revisions} fix call${p.revisions === 1 ? '' : 's'} after Check (put every fix into one call); then report what is left instead of looping.`;
+    ? 'Small edit: find the target in the canvas state (one inspect only if you must), make every change in ONE execute, then done. No set_plan, no extra screenshot — the execute reply already shows the result. Change only what was asked.'
+    : `Call the set_plan tool { steps } (${p.size === 'page' ? '4-6' : '3-4'} short steps) in the same message as your first build call — no separate round-trip — and tag each call with the step it serves.`;
+  return `Task size: ${p.label} → phases ${phases}. ${extra} Give every tool call why (one line) and phase${p.size === 'edit' ? '' : ', and step'} — the person follows your work through them. Revision cap: at most ${p.revisions} fix call${p.revisions === 1 ? '' : 's'} after Check (put every fix into one call); then report what is left instead of looping.`;
 }
 
 const TOOL_PHASE: Record<string, Phase> = {
   get_state: 'understand', inspect: 'understand', read_guide: 'understand', read_skill: 'understand', recall: 'understand',
   list_documents: 'understand', open_document: 'understand', browser: 'understand', reference: 'understand',
-  plan: 'plan',
+  plan: 'plan', set_plan: 'plan',
   execute: 'build', place_svg: 'build', place_image: 'build', new_document: 'build', delegate: 'build', wait_workers: 'build', tell_worker: 'build',
   screenshot: 'check', compare: 'check', export_svg: 'check',
   done: 'report', remember: 'report', forget: 'report', save_document: 'report',

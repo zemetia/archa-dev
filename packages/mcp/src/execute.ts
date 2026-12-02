@@ -135,7 +135,20 @@ export class AgentExecutor {
     this.state = { working: session.doc.clone(), ops: [], created: [], changed: new Map(), output: [], shots: [], pageRoot: page.rootId, selection: this.ws.selection.get(session.id) ?? [], steps: [], assetDir: this.ws.assetDir(session) };
     ctx.runtime.setInterruptHandler(shouldInterruptAfterDeadline(Date.now() + 5000));
     // Agents re-declare the same names every call; as `var` they persist and never collide.
-    const result = ctx.evalCode(code.replace(/(^|[;{}\n]\s*|\(\s*)(?:const|let)\s+(?=[A-Za-z_$[{])/g, '$1var '), 'snippet.js');
+    const source = code.replace(/(^|[;{}\n]\s*|\(\s*)(?:const|let)\s+(?=[A-Za-z_$[{])/g, '$1var ');
+    let result = ctx.evalCode(source, 'snippet.js');
+    let shift = 0; // lines added in front of the snippet, for error line numbers
+    // A read-only snippet often ends with a top-level `return x` (a parse error, so nothing ran yet): run it as a
+    // function body and print what it returns instead of failing the call — each failure cost the agent a retry.
+    if (result.error && /return not in a function/.test(JSON.stringify(ctx.dump(result.error)))) {
+      result.error.dispose();
+      result = ctx.evalCode(`(function () {\n${source}\n}).call(this);`, 'snippet.js');
+      shift = 1;
+      if (!result.error) {
+        const returned: unknown = ctx.dump(result.value);
+        if (returned !== undefined) this.state.output.push(typeof returned === 'string' ? returned : JSON.stringify(returned));
+      }
+    }
 
     if (result.error) {
       const err = ctx.dump(result.error) as { message?: string; stack?: string } | string;
@@ -149,7 +162,7 @@ export class AgentExecutor {
       const id = editId ?? newId(6);
       this.failed.set(id, { code, createdAt: Date.now() });
       this.trimFailed();
-      return { ok: false, revision: session.revision, statement: line ? code.split('\n')[Number(line) - 1]?.trim() : undefined, reason: message, editId: id };
+      return { ok: false, revision: session.revision, statement: line ? code.split('\n')[Number(line) - 1 - shift]?.trim() : undefined, reason: message, editId: id };
     }
     result.value.dispose();
     if (editId) this.failed.delete(editId);

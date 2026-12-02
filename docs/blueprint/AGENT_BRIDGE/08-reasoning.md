@@ -2,7 +2,7 @@
 
 ← [AGENT_BRIDGE.md](../AGENT_BRIDGE.md) | [Blueprint INDEX](../INDEX.md) | [07 — Memory](./07-memory.md)
 
-**Built (2026-12-02).** Code: `protocol/src/reasoning.ts` (sizing, phases, `RevisionGuard`, `groupTurn`, `planState`), `protocol/src/agent-docs.ts` (`DESIGNER_PROMPT` phases), `protocol/src/tools.ts` (`plan`, `STEP_FIELDS`), `agents/src/agent-adapters.ts` (thinking parsers, effort), `agents/src/agents.ts` (per-turn brief, effort, `revision`), `host/src/domains/agent-tools.ts` (cap notice), `renderer/ui/ChatTimeline.tsx`. Plan: [REASONING_AGENT](../../plan/REASONING_AGENT.md). Tests: `protocol/test/reasoning.test.ts`, `agents/test/thinking-stream.test.ts`, `desktop/test/chat-timeline.test.tsx`. Benchmark: `scripts/bench-chat.mjs`.
+**Built (2026-12-02).** Code: `protocol/src/reasoning.ts` (sizing, phases, `RevisionGuard`, `groupTurn`, `planState`), `protocol/src/agent-docs.ts` (`DESIGNER_PROMPT` phases), `protocol/src/tools.ts` (`set_plan`, `STEP_FIELDS`), `agents/src/agent-adapters.ts` (thinking parsers, effort), `agents/src/agents.ts` (per-turn brief, effort, `revision`), `host/src/domains/agent-tools.ts` (cap notice), `renderer/ui/ChatTimeline.tsx`. Plan: [REASONING_AGENT](../../plan/REASONING_AGENT.md). Tests: `protocol/test/reasoning.test.ts`, `agents/test/thinking-stream.test.ts`, `desktop/test/chat-timeline.test.tsx`. Benchmark: `scripts/bench-chat.mjs`.
 
 ---
 
@@ -16,7 +16,7 @@ The core sizes each request before it starts (`classifyTask(request, { topLevel 
 
 | Size | Effort | Phases | Fix rounds after Check |
 |---|---|---|---|
-| `edit` (small edit) | low | Understand, Build, Report — no `plan`, no extra screenshot | 1 |
+| `edit` (small edit) | low | Understand, Build, Report — no `set_plan`, no extra screenshot | 1 |
 | `section` | medium | all five | 1 |
 | `page` | medium | all five | 2 |
 
@@ -24,11 +24,13 @@ An empty canvas is never an `edit`. The profile reaches the agent as one line un
 
 ## Revision cap
 
-`RevisionGuard` (one per turn) counts fix rounds: a build call (`execute`, `place_svg`) after a check (`screenshot`, `compare`, or a call tagged `phase: "check"`). The host's `agent.execute` / `agent.screenshot` / `agent.compare` routes report each call through `ChatRunner.revision(runId, tool, phase)` (`runId` = `ARCHA_RUN_ID`, a cold run or a warm process); past the cap an `execute` reply starts with a notice to stop fixing, call `done` and list what is left. The call itself still runs. Terminal (listen-mode) agents have no run and no cap.
+`RevisionGuard` (one per turn) counts fix rounds: a build call (`execute`, `place_svg`) after a check (`screenshot`, `compare`, or a call tagged `phase: "check"`). The host's `agent.execute` / `agent.screenshot` / `agent.compare` routes report each call through `ChatRunner.revision(runId, tool, phase)` (`runId` = `ARCHA_RUN_ID`, a cold run or a warm process); past the cap an `execute` reply starts with a notice to stop fixing, call `done` and list what is left. The call itself still runs. Only calls that went through count: a rolled-back call's retry is not a fix round.
+
+**Fewer failed calls.** The commonest failed `execute` in the benchmarks was a top-level `return x` ("return not in a function"). `AgentExecutor.run` now reruns such a snippet as a function body and prints what it returns (its `var`s stay local; error lines still point at the agent's own snippet). Terminal (listen-mode) agents have no run and no cap.
 
 ## Step fields and the plan
 
-Every MCP tool takes `why` (one line), `phase` and `step` on top of its own input (`STEP_FIELDS`). `archa mcp` strips them before the tool runs and passes `phase` on to execute and screenshot. The stream parsers copy them from the tool call into `AgentEvent.tool.meta` (`stepMeta`, which drops bad values), and the chat message keeps them (`ChatMessage.why / phase / step`). `plan { steps }` is answered inside `archa mcp`; its steps land on the message as `plan`. A tool row gets `durationMs` when its result arrives.
+Every MCP tool takes `why` (one line), `phase` and `step` on top of its own input (`STEP_FIELDS`). `archa mcp` strips them before the tool runs and passes `phase` on to execute and screenshot. The stream parsers copy them from the tool call into `AgentEvent.tool.meta` (`stepMeta`, which drops bad values), and the chat message keeps them (`ChatMessage.why / phase / step`). `set_plan { steps }` is answered inside `archa mcp`; its steps land on the message as `plan` (a JSON-string array is accepted too). The name is `set_plan`, not `plan`: given a bare `plan`, Claude called a tool named `plan` instead of `mcp__archadev__plan` and got "No such tool". A tool row gets `durationMs` when its result arrives.
 
 ## Thinking
 

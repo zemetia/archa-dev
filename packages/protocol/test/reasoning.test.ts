@@ -24,7 +24,7 @@ describe('classifyTask', () => {
     expect(TASK_PROFILES.edit.effort).toBe('low');
     expect(TASK_PROFILES.edit.phases).not.toContain('plan');
     expect(TASK_PROFILES.page.revisions).toBe(2);
-    expect(turnBrief(TASK_PROFILES.edit)).toMatch(/no plan tool/i);
+    expect(turnBrief(TASK_PROFILES.edit)).toMatch(/no set_plan/i);
     expect(turnBrief(TASK_PROFILES.page)).toMatch(/at most 2 fix calls/);
   });
 });

@@ -69,7 +69,7 @@ describe('step metadata on tool calls', () => {
   it('carries why, phase, step and a plan into the tool event', () => {
     const ev = feed('claude', [
       { type: 'assistant', message: { content: [
-        { type: 'tool_use', id: 't1', name: 'mcp__archadev__plan', input: { steps: ['Structure', 'Hero'], why: 'Page needs a skeleton first' } },
+        { type: 'tool_use', id: 't1', name: 'mcp__archadev__set_plan', input: { steps: ['Structure', 'Hero'], why: 'Page needs a skeleton first' } },
         { type: 'tool_use', id: 't2', name: 'mcp__archadev__execute', input: { code: '// hero\nx()', why: 'Hero sets the scale', phase: 'build', step: 2 } },
       ] } },
     ]);
@@ -81,5 +81,6 @@ describe('step metadata on tool calls', () => {
   it('drops values the agent got wrong instead of trusting them', () => {
     expect(stepMeta({ why: '  two\n lines ', phase: 'dance', step: 42 })).toEqual({ why: 'two lines' });
     expect(stepMeta({ code: 'x' })).toBeUndefined();
+    expect(stepMeta({ steps: '["Hero","Menu"]' })).toEqual({ plan: ['Hero', 'Menu'] });
   });
 });

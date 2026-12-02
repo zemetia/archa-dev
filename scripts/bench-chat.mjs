@@ -77,7 +77,12 @@ function runTurn(docId, prompt, warmThread) {
       // Result updates re-send the same message id: count each call once.
       if (m.tools.some((t) => t.id === e.id)) {
         const t = m.tools.find((x) => x.id === e.id);
-        if (e.result !== undefined && t.result === undefined) { t.result = e.result; if (/Issues detected/.test(e.result)) checked = true; }
+        if (e.result !== undefined && t.result === undefined) {
+          t.result = e.result;
+          if (/Issues detected/.test(e.result)) checked = true;
+          // Like the core's guard: only a build call that went through counts as a fix round.
+          if (t.revision && !/^FAILED/.test(e.result)) m.revisionLoops++;
+        }
         return;
       }
       first();
@@ -89,7 +94,7 @@ function runTurn(docId, prompt, warmThread) {
       if (name === 'screenshot' || name === 'compare') checked = true;
       else if (name === 'execute' || name === 'place_svg') {
         m.executeCalls++;
-        if ((checked || e.phase === 'check') && m.executeCalls > 1) m.revisionLoops++;
+        m.tools.at(-1).revision = (checked || e.phase === 'check') && m.executeCalls > 1;
         checked = false;
       }
     });
@@ -128,7 +133,7 @@ for (const p of PROMPTS) {
       r.screenshot = file;
     } catch (e) { r.screenshot = `failed: ${e.message}`; }
   }
-  results.push({ prompt: p.id, size: p.size, ...r, tools: r.tools.map(({ name, phase, why, at }) => ({ name, phase, why, at })) });
+  results.push({ prompt: p.id, size: p.size, ...r, tools: r.tools.map(({ name, phase, why, at, revision }) => ({ name, phase, why, at, revision })) });
   console.log(`${r.status} · first ${r.firstOutputMs} ms · total ${r.totalMs} ms · ${r.toolCalls} tools · ${r.revisionLoops} revisions`);
 }
 writeFileSync(join(out, `${label}.json`), JSON.stringify({ label, agent, model, warm, at: new Date().toISOString(), docId, results }, null, 2));

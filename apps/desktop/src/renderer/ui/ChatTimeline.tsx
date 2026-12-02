@@ -63,7 +63,7 @@ function PhaseGroup({ block, running }: { block: Extract<TurnBlock, { kind: 'pha
 }
 
 const TOOL_ICON: Record<string, typeof Wrench> = {
-  execute: Code2, inspect: ScanSearch, screenshot: Camera, get_state: Layers, read_guide: BookOpen, browser: Globe, plan: ClipboardList,
+  execute: Code2, inspect: ScanSearch, screenshot: Camera, get_state: Layers, read_guide: BookOpen, browser: Globe, plan: ClipboardList, set_plan: ClipboardList,
   export_svg: Code2, place_svg: Shapes, delegate: Network, wait_workers: Network, tell_worker: Network, done: Flag, compare: ListChecks,
 };
 

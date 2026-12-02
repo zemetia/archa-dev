@@ -364,7 +364,10 @@ export function stepMeta(i: Record<string, unknown>): StepMeta | undefined {
   if (typeof i.why === 'string' && i.why.trim()) m.why = i.why.replace(/\s+/g, ' ').trim().slice(0, 160);
   if (typeof i.phase === 'string' && (PHASES as readonly string[]).includes(i.phase)) m.phase = i.phase as Phase;
   if (typeof i.step === 'number' && Number.isInteger(i.step) && i.step >= 1 && i.step <= 8) m.step = i.step;
-  if (Array.isArray(i.steps) && i.steps.every((x) => typeof x === 'string')) m.plan = (i.steps as string[]).slice(0, 8).map((x) => x.slice(0, 120));
+  // Some models send the array as a JSON string.
+  let steps = i.steps;
+  if (typeof steps === 'string') { try { steps = JSON.parse(steps); } catch { steps = undefined; } }
+  if (Array.isArray(steps) && steps.length && steps.every((x) => typeof x === 'string')) m.plan = (steps as string[]).slice(0, 8).map((x) => x.slice(0, 120));
   return Object.keys(m).length ? m : undefined;
 }
 

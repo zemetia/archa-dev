@@ -87,7 +87,7 @@ const REPLIES: { [N in ToolName]?: Reply<N> } = {
   // Same as execute's svg(): the markup goes in as a tool argument, so the agent never escapes it inside JS.
   place_svg: async ({ svg, parent, doc, ...opts }, { call, pick, phase }) => formatExecute(await call('agent.execute', { docId: pick(doc), code: `svg(${JSON.stringify(svg)}, ${JSON.stringify(parent ?? null)}, ${JSON.stringify(opts)})`, phase })),
   // The steps only feed the chat's plan card (the core sees them in the agent's stream).
-  plan: async ({ steps }) => text(`Plan set (${steps.length} steps). Build it now; tag each call with step: <n> (1-${steps.length}).`),
+  set_plan: async ({ steps }) => text(`Plan set (${steps.length} steps). Build it now; tag each call with step: <n> (1-${steps.length}).`),
   // ArchaDev's internal skill: short design guides, answered locally (no app round-trip).
   read_guide: async ({ topic }) => text(guideText(topic)),
   screenshot: async ({ node, scale, slices, doc }, { call, pick, phase }) => {
