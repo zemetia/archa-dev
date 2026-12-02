@@ -15,7 +15,7 @@ What exists **today**. Targets and full contracts: [ARCHITECTURE/02](../ARCHITEC
 | Presence | `agents.list`, `activity.list` | Renderer |
 | Agent tools | `agent.state`, `agent.execute`, `agent.screenshot`, `agent.exportSvg`, `agent.outline`, `agent.say`, `agent.browser` | `archa mcp` |
 | App | `app.info` | Renderer |
-| Export | `export.save` (png / jpg / svg / pdf / html / tailwind), `export.page` (standalone HTML for PDF), `export.code` (clipboard code) | Renderer |
+| Export | `export.save` (png / jpg / svg / pdf / html / tailwind), `export.page` (standalone HTML), `export.pdfSource` (multi-page HTML for PDF), `export.pdfEstimate`, `export.code` (clipboard code) | Renderer |
 | Chat | `chat.send` (`now`, `focus`, `images`), `chat.warm`, `chat.stop`, `chat.runs`, `chat.list`, `chat.deleteThread`, `agents.models` | Renderer |
 | Library | `library.list`, `library.publish`, `library.remove`, `library.insert` | Renderer |
 | Accounts | `accounts.overview`, `.create`, `.update`, `.delete`, `.captureHost`, `.useOnHost`, `.login.start`, `.login.code`, `.login.cancel` | Settings |

@@ -1,4 +1,9 @@
 import { contextBridge, ipcRenderer } from 'electron';
+import type { PdfSettings } from '@archa/protocol';
+
+type PdfExportArgs = { jobId: string; html: string; pages: Array<{ name: string; width: number; height: number }>; path: string; title?: string; settings: PdfSettings };
+type PdfExportReply = { files: string[]; bytes: number; ms: number } | { cancelled: true } | { error: string };
+type PdfProgressEvent = { jobId: string; phase: 'load' | 'images' | 'page' | 'finish'; done: number; total: number };
 
 // The core MessagePort cannot cross contextBridge, so it is forwarded with window.postMessage.
 ipcRenderer.on('core-port', (e) => {
@@ -10,8 +15,14 @@ contextBridge.exposeInMainWorld('archa', {
   showOpenDialog: (): Promise<string | null> => ipcRenderer.invoke('dialog:open'),
   showSaveDialog: (suggested: string): Promise<string | null> => ipcRenderer.invoke('dialog:save', suggested),
   showExportDialog: (suggested: string, ext: string): Promise<string | null> => ipcRenderer.invoke('dialog:export', suggested, ext),
-  /** Prints self-contained HTML pages into one PDF, a page each at its own size; resolves to an error message or null. */
-  exportPdf: (args: { pages: Array<{ html: string; width: number; height: number }>; path: string }): Promise<string | null> => ipcRenderer.invoke('export:pdf', args),
+  /** Prints the core's multi-page HTML to PDF with the given quality settings (blueprint RENDERING/05). */
+  exportPdf: (args: PdfExportArgs): Promise<PdfExportReply> => ipcRenderer.invoke('export:pdf', args),
+  cancelPdf: (jobId: string) => ipcRenderer.send('export:pdf-cancel', jobId),
+  onPdfProgress: (cb: (p: PdfProgressEvent) => void) => {
+    const h = (_e: unknown, p: PdfProgressEvent) => cb(p);
+    ipcRenderer.on('export:pdf-progress', h);
+    return () => { ipcRenderer.off('export:pdf-progress', h); };
+  },
   /** JPG of a canvas web page: `wide` at desktop width or the `object` as shown; asks where to save. */
   embedScreenshot: (webContentsId: number, mode: 'wide' | 'object'): Promise<{ path?: string | null; error?: string }> => ipcRenderer.invoke('embed:screenshot', { webContentsId, mode }),
   /** Foreground mask of a 1024×1024 RGB image (background removal); the model downloads on first use. */
@@ -21,6 +32,9 @@ contextBridge.exposeInMainWorld('archa', {
     ipcRenderer.on('model:progress', h);
     return () => { ipcRenderer.off('model:progress', h); };
   },
+  /** Opens an exported file with its default app / selects it in Explorer. */
+  openFile: (path: string): Promise<string> => ipcRenderer.invoke('shell:open-file', path),
+  showInFolder: (path: string): Promise<void> => ipcRenderer.invoke('shell:show-item', path),
   pickFolder: (title: string): Promise<string | null> => ipcRenderer.invoke('dialog:folder', title),
   openFolder: (path: string): Promise<string> => ipcRenderer.invoke('shell:open-path', path),
   /** The folder this window works in (project), or null for the public window. */

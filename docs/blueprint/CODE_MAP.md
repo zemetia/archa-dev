@@ -25,7 +25,7 @@ The rest of the blueprint describes the **target**. This section maps the code t
 | `@archa/agents` (adapters, runs) | **Built:** `packages/agents/src/` — `agent-adapters.ts`, `agents.ts` (`ChatRunner`), `accounts.ts`, `keyring.ts`, skills, memory | Wired by `@archa/host` → [CODE_MAP/07](./CODE_MAP/07-agents-mcp.md) |
 | Core host (ARCHITECTURE/01) | **Built:** `@archa/host` (`packages/host/src/`); `apps/desktop/src/core-host/` is Electron glue; headless in `apps/cli/src/headless.ts` | No core.lock / handover yet |
 | `@archa/design-system` | Variables in `packages/schema/src/variables.ts`; components `packages/core/src/components.ts`; library `host/src/stores/library.ts` | No style profiles / themes yet |
-| Code export (`DESIGN_SYSTEM/04`) | `packages/formats/src/export/html.ts`, `tailwind.ts` | PDF: `apps/desktop/src/main/pdf.ts` |
+| Code export (`DESIGN_SYSTEM/04`) | `packages/formats/src/export/html.ts`, `tailwind.ts` | PDF: `apps/desktop/src/main/pdf/` ([RENDERING/05](./RENDERING/05-pdf-export.md)) |
 | `@archa/ui` | `apps/desktop/src/renderer/ui/controls.tsx`, `ui/settings/kit.tsx` | No separate package yet |
 | CanvasKit renderer | Canvas2D: `packages/render/src/draw.ts`, `scene.ts` | Same `drawNode` contract → [RENDERING/01](./RENDERING/01-canvaskit-pipeline.md) |
 | Yoga layout | Own flexbox subset: `packages/core/src/layout.ts` | → [DOCUMENT_MODEL/03](./DOCUMENT_MODEL/03-layout.md) |

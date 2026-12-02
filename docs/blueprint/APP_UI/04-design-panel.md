@@ -48,7 +48,7 @@
 | Effects | Drop shadow, inner shadow, layer blur, background blur (`formatVersion` 3) |
 | Type extras | Embed → Web page URL (adds `https://`); Image → fit (crop / fit / stretch); Path → line cap, join, fill rule |
 | Code | HTML + Tailwind or HTML + CSS via `export.code`; copy to clipboard; the choice persists across selections |
-| Export | PNG / JPG / SVG / PDF, scale 1–4×; `export.save` (raster rendered by the renderer, PDF printed by main `pdf.ts`) → [RENDERING/03](../RENDERING/03-export.md) |
+| Export | PNG / JPG / SVG / PDF (themed `Dropdown`, field variant, with hints), scale 1–4×; `export.save` (raster rendered by the renderer). PDF opens its own inline panel: quality slider, Advanced, estimate, background export → [RENDERING/05](../RENDERING/05-pdf-export.md). With nothing selected the Document panel has an Export PDF section too |
 
 ---
 
