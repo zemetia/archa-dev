@@ -1,0 +1,64 @@
+# Agent Bridge — 08: Reasoning workflow and the step timeline
+
+← [AGENT_BRIDGE.md](../AGENT_BRIDGE.md) | [Blueprint INDEX](../INDEX.md) | [07 — Memory](./07-memory.md)
+
+**Built (2026-12-02).** Code: `protocol/src/reasoning.ts` (sizing, phases, `RevisionGuard`, `groupTurn`, `planState`), `protocol/src/agent-docs.ts` (`DESIGNER_PROMPT` phases), `protocol/src/tools.ts` (`plan`, `STEP_FIELDS`), `agents/src/agent-adapters.ts` (thinking parsers, effort), `agents/src/agents.ts` (per-turn brief, effort, `revision`), `host/src/domains/agent-tools.ts` (cap notice), `renderer/ui/ChatTimeline.tsx`. Plan: [REASONING_AGENT](../../plan/REASONING_AGENT.md). Tests: `protocol/test/reasoning.test.ts`, `agents/test/thinking-stream.test.ts`, `desktop/test/chat-timeline.test.tsx`. Benchmark: `scripts/bench-chat.mjs`.
+
+---
+
+## Phases
+
+Every turn follows Understand → Plan → Build → Check → Report (`PHASES`). The rules live in `DESIGNER_PROMPT`: read the canvas state once, plan structure (grid, spacing and type scales, colour roles, reuse) before placing anything, build in batches, one screenshot-backed check against a fixed checklist, then a reply with what was made, 2-4 key decisions with reasons, and assumptions.
+
+## Task size
+
+The core sizes each request before it starts (`classifyTask(request, { topLevel })`) and picks a `TaskProfile`:
+
+| Size | Effort | Phases | Fix rounds after Check |
+|---|---|---|---|
+| `edit` (small edit) | low | Understand, Build, Report — no `plan`, no extra screenshot | 1 |
+| `section` | medium | all five | 1 |
+| `page` | medium | all five | 2 |
+
+An empty canvas is never an `edit`. The profile reaches the agent as one line under the request (`turnBrief`) and sets the reasoning depth: Claude warm processes get a `control_request` `apply_flag_settings { effortLevel }` before the turn's message, cold Claude runs `--effort`, Codex `-c model_reasoning_effort=…`; agy has no equivalent. `ChatRunEvent.size` tells clients the size.
+
+## Revision cap
+
+`RevisionGuard` (one per turn) counts fix rounds: a build call (`execute`, `place_svg`) after a check (`screenshot`, `compare`, or a call tagged `phase: "check"`). The host's `agent.execute` / `agent.screenshot` / `agent.compare` routes report each call through `ChatRunner.revision(runId, tool, phase)` (`runId` = `ARCHA_RUN_ID`, a cold run or a warm process); past the cap an `execute` reply starts with a notice to stop fixing, call `done` and list what is left. The call itself still runs. Terminal (listen-mode) agents have no run and no cap.
+
+## Step fields and the plan
+
+Every MCP tool takes `why` (one line), `phase` and `step` on top of its own input (`STEP_FIELDS`). `archa mcp` strips them before the tool runs and passes `phase` on to execute and screenshot. The stream parsers copy them from the tool call into `AgentEvent.tool.meta` (`stepMeta`, which drops bad values), and the chat message keeps them (`ChatMessage.why / phase / step`). `plan { steps }` is answered inside `archa mcp`; its steps land on the message as `plan`. A tool row gets `durationMs` when its result arrives.
+
+## Thinking
+
+| Agent | Source | Notes |
+|---|---|---|
+| Claude Code | `stream_event` `content_block_start` (thinking) → `thinking_delta` → `content_block_stop` | Needs `--thinking adaptive --thinking-display summarized` (hidden flags, checked on CLI 2.1.332). Without them every delta is empty |
+| Codex | `item.started` / `item.completed` of type `reasoning` | One block per item |
+| agy | — | Its stream has no reasoning; turns show steps only |
+
+Parsers emit `thinking` (text so far) and `thought` (final text, ms). `ChatRunner` broadcasts `chat.thinking` while a block streams ('' clears) and stores one `role: 'thinking'` message per block (`elapsedMs`). A block with no text still gets a row ("Thought for 6s", not expandable) when it lasted ≥ 1 s — nothing is ever written in its place. Thinking is kept in the conversation file (`<name>-data/chats/`), never in the `.archa`.
+
+## Chat timeline
+
+`ChatPanel` splits a thread into turns (`turnsOf`, by `runId`); `Turn` renders:
+
+| Part | Behaviour |
+|---|---|
+| Plan card | `planState`: steps before the one the latest call serves are ticked; all when the turn ends |
+| Phase groups | `groupTurn`: consecutive steps and thinking rows under their phase (the agent's `phase`, else the tool's usual phase); thinking takes the phase of the step it leads into |
+| Step row | Icon, summary, the agent's `why`, running / failed / duration; input and result collapsed behind it |
+| Thinking | Live: "Thinking…" with a timer, a fixed 72 px window on the latest lines (no layout jump). Done: one folded line "Thought for Ns" |
+| Replies | Markdown; the final one carries the decisions |
+
+Settings → General → **Show thinking** (`archa.showThinking`, per machine, default on) hides thinking rows and the live block; they are still recorded. Autoscroll follows new output only while the thread is scrolled to the bottom.
+
+<!-- backlinks:start — generated by `node scripts/gen-backlinks.mjs`; do not edit by hand -->
+
+---
+
+**Linked from:** [MCP/01](../MCP/01-transports-tools.md)
+
+**Code:** [`apps/desktop/src/renderer/ui/ChatTimeline.tsx`](../../../apps/desktop/src/renderer/ui/ChatTimeline.tsx) · [`apps/desktop/test/chat-timeline.test.tsx`](../../../apps/desktop/test/chat-timeline.test.tsx) · [`packages/agents/src/agent-adapters.ts`](../../../packages/agents/src/agent-adapters.ts) · [`packages/agents/src/agents.ts`](../../../packages/agents/src/agents.ts) · [`packages/agents/test/thinking-stream.test.ts`](../../../packages/agents/test/thinking-stream.test.ts) · [`packages/host/src/domains/agent-tools.ts`](../../../packages/host/src/domains/agent-tools.ts) · [`packages/protocol/src/index.ts`](../../../packages/protocol/src/index.ts) · [`packages/protocol/src/reasoning.ts`](../../../packages/protocol/src/reasoning.ts) · [`packages/protocol/src/rpc.ts`](../../../packages/protocol/src/rpc.ts) · [`packages/protocol/src/tools.ts`](../../../packages/protocol/src/tools.ts) · [`packages/protocol/test/reasoning.test.ts`](../../../packages/protocol/test/reasoning.test.ts) · [`scripts/bench-chat.mjs`](../../../scripts/bench-chat.mjs)
+<!-- backlinks:end -->

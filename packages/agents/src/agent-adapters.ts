@@ -1,7 +1,7 @@
 import { spawn } from 'node:child_process';
 import { existsSync, } from 'node:fs';
 import { delimiter, dirname, join } from 'node:path';
-import { agyToolList, CORE_GUIDES, DESIGNER_PROMPT, EXECUTE_API_DOC, GUIDE_INDEX, TOOL_NAMES, toolSummary, type ModelOption } from '@archa/protocol';
+import { agyToolList, CORE_GUIDES, DESIGNER_PROMPT, EXECUTE_API_DOC, GUIDE_INDEX, PHASES, TOOL_NAMES, toolSummary, type Effort, type ModelOption, type Phase } from '@archa/protocol';
 import { agyErrorHint } from './agy-tool-schemas';
 import { hostToolPaths, anyObject, readJson as readJsonFile } from '@archa/protocol/node';
 
@@ -25,6 +25,8 @@ export type BuildInput = {
   /** Settings → Skills were mirrored into the run cwd (needs the Skill tool). */
   skills?: boolean;
   images?: Attachment[];
+  /** Reasoning depth for this run, scaled to the request's size (blueprint AGENT_BRIDGE/08). */
+  effort?: Effort;
 };
 /** A chat image saved in the thread folder; `data` is its base64 for CLIs that take images inline. */
 export type Attachment = { path: string; mime: string; data: string };
@@ -41,21 +43,29 @@ export type WarmMode = {
   message: (text: string, ctx: { first: boolean; resumed: boolean; images?: Attachment[] }) => string;
   /** Stops the running turn but keeps the process (and its session) alive. */
   interrupt?: () => string;
+  /** A control line that sets the reasoning depth for the next turn (written before its message). */
+  effort?: (effort: Effort) => string;
 };
 
 /** What a stream line means for the chat. `delta` is in-progress text; `text` is a finished message. */
 export type AgentEvent =
   | { kind: 'session'; id: string }
   | { kind: 'delta'; text: string }
+  /** Reasoning streaming in (the whole block so far); `thought` closes the block with how long it took. */
+  | { kind: 'thinking'; text: string }
+  | { kind: 'thought'; text: string; ms: number }
   | { kind: 'text'; text: string }
   /** A tool call: a one-line summary, the full input (`detail`) and an id to pair its result with. */
-  | { kind: 'tool'; text: string; detail?: string; callId?: string }
+  | { kind: 'tool'; text: string; detail?: string; callId?: string; meta?: StepMeta }
   /** What a tool call returned (text only, clipped), for the chat's expandable tool rows. */
   | { kind: 'result'; callId: string; text: string; failed: boolean }
   | { kind: 'error'; text: string }
   | { kind: 'final'; text: string }
   /** End of one turn in a warm process; `costUsd` is the session total so far when the CLI reports it. */
   | { kind: 'turn'; ok: boolean; costUsd?: number };
+
+/** What the agent said about a call (STEP_FIELDS) plus the plan a `plan` call set: feeds the chat timeline. */
+export type StepMeta = { why?: string; phase?: Phase; step?: number; plan?: string[] };
 
 export interface StreamParser { line(line: string): AgentEvent[] }
 
@@ -185,6 +195,8 @@ async function codexModels(_bin: string | null, env: Record<string, string>) {
 function claudeParser(): StreamParser {
   let live = '';
   let failed = false;
+  // The thinking block being streamed: its content index, text so far and when it started.
+  let think: { index: number; text: string; at: number } | null = null;
   return {
     line(line) {
       const ev = parse(line);
@@ -192,10 +204,20 @@ function claudeParser(): StreamParser {
       const out: AgentEvent[] = [];
       if (typeof ev.session_id === 'string') out.push({ kind: 'session', id: ev.session_id });
       if (ev.type === 'stream_event') {
-        const e = ev.event as { type?: string; delta?: { type?: string; text?: string } } | undefined;
+        const e = ev.event as { type?: string; index?: number; content_block?: { type?: string }; delta?: { type?: string; text?: string; thinking?: string } } | undefined;
         if (e?.type === 'content_block_delta' && e.delta?.type === 'text_delta' && e.delta.text) {
           live += e.delta.text;
           out.push({ kind: 'delta', text: live });
+        }
+        // Summarised reasoning (--thinking-display summarized); with "omitted" the deltas are empty and only the timing shows.
+        if (e?.type === 'content_block_start' && e.content_block?.type === 'thinking') think = { index: e.index ?? 0, text: '', at: Date.now() };
+        if (e?.type === 'content_block_delta' && e.delta?.type === 'thinking_delta' && think && e.delta.thinking) {
+          think.text += e.delta.thinking;
+          out.push({ kind: 'thinking', text: think.text });
+        }
+        if (e?.type === 'content_block_stop' && think && (e.index ?? 0) === think.index) {
+          out.push({ kind: 'thought', text: think.text.trim(), ms: Date.now() - think.at });
+          think = null;
         }
         if (e?.type === 'message_start') live = '';
       } else if (ev.type === 'assistant') {
@@ -279,6 +301,7 @@ function agyParser(): StreamParser {
 
 /** `codex exec --json` */
 function codexParser(): StreamParser {
+  const reasoningAt = new Map<string, number>();
   return {
     line(line) {
       const ev = parse(line);
@@ -286,6 +309,12 @@ function codexParser(): StreamParser {
       const it = (ev.item ?? {}) as Record<string, unknown>;
       if (ev.type === 'thread.started' && typeof ev.thread_id === 'string') return [{ kind: 'session', id: ev.thread_id }];
       if (ev.type === 'item.completed' && it.type === 'agent_message' && typeof it.text === 'string' && it.text.trim()) return [{ kind: 'text', text: it.text }];
+      // Codex reports its reasoning summary as one item; time it from when the item started.
+      if (ev.type === 'item.started' && it.type === 'reasoning' && typeof it.id === 'string') { reasoningAt.set(it.id, Date.now()); return []; }
+      if (ev.type === 'item.completed' && it.type === 'reasoning' && typeof it.text === 'string' && it.text.trim()) {
+        const at = typeof it.id === 'string' ? reasoningAt.get(it.id) : undefined;
+        return [{ kind: 'thought', text: it.text.trim(), ms: at ? Date.now() - at : 0 }];
+      }
       if (ev.type === 'item.started' && it.type === 'mcp_tool_call') return [toolEvent(String(it.tool ?? 'mcp'), it.arguments, typeof it.id === 'string' ? it.id : undefined)];
       if (ev.type === 'item.completed' && it.type === 'mcp_tool_call' && typeof it.id === 'string') {
         const res = it.result as { content?: Array<{ text?: string }> } | undefined;
@@ -325,7 +354,18 @@ function toolEvent(name: string, input: unknown, callId?: string): AgentEvent {
   const i = (input ?? {}) as Record<string, unknown>;
   if (name.replace(/^mcp__archadev__/, '') === 'say' && typeof i.text === 'string' && i.text.trim()) return { kind: 'text', text: i.text.trim() };
   const detail = toolDetail(input);
-  return { kind: 'tool', text: toolSummary(name, input), ...(detail ? { detail } : {}), ...(callId ? { callId } : {}) };
+  const meta = stepMeta(i);
+  return { kind: 'tool', text: toolSummary(name, input), ...(detail ? { detail } : {}), ...(callId ? { callId } : {}), ...(meta ? { meta } : {}) };
+}
+
+/** The step fields of a call's input (unchecked: the agent wrote them), cleaned for the timeline. */
+export function stepMeta(i: Record<string, unknown>): StepMeta | undefined {
+  const m: StepMeta = {};
+  if (typeof i.why === 'string' && i.why.trim()) m.why = i.why.replace(/\s+/g, ' ').trim().slice(0, 160);
+  if (typeof i.phase === 'string' && (PHASES as readonly string[]).includes(i.phase)) m.phase = i.phase as Phase;
+  if (typeof i.step === 'number' && Number.isInteger(i.step) && i.step >= 1 && i.step <= 8) m.step = i.step;
+  if (Array.isArray(i.steps) && i.steps.every((x) => typeof x === 'string')) m.plan = (i.steps as string[]).slice(0, 8).map((x) => x.slice(0, 120));
+  return Object.keys(m).length ? m : undefined;
 }
 
 /** Longest tool input / result kept for the chat's expandable rows. */
@@ -376,7 +416,13 @@ ${CORE_GUIDES}
 Other guides (read_guide tool):
 ${GUIDE_INDEX}`;
 
-const claudeArgs = ({ mcpConfigFile, model, sessionId, extraServers = [], skills }: Omit<BuildInput, 'prompt'>) => [
+/*
+ * Thinking: in -p mode Claude Code streams thinking blocks with empty text unless the display is
+ * "summarized" (hidden CLI flags, checked on 2.1.332). Adaptive: the model decides how much to think.
+ */
+const claudeArgs = ({ mcpConfigFile, model, sessionId, extraServers = [], skills, effort }: Omit<BuildInput, 'prompt'>) => [
+  '--thinking', 'adaptive', '--thinking-display', 'summarized',
+  ...(effort ? ['--effort', effort] : []),
   '--setting-sources', 'project,local',
   '--mcp-config', mcpConfigFile, '--strict-mcp-config',
   '--allowedTools', [...MCP_TOOLS.map((t) => `mcp__archadev__${t}`), ...extraServers.map((n) => `mcp__${n}`), ...(skills ? ['Skill'] : [])].join(','),
@@ -407,6 +453,8 @@ export const ADAPTERS: Adapter[] = [
         message: { role: 'user', content: [...images.map((i) => ({ type: 'image', source: { type: 'base64', media_type: i.mime, data: i.data } })), { type: 'text', text }] },
       }),
       interrupt: () => JSON.stringify({ type: 'control_request', request_id: `int-${Date.now()}`, request: { subtype: 'interrupt' } }),
+      // Per-turn reasoning depth without restarting the process (the same setting as --effort).
+      effort: (effort) => JSON.stringify({ type: 'control_request', request_id: `eff-${Date.now()}`, request: { subtype: 'apply_flag_settings', settings: { effortLevel: effort } } }),
     },
     parser: claudeParser,
     models: claudeModels,
@@ -449,7 +497,7 @@ export const ADAPTERS: Adapter[] = [
     id: 'codex',
     label: 'Codex',
     bin: 'codex',
-    build: ({ prompt, mcp, model, sessionId, images = [] }) => {
+    build: ({ prompt, mcp, model, sessionId, images = [], effort }) => {
       const flags = [
         '--json', '--full-auto', '--skip-git-repo-check',
         '-c', `mcp_servers.archadev.command=${toml(mcp.command)}`,
@@ -458,6 +506,7 @@ export const ADAPTERS: Adapter[] = [
         // wait_workers (orchestrate mode) blocks for minutes; codex gives an MCP call 60 s by default.
         '-c', 'mcp_servers.archadev.tool_timeout_sec=660',
         ...(model ? ['--model', model] : []),
+        ...(effort ? ['-c', `model_reasoning_effort=${toml(effort)}`] : []),
         // `=` form: the flag takes several values and must not swallow the `resume` subcommand.
         ...(images.length ? [`--image=${images.map((i) => i.path).join(',')}`] : []),
       ];

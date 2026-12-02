@@ -29,7 +29,7 @@ export const GUIDES: Record<GuideTopic, { title: string; when: string; body: str
 4. Fill one section per execute call (a nav, a hero, a card grid). Big snippets are fine; one call that builds a whole section beats five small ones.
 5. Every reply shows a screenshot of what you built. Look at it, read "Issues", fix in place with update(); never delete and rebuild.
 6. Repeated pieces (button, card, row, nav item): build once, makeComponent(), then instance().
-7. Finish with one sweep over each frame (find(...) for text with no fill, clipped nodes, odd spacing), then a 2-3 line summary.`,
+7. Finish with one sweep over each frame (find(...) for text with no fill, clipped nodes, odd spacing), then the report (what you made, key decisions and why).`,
   },
   layout: {
     title: 'Layout vocabulary',

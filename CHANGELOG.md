@@ -2,6 +2,16 @@
 
 All notable changes to this project are documented in this file, following [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [Unreleased]
+
+### Agents
+- **The chat shows the agent's thinking.** Claude's own (summarised) reasoning streams under "Thinking…" while it works and folds into one line, "Thought for 6s", that opens again on click. Codex reasoning shows the same way. Nothing is invented: a step whose thinking the model does not share shows only its duration. Settings → General → **Show thinking** hides it. Thinking is kept with the conversation, never in the design file.
+- **Step timeline**: every action is a compact row with its icon, a one-line reason from the agent, running / failed status and duration, grouped under the phase it belongs to (Understand, Plan, Build, Check, Report). Code and results stay folded.
+- **Plan card**: for a new section or page the agent sets 3-6 steps first; they tick off as it builds.
+- **Thinks in phases**: understand the canvas, plan the structure (grid, spacing and type scales, colour roles, reuse), build in batches, one checklist-based check, then a reply with the 2-4 key design decisions and why.
+- **Scales to the request**: small edits think less and skip the plan; sections and pages plan first. Fix rounds after the check are capped (1, or 2 for a full page); past the cap the agent reports what is left instead of looping.
+- The chat stops following new output while you scroll up to read.
+
 ## [1.8.0] - 2026-11-28
 
 ### Projects and files

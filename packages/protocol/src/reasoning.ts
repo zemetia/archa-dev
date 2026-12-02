@@ -1,0 +1,149 @@
+import type { ChatMessage } from './index';
+
+/* ----------------------------------------------------------------------------
+ * Reasoning workflow of the chat agent (blueprint AGENT_BRIDGE/08, plan REASONING_AGENT).
+ * Pure helpers shared by the core (task sizing, revision cap) and the chat panel (phase groups,
+ * plan card). No I/O here: everything is unit-tested in test/reasoning.test.ts.
+ * ------------------------------------------------------------------------- */
+
+/** The five phases the agent works through; small edits skip Plan and keep Check light. */
+export const PHASES = ['understand', 'plan', 'build', 'check', 'report'] as const;
+export type Phase = (typeof PHASES)[number];
+export const PHASE_LABEL: Record<Phase, string> = { understand: 'Understand', plan: 'Plan', build: 'Build', check: 'Check', report: 'Report' };
+
+export type TaskSize = 'edit' | 'section' | 'page';
+export type Effort = 'low' | 'medium' | 'high';
+export type TaskProfile = {
+  size: TaskSize;
+  label: string;
+  /** Reasoning depth for the turn (CLI `--effort` / per-turn setting). */
+  effort: Effort;
+  /** Revision loops allowed after Check before the agent must report what is left. */
+  revisions: number;
+  phases: readonly Phase[];
+};
+
+export const TASK_PROFILES: Record<TaskSize, TaskProfile> = {
+  edit: { size: 'edit', label: 'small edit', effort: 'low', revisions: 1, phases: ['understand', 'build', 'report'] },
+  section: { size: 'section', label: 'new section', effort: 'medium', revisions: 1, phases: PHASES },
+  page: { size: 'page', label: 'full page', effort: 'medium', revisions: 2, phases: PHASES },
+};
+
+const PAGE = /\b(landing|website|web ?site|home ?page|full page|whole page|web ?app|app|dashboard|screens|flow|onboarding|portfolio|halaman|situs)\b/i;
+const SECTION = /\b(section|sections|hero|footer|header|navbar|nav|pricing|faq|testimonials?|features?|form|table|modal|card|cards|grid|gallery|banner|cta|bagian|seksi)\b/i;
+const ADD = /\b(add|create|insert|build|design|make (a|an)|tambah(kan)?|buat(kan)?)\b/i;
+const EDIT = /\b(make|change|move|resize|rename|recolou?r|align|fix|swap|replace|bigger|smaller|larger|wider|narrower|bolder|darker|lighter|increase|decrease|adjust|tweak|update|set|color|colour|font|spacing|padding|ubah|ganti|perbesar|perkecil|geser|warna)\b/i;
+
+/**
+ * How big a request is, so reasoning depth, phases and the revision cap scale with it.
+ * `topLevel` = top-level nodes already on the canvas (an empty canvas never gets a small edit).
+ */
+export function classifyTask(request: string, ctx: { topLevel: number }): TaskSize {
+  const text = request.replace(/\s+/g, ' ').trim();
+  const adds = ADD.test(text) && !/^\s*(make|change)\b/i.test(text);
+  if (ctx.topLevel === 0) return SECTION.test(text) && !PAGE.test(text) ? 'section' : 'page';
+  if (!adds && EDIT.test(text) && text.length <= 240) return 'edit';
+  if (adds && SECTION.test(text)) return 'section';
+  if (PAGE.test(text)) return 'page';
+  return text.length <= 120 && EDIT.test(text) ? 'edit' : 'section';
+}
+
+/** The per-turn brief the agent gets with the request: size, phases, revision cap. */
+export function turnBrief(p: TaskProfile): string {
+  const phases = p.phases.map((ph) => PHASE_LABEL[ph]).join(' → ');
+  const extra = p.size === 'edit'
+    ? 'Small edit: find the target in the canvas state (one inspect only if you must), make every change in ONE execute, then done. No plan tool, no extra screenshot — the execute reply already shows the result. Change only what was asked.'
+    : `Send plan { steps } (${p.size === 'page' ? '4-6' : '3-4'} short steps) in the same message as your first build call — no separate round-trip — and tag each call with the step it serves.`;
+  return `Task size: ${p.label} → phases ${phases}. ${extra} Revision cap: at most ${p.revisions} fix call${p.revisions === 1 ? '' : 's'} after Check (put every fix into one call); then report what is left instead of looping.`;
+}
+
+const TOOL_PHASE: Record<string, Phase> = {
+  get_state: 'understand', inspect: 'understand', read_guide: 'understand', read_skill: 'understand', recall: 'understand',
+  list_documents: 'understand', open_document: 'understand', browser: 'understand', reference: 'understand',
+  plan: 'plan',
+  execute: 'build', place_svg: 'build', place_image: 'build', new_document: 'build', delegate: 'build', wait_workers: 'build', tell_worker: 'build',
+  screenshot: 'check', compare: 'check', export_svg: 'check',
+  done: 'report', remember: 'report', forget: 'report', save_document: 'report',
+};
+
+/** The tool name of a chat tool row ("execute · hero · 12 lines" → "execute"). */
+export const toolOf = (text: string) => text.split(' · ')[0]!.trim().replace(/^mcp__archadev__/, '');
+
+/** A call's phase: what the agent said it was doing, else what the tool usually means. */
+export function phaseOf(tool: string, said?: string): Phase {
+  if (said && (PHASES as readonly string[]).includes(said)) return said as Phase;
+  return TOOL_PHASE[tool] ?? 'build';
+}
+
+/**
+ * Counts revision loops in one turn: a build call (execute / place_svg) that follows a check
+ * (screenshot, compare, or a call the agent tagged "check") starts one. Past the cap, every further
+ * build call gets a notice telling the agent to stop fixing and report what is left.
+ */
+export class RevisionGuard {
+  loops = 0;
+  private checked = false;
+  private builds = 0;
+  constructor(readonly cap: number) {}
+
+  call(tool: string, said?: string): string | undefined {
+    const phase = phaseOf(tool, said);
+    if (tool === 'screenshot' || tool === 'compare') { this.checked = true; return undefined; }
+    if (tool !== 'execute' && tool !== 'place_svg') return undefined;
+    this.builds++;
+    const revision = this.builds > 1 && (this.checked || phase === 'check');
+    this.checked = false;
+    if (!revision) return undefined;
+    this.loops++;
+    if (this.loops <= this.cap) return undefined;
+    return `Revision cap reached (${this.cap} fix call${this.cap === 1 ? '' : 's'} for this task). Do not keep fixing: call done and list the remaining issues in your report.`;
+  }
+}
+
+/* ------------------------------ chat timeline ------------------------------ */
+
+/** A step row of the timeline: one tool call or one thinking block. */
+export type StepItem = ChatMessage & { phase: Phase };
+export type TurnBlock = { kind: 'phase'; phase: Phase; items: StepItem[] } | { kind: 'message'; message: ChatMessage };
+
+/**
+ * One turn's messages as the chat shows them: consecutive tool calls and thinking blocks grouped under
+ * their phase; replies, statuses and errors stay on their own. Thinking takes the phase of the step it
+ * leads into (else the previous one, else Understand).
+ */
+export function groupTurn(messages: ChatMessage[]): TurnBlock[] {
+  const out: TurnBlock[] = [];
+  const phases: Array<Phase | null> = messages.map((m) => (m.role === 'tool' ? phaseOf(toolOf(m.text), m.phase) : null));
+  let last: Phase = 'understand';
+  messages.forEach((m, i) => {
+    if (m.role !== 'tool' && m.role !== 'thinking') { out.push({ kind: 'message', message: m }); return; }
+    let phase = phases[i];
+    if (!phase) {
+      // Thinking: the next tool call in the same run of steps, else where the agent already was.
+      for (let j = i + 1; j < messages.length && (messages[j]!.role === 'tool' || messages[j]!.role === 'thinking'); j++) if (phases[j]) { phase = phases[j]!; break; }
+      phase ??= last;
+    }
+    last = phase;
+    const prev = out.at(-1);
+    if (prev?.kind === 'phase' && prev.phase === phase) prev.items.push({ ...m, phase });
+    else out.push({ kind: 'phase', phase, items: [{ ...m, phase }] });
+  });
+  return out;
+}
+
+export type PlanState = { items: string[]; done: number; current: number };
+
+/**
+ * The plan card of a turn: the last `plan` call's steps. Steps before the one the latest call works on
+ * are done; all of them once the turn has finished.
+ */
+export function planState(messages: ChatMessage[], finished: boolean): PlanState | null {
+  let at = -1;
+  for (let i = messages.length - 1; i >= 0; i--) if (messages[i]!.role === 'tool' && messages[i]!.plan?.length) { at = i; break; }
+  if (at < 0) return null;
+  const items = messages[at]!.plan!;
+  let current = 0;
+  for (const m of messages.slice(at + 1)) if (m.role === 'tool' && typeof m.step === 'number') current = Math.max(current, Math.min(items.length, m.step) - 1);
+  if (finished) return { items, done: items.length, current: items.length };
+  return { items, done: current, current };
+}

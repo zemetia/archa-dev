@@ -2,7 +2,7 @@ import { spawn, type ChildProcess } from 'node:child_process';
 import { cpSync, existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { newId } from '@archa/schema';
-import { formatElapsed, GUIDES, guidesFor, guideText, ORCHESTRATOR_PROMPT, threadOf, workerBrief, type ChatImage, type ChatMessage, type CoreEvents, type EventName, type ChatMode, type ChatQueued, type ChatRunEvent, type ModelOption, type OrchestraMeta, type OrchestraReport, type OrchestraTask, type OrchestraWorker } from '@archa/protocol';
+import { classifyTask, formatElapsed, GUIDES, guidesFor, guideText, ORCHESTRATOR_PROMPT, RevisionGuard, TASK_PROFILES, threadOf, turnBrief, workerBrief, type Phase, type TaskProfile, type ChatImage, type ChatMessage, type CoreEvents, type EventName, type ChatMode, type ChatQueued, type ChatRunEvent, type ModelOption, type OrchestraMeta, type OrchestraReport, type OrchestraTask, type OrchestraWorker } from '@archa/protocol';
 import { paths, anyObject, readJson, writeJsonAtomic, dataDirFor } from '@archa/protocol/node';
 import type { DocumentSession } from '@archa/core';
 import { ADAPTERS, type Adapter, type AgentEvent, type Attachment, type McpCommand, type StreamParser } from './agent-adapters';
@@ -41,7 +41,13 @@ export interface ChatHost {
 /** The agent stores a chat run reads: logins, skills, memory and the person's own MCP servers. */
 export type ChatServices = { accounts: AccountManager; skills: SkillManager; memory: MemoryStore; mcpServers: McpServerManager };
 
-type Run = { id: string; docId: string; threadId: string; agent: string; persona: string; prompt: string; child: ChildProcess | null; stopped: boolean; replied: boolean; failed: boolean; startedAt: number; fromLead: boolean };
+type Run = {
+  id: string; docId: string; threadId: string; agent: string; persona: string; prompt: string; child: ChildProcess | null; stopped: boolean; replied: boolean; failed: boolean; startedAt: number; fromLead: boolean;
+  /** How big the request is (blueprint AGENT_BRIDGE/08): reasoning depth, phases, revision cap. */
+  profile: TaskProfile; guard: RevisionGuard;
+  /** The thinking block streaming right now (for chat.thinking), if any. */
+  thinkingAt?: number;
+};
 /** brief: what the agent gets instead of `prompt` (a worker's team brief); fromLead: the turn was started by its orchestrate lead. */
 type SendOptions = { now?: boolean; focus?: string[]; images?: ChatImage[]; mode?: ChatMode; brief?: string; fromLead?: boolean };
 type Queued = { docId: string; agentId: string; prompt: string; model?: string; account?: string; focus?: string[]; images?: ChatImage[]; brief?: string; fromLead?: boolean; id?: string; ts?: number };
@@ -114,12 +120,21 @@ export class ChatRunner {
     return r ? { persona: r.persona, threadId: r.threadId, agent: r.agent } : null;
   }
 
+  /**
+   * The revision guard of the turn a tool call belongs to (`runId` = ARCHA_RUN_ID: a cold run's id or a
+   * warm process id). Returns a notice for the agent once the turn passed its fix-round cap.
+   */
+  revision(runId: string, tool: string, phase?: Phase): string | undefined {
+    const run = this.runs.get(runId) ?? [...this.warm.values()].find((w) => w.id === runId)?.turn;
+    return run?.guard.call(tool, phase);
+  }
+
   active(): ChatRunEvent[] {
     return [...this.runs.values()].map((r) => this.runEvent(r, 'running'));
   }
 
   private runEvent(r: Run, status: ChatRunEvent['status']): ChatRunEvent {
-    return { runId: r.id, docId: r.docId, threadId: r.threadId, agent: r.agent, persona: r.persona, status, startedAt: r.startedAt };
+    return { runId: r.id, docId: r.docId, threadId: r.threadId, agent: r.agent, persona: r.persona, status, startedAt: r.startedAt, size: r.profile.size };
   }
 
   /** A thread keeps its name across turns; a new one gets a name no other session on the doc uses. */
@@ -161,7 +176,7 @@ export class ChatRunner {
     } catch { /* resume is best-effort */ }
   }
 
-  private emit(run: Pick<Run, 'docId' | 'id' | 'threadId' | 'agent' | 'persona'>, role: ChatMessage['role'], text: string, images?: ChatImage[], extra?: Pick<ChatMessage, 'detail' | 'callId' | 'elapsedMs'>) {
+  private emit(run: Pick<Run, 'docId' | 'id' | 'threadId' | 'agent' | 'persona'>, role: ChatMessage['role'], text: string, images?: ChatImage[], extra?: Pick<ChatMessage, 'detail' | 'callId' | 'elapsedMs' | 'why' | 'phase' | 'step' | 'plan'>) {
     const m: ChatMessage = { id: newId(), docId: run.docId, runId: run.id, threadId: run.threadId, role, agent: run.agent, persona: run.persona, text, ts: Date.now(), ...extra };
     // Thumbnails become files in the thread's attachments; the message keeps `asset:` references only.
     if (images?.length) m.images = images.map((i) => this.store.saveImage(run.docId, run.threadId, '', i.thumb)?.ref ?? i.thumb);
@@ -176,7 +191,7 @@ export class ChatRunner {
     const list = this.list(run.docId);
     const i = list.findLastIndex((m) => m.runId === run.id && m.callId === callId);
     if (i < 0) return;
-    const m: ChatMessage = { ...list[i]!, result, ...(failed ? { failed } : {}) };
+    const m: ChatMessage = { ...list[i]!, result, ...(failed ? { failed } : {}), durationMs: Math.max(0, Date.now() - list[i]!.ts) };
     this.store.append(run.docId, m);
     this.host.broadcast('chat.message', m);
   }
@@ -248,8 +263,12 @@ export class ChatRunner {
     // Memory (blueprint AGENT_BRIDGE/07): what earlier chats asked to keep rides on the first turn of a thread.
     const memory = firstTurn ? this.svc.memory.forPrompt(docId) : '';
     const memoryBlock = memory ? `\n\n---\n${memory}` : '';
-    const fullPrompt = `${lead ? `${ORCHESTRATOR_PROMPT}\n\n---\nRequest:\n` : ''}${request}${focusLine}${imageLine}${skillLine}${skillIndex}${memoryBlock}\n\n---\nCurrent canvas state (fresh, no need to call get_state first):\n${this.host.describe(session)}${guides ? `\n\n---\nGuides for this task:\n${guides}` : ''}`;
-    const run: Run = { id: runId, docId, threadId, agent: agentId, persona: this.personaFor(docId, threadId), prompt: request, child: null, stopped: false, replied: false, failed: false, startedAt: Date.now(), fromLead: !!q.fromLead };
+    // Reasoning scales with the request (blueprint AGENT_BRIDGE/08): a small edit thinks less and skips Plan.
+    const root = session.doc.get(session.doc.pages[0]!.rootId) as { children?: string[] } | undefined;
+    const profile = TASK_PROFILES[classifyTask(asked, { topLevel: root?.children?.length ?? 0 })];
+    const brief = lead ? '' : `\n\n${turnBrief(profile)}`;
+    const fullPrompt = `${lead ? `${ORCHESTRATOR_PROMPT}\n\n---\nRequest:\n` : ''}${request}${brief}${focusLine}${imageLine}${skillLine}${skillIndex}${memoryBlock}\n\n---\nCurrent canvas state (fresh, no need to call get_state first):\n${this.host.describe(session)}${guides ? `\n\n---\nGuides for this task:\n${guides}` : ''}`;
+    const run: Run = { id: runId, docId, threadId, agent: agentId, persona: this.personaFor(docId, threadId), prompt: request, child: null, stopped: false, replied: false, failed: false, startedAt: Date.now(), fromLead: !!q.fromLead, profile, guard: new RevisionGuard(profile.revisions) };
     this.runs.set(runId, run);
     if (!echoed) this.emit(run, 'user', prompt, q.images);
     if (login.label) this.emit(run, 'status', `Running as ${login.label}`);
@@ -263,6 +282,7 @@ export class ChatRunner {
         w.turn = run;
         w.lastUsed = Date.now();
         run.child = w.child;
+        if (adapter.warm!.effort) w.child.stdin?.write(`${adapter.warm!.effort(profile.effort)}\n`);
         w.child.stdin?.write(`${adapter.warm!.message(fullPrompt, { first: w.turns === 0, resumed: w.resumed, images })}\n`);
         w.turns++;
       }, (e: Error) => { run.failed = true; this.emit(run, 'error', e.message); this.finishRun(run, 'failed'); });
@@ -403,6 +423,7 @@ export class ChatRunner {
     if (!this.runs.has(run.id)) return;
     this.runs.delete(run.id);
     this.host.broadcast('chat.delta', { docId: run.docId, runId: run.id, threadId: run.threadId, agent: run.agent, text: '' });
+    if (run.thinkingAt) this.host.broadcast('chat.thinking', { docId: run.docId, runId: run.id, threadId: run.threadId, agent: run.agent, text: '', startedAt: 0 });
     if (status === 'finished' && !run.replied) this.emit(run, 'status', 'Finished without a reply');
     if (status === 'stopped' && !run.replied) this.interrupted.set(run.threadId, run.prompt);
     const elapsedMs = Date.now() - run.startedAt;
@@ -587,7 +608,7 @@ export class ChatRunner {
         this.finishRun(run, 'stopped');
         return;
       }
-      const built = adapter.build({ prompt: fullPrompt, mcp, mcpConfigFile, model, sessionId, extraServers: Object.keys(extra), skills, images });
+      const built = adapter.build({ prompt: fullPrompt, mcp, mcpConfigFile, model, sessionId, extraServers: Object.keys(extra), skills, images, effort: run.profile.effort });
       const child = spawn(cli.bin, [...cli.pre, ...built.args], {
         cwd: cfgDir, shell: false, windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'],
         env: { ...process.env, ...login.env, ARCHA_RUN_ID: runId, ARCHA_DOC_ID: docId, NO_COLOR: '1', MCP_TOOL_TIMEOUT: MCP_TIMEOUT_MS },
@@ -631,7 +652,16 @@ export class ChatRunner {
     if (ev.kind === 'session') this.rememberSession(sessionKey, ev.id);
     else if (ev.kind === 'delta') this.host.broadcast('chat.delta', { docId: run.docId, runId: run.id, threadId: run.threadId, agent: run.agent, text: ev.text });
     else if (ev.kind === 'text') { run.replied = true; this.emit(run, 'agent', ev.text); }
-    else if (ev.kind === 'tool') this.emit(run, 'tool', this.named(run.docId, ev.text), undefined, { ...(ev.detail ? { detail: ev.detail } : {}), ...(ev.callId ? { callId: ev.callId } : {}) });
+    else if (ev.kind === 'tool') this.emit(run, 'tool', this.named(run.docId, ev.text), undefined, { ...(ev.detail ? { detail: ev.detail } : {}), ...(ev.callId ? { callId: ev.callId } : {}), ...ev.meta });
+    // Reasoning: streamed live (not stored), then kept as one row per block with how long it took.
+    else if (ev.kind === 'thinking') {
+      run.thinkingAt ??= Date.now();
+      this.host.broadcast('chat.thinking', { docId: run.docId, runId: run.id, threadId: run.threadId, agent: run.agent, text: ev.text, startedAt: run.thinkingAt });
+    } else if (ev.kind === 'thought') {
+      if (run.thinkingAt) this.host.broadcast('chat.thinking', { docId: run.docId, runId: run.id, threadId: run.threadId, agent: run.agent, text: '', startedAt: 0 });
+      run.thinkingAt = undefined;
+      if (ev.text || ev.ms >= 1000) this.emit(run, 'thinking', ev.text, undefined, { elapsedMs: ev.ms });
+    }
     else if (ev.kind === 'result') this.attachResult(run, ev.callId, ev.text, ev.failed);
     // An interrupted turn ends "with an error" by design; that is a stop, not a failure.
     else if (ev.kind === 'error') { if (!run.stopped) { run.failed = true; this.emit(run, 'error', ev.text); } }

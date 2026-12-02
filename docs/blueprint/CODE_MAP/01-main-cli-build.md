@@ -63,6 +63,7 @@ Each row: file → what it does → the blueprint docs that govern it. Links are
 |---|---|---|
 | [`scripts/gen-icon-sets.mjs`](../../../scripts/gen-icon-sets.mjs) | lucide, Tabler, Phosphor, Heroicons, Simple Icons → `packages/icons/data/*.json` (one path per icon) | [DESIGN_SYSTEM/05](../DESIGN_SYSTEM/05-icons-assets.md) |
 | [`scripts/gen-fonts.mjs`](../../../scripts/gen-fonts.mjs) | Bundled OFL fonts (@fontsource) → `renderer/lib/bundled-fonts.ts` + `protocol/src/fonts.ts` | [RENDERING/01](../RENDERING/01-canvaskit-pipeline.md) |
+| [`scripts/bench-chat.mjs`](../../../scripts/bench-chat.mjs) | Chat-agent benchmark: drives a running app over its core socket, three prompts (page, section, edit), first-output / total time, tool calls, revision loops, PNG per result | [AGENT_BRIDGE/08](../AGENT_BRIDGE/08-reasoning.md) |
 | [`scripts/pnpm.mjs`](../../../scripts/pnpm.mjs) | Re-runs the pnpm that started a root script (`npm_execpath`), so `corepack pnpm` works with no global pnpm | [CODE_MAP](../CODE_MAP.md) → Commands |
 | [`scripts/gen-backlinks.mjs`](../../../scripts/gen-backlinks.mjs) | Writes every blueprint doc's Backlinks block; `--check` also reports broken links, unmapped source files, dangling `blueprint X/NN` comments, files over 150 lines | [CODE_MAP](../CODE_MAP.md), [KNOWLEDGE](../KNOWLEDGE.md) |
 

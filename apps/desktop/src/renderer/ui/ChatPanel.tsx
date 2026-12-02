@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { ArrowLeft, ArrowUp, BookOpen, Camera, Check, ChevronRight, Code2, Copy, Crosshair, FileText, Globe, History, ImagePlus, Layers, Loader2, MessageSquare, Network, ScanSearch, Settings, Shapes, Sparkles, Square, SquarePen, Timer, UserRound, Wrench, X, Zap } from 'lucide-react';
-import { chatThreads, formatElapsed, GUIDES, threadOf, type ChatImage, type ChatMessage, type ChatMode, type ModelOption } from '@archa/protocol';
-import { loadSkills, runOfThread, select, toast, useStore } from '../lib/store';
+import { ArrowLeft, ArrowUp, Copy, Crosshair, FileText, History, ImagePlus, Loader2, MessageSquare, Network, Settings, Sparkles, Square, SquarePen, Timer, UserRound, X, Zap } from 'lucide-react';
+import { chatThreads, formatElapsed, GUIDES, threadOf, type ChatImage, type ChatMode, type ModelOption } from '@archa/protocol';
+import { loadSkills, runOfThread, toast, useStore } from '../lib/store';
 import { imageFiles, MAX_CHAT_IMAGES, toChatImage } from '../lib/chatImages';
 import { assetUrl } from '../lib/asset-urls';
 import { personaBg } from './persona';
@@ -10,8 +10,7 @@ import { Dropdown, type DropdownOption } from './Dropdown';
 import { BrandMark, type Brand } from './settings/Logo';
 import { Markdown } from './Markdown';
 import { ArchaLogo } from './ArchaLogo';
-import { SvgBlock } from './SvgBlock';
-import { extractSvg, isSvgMarkup } from '@archa/formats';
+import { LiveThinking, StepRow, Turn, turnsOf, type TimelineItem } from './ChatTimeline';
 
 /*
  * Agent-first panel: launch a local agent on this canvas (launch mode) and see what
@@ -46,9 +45,14 @@ export function ChatThread() {
   const thread = useStore((s) => s.chatThread);
   const running = runOfThread(runs, thread);
   const live = useStore((s) => (s.chatThread ? s.chatLive[s.chatThread] ?? null : null));
+  const showThinking = useStore((s) => s.showThinking);
+  const thinking = useStore((s) => (s.chatThread && s.showThinking ? s.chatThinking[s.chatThread] ?? null : null));
   // Other sessions working on this document in parallel; one click switches to their conversation.
   const others = Object.values(runs).filter((r) => r.docId === docId && r.threadId !== thread);
   const end = useRef<HTMLDivElement>(null);
+  const scroller = useRef<HTMLDivElement>(null);
+  // Follow new output only while the person is at the bottom; scrolling up to read stops it.
+  const stick = useRef(true);
   const agentLabel = (id: string) => info?.agents.find((a) => a.id === id)?.label ?? id;
 
   const latest = chat.at(-1);
@@ -65,12 +69,40 @@ export function ChatThread() {
     // Listen-mode agents (connected through `archa mcp` from a terminal) are not threaded: show them with the newest conversation.
     const current = thread === null || (latest && threadOf(latest) === thread);
     const listen = !current ? [] : activity.filter((a) => a.docId === docId && a.author.kind === 'agent' && !a.runId && !chat.some((c) => Math.abs(c.ts - a.ts) < 50))
-      .map((a) => ({ id: a.id, ts: a.ts, role: a.tool === 'say' ? 'agent' as const : 'tool' as const, agent: a.author.id.split(':')[0]!, persona: a.author.name, text: a.tool === 'say' ? a.text : `${a.tool} · ${a.text}`, nodeIds: a.nodeIds }));
+      .map((a): TimelineItem => ({ id: a.id, docId: a.docId, runId: '', ts: a.ts, role: a.tool === 'say' ? 'agent' : 'tool', agent: a.author.id.split(':')[0]!, persona: a.author.name, text: a.tool === 'say' ? a.text : `${a.tool} · ${a.text}`, nodeIds: a.nodeIds }));
     return [...own, ...listen].sort((a, b) => a.ts - b.ts);
   }, [chat, activity, docId, thread, latest]);
 
   // Braces matter: scrollIntoView returns a Promise in Chromium 156+, and an effect must not return it.
-  useEffect(() => { void end.current?.scrollIntoView({ block: 'end' }); }, [items.length, live?.text.length]);
+  useEffect(() => { if (stick.current) void end.current?.scrollIntoView({ block: 'end' }); }, [items, live?.text.length, thinking?.text.length]);
+  // A new conversation starts at the bottom again.
+  useEffect(() => { stick.current = true; }, [thread]);
+  const onScroll = () => {
+    const el = scroller.current;
+    if (el) stick.current = el.scrollHeight - el.scrollTop - el.clientHeight < 48;
+  };
+  const turns = useMemo(() => turnsOf(items), [items]);
+  const renderMessage = (m: TimelineItem) => (
+    <>
+      {m.role === 'user' && (
+        <div className="ml-6 rounded-xl rounded-br-sm bg-accent-soft px-3 py-2 text-[12.5px] leading-relaxed text-fg">
+          {m.images?.length ? (
+            <div className="mb-1.5 flex flex-wrap gap-1.5">
+              {m.images.map((src, i) => <img key={i} src={assetUrl(src, m.docId, 'data')} alt="" className="h-16 max-w-[120px] rounded-md border border-line object-cover" />)}
+            </div>
+          ) : null}
+          <MentionText text={m.text} />
+        </div>
+      )}
+      {m.role === 'agent' && <AgentText agent={m.agent} persona={m.persona} label={agentLabel(m.agent)} text={m.text} />}
+      {m.role === 'tool' && <StepRow m={m} pending={!!running && !!m.callId && m.runId === running.runId && m.result === undefined} />}
+      {m.role === 'status' && m.elapsedMs !== undefined && (
+        <div title={`This turn took ${formatElapsed(m.elapsedMs)}`} className="flex items-center gap-1.5 px-1 text-[11px] tabular-nums text-fg-subtle"><Timer size={11} className="shrink-0" /><span className="truncate">{m.text}</span></div>
+      )}
+      {m.role === 'status' && m.elapsedMs === undefined && <div className="flex items-center gap-1.5 px-1 text-[11px] text-fg-subtle"><UserRound size={11} className="shrink-0" /><span className="truncate">{m.text}</span></div>}
+      {m.role === 'error' && <div className="whitespace-pre-wrap rounded-lg bg-danger/10 px-3 py-2 text-[12px] text-danger">{m.text}</div>}
+    </>
+  );
 
   const mcpLine = info ? `claude mcp add archadev -- ${info.mcpCommand.map((p) => (p.includes(' ') ? `"${p}"` : p)).join(' ')}` : '';
 
@@ -110,7 +142,7 @@ export function ChatThread() {
           ))}
         </div>
       )}
-      <div className="min-h-0 flex-1 select-text space-y-2 overflow-y-auto px-3 pb-3">
+      <div ref={scroller} onScroll={onScroll} className="min-h-0 flex-1 select-text space-y-2 overflow-y-auto px-3 pb-3 [overflow-anchor:none]">
         {items.length === 0 && (
           <div className="space-y-5 px-1 pt-6">
             <div>
@@ -143,29 +175,12 @@ export function ChatThread() {
             <Hint title="Stays on this machine">Everything is local. Save as <span className="font-mono text-fg-muted">.archa</span> with Ctrl+S.</Hint>
           </div>
         )}
-        {items.map((m) => (
-          <div key={m.id}>
-            {m.role === 'user' && (
-              <div className="ml-6 rounded-xl rounded-br-sm bg-accent-soft px-3 py-2 text-[12.5px] leading-relaxed text-fg">
-                {m.images?.length ? (
-                  <div className="mb-1.5 flex flex-wrap gap-1.5">
-                    {m.images.map((src, i) => <img key={i} src={assetUrl(src, m.docId, 'data')} alt="" className="h-16 max-w-[120px] rounded-md border border-line object-cover" />)}
-                  </div>
-                ) : null}
-                <MentionText text={m.text} />
-              </div>
-            )}
-            {m.role === 'agent' && <AgentText agent={m.agent} persona={m.persona} label={agentLabel(m.agent)} text={m.text} />}
-            {m.role === 'tool' && <ToolRow m={m} pending={!!running && 'callId' in m && !!m.callId && m.runId === running.runId && m.result === undefined} />}
-            {m.role === 'status' && m.elapsedMs !== undefined && (
-              <div title={`This turn took ${formatElapsed(m.elapsedMs)}`} className="flex items-center gap-1.5 px-1 text-[11px] tabular-nums text-fg-subtle"><Timer size={11} className="shrink-0" /><span className="truncate">{m.text}</span></div>
-            )}
-            {m.role === 'status' && m.elapsedMs === undefined && <div className="flex items-center gap-1.5 px-1 text-[11px] text-fg-subtle"><UserRound size={11} className="shrink-0" /><span className="truncate">{m.text}</span></div>}
-            {m.role === 'error' && <div className="whitespace-pre-wrap rounded-lg bg-danger/10 px-3 py-2 text-[12px] text-danger">{m.text}</div>}
-          </div>
-        ))}
+        {turns.map((t) => (t.runId
+          ? <div key={t.key} className="space-y-2"><Turn items={t.items} running={running?.runId === t.runId} showThinking={showThinking} render={renderMessage} /></div>
+          : <div key={t.key}>{renderMessage(t.items[0]!)}</div>))}
+        {thinking && running && thinking.runId === running.runId && <LiveThinking text={thinking.text} startedAt={thinking.startedAt} />}
         {live && <AgentText agent={live.agent} persona={persona} label={agentLabel(live.agent)} text={live.text} streaming />}
-        {running && !live && <div className="flex items-center gap-2 px-1 text-[12px] text-agent"><Loader2 size={13} className="animate-spin" />{running.persona} is working on the canvas…<Elapsed since={running.startedAt} /></div>}
+        {running && !live && !thinking && <div className="flex items-center gap-2 px-1 text-[12px] text-agent"><Loader2 size={13} className="animate-spin" />{running.persona} is working on the canvas…<Elapsed since={running.startedAt} /></div>}
         {running && live && <div className="flex items-center gap-1.5 px-1 text-[11px] text-fg-subtle"><Timer size={11} className="shrink-0" />Working<Elapsed since={running.startedAt} /></div>}
         <div ref={end} />
       </div>
@@ -225,68 +240,6 @@ function QueuedMessages({ threadId, persona }: { threadId: string; persona: stri
 function MentionText({ text }: { text: string }) {
   const parts = text.split(/((?:^|\s)\/[a-z0-9][a-z0-9-]*)/gi);
   return parts.map((p, i) => (i % 2 ? <span key={i} className="whitespace-nowrap font-medium text-accent-fg">{p}</span> : p));
-}
-
-const TOOL_ICON: Record<string, typeof Wrench> = {
-  execute: Code2, inspect: ScanSearch, screenshot: Camera, get_state: Layers, read_guide: BookOpen, browser: Globe,
-  export_svg: Code2, place_svg: Shapes, delegate: Network, wait_workers: Network, tell_worker: Network,
-};
-
-/**
- * One tool call the agent made. Collapsed: what it did in one line. Expanded: the full input (the code an
- * execute ran, the node an inspect looked at…) and what the tool returned.
- */
-type ToolItem = Pick<ChatMessage, 'text' | 'detail' | 'result' | 'failed'> & { nodeIds: string[] };
-
-function ToolRow({ m, pending }: { m: ToolItem; pending: boolean }) {
-  const [open, setOpen] = useState(false);
-  const tool = m.text.split(' · ')[0]!.trim();
-  const Icon = TOOL_ICON[tool] ?? Wrench;
-  const expandable = !!(m.detail || m.result);
-  const selectNodes = () => select(m.nodeIds.filter((id) => useStore.getState().doc?.get(id)).slice(0, 50));
-  return (
-    <div className="px-0.5">
-      <button onClick={() => (expandable ? setOpen(!open) : m.nodeIds.length && selectNodes())} aria-expanded={expandable ? open : undefined}
-        title={expandable ? (open ? 'Hide details' : 'Show what this step did') : m.text}
-        className={cn('group flex w-full items-center gap-1.5 rounded-md px-1 py-0.5 text-left text-[11.5px] text-fg-subtle hover:bg-panel-2 hover:text-fg-muted', open && 'text-fg-muted')}>
-        {expandable
-          ? <ChevronRight size={11} className={cn('shrink-0 transition-transform', open && 'rotate-90')} />
-          : <span className="w-[11px] shrink-0" />}
-        <Icon size={11} className={cn('shrink-0', m.failed && 'text-danger')} />
-        <span className="min-w-0 flex-1 truncate">{m.text}</span>
-        {pending && <Loader2 size={10} className="shrink-0 animate-spin" />}
-        {m.failed && <span className="shrink-0 text-[10px] text-danger">failed</span>}
-      </button>
-      {open && (
-        <div className="mb-1 ml-[18px] mt-0.5 space-y-1.5 rounded-lg border border-line bg-panel-2/60 p-1.5">
-          {tool === 'place_svg' && m.detail && isSvgMarkup(m.detail) && extractSvg(m.detail) && <SvgBlock code={extractSvg(m.detail)!} />}
-          {m.detail && <DetailBlock label={tool === 'execute' ? 'Code' : tool === 'place_svg' ? 'SVG' : 'Input'} text={m.detail} />}
-          {m.result !== undefined
-            ? <DetailBlock label={m.failed ? 'Error' : 'Result'} text={m.result} danger={m.failed} />
-            : pending && <div className="flex items-center gap-1.5 px-1 text-[10.5px] text-fg-subtle"><Loader2 size={10} className="animate-spin" />Waiting for the result…</div>}
-          {m.nodeIds.length > 0 && (
-            <button onClick={selectNodes} className="flex h-6 items-center gap-1 rounded-md px-1.5 text-[10.5px] text-fg-muted hover:bg-panel-3 hover:text-fg">
-              <Crosshair size={10} />Select {m.nodeIds.length === 1 ? 'the layer' : `${m.nodeIds.length} layers`}
-            </button>
-          )}
-        </div>
-      )}
-    </div>
-  );
-}
-
-function DetailBlock({ label, text, danger }: { label: string; text: string; danger?: boolean }) {
-  const [copied, setCopied] = useState(false);
-  return (
-    <div>
-      <div className="flex h-5 items-center px-1 text-[10px] font-semibold uppercase tracking-wide text-fg-subtle">
-        <span className="flex-1">{label}</span>
-        <button title="Copy" onClick={() => { void navigator.clipboard.writeText(text); setCopied(true); setTimeout(() => setCopied(false), 1200); }}
-          className="flex h-5 w-5 items-center justify-center rounded hover:bg-panel-3 hover:text-fg">{copied ? <Check size={10} /> : <Copy size={10} />}</button>
-      </div>
-      <pre className={cn('max-h-64 select-text overflow-auto whitespace-pre-wrap break-words rounded-md bg-panel px-2 py-1.5 font-mono text-[10.5px] leading-relaxed', danger ? 'text-danger' : 'text-fg-muted')}>{text}</pre>
-    </div>
-  );
 }
 
 function AgentText({ agent, persona, label, text, streaming }: { agent: string; persona?: string; label: string; text: string; streaming?: boolean }) {

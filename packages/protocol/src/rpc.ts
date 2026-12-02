@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import type { DocumentData, NodeInput, Op } from '@archa/schema';
 import { browserCommandSchema, placeImageSchema, type BrowserReply } from './browser';
+import { PHASES } from './reasoning';
 import type { McpImportCandidate, McpServer, McpTestResult, MemoryEntry, Skill, SkillsOverview } from './settings';
 import type {
   AccountsOverview, ActivityEntry, AgentAccount, AgentClient, AppInfo, ChatMessage, ChatQueued, ChatRunEvent, CompareResult, CompareStats,
@@ -22,6 +23,8 @@ const none = z.custom<void>(() => true);
 /** A document the handler resolves with `session()`: id, `.archa` path or unique name; '' or none = the active one. */
 const docRef = z.string();
 const optDoc = z.string().optional();
+/** The phase the agent tagged a call with (blueprint AGENT_BRIDGE/08): the chat loop counts revision rounds from it. */
+const phaseParam = z.enum(PHASES).optional();
 const threadId = z.string().regex(/^[A-Za-z0-9_-]{1,64}$/);
 const agentId = z.enum(['claude', 'agy', 'codex']);
 /** Ops are checked against opSchema in the handler, which keeps the raw objects (the schema fills defaults). */
@@ -91,8 +94,8 @@ export const RPC = {
   'activity.list': m(z.object({ docId: optDoc, limit: z.number().optional() }), out<ActivityEntry[]>(), 'Activity feed entries'),
   // Agent-facing (MCP relay)
   'agent.state': m(z.object({ docId: optDoc }), out<string>(), 'Text overview of a document'),
-  'agent.execute': m(z.object({ docId: optDoc, code: z.string().optional(), editId: z.string().optional(), edits: z.array(z.object({ find: z.string(), replace: z.string() })).optional() }), out<ExecuteResult>(), 'Run an execute snippet, or patch a failed one'),
-  'agent.screenshot': m(z.object({ docId: optDoc, node: z.string(), scale: z.number().optional(), slices: z.boolean().optional() }), out<Shot>(), 'PNG of a node'),
+  'agent.execute': m(z.object({ docId: optDoc, code: z.string().optional(), editId: z.string().optional(), edits: z.array(z.object({ find: z.string(), replace: z.string() })).optional(), phase: phaseParam }), out<ExecuteResult>(), 'Run an execute snippet, or patch a failed one'),
+  'agent.screenshot': m(z.object({ docId: optDoc, node: z.string(), scale: z.number().optional(), slices: z.boolean().optional(), phase: phaseParam }), out<Shot>(), 'PNG of a node'),
   'agent.exportSvg': m(z.object({ docId: optDoc, node: z.string() }), out<{ svg: string }>(), 'SVG markup of a node'),
   'agent.reference': m(z.object({ docId: optDoc, path: z.string().min(1).max(4096), page: z.number().int().min(1).optional(), images: z.boolean().optional() }), out<{ text: string; json?: string; png?: string }>(), 'Read a PDF page or image mockup into numbers'),
   'agent.compare': m(z.object({

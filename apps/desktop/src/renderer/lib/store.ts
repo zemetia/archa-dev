@@ -57,6 +57,10 @@ type State = {
   chatQueue: Record<string, ChatQueued[]>;
   /** Replies still being written (streamed), by thread. */
   chatLive: Record<string, { runId: string; threadId: string; agent: string; text: string }>;
+  /** Reasoning the model is streaming right now, by thread (never stored in the document). */
+  chatThinking: Record<string, { runId: string; text: string; startedAt: number }>;
+  /** Settings → General → Show thinking; remembered per machine. Off hides thinking rows (they are still kept). */
+  showThinking: boolean;
   /** One cursor per agent session on the active document, by author id (canvas/cursors.ts). */
   cursors: Record<string, AgentCursor>;
   editingText: string | null;
@@ -101,7 +105,7 @@ export const useStore = create<State>(() => ({
   client: null, info: null, project: null, docs: [], settings: null, activeDocId: null, doc: null, rev: 0,
   selection: [], hover: null, tool: 'select', camera: { x: 0, y: 0, zoom: 1 }, leftTab: 'layers', chatThread: null, slidesView: false, orchestraView: null, chatMode: readMode(), library: null,
   leftOpen: readFlag('archa.leftOpen'), rightOpen: readFlag('archa.rightOpen'), chatDraft: '',
-  agents: [], activity: [], chat: [], runs: {}, chatQueue: {}, chatLive: {}, cursors: {}, editingText: null, textEffectsOpen: false, toasts: [], fitRequest: 0,
+  agents: [], activity: [], chat: [], runs: {}, chatQueue: {}, chatLive: {}, chatThinking: {}, showThinking: readFlag('archa.showThinking'), cursors: {}, editingText: null, textEffectsOpen: false, toasts: [], fitRequest: 0,
   settingsOpen: false, settingsPage: 'providers', accounts: null, skills: null, mcpServers: null,
   browserOpen: false, browserWidth: BROWSER_MIN_WIDTH, browser: { tabs: [], activeId: null, agent: null, emulated: null },
   railPanel: null, showComments: true, openComment: null, commentDraft: null, interactEmbed: null,
@@ -119,6 +123,11 @@ export function toggleRailPanel(p: Exclude<RailPanel, null>) {
 
 function readFlag(key: string) {
   try { return localStorage.getItem(key) !== '0'; } catch { return true; }
+}
+
+export function setShowThinking(next: boolean) {
+  useStore.setState({ showThinking: next });
+  try { localStorage.setItem('archa.showThinking', next ? '1' : '0'); } catch { /* storage blocked: keep in-memory state */ }
 }
 
 export function togglePixelGrid() {
@@ -211,7 +220,16 @@ export async function init() {
     // A tool row comes again with its result: replace it in place.
     const at = m.role === 'tool' && m.callId ? get().chat.findLastIndex((c) => c.id === m.id) : -1;
     if (at >= 0) { set((s) => ({ chat: s.chat.map((c, i) => (i === at ? m : c)) })); return; }
-    set((s) => ({ chat: [...s.chat, m], chatLive: m.role === 'agent' && s.chatLive[threadOf(m)]?.runId === m.runId ? omit(s.chatLive, threadOf(m)) : s.chatLive }));
+    set((s) => ({
+      chat: [...s.chat, m],
+      chatLive: m.role === 'agent' && s.chatLive[threadOf(m)]?.runId === m.runId ? omit(s.chatLive, threadOf(m)) : s.chatLive,
+      // A finished thinking row replaces the live block of the same run.
+      chatThinking: m.role === 'thinking' && s.chatThinking[threadOf(m)]?.runId === m.runId ? omit(s.chatThinking, threadOf(m)) : s.chatThinking,
+    }));
+  });
+  client.on('chat.thinking', (d) => {
+    if (d.docId !== get().activeDocId) return;
+    set((s) => ({ chatThinking: d.text ? { ...s.chatThinking, [d.threadId]: { runId: d.runId, text: d.text, startedAt: d.startedAt } } : omit(s.chatThinking, d.threadId) }));
   });
   client.on('chat.delta', (d) => {
     if (d.docId !== get().activeDocId) return;
@@ -224,7 +242,7 @@ export async function init() {
     onChatRun(r.runId, r.status);
     // A run started elsewhere (another window, the CLI) opens its conversation when none is shown.
     if (r.status === 'running') set((s) => ({ runs: { ...s.runs, [r.runId]: r }, chatThread: s.chatThread === null && r.docId === s.activeDocId ? r.threadId : s.chatThread }));
-    else set((s) => ({ runs: omit(s.runs, r.runId) }));
+    else set((s) => ({ runs: omit(s.runs, r.runId), chatThinking: s.chatThinking[r.threadId]?.runId === r.runId ? omit(s.chatThinking, r.threadId) : s.chatThinking }));
   });
   client.on('agent.trail', (t) => {
     if (t.docId !== get().activeDocId) return;

@@ -11,6 +11,7 @@
 | [05 — Skills and MCP servers](./AGENT_BRIDGE/05-skills-mcp.md) | Skill library, external MCP servers, how runs get them, the Settings dialog map |
 | [06 — Orchestrate mode](./AGENT_BRIDGE/06-orchestrate.md) | Lead + worker threads, team tools (`delegate`, `wait_workers`, `tell_worker`), auto report, team view |
 | [07 — Memory](./AGENT_BRIDGE/07-memory.md) | Global and per-document facts agents keep between chats, `remember` / `forget` / `recall`, Settings → Memory |
+| [08 — Reasoning workflow](./AGENT_BRIDGE/08-reasoning.md) | Phases, task size → effort and revision cap, `why`/`phase`/`step` on tool calls, `plan`, real thinking in the chat, the step timeline |
 
 ---
 

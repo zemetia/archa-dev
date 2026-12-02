@@ -1,5 +1,6 @@
 import type { Author, Issue, NodeInput, Op } from '@archa/schema';
 import type { MethodName, Params, Result } from './rpc';
+import type { Phase, TaskSize } from './reasoning';
 
 
 /** An icon the person uploaded: a node tree at its natural size. */
@@ -12,6 +13,7 @@ export * from './fonts';
 export * from './gemini-schema';
 export * from './rpc';
 export * from './tools';
+export * from './reasoning';
 
 /* ----------------------------------------------------------------------------
  * One protocol for every client: renderer (MessagePort), CLI / MCP (socket).
@@ -68,7 +70,8 @@ export type CompareStats = { width: number; height: number; refHeight: number; m
 export type CompareResult = { stats: CompareStats; path?: string; slices?: InlineSlice[]; omitted?: number; png?: string };
 
 export type ExecuteResult =
-  | { ok: true; revision: number; created: Array<{ name: string; id: string }>; changed: Array<{ name: string; id: string }>; output: string[]; screenshots: Shot[]; issues: Issue[] }
+  /** notice: a line from the chat loop the agent must read first (e.g. the revision cap was reached). */
+  | { ok: true; revision: number; created: Array<{ name: string; id: string }>; changed: Array<{ name: string; id: string }>; output: string[]; screenshots: Shot[]; issues: Issue[]; notice?: string }
   | { ok: false; revision: number; statement?: string; reason: string; editId: string };
 
 /* -------------------------------- accounts -------------------------------- */
@@ -111,7 +114,8 @@ export type ChatMessage = {
   runId: string;
   /** Conversation the message belongs to; the agent CLI session resumes per thread. Missing on pre-0.2.1 history. */
   threadId?: string;
-  role: 'user' | 'agent' | 'tool' | 'status' | 'error';
+  /** thinking: the model's own (summarised) reasoning for one step, as the CLI streamed it; never invented. */
+  role: 'user' | 'agent' | 'tool' | 'status' | 'error' | 'thinking';
   agent: string;
   /** Random session name the run works under on the canvas (e.g. "Swift Heron"); one per thread. */
   persona?: string;
@@ -125,9 +129,16 @@ export type ChatMessage = {
   failed?: boolean;
   /** Pairs a tool row with the result the agent CLI reports later. */
   callId?: string;
+  /** Tool rows (blueprint AGENT_BRIDGE/08): the agent's one-line reason, its phase, the plan step it serves, the plan it set. */
+  why?: string;
+  phase?: Phase;
+  step?: number;
+  plan?: string[];
+  /** Tool rows: how long the call took (ms), once its result is in. */
+  durationMs?: number;
   /** Orchestrate mode: set on every message of a lead thread and of its worker threads. */
   orchestra?: OrchestraMeta;
-  /** The status that ends a turn: how long the agent worked on it (ms), shown under its reply. */
+  /** The status that ends a turn, and thinking rows: how long it took (ms). */
   elapsedMs?: number;
   ts: number;
 };
@@ -174,7 +185,8 @@ export function personaColor(name: string): number {
   return Math.abs(h) % PERSONA_COLORS;
 }
 /** startedAt: when the turn began (epoch ms), for the live "working for" timer. */
-export type ChatRunEvent = { runId: string; docId: string; threadId: string; agent: string; persona: string; status: 'running' | 'finished' | 'failed' | 'stopped'; startedAt?: number };
+/** size: how big the core judged the request (reasoning depth, phases and revision cap scale with it). */
+export type ChatRunEvent = { runId: string; docId: string; threadId: string; agent: string; persona: string; status: 'running' | 'finished' | 'failed' | 'stopped'; startedAt?: number; size?: TaskSize };
 
 export interface CoreEvents {
   'doc.applied': AppliedEvent;
@@ -190,6 +202,8 @@ export interface CoreEvents {
   'chat.message': ChatMessage;
   /** Text the agent is still writing (whole text so far); '' clears it. */
   'chat.delta': { docId: string; runId: string; threadId: string; agent: string; text: string };
+  /** Reasoning the model is streaming right now (whole block so far, since `startedAt`); '' clears it. */
+  'chat.thinking': { docId: string; runId: string; threadId: string; agent: string; text: string; startedAt: number };
   'chat.run': ChatRunEvent;
   /** A thread's queue changed (every item, oldest first; empty when nothing waits). */
   'chat.queue': { docId: string; threadId: string; items: ChatQueued[] };

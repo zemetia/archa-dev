@@ -1,0 +1,85 @@
+import { describe, expect, it } from 'vitest';
+import { ADAPTERS, stepMeta, type AgentEvent } from '../src/agent-adapters';
+
+/* Thinking and step metadata in the agent streams (blueprint AGENT_BRIDGE/08). */
+
+const adapter = (id: string) => ADAPTERS.find((a) => a.id === id)!;
+const mcp = { command: 'node', args: ['archa.cjs', 'mcp'], env: {} };
+const feed = (id: string, lines: unknown[]): AgentEvent[] => {
+  const p = adapter(id).parser();
+  return lines.flatMap((l) => p.line(JSON.stringify(l)));
+};
+const se = (event: unknown) => ({ type: 'stream_event', event });
+
+describe('Claude thinking stream', () => {
+  it('streams a summarised thinking block, then closes it with its text and duration', () => {
+    const ev = feed('claude', [
+      se({ type: 'message_start' }),
+      se({ type: 'content_block_start', index: 0, content_block: { type: 'thinking', thinking: '' } }),
+      se({ type: 'content_block_delta', index: 0, delta: { type: 'thinking_delta', thinking: 'The hero sets ' } }),
+      se({ type: 'content_block_delta', index: 0, delta: { type: 'thinking_delta', thinking: 'the type scale.' } }),
+      se({ type: 'content_block_delta', index: 0, delta: { type: 'signature_delta', signature: 'abc' } }),
+      se({ type: 'content_block_stop', index: 0 }),
+      se({ type: 'content_block_start', index: 1, content_block: { type: 'text', text: '' } }),
+      se({ type: 'content_block_delta', index: 1, delta: { type: 'text_delta', text: 'Building' } }),
+      se({ type: 'content_block_stop', index: 1 }),
+    ]);
+    expect(ev.filter((e) => e.kind === 'thinking').map((e) => (e as { text: string }).text)).toEqual(['The hero sets ', 'The hero sets the type scale.']);
+    const thought = ev.find((e) => e.kind === 'thought') as { text: string; ms: number };
+    expect(thought.text).toBe('The hero sets the type scale.');
+    expect(thought.ms).toBeGreaterThanOrEqual(0);
+    // Text after the block still streams as the reply; the text block's stop does not close a thinking block.
+    expect(ev.filter((e) => e.kind === 'thought')).toHaveLength(1);
+    expect(ev.at(-1)).toEqual({ kind: 'delta', text: 'Building' });
+  });
+
+  it('an omitted display (empty deltas) still yields one timed block, with no invented text', () => {
+    const ev = feed('claude', [
+      se({ type: 'content_block_start', index: 0, content_block: { type: 'thinking', thinking: '' } }),
+      se({ type: 'content_block_delta', index: 0, delta: { type: 'thinking_delta', thinking: '', estimated_tokens: 50 } }),
+      se({ type: 'content_block_stop', index: 0 }),
+    ]);
+    expect(ev.filter((e) => e.kind === 'thinking')).toHaveLength(0);
+    expect(ev).toEqual([expect.objectContaining({ kind: 'thought', text: '' })]);
+  });
+
+  it('asks the CLI for summarised adaptive thinking and the turn effort', () => {
+    const b = adapter('claude').build({ prompt: 'p', mcp, mcpConfigFile: 'c', effort: 'low' });
+    expect(b.args).toEqual(expect.arrayContaining(['--thinking', 'adaptive', '--thinking-display', 'summarized', '--effort', 'low']));
+    const warm = adapter('claude').warm!;
+    expect(JSON.parse(warm.effort!('medium'))).toMatchObject({ type: 'control_request', request: { subtype: 'apply_flag_settings', settings: { effortLevel: 'medium' } } });
+  });
+});
+
+describe('Codex reasoning', () => {
+  it('turns a reasoning item into a timed thought', () => {
+    const ev = feed('codex', [
+      { type: 'item.started', item: { id: 'r1', type: 'reasoning', text: '' } },
+      { type: 'item.completed', item: { id: 'r1', type: 'reasoning', text: '**Planning the grid**' } },
+    ]);
+    expect(ev).toEqual([expect.objectContaining({ kind: 'thought', text: '**Planning the grid**' })]);
+  });
+
+  it('passes the effort as a config override', () => {
+    expect(adapter('codex').build({ prompt: 'p', mcp, mcpConfigFile: 'c', effort: 'high' }).args).toEqual(expect.arrayContaining(['-c', 'model_reasoning_effort="high"']));
+  });
+});
+
+describe('step metadata on tool calls', () => {
+  it('carries why, phase, step and a plan into the tool event', () => {
+    const ev = feed('claude', [
+      { type: 'assistant', message: { content: [
+        { type: 'tool_use', id: 't1', name: 'mcp__archadev__plan', input: { steps: ['Structure', 'Hero'], why: 'Page needs a skeleton first' } },
+        { type: 'tool_use', id: 't2', name: 'mcp__archadev__execute', input: { code: '// hero\nx()', why: 'Hero sets the scale', phase: 'build', step: 2 } },
+      ] } },
+    ]);
+    const tools = ev.filter((e) => e.kind === 'tool') as Array<{ text: string; meta?: unknown }>;
+    expect(tools[0]).toMatchObject({ text: 'plan · 2 steps', meta: { plan: ['Structure', 'Hero'], why: 'Page needs a skeleton first' } });
+    expect(tools[1]).toMatchObject({ meta: { why: 'Hero sets the scale', phase: 'build', step: 2 } });
+  });
+
+  it('drops values the agent got wrong instead of trusting them', () => {
+    expect(stepMeta({ why: '  two\n lines ', phase: 'dance', step: 42 })).toEqual({ why: 'two lines' });
+    expect(stepMeta({ code: 'x' })).toBeUndefined();
+  });
+});

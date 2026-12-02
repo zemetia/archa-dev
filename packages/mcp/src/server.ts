@@ -1,6 +1,6 @@
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
-import { guideText, sanitizeGeminiSchema, TOOL_NAMES, TOOLS, type ExecuteResult, type MethodName, type RpcClient, type Shot, type ToolArgs, type ToolDef, type ToolName } from '@archa/protocol';
+import { guideText, sanitizeGeminiSchema, STEP_FIELDS, TOOL_NAMES, TOOLS, type Phase, type ExecuteResult, type MethodName, type RpcClient, type Shot, type ToolArgs, type ToolDef, type ToolName } from '@archa/protocol';
 
 type Content = { type: 'text'; text: string } | { type: 'image'; data: string; mimeType: string };
 
@@ -30,7 +30,8 @@ export async function serveStdio(server: McpServer, opts: { gemini?: boolean } =
   return transport;
 }
 
-type Ctx = { call: RpcClient['call']; pick: (doc?: string) => string | undefined };
+/** phase: what the agent tagged the call with (STEP_FIELDS); only execute and screenshot pass it on. */
+type Ctx = { call: RpcClient['call']; pick: (doc?: string) => string | undefined; phase?: Phase };
 type Reply<N extends ToolName> = (args: ToolArgs<N>, x: Ctx) => Promise<Content[]>;
 const text = (t: string): Content[] => [{ type: 'text', text: t }];
 
@@ -43,9 +44,9 @@ export function registerTools(server: Pick<McpServer, 'registerTool'>, getCore: 
   for (const name of TOOL_NAMES) {
     const t = TOOLS[name] as ToolDef;
     const reply = (REPLIES[name] ?? relay(t)) as (args: Record<string, unknown>, x: Ctx) => Promise<Content[]>;
-    server.registerTool(name, { description: t.description, inputSchema: t.input }, async (args: Record<string, unknown>) => {
+    server.registerTool(name, { description: t.description, inputSchema: { ...t.input, ...STEP_FIELDS } }, async ({ why: _why, step: _step, phase, ...args }: Record<string, unknown>) => {
       try {
-        return { content: await reply(args, { call, pick }) };
+        return { content: await reply(args, { call, pick, phase: phase as Phase | undefined }) };
       } catch (e) {
         return { content: [{ type: 'text' as const, text: `ERROR: ${(e as Error).message}` }], isError: true };
       }
@@ -82,13 +83,15 @@ const REPLIES: { [N in ToolName]?: Reply<N> } = {
     const r = await call('doc.save', { docId: docId ?? '', ...(path ? { path: path.replace(/\\/g, '/') } : {}) });
     return text(`Saved → ${r.path}`);
   },
-  execute: async ({ doc, ...args }, { call, pick }) => formatExecute(await call('agent.execute', { docId: pick(doc), ...args })),
+  execute: async ({ doc, ...args }, { call, pick, phase }) => formatExecute(await call('agent.execute', { docId: pick(doc), ...args, phase })),
   // Same as execute's svg(): the markup goes in as a tool argument, so the agent never escapes it inside JS.
-  place_svg: async ({ svg, parent, doc, ...opts }, { call, pick }) => formatExecute(await call('agent.execute', { docId: pick(doc), code: `svg(${JSON.stringify(svg)}, ${JSON.stringify(parent ?? null)}, ${JSON.stringify(opts)})` })),
+  place_svg: async ({ svg, parent, doc, ...opts }, { call, pick, phase }) => formatExecute(await call('agent.execute', { docId: pick(doc), code: `svg(${JSON.stringify(svg)}, ${JSON.stringify(parent ?? null)}, ${JSON.stringify(opts)})`, phase })),
+  // The steps only feed the chat's plan card (the core sees them in the agent's stream).
+  plan: async ({ steps }) => text(`Plan set (${steps.length} steps). Build it now; tag each call with step: <n> (1-${steps.length}).`),
   // ArchaDev's internal skill: short design guides, answered locally (no app round-trip).
   read_guide: async ({ topic }) => text(guideText(topic)),
-  screenshot: async ({ node, scale, slices, doc }, { call, pick }) => {
-    const r = await call('agent.screenshot', { docId: pick(doc), node, scale, slices });
+  screenshot: async ({ node, scale, slices, doc }, { call, pick, phase }) => {
+    const r = await call('agent.screenshot', { docId: pick(doc), node, scale, slices, phase });
     if (r.unchanged) return text(`"${r.name}" is unchanged since your last screenshot.`);
     return [...shotContent(r), { type: 'text', text: verifyLine }];
   },
@@ -127,7 +130,7 @@ const REPLIES: { [N in ToolName]?: Reply<N> } = {
   },
   done: async ({ summary, doc }, { call, pick }) => {
     await call('agent.done', { docId: pick(doc), summary });
-    return text('Done — your cursor is put away. Now reply to the person with a 2-3 line summary.');
+    return text('Done — your cursor is put away. Now reply to the person: what you made, the 2-4 key decisions with their reasons, and any assumptions or issues left.');
   },
   // Orchestrate mode (blueprint AGENT_BRIDGE/06): only a lead thread may use these; others get an error.
   delegate: async ({ tasks }, { call }) => {
@@ -183,7 +186,7 @@ function formatExecute(r: ExecuteResult): Content[] {
     ].filter(Boolean).join('\n') }];
   }
   const out: Content[] = [];
-  const lines = [`OK (revision ${r.revision}). Globals you assigned carry over to later calls.`];
+  const lines = [...(r.notice ? [r.notice] : []), `OK (revision ${r.revision}). Globals you assigned carry over to later calls.`];
   if (r.created.length) lines.push('Created:', ...r.created.map((c) => `  ${c.name} → "${c.id}"`));
   if (r.changed.length) lines.push('Changed:', ...r.changed.map((c) => `  ${c.name} → "${c.id}"`));
   if (r.output.length) lines.push('Output:', ...r.output.map((o) => `  ${o}`));

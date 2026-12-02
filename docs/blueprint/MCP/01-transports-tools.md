@@ -54,6 +54,7 @@ Identity is the transaction `author` and appears on every activity entry and `ag
 | `ask` | `{ question, options[] }` | Block until the person answers |
 | `variants` | `{ nodeId, takes: [{ label, code }] }` | Build takes on forks; block until one is chosen |
 | `say` | `{ text, nodeId? }` | One-line status in Activity, moves the agent cursor |
+| `plan` | `{ steps }` | **Built 2026-12:** 3-6 build steps for a section or page, answered inside `archa mcp`; the chat shows them as a ticking plan card. Every tool also takes `why` / `phase` / `step` (`STEP_FIELDS`) → [AGENT_BRIDGE/08](../AGENT_BRIDGE/08-reasoning.md) |
 | `done` | `{ summary? }` | **Built 1.5:** call once when finished; RPC `agent.done` logs it and broadcasts `agent.done` so the canvas puts the agent's cursor away → [RENDERING/02](../RENDERING/02-layers-hit-testing.md) |
 | `library` | `{ action: list\|import\|remove, … }` | Component libraries |
 | `delegate` / `wait_workers` / `tell_worker` | `{ tasks[] }` / `{ workers?, timeoutSec? }` / `{ worker, message }` | **Built:** orchestrate-mode team tools, lead threads only → [AGENT_BRIDGE/06](../AGENT_BRIDGE/06-orchestrate.md) |

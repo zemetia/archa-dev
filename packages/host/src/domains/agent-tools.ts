@@ -2,17 +2,30 @@ import { DocumentError, outline } from '@archa/core';
 import { exportSvg } from '@archa/formats';
 import type { SkillManager } from '@archa/agents';
 import { compareReference, describeState, readReference, resolveRef, trailStep, type AgentExecutor } from '@archa/mcp';
+import type { Phase } from '@archa/protocol';
 import type { Connection, HostContext } from '../context';
 import type { Routes } from '../router';
 
 /* The calls behind the MCP tools agents use on the canvas (blueprint MCP/01). */
 
 
-export function agentToolRoutes(ctx: HostContext, skills: SkillManager, executor: (conn: Connection) => AgentExecutor): Routes {
+/**
+ * The chat loop's revision guard (blueprint AGENT_BRIDGE/08): told about every build and check call of a
+ * launched run, it returns a notice once the turn's fix rounds pass the cap. Terminal agents have no run.
+ */
+export type RevisionCheck = (runId: string, tool: string, phase?: Phase) => string | undefined;
+
+export function agentToolRoutes(ctx: HostContext, skills: SkillManager, executor: (conn: Connection) => AgentExecutor, revision: RevisionCheck = () => undefined): Routes {
+  const guard = (conn: Connection, tool: string, phase?: Phase) => (conn.client.runId ? revision(conn.client.runId, tool, phase) : undefined);
   return {
     'agent.state': ({ docId }) => describeState(ctx, ctx.session(docId)),
-    'agent.execute': (params, conn) => executor(conn).run(ctx.session(params.docId), params),
-    'agent.screenshot': async ({ docId, node, scale, slices }, conn) => {
+    'agent.execute': async ({ phase, ...params }, conn) => {
+      const notice = guard(conn, params.code?.startsWith('svg(') ? 'place_svg' : 'execute', phase);
+      const r = await executor(conn).run(ctx.session(params.docId), params);
+      return notice && r.ok ? { ...r, notice } : r;
+    },
+    'agent.screenshot': async ({ docId, node, scale, slices, phase }, conn) => {
+      guard(conn, 'screenshot', phase);
       const s = ctx.session(docId);
       const id = resolveRef(s, node);
       const r = await ctx.screenshot(conn, s.id, id, scale ?? 1, { slices });
@@ -22,7 +35,7 @@ export function agentToolRoutes(ctx: HostContext, skills: SkillManager, executor
       return r;
     },
     'agent.reference': (p, conn) => readReference(ctx, p, conn),
-    'agent.compare': (p, conn) => compareReference(ctx, p, conn),
+    'agent.compare': (p, conn) => { guard(conn, 'compare'); return compareReference(ctx, p, conn); },
     'agent.exportSvg': ({ docId, node }, conn) => {
       const s = ctx.session(docId);
       const id = resolveRef(s, node);
