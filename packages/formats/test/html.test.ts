@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { ArchaDocument, DocumentSession, insertOpsFor } from '@archa/core';
-import { exportHtml, exportHtmlStandalone, tailwindClasses } from '../src';
+import { exportHtml, exportHtmlPages, exportHtmlStandalone, tailwindClasses } from '../src';
 
 function card() {
   const s = new DocumentSession(ArchaDocument.create('Export'));
@@ -62,5 +62,29 @@ describe('HTML export', () => {
   it('maps declarations to Tailwind utilities', () => {
     expect(tailwindClasses([['padding', '8px 16px 8px 16px'], ['font-family', "'Segoe UI', sans-serif"], ['flex', '1 1 0'], ['font-weight', '650']]))
       .toEqual(['py-[8px]', 'px-[16px]', "[font-family:'Segoe_UI',sans-serif]", 'flex-1', '[font-weight:650]']);
+  });
+});
+
+describe('PDF source (blueprint RENDERING/05)', () => {
+  it('puts several pages in one document with unique classes, one style block and each image once', () => {
+    const s = new DocumentSession(ArchaDocument.create('Pages'));
+    const root = s.doc.pages[0]!.rootId;
+    const ids: string[] = [];
+    for (const name of ['Page A', 'Page B']) {
+      const { ops, rootId } = insertOpsFor({ type: 'frame', name, width: 600, height: 400, children: [
+        { type: 'text', name: 'Title', text: name },
+        { type: 'image', name: 'Photo', width: 200, height: 100, src: 'asset:images/photo.jpg' },
+      ] } as never, root);
+      s.apply({ author: { kind: 'user', id: 'u' }, label: 'x', baseRevision: s.revision, ops });
+      ids.push(rootId);
+    }
+    const { html, pages } = exportHtmlPages(s.doc, ids, { resolveAsset: (src) => src.replace('asset:', 'file:///C:/assets/') });
+    expect(pages.map((p) => [p.name, p.width, p.height])).toEqual([['Page A', 600, 400], ['Page B', 600, 400]]);
+    expect(html.match(/data-archa-page="\d"/g)).toEqual(['data-archa-page="0"', 'data-archa-page="1"']);
+    expect(html).toContain('class="title"');
+    expect(html).toContain('class="title-2"'); // the second page's title does not share the first's rule
+    expect(html.match(/<style>/g)).toHaveLength(1);
+    expect(html.match(/file:\/\/\/C:\/assets\/images\/photo\.jpg/g)).toHaveLength(2); // same URL → the printer embeds it once
+    expect(html).not.toContain('base64');
   });
 });

@@ -9,7 +9,11 @@ declare global {
       showOpenDialog(): Promise<string | null>;
       showSaveDialog(suggested: string): Promise<string | null>;
       showExportDialog(suggested: string, ext: string): Promise<string | null>;
-      exportPdf(args: { pages: Array<{ html: string; width: number; height: number }>; path: string }): Promise<string | null>;
+      exportPdf(args: { jobId: string; html: string; pages: Array<{ name: string; width: number; height: number }>; path: string; title?: string; settings: import('@archa/protocol').PdfSettings }): Promise<{ files: string[]; bytes: number; ms: number } | { cancelled: true } | { error: string }>;
+      cancelPdf(jobId: string): void;
+      openFile(path: string): Promise<string>;
+      showInFolder(path: string): Promise<void>;
+      onPdfProgress(cb: (p: { jobId: string; phase: 'load' | 'images' | 'page' | 'finish'; done: number; total: number }) => void): () => void;
       embedScreenshot(webContentsId: number, mode: 'wide' | 'object'): Promise<{ path?: string | null; error?: string }>;
       segment(rgb: Uint8Array): Promise<{ mask?: Uint8Array; error?: string }>;
       onModelProgress(cb: (p: { received: number; total: number }) => void): () => void;

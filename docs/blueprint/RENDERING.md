@@ -8,6 +8,7 @@
 | [02 — Render layers and layer tree](./RENDERING/02-layers-hit-testing.md) | Stacked render layers, layer panel behaviour, hit testing, code frames |
 | [03 — Export](./RENDERING/03-export.md) | PNG/JPEG/WebP, SVG, PDF, screenshots for agents, export cache |
 | [04 — Background removal](./RENDERING/04-background-removal.md) | On-device subject cut-out for image nodes: model, ML host process, download cache |
+| [05 — PDF export](./RENDERING/05-pdf-export.md) | Why PDFs were 100 MB, image plan (crop, downsample, JPEG/PNG/mask), dedup, presets + numbers, background jobs |
 
 ---
 

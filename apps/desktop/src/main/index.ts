@@ -1,10 +1,10 @@
 import { basename, dirname, isAbsolute, join, normalize, resolve } from 'node:path';
 import { existsSync, statSync } from 'node:fs';
-import { app, BrowserWindow, dialog, ipcMain, MessageChannelMain, shell, utilityProcess, type UtilityProcess } from 'electron';
+import { app, BrowserWindow, dialog, ipcMain, MessageChannelMain, Notification, shell, utilityProcess, type UtilityProcess } from 'electron';
 import { z } from 'zod';
-import { browserCommandSchema, type MainBridgeResponse } from '@archa/protocol';
+import { browserCommandSchema, formatBytes, pdfSettingsSchema, type MainBridgeResponse } from '@archa/protocol';
 import { BrowserManager } from './browser';
-import { printPagesToPdf } from './pdf';
+import { exportPdf, PdfCancelled } from './pdf';
 import { embedShotArgs, saveEmbedShot } from './embed-shot';
 import { segment, segmentArgs, stopMlHost } from './models';
 import { handleAssetProtocol, registerAssetScheme } from './assets-protocol';
@@ -20,6 +20,14 @@ type OpenIntent = { kind: 'file'; path: string } | { kind: 'project'; path: stri
  * second instance's argv, so `--project <dir>` can arrive as `--project --some-switch <dir>`: a flag without a
  * value takes the first positional argument instead. The app path (dev) and `.` are not positional.
  */
+/** Native OS notification (export finished / failed); clicking runs `onClick`. Silent where unsupported. */
+function notify(title: string, body: string, onClick: () => void) {
+  if (!Notification.isSupported()) return;
+  const n = new Notification({ title, body });
+  n.on('click', onClick);
+  n.show();
+}
+
 function parseArgv(argv: string[], cwd: string): OpenIntent {
   const args = argv.slice(1);
   const appPath = normalize(app.getAppPath()).toLowerCase();
@@ -252,14 +260,41 @@ if (!app.requestSingleInstanceLock()) {
       const r = await dialog.showSaveDialog(win, { defaultPath: suggested, filters: [{ name: ext.toUpperCase(), extensions: [ext] }] });
       return r.canceled ? null : r.filePath;
     });
-    // One page per node, in the order given; every page keeps its own size.
-    const pdfPage = z.object({ html: z.string().max(200_000_000), width: z.number().positive().max(20_000), height: z.number().positive().max(20_000) });
-    const pdfArgs = z.object({ pages: z.array(pdfPage).min(1).max(500), path: z.string().min(1).max(4096) });
-    ipcMain.handle('export:pdf', async (_e, args: unknown) => {
-      const a = pdfArgs.safeParse(args);
-      if (!a.success || !isAbsolute(a.data.path)) return 'Invalid PDF export request';
-      try { await printPagesToPdf(a.data.pages, a.data.path); return null; } catch (err) { return (err as Error).message; }
+    // PDF (blueprint RENDERING/05): the core's multi-page HTML, printed page by page; progress goes back to the sender.
+    const pdfArgs = z.object({
+      jobId: z.string().min(1).max(64),
+      html: z.string().max(200_000_000),
+      pages: z.array(z.object({ name: z.string().max(500), width: z.number().positive().max(20_000), height: z.number().positive().max(20_000) })).min(1).max(500),
+      path: z.string().min(1).max(4096),
+      title: z.string().max(500).optional(),
+      settings: pdfSettingsSchema,
     });
+    const pdfCancel = new Set<string>();
+    ipcMain.handle('export:pdf', async (e, args: unknown) => {
+      const a = pdfArgs.safeParse(args);
+      if (!a.success || !isAbsolute(a.data.path)) return { error: 'Invalid PDF export request' };
+      const { jobId, ...job } = a.data;
+      const name = basename(job.path);
+      try {
+        const r = await exportPdf(job, (p) => { if (!e.sender.isDestroyed()) e.sender.send('export:pdf-progress', { jobId, ...p }); }, () => pdfCancel.has(jobId));
+        notify(`Export done: ${name}`, `${formatBytes(r.bytes)} · ${(r.ms / 1000).toFixed(1)} s${r.files.length > 1 ? ` · ${r.files.length} files` : ''}`, () => { if (r.files.length > 1) shell.showItemInFolder(r.files[0]!); else void shell.openPath(r.files[0]!); });
+        return r;
+      } catch (err) {
+        if (err instanceof PdfCancelled) return { cancelled: true };
+        notify(`Export failed: ${name}`, (err as Error).message, () => BrowserWindow.fromWebContents(e.sender)?.focus());
+        return { error: (err as Error).message };
+      } finally {
+        pdfCancel.delete(jobId);
+      }
+    });
+    ipcMain.handle('shell:open-file', async (_e, path: unknown) => {
+      if (typeof path !== 'string' || !isAbsolute(path) || !existsSync(path) || !statSync(path).isFile()) return 'File not found';
+      return shell.openPath(path);
+    });
+    ipcMain.handle('shell:show-item', async (_e, path: unknown) => {
+      if (typeof path === 'string' && isAbsolute(path) && existsSync(path)) shell.showItemInFolder(path);
+    });
+    ipcMain.on('export:pdf-cancel', (_e, jobId: unknown) => { if (typeof jobId === 'string') pdfCancel.add(jobId); });
     ipcMain.handle('embed:screenshot', async (e, args: unknown) => {
       const a = embedShotArgs.safeParse(args);
       if (!a.success) return { error: 'Invalid screenshot request' };

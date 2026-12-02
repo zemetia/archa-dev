@@ -7,6 +7,7 @@ import { onChatRun } from './comments';
 import { markDone, pushTrail, type AgentCursor } from '../canvas/cursors';
 import * as changes from '../canvas/changes';
 import { readingOrder } from './geometry';
+import type { Job } from './job-queue';
 
 export type LeftTab = 'chat' | 'history' | 'layers' | 'components' | 'slides' | 'library';
 export type Tool = 'select' | 'scale' | 'hand' | 'frame' | 'rect' | 'ellipse' | 'polygon' | 'pen' | 'text' | 'sticky' | 'embed' | 'connector' | 'comment';
@@ -92,6 +93,8 @@ type State = {
   pixelGrid: boolean;
   /** Background removal in progress: the image, and the model download share (0-1) while it downloads. */
   bgJob: { nodeId: string; phase: 'download' | 'working'; progress: number } | null;
+  /** Background PDF exports, newest last (blueprint RENDERING/05; queue in lib/pdf-export.ts). */
+  pdfJobs: Array<Job<{ files: string[]; bytes: number; ms: number }>>;
 };
 
 /** The browser pane opens at this width (fits a phone-width page) and can only be dragged wider. */
@@ -105,7 +108,7 @@ export const useStore = create<State>(() => ({
   settingsOpen: false, settingsPage: 'providers', accounts: null, skills: null, mcpServers: null,
   browserOpen: false, browserWidth: BROWSER_MIN_WIDTH, browser: { tabs: [], activeId: null, agent: null, emulated: null },
   railPanel: null, showComments: true, openComment: null, commentDraft: null, interactEmbed: null,
-  contextMenu: null, customIcons: null, pixelGrid: readFlag('archa.pixelGrid'), bgJob: null,
+  contextMenu: null, customIcons: null, pixelGrid: readFlag('archa.pixelGrid'), bgJob: null, pdfJobs: [],
 }));
 
 /** Switches tool and closes per-tool UI that no longer applies. */
@@ -482,24 +485,9 @@ export const EXPORT_KINDS: Array<{ value: ExportKind; label: string; ext: string
 /** Several layers as one PDF, a page each (vector, own size), in reading order. */
 export { readingOrder };
 
-export async function exportPdf(nodeIds: string[]) {
-  const { client, doc, activeDocId, docs } = get();
-  if (!client || !doc || !activeDocId) return;
-  const ids = readingOrder(doc, nodeIds);
-  if (!ids.length) return;
-  const name = ids.length === 1 ? doc.require(ids[0]!).name : docs.find((d) => d.id === activeDocId)?.name ?? 'Pages';
-  const path = await window.archa.showExportDialog(`${name}.pdf`, 'pdf');
-  if (!path) return;
-  try {
-    const pages = [];
-    for (const nodeId of ids) pages.push(await client.call('export.page', { docId: activeDocId, nodeId }));
-    if (ids.length > 1) toast(`Printing ${ids.length} pages…`);
-    const err = await window.archa.exportPdf({ pages, path });
-    if (err) throw new Error(err);
-    toast(ids.length > 1 ? `Exported PDF · ${ids.length} pages` : 'Exported PDF');
-  } catch (e) {
-    toast(`Export failed: ${(e as Error).message}`, 'error');
-  }
+/** Several layers as one PDF in the background, with this document's last PDF settings (Design panel → Export has them all). */
+export function exportPdf(nodeIds: string[]) {
+  void import('./pdf-export').then((m) => m.quickPdfExport(nodeIds));
 }
 
 /** Export a node (blueprint RENDERING/03): rasters render here, PDF prints in main, the rest is written by the core. */

@@ -10,6 +10,7 @@ export * from './browser';
 export * from './settings';
 export * from './fonts';
 export * from './gemini-schema';
+export * from './pdf-export';
 export * from './rpc';
 export * from './tools';
 

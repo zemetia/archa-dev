@@ -1,8 +1,10 @@
 import { mkdir, writeFile } from 'node:fs/promises';
+import { pathToFileURL } from 'node:url';
 import { basename, dirname, extname, isAbsolute, join } from 'node:path';
 import { ArchaDocument, DocumentError } from '@archa/core';
-import { exportHtml, exportHtmlStandalone, exportSvg } from '@archa/formats';
-import { inlineData } from '@archa/protocol/node';
+import { exportHtml, exportHtmlPages, exportHtmlStandalone, exportSvg } from '@archa/formats';
+import { assetFile, inlineData } from '@archa/protocol/node';
+import { pdfEstimate } from '../pdf-estimate';
 import type { HostContext } from '../context';
 import type { Routes } from '../router';
 
@@ -43,6 +45,16 @@ export function exportRoutes(ctx: HostContext): Routes {
     'export.page': ({ docId, nodeId }) => {
       const n = ctx.session(docId).doc.require(nodeId);
       return { html: exportHtmlStandalone(standalone(docId), nodeId), width: n.width, height: n.height };
+    },
+    // PDF: asset images stay files on disk (file:// URLs), so nothing is base64-inlined or copied per page.
+    'export.pdfSource': ({ docId, nodeIds }) => {
+      const s = ctx.session(docId);
+      const dir = ctx.assetDir(s);
+      return exportHtmlPages(s.doc, nodeIds, { resolveAsset: (src) => { const f = assetFile(dir, src); return f ? pathToFileURL(f).href : src; } });
+    },
+    'export.pdfEstimate': ({ docId, nodeIds }) => {
+      const s = ctx.session(docId);
+      return pdfEstimate(s.doc, nodeIds, ctx.assetDir(s));
     },
     'export.code': ({ docId, nodeId, style }) => {
       const s = ctx.session(docId);
