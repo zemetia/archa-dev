@@ -3,7 +3,7 @@ import {
   alignOps, applyOps, bindTokens, boundTo, contextOf, distributeOps, DocumentError, findEmptySpace, findVariable, groupOps, insertOpsFor, outline, ungroupOps, wrapOps, instanceOps, libraryInsertOps, instancesOf, lint, listComponents, makeComponentOps, normaliseInput, setPropsOps, subtreeInput, syncInstanceOps,
   type ArchaDocument, type DocumentSession,
 } from '@archa/core';
-import { CUSTOM_SET, customIconNode, getIcon, ICON_SETS, iconNode, iconSetMeta, loadAllIconSets, loadedIconSet, parseIconRef, searchIcons, searchNames } from '@archa/icons';
+import { CUSTOM_SET, customIconNode, DEFAULT_SET, getIcon, ICON_SETS, iconNode, iconSetMeta, loadAllIconSets, loadedIconSet, parseIconRef, searchIcons, searchNames } from '@archa/icons';
 import { importSvg, isSvgMarkup, type SvgImportMode } from '@archa/formats';
 import { paintColor, colorToHex, hexToColor, isContainer, newId, type Node, type NodeInput, type Op } from '@archa/schema';
 import type { ExecuteResult, TrailAction, TrailStep } from '@archa/protocol';
@@ -457,7 +457,9 @@ export class AgentExecutor {
           if (!mine) throw new Error(`No uploaded icon "${key}" — uploaded icons: ${this.ws.icons.list().map((i) => i.name).slice(0, 30).join(', ') || 'none'}`);
           input = customIconNode(mine, { size, color: opts.color, name: opts.name });
         } else {
-          const icon = getIcon(loadedIconSet(set), key);
+          // No set named and not a lucide icon: a brand ("instagram") or another set's exact name still resolves,
+          // so a snippet never rolls back over where an icon lives.
+          const icon = getIcon(loadedIconSet(set), key) ?? (String(nameArg).includes(':') ? null : iconElsewhere(key));
           if (!icon) {
             if (!iconSetMeta(set)) throw new Error(`Unknown icon set "${set}" — sets: ${ICON_SETS.map((x) => x.id).join(', ')}, my`);
             const near = searchIcons(key, { sets: [set], limit: 8 });
@@ -607,6 +609,20 @@ export class AgentExecutor {
         throw new Error(`Unknown API ${name}`);
     }
   }
+}
+
+/**
+ * An icon named without a set that lucide does not have: the brand logo ("instagram" → logos:instagram),
+ * tabler's brand icon, then the same name in any other loaded set.
+ */
+function iconElsewhere(key: string) {
+  const flat = key.replace(/-/g, '');
+  const tries: Array<[string, string]> = [['logos', flat], ['tabler', `brand-${key}`], ...ICON_SETS.filter((x) => x.id !== DEFAULT_SET && x.id !== 'logos').map((x) => [x.id, key] as [string, string])];
+  for (const [set, name] of tries) {
+    const hit = getIcon(loadedIconSet(set), name);
+    if (hit) return hit;
+  }
+  return null;
 }
 
 /**

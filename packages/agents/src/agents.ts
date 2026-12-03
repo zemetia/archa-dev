@@ -2,10 +2,10 @@ import { spawn, type ChildProcess } from 'node:child_process';
 import { cpSync, existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { newId } from '@archa/schema';
-import { classifyTask, formatElapsed, GUIDES, guidesFor, guideText, ORCHESTRATOR_PROMPT, RevisionGuard, TASK_PROFILES, threadOf, turnBrief, wantsResearch, workerBrief, type Phase, type TaskProfile, type ChatImage, type ChatMessage, type CoreEvents, type EventName, type ChatMode, type ChatQueued, type ChatRunEvent, type ModelOption, type OrchestraMeta, type OrchestraReport, type OrchestraTask, type OrchestraWorker } from '@archa/protocol';
+import { classifyTask, formatElapsed, GUIDES, guidesFor, guideText, ORCHESTRATOR_PROMPT, RevisionGuard, skillCoveredBy, TASK_PROFILES, threadOf, turnBrief, wantsResearch, workerBrief, type Phase, type TaskProfile, type ChatImage, type ChatMessage, type CoreEvents, type EventName, type ChatMode, type ChatQueued, type ChatRunEvent, type ModelOption, type OrchestraMeta, type OrchestraReport, type OrchestraTask, type OrchestraWorker } from '@archa/protocol';
 import { paths, anyObject, readJson, writeJsonAtomic, dataDirFor } from '@archa/protocol/node';
 import type { DocumentSession } from '@archa/core';
-import { ADAPTERS, type Adapter, type AgentEvent, type Attachment, type McpCommand, type StreamParser } from './agent-adapters';
+import { ADAPTERS, runEnv, type Adapter, type AgentEvent, type Attachment, type McpCommand, type StreamParser } from './agent-adapters';
 import { resolveCli, type AccountManager } from './accounts';
 import type { SkillManager } from './skills';
 import type { MemoryStore } from './memory';
@@ -45,6 +45,8 @@ type Run = {
   id: string; docId: string; threadId: string; agent: string; persona: string; prompt: string; child: ChildProcess | null; stopped: boolean; replied: boolean; failed: boolean; startedAt: number; fromLead: boolean;
   /** How big the request is (blueprint AGENT_BRIDGE/08): reasoning depth, phases, revision cap. */
   profile: TaskProfile; guard: RevisionGuard;
+  /** The turn may use the web browser: the person asked for research or named a site, or it is orchestrate work. */
+  research: boolean;
   /** The thinking block streaming right now (for chat.thinking), if any. */
   thinkingAt?: number;
 };
@@ -127,6 +129,16 @@ export class ChatRunner {
   revision(runId: string, tool: string, phase?: Phase): string | undefined {
     const run = this.runs.get(runId) ?? [...this.warm.values()].find((w) => w.id === runId)?.turn;
     return run?.guard.call(tool, phase);
+  }
+
+  /**
+   * Whether a tool call of this run may drive the web browser. Design turns that did not ask for
+   * research are refused at the core too, not only in the prompt: agy (and a warm process) still
+   * sees the tool. Terminal agents (no run) are not limited.
+   */
+  browserAllowed(runId: string): boolean {
+    const run = this.runs.get(runId) ?? [...this.warm.values()].find((w) => w.id === runId)?.turn;
+    return !run || run.research;
   }
 
   active(): ChatRunEvent[] {
@@ -253,11 +265,15 @@ export class ChatRunner {
       ? `\nThe person attached ${images.length === 1 ? 'an image' : `${images.length} images`} — open ${images.length === 1 ? 'it' : 'them'} to see what they mean:\n${images.map((i) => `- ${i.path}`).join('\n')}`
       : '';
     // The internal skill: guides that fit the request ride along on the first turn (saves a guide call).
-    const guides = firstTurn ? guidesFor(request).map((t) => guideText(t)).join('\n\n') : '';
+    const topics = firstTurn ? guidesFor(request) : [];
+    const guides = topics.map((t) => guideText(t)).join('\n\n');
     // Claude Code loads skills itself (mirrored into its project, Skill tool); other CLIs get the list and read them with read_skill.
-    const runSkills = firstTurn && adapter.id !== 'claude' ? this.svc.skills.forRunSkills(this.host.skillsDir(docId)) : [];
+    // A built-in skill whose rules ride along in this request's guides is left out: no Understand-phase reading.
+    const runSkills = firstTurn && adapter.id !== 'claude'
+      ? this.svc.skills.forRunSkills(this.host.skillsDir(docId)).filter((s) => !(s.source === 'builtin' && skillCoveredBy(s.name, topics)))
+      : [];
     const skillIndex = runSkills.length
-      ? `\n\n---\nSkills you can use — when the task fits one, call read_skill { name } first and follow it:\n${runSkills.map((s) => `- ${s.name}: ${s.description.slice(0, 300)}`).join('\n')}`
+      ? `\n\n---\nSkills you can use — when the task needs one the guides below do not cover, read it with read_skill { name } (its SKILL.md; open its files only when it sends you there):\n${runSkills.map((s) => `- ${s.name}: ${s.description.slice(0, 300)}`).join('\n')}`
       : '';
     const skillLine = this.mentions(docId, asked);
     // Memory (blueprint AGENT_BRIDGE/07): what earlier chats asked to keep rides on the first turn of a thread.
@@ -270,7 +286,7 @@ export class ChatRunner {
     const profile = TASK_PROFILES[classifyTask(asked, { topLevel: root?.children?.length ?? 0 })];
     const brief = lead ? '' : `\n\n${turnBrief(profile, { research })}`;
     const fullPrompt = `${lead ? `${ORCHESTRATOR_PROMPT}\n\n---\nRequest:\n` : ''}${request}${brief}${focusLine}${imageLine}${skillLine}${skillIndex}${memoryBlock}\n\n---\nCurrent canvas state (fresh, no need to call get_state first):\n${this.host.describe(session)}${guides ? `\n\n---\nGuides for this task:\n${guides}` : ''}`;
-    const run: Run = { id: runId, docId, threadId, agent: agentId, persona: this.personaFor(docId, threadId), prompt: request, child: null, stopped: false, replied: false, failed: false, startedAt: Date.now(), fromLead: !!q.fromLead, profile, guard: new RevisionGuard(profile.revisions) };
+    const run: Run = { id: runId, docId, threadId, agent: agentId, persona: this.personaFor(docId, threadId), prompt: request, child: null, stopped: false, replied: false, failed: false, startedAt: Date.now(), fromLead: !!q.fromLead, profile, guard: new RevisionGuard(profile.revisions), research: research || lead || !!q.fromLead };
     this.runs.set(runId, run);
     if (!echoed) this.emit(run, 'user', prompt, q.images);
     if (login.label) this.emit(run, 'status', `Running as ${login.label}`);
@@ -356,7 +372,7 @@ export class ChatRunner {
       // ARCHA_RUN_ID = the process id: its `archa mcp` keeps one identity across every turn.
       w.child = spawn(cli.bin, [...cli.pre, ...args], {
         cwd: cfgDir, shell: false, windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'],
-        env: { ...process.env, ...login.env, ARCHA_RUN_ID: id, ARCHA_DOC_ID: docId, NO_COLOR: '1', MCP_TOOL_TIMEOUT: MCP_TIMEOUT_MS },
+        env: { ...runEnv(), ...login.env, ARCHA_RUN_ID: id, ARCHA_DOC_ID: docId, NO_COLOR: '1', MCP_TOOL_TIMEOUT: MCP_TIMEOUT_MS },
       });
       w.child.stdin?.on('error', () => { /* process gone; the close handler reports it */ });
       this.pipeWarm(w, adapter.parser());
@@ -613,7 +629,7 @@ export class ChatRunner {
       const built = adapter.build({ prompt: fullPrompt, mcp, mcpConfigFile, model, sessionId, extraServers: Object.keys(extra), skills, images, effort: run.profile.effort, research });
       const child = spawn(cli.bin, [...cli.pre, ...built.args], {
         cwd: cfgDir, shell: false, windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'],
-        env: { ...process.env, ...login.env, ARCHA_RUN_ID: runId, ARCHA_DOC_ID: docId, NO_COLOR: '1', MCP_TOOL_TIMEOUT: MCP_TIMEOUT_MS },
+        env: { ...runEnv(), ...login.env, ARCHA_RUN_ID: runId, ARCHA_DOC_ID: docId, NO_COLOR: '1', MCP_TOOL_TIMEOUT: MCP_TIMEOUT_MS },
       });
       run.child = child;
       // Always close stdin: a CLI left with an open pipe waits for more input before it starts.

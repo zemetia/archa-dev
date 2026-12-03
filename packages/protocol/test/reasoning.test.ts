@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { ChatMessage } from '../src/index';
 import { classifyTask, groupTurn, phaseOf, planState, RevisionGuard, TASK_PROFILES, turnBrief, wantsResearch } from '../src/reasoning';
+import { guidesFor, guideText, skillCoveredBy } from '../src/design-guides';
 
 let n = 0;
 const msg = (role: ChatMessage['role'], text: string, extra: Partial<ChatMessage> = {}): ChatMessage =>
@@ -40,7 +41,9 @@ describe('classifyTask', () => {
     expect(turnBrief(TASK_PROFILES.page)).toMatch(/at most 1 revision call/i);
     expect(turnBrief(TASK_PROFILES.page, { research: false })).toMatch(/at most 1 inspect call/i);
     expect(turnBrief(TASK_PROFILES.page, { research: false })).toMatch(/no web research/i);
-    expect(turnBrief(TASK_PROFILES.page, { research: false })).toMatch(/place_image \/ image\(\)/i);
+    expect(turnBrief(TASK_PROFILES.page, { research: false })).toMatch(/in the build call itself with image\(/i);
+    expect(turnBrief(TASK_PROFILES.edit)).toMatch(/^Task size: small edit .*Open with one short visible line/);
+    expect(turnBrief(TASK_PROFILES.page)).toMatch(/Open with one short visible line \(what you will build\) before any tool call/);
     expect(turnBrief(TASK_PROFILES.page, { research: true })).toMatch(/requested site\/url reference with browser/i);
   });
 });
@@ -136,5 +139,18 @@ describe('planState', () => {
   });
   it('is null without a plan call', () => {
     expect(planState([msg('tool', 'execute')], false)).toBeNull();
+  });
+});
+
+describe('skills covered by guides', () => {
+  it('leaves design-website out when the landing guide rides along, keeps it otherwise', () => {
+    const topics = guidesFor('Design a landing page for a coffee shop.');
+    expect(topics).toContain('landing');
+    expect(skillCoveredBy('design-website', topics)).toBe(true);
+    expect(skillCoveredBy('design-website', guidesFor('Draw a logo mark'))).toBe(false);
+    expect(skillCoveredBy('brand-voice', topics)).toBe(false);
+    // The guide carries the skill's canvas rules instead.
+    expect(guideText('landing')).toMatch(/No eyebrows/);
+    expect(guideText('landing')).toMatch(/Three planes/);
   });
 });

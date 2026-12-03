@@ -1,6 +1,6 @@
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
-import { guideText, sanitizeGeminiSchema, STEP_FIELDS, TOOL_NAMES, TOOLS, type Phase, type ExecuteResult, type MethodName, type RpcClient, type Shot, type ToolArgs, type ToolDef, type ToolName } from '@archa/protocol';
+import { guideText, phaseLabel, sanitizeGeminiSchema, STEP_FIELDS, TOOL_NAMES, TOOLS, type Phase, type ExecuteResult, type MethodName, type RpcClient, type Shot, type ToolArgs, type ToolDef, type ToolName } from '@archa/protocol';
 
 type Content = { type: 'text'; text: string } | { type: 'image'; data: string; mimeType: string };
 
@@ -46,7 +46,7 @@ export function registerTools(server: Pick<McpServer, 'registerTool'>, getCore: 
     const reply = (REPLIES[name] ?? relay(t)) as (args: Record<string, unknown>, x: Ctx) => Promise<Content[]>;
     server.registerTool(name, { description: t.description, inputSchema: { ...t.input, ...STEP_FIELDS } }, async ({ why: _why, step: _step, phase, ...args }: Record<string, unknown>) => {
       try {
-        return { content: await reply(args, { call, pick, phase: phase as Phase | undefined }) };
+        return { content: await reply(args, { call, pick, phase: phaseLabel(phase) }) };
       } catch (e) {
         return { content: [{ type: 'text' as const, text: `ERROR: ${(e as Error).message}` }], isError: true };
       }

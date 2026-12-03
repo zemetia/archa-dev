@@ -75,23 +75,27 @@ export function classifyTask(request: string, ctx: { topLevel: number }): TaskSi
 export function turnBrief(p: TaskProfile, opts: { research?: boolean } = {}): string {
   const research = !!opts.research;
   const phases = p.phases.map((ph) => PHASE_LABEL[ph]).join(' → ');
+  // First visible output (plan REASONING_AGENT → Speed): a line streams before the first tool call.
+  const open = 'Open with one short visible line (what you will build) before any tool call.';
+  // Every extra tool call is a model round trip (5-20 s with agy): photos go in the build call itself.
+  const photos = 'Stock photos the design needs go in the build call itself with image("https://…", parent, { width, height }) (or one place_image), never as open-ended research.';
   if (p.size === 'edit') {
     const understand = research
       ? 'Small edit: restate goal and constraints, inspect the requested URL/reference if needed, and find the target in the canvas state (at most 1 inspect call on the canvas).'
       : 'Small edit: restate goal and constraints, and find the target in the canvas state (at most 1 inspect call; NO external tools, web research, browser/URL reads, or image searching).';
-    return `Task size: ${p.label} → phases ${phases}. ${understand} Make every change in ONE execute, then done. No set_plan. Skip Check entirely (no extra screenshot, no follow-up polish) unless a tool reported an error. Change only what was asked. Give every tool call why (one line) and phase.`;
+    return `Task size: ${p.label} → phases ${phases}. ${open} ${understand} Make every change in ONE execute, then done. No set_plan. Skip Check entirely (no extra screenshot, no follow-up polish) unless a tool reported an error. Change only what was asked. Give every tool call why (one line) and phase.`;
   }
   const understand = research
     ? 'Understand: restate goal, audience, constraints, read the canvas state once (at most 1 inspect call), and read only the requested site/URL reference with browser before Plan+Build.'
     : 'Understand: restate goal, audience, constraints, and read the canvas state once (at most 1 inspect call; NO external tools, NO web research, NO browser/URL reads, and NO image searching), then move straight to Plan+Build.';
   const planRule = `Emit set_plan { steps } (${p.size === 'page' ? '4-6' : '3-4'} short steps) in the SAME turn/message as your first execute call${p.size === 'page' ? '(s)' : ''} — never call set_plan on its own and wait for a reply — and tag each build call (including the first) with step, why (one line) and phase.`;
   const buildRule = p.size === 'page'
-    ? 'Build in large batches: combine tokens, page shell, and multiple sections per execute call where tools allow (aim for 1-2 build calls, not one per section). Stock photos the design needs may be fetched during Build through the app\'s image tools (place_image / image()), never as open-ended research.'
-    : 'Build the section in one execute where possible. Stock photos the design needs may be fetched during Build through the app\'s image tools (place_image / image()), never as open-ended research.';
+    ? 'Build in large batches: combine tokens, page shell, and multiple sections per execute call where tools allow (aim for 1-2 build calls, not one per section).'
+    : 'Build the section in one execute where possible.';
   const checkRule = p.size === 'page'
     ? `Check: one screenshot (reuse the auto-screenshot when it covers the page, else one screenshot call) against the fixed checklist (no overlap, no overflow/clipping, no misalignment, readable contrast). Fix ONLY concrete layout faults (no stylistic polish) in at most ${p.revisions} revision call, then done and report what is left.`
     : `Check: quick self-review of the auto-screenshot against the fixed checklist (no overlap, no overflow/clipping, no misalignment, readable contrast); do NOT run a revision loop unless there is a concrete layout fault (at most ${p.revisions} fix call, no stylistic polish).`;
-  return `Task size: ${p.label} → phases ${phases}. ${understand} ${planRule} ${buildRule} ${checkRule}`;
+  return `Task size: ${p.label} → phases ${phases}. ${open} ${understand} ${planRule} ${buildRule} ${photos} ${checkRule}`;
 }
 
 const TOOL_PHASE: Record<string, Phase> = {

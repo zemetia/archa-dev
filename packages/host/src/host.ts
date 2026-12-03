@@ -66,7 +66,7 @@ export class Host {
       ['documents', documentRoutes(ctx, this.files, this.chat)],
       ['export', exportRoutes(ctx)],
       ['agent-tools', agentToolRoutes(ctx, this.skills, executor, (runId, tool, phase) => this.chat.revision(runId, tool, phase))],
-      ['browser', browserRoutes(ctx, executor, opts.browser)],
+      ['browser', browserRoutes(ctx, executor, opts.browser, (runId) => this.chat.browserAllowed(runId))],
       ['chat', chatRoutes(ctx, this.chat)],
       ['library', libraryRoutes(ctx)],
       ['accounts', accountRoutes(this.accounts)],
