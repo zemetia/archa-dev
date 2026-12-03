@@ -47,13 +47,6 @@ export type WarmMode = {
   interrupt?: () => string;
   /** A control line that sets the reasoning depth for the next turn (written before its message). */
   effort?: (effort: Effort) => string;
-  /**
-   * A setup turn written as soon as a fresh process starts (not a resumed one): the designer brief,
-   * answered with one word and no tools. It pays the CLI's first-turn setup (MCP servers, the
-   * conversation) and caches the long prompt prefix while the person types; the first real message
-   * then goes without the brief (`first` is false).
-   */
-  prime?: () => string;
 };
 
 /** What a stream line means for the chat. `delta` is in-progress text; `text` is a finished message. */
@@ -425,8 +418,8 @@ const toml = (v: unknown) => JSON.stringify(v); // JSON strings/arrays are valid
  */
 export function agyToolsNote(research = true): string {
   const mediaHint = research
-    ? 'use browser and place_image for web research and pictures — never a shell, Python or file tools (read_file, list_dir): every tool and its parameters are listed here.'
-    : 'stock photos go into the build call with execute image(url, parent, { width, height }) (or place_image) — never a shell, Python, web browser, or file tools (read_file, list_dir): every tool and its parameters are listed here.';
+    ? 'use browser and place_image for web research and pictures — never a shell, Python or file tools (read_file only to view a screenshot PNG a reply names): every tool and its parameters are listed here.'
+    : 'stock photos go into the build call with execute image(url, parent, { width, height }) (or place_image) — never a shell, Python, web browser, or file tools (read_file only to view a screenshot PNG a reply names): every tool and its parameters are listed here.';
   return `Tools: use ONLY the "archadev" MCP server (call_mcp_tool, ServerName "archadev"): ${agyToolList({ research })}. Every document tool also takes doc (id, .archa path or name). The canvas state is at the end of this message, so start designing right away; ${mediaHint}
 
 execute tool documentation:
@@ -434,9 +427,6 @@ ${EXECUTE_API_DOC}`;
 }
 
 export const AGY_TOOLS_NOTE = agyToolsNote(true);
-
-/** The setup turn's ask (WarmMode.prime): no tools, one word, so it costs one short model call. */
-export const AGY_PRIME_ASK = 'Setup only — no request yet. The person is typing it now and it comes in the next message with the canvas state. Do not call any tool and do not plan anything; reply with exactly: Ready.';
 
 /**
  * Claude design runs replace Claude Code's coding system prompt with ours and switch its built-in
@@ -526,14 +516,6 @@ export const ADAPTERS: Adapter[] = [
         ...(sessionId ? ['--conversation', sessionId] : []),
         '-p=',
       ],
-      prime: () => JSON.stringify({ event: 'user', message: { content: `${DESIGNER_PROMPT}
-
-${CORE_GUIDES}
-
-${agyToolsNote(false)}
-
----
-${AGY_PRIME_ASK}` } }),
       message: (text, { first, resumed, research }) => {
         if (first) {
           const note = agyToolsNote(!!research);

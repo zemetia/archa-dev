@@ -59,8 +59,6 @@ type Warm = {
   id: string; threadId: string; docId: string; agent: string; key: string; persona: string;
   child: ChildProcess; sessionKey: string; mcpConfigFile: string;
   turn: Run | null; turns: number; resumed: boolean; cost?: number; dead: boolean; lastUsed: number;
-  /** The setup turn (WarmMode.prime) has not ended yet: its output is not the person's turn. */
-  priming?: boolean;
   idle: ReturnType<typeof setTimeout> | undefined; stopTimer: ReturnType<typeof setTimeout> | undefined; ready: Promise<void>;
 };
 /** An idle warm process is closed after this; the next message resumes the CLI session cold. */
@@ -378,13 +376,6 @@ export class ChatRunner {
       });
       w.child.stdin?.on('error', () => { /* process gone; the close handler reports it */ });
       this.pipeWarm(w, adapter.parser());
-      const prime = !sessionId && adapter.warm!.prime?.();
-      if (prime) {
-        w.priming = true;
-        w.turns = 1;
-        w.child.stdin?.write(`${prime}
-`);
-      }
     });
     w.ready.catch(() => { this.warm.delete(threadId); rmSync(mcpConfigFile, { force: true }); });
     return w.ready.then(() => w);
@@ -396,8 +387,6 @@ export class ChatRunner {
     const handle = (line: string) => {
       for (const ev of parser.line(line)) {
         if (ev.kind === 'session') this.rememberSession(w.sessionKey, ev.id);
-        // The setup turn ends first even when the person already sent theirs (turns run in order).
-        if (w.priming) { if (ev.kind === 'turn') w.priming = false; continue; }
         if (ev.kind === 'turn') this.endTurn(w, ev.ok, ev.costUsd);
         else if (w.turn) this.onEvent(w.turn, ev, w.sessionKey);
       }
