@@ -4,12 +4,22 @@ All notable changes to this project are documented in this file, following [Keep
 
 ## [Unreleased]
 
+## [1.9.0] - 2026-12-03
+
+### Export
+- **Much smaller, faster PDFs.** A 6-page website export went from 110.7 MB to about 6 MB (Standard). Pictures are cropped to what shows and resized to the quality you pick, photos become JPEG and transparent art PNG, a picture used on many pages is stored once, and only blur or shadow areas are turned into images. Text stays real, selectable text and vectors stay vectors.
+- **Quality slider** with four stops, Draft (72 dpi), Standard (150 dpi, default), High (220 dpi) and Print (300 dpi), each with a one-line description and a live size estimate. **Advanced** sets dpi, JPEG quality, image format, effect resolution, colour or grayscale, pages and metadata; changing it shows Custom.
+- **Export lives at the bottom of the Design panel** and opens for whatever is selected: frames, or any layer as PNG, JPG, SVG or PDF. It is gone when nothing is selected. File → Export… (Ctrl+Shift+E) opens it for the whole document as PDF.
+- **Exports run in the background**, two at a time with the rest queued, so you can keep designing. Each one has a card in the bottom-right corner with page progress, cancel, and Open / Show in folder when done (Retry if it fails), plus a system notification when it finishes.
+- The format menu is a themed dropdown with a short hint per format, instead of the system list.
+
 ### Agents
 - **The chat shows the agent's thinking.** Claude's own (summarised) reasoning streams under "Thinking…" while it works and folds into one line, "Thought for 6s", that opens again on click. Codex reasoning shows the same way. Nothing is invented: a step whose thinking the model does not share shows only its duration. Settings → General → **Show thinking** hides it. Thinking is kept with the conversation, never in the design file.
 - **Step timeline**: every action is a compact row with its icon, a one-line reason from the agent, running / failed status and duration, grouped under the phase it belongs to (Understand, Plan, Build, Check, Report). Code and results stay folded.
 - **Plan card**: for a new section or page the agent sets 3-6 steps first; they tick off as it builds.
 - **Thinks in phases**: understand the canvas, plan the structure (grid, spacing and type scales, colour roles, reuse), build in batches, one checklist-based check, then a reply with the 2-4 key design decisions and why.
-- **Scales to the request**: small edits think less and skip the plan; sections and pages plan first. Fix rounds after the check are capped (1, or 2 for a full page); past the cap the agent reports what is left instead of looping.
+- **Scales to the request**: small edits think less and skip the plan; sections and pages plan first. The plan is sent together with the first build step, not as a separate turn. The check looks only for concrete layout faults; small edits skip it, and sections and pages get at most one fix round, after which the agent reports what is left instead of looping.
+- **No research unless you ask**: the agent does not browse the web while understanding the request; web and browser tools open only when you ask for research or point to a site.
 - The chat stops following new output while you scroll up to read.
 
 ## [1.8.0] - 2026-11-28
