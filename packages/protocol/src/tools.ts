@@ -253,5 +253,6 @@ export const STEP_FIELDS = {
 };
 export const STEP_FIELD_NOTE = 'Every tool also takes why (one line: why this call), phase (understand|plan|build|check|report) and step (the plan step it serves).';
 
-/** agy's tool list: each tool's `agy` entry, in registry order. */
-export const agyToolList = () => `${TOOL_NAMES.map((n) => (TOOLS[n] as ToolDef).agy).filter(Boolean).join(', ')}. ${STEP_FIELD_NOTE}`;
+/** agy's tool list: each tool's `agy` entry, in registry order. Web `browser` is included only when research is requested (default true for registry checks). */
+export const agyToolList = (opts?: { research?: boolean }) =>
+  `${TOOL_NAMES.filter((n) => opts?.research !== false || n !== 'browser').map((n) => (TOOLS[n] as ToolDef).agy).filter(Boolean).join(', ')}. ${STEP_FIELD_NOTE}`;

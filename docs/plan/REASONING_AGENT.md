@@ -42,6 +42,9 @@ Script: `scripts/bench-chat.mjs` (real runs against a dev app with a temp `ARCHA
   - `section`: effort `medium`, all 5 phases, `revisions: 1` (quick self-review of auto-screenshot; no revision loop unless a concrete layout fault exists).
   - `page`: effort `medium` (already equal to `section`, not lowered further to `low`, documented in `TASK_PROFILES`), all 5 phases, `revisions: 1` (down from 2).
 
+**What the agy Hydrogen benchmark showed:** on `gemini-4-hydrogen-high` (`--only page --warm`), `after` cut tool calls (43 → 20) and `execute` calls (6 → 1), yet total time rose from **352.2 s** (`before`) to **473.3 s** (`after`) because ~**361 s** of the 473 s page run was spent in Understand-phase research (skill/file reads and 5 `browser` image-search calls before `set_plan` and `execute`).
+- **Understand phase locked down (2026-12-03):** `DESIGNER_PROMPT`, `GUIDES.process`, and `turnBrief` now require Understand to restate goal, audience, and constraints from the provided canvas state (hard limit: at most 1 `inspect` call and no external tools, web research, browser/URL reads, or image searching) and move straight to Plan+Build. `wantsResearch(request)` in `packages/protocol/src/reasoning.ts` detects explicit research/URL/site-reference prompts (`"research"`, `"look at <url>"`, `"like <site>"`); `browser` is omitted from `agyToolsNote(false)` and Claude `--allowedTools` unless `wantsResearch` is true, while stock photos stay fetchable in Build via `place_image` / `image()`.
+
 ## Status
 
-Built and optimized on `zemetia/agent-reasoning` (2026-12-02). Not built: thinking for agy (its stream has none), per-turn effort for agy.
+Built and optimized on `zemetia/agent-reasoning` (2026-12-02, Understand phase fixed 2026-12-03). Not built: thinking for agy (its stream has none), per-turn effort for agy.

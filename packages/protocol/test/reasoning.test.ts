@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { ChatMessage } from '../src/index';
-import { classifyTask, groupTurn, phaseOf, planState, RevisionGuard, TASK_PROFILES, turnBrief } from '../src/reasoning';
+import { classifyTask, groupTurn, phaseOf, planState, RevisionGuard, TASK_PROFILES, turnBrief, wantsResearch } from '../src/reasoning';
 
 let n = 0;
 const msg = (role: ChatMessage['role'], text: string, extra: Partial<ChatMessage> = {}): ChatMessage =>
@@ -31,11 +31,36 @@ describe('classifyTask', () => {
 
     expect(turnBrief(TASK_PROFILES.edit)).toMatch(/no set_plan/i);
     expect(turnBrief(TASK_PROFILES.edit)).toMatch(/skip check entirely/i);
+    expect(turnBrief(TASK_PROFILES.edit)).toMatch(/at most 1 inspect call/i);
+    expect(turnBrief(TASK_PROFILES.edit)).toMatch(/no external tools/i);
     expect(turnBrief(TASK_PROFILES.section)).toMatch(/same turn\/message as your first execute/i);
     expect(turnBrief(TASK_PROFILES.section)).toMatch(/unless there is a concrete layout fault/i);
     expect(turnBrief(TASK_PROFILES.page)).toMatch(/same turn\/message as your first execute/i);
     expect(turnBrief(TASK_PROFILES.page)).toMatch(/multiple sections per execute/i);
     expect(turnBrief(TASK_PROFILES.page)).toMatch(/at most 1 revision call/i);
+    expect(turnBrief(TASK_PROFILES.page, { research: false })).toMatch(/at most 1 inspect call/i);
+    expect(turnBrief(TASK_PROFILES.page, { research: false })).toMatch(/no web research/i);
+    expect(turnBrief(TASK_PROFILES.page, { research: false })).toMatch(/place_image \/ image\(\)/i);
+    expect(turnBrief(TASK_PROFILES.page, { research: true })).toMatch(/requested site\/url reference with browser/i);
+  });
+});
+
+describe('wantsResearch', () => {
+  it('stays off for ordinary design requests and local asset filenames', () => {
+    expect(wantsResearch('Design a landing page for a coffee shop.')).toBe(false);
+    expect(wantsResearch('Add a pricing section with 3 tiers to the landing page.')).toBe(false);
+    expect(wantsResearch('Make the hero button bigger and change its color.')).toBe(false);
+    expect(wantsResearch('Design a clean SaaS dashboard like a pro')).toBe(false);
+    expect(wantsResearch('Rebuild hero.png and save to landing.archa')).toBe(false);
+  });
+
+  it('detects explicit research, URLs, and site references', () => {
+    expect(wantsResearch('Research coffee shop websites and design a landing page.')).toBe(true);
+    expect(wantsResearch('Look at https://stripe.com and build a pricing page.')).toBe(true);
+    expect(wantsResearch('Design a homepage like linear.app')).toBe(true);
+    expect(wantsResearch('Check localhost:3000 and match the header')).toBe(true);
+    expect(wantsResearch('Visit vercel.com for inspiration')).toBe(true);
+    expect(wantsResearch('Cari referensi landing page kompetitor')).toBe(true);
   });
 });
 

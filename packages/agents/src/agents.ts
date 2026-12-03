@@ -2,7 +2,7 @@ import { spawn, type ChildProcess } from 'node:child_process';
 import { cpSync, existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { newId } from '@archa/schema';
-import { classifyTask, formatElapsed, GUIDES, guidesFor, guideText, ORCHESTRATOR_PROMPT, RevisionGuard, TASK_PROFILES, threadOf, turnBrief, workerBrief, type Phase, type TaskProfile, type ChatImage, type ChatMessage, type CoreEvents, type EventName, type ChatMode, type ChatQueued, type ChatRunEvent, type ModelOption, type OrchestraMeta, type OrchestraReport, type OrchestraTask, type OrchestraWorker } from '@archa/protocol';
+import { classifyTask, formatElapsed, GUIDES, guidesFor, guideText, ORCHESTRATOR_PROMPT, RevisionGuard, TASK_PROFILES, threadOf, turnBrief, wantsResearch, workerBrief, type Phase, type TaskProfile, type ChatImage, type ChatMessage, type CoreEvents, type EventName, type ChatMode, type ChatQueued, type ChatRunEvent, type ModelOption, type OrchestraMeta, type OrchestraReport, type OrchestraTask, type OrchestraWorker } from '@archa/protocol';
 import { paths, anyObject, readJson, writeJsonAtomic, dataDirFor } from '@archa/protocol/node';
 import type { DocumentSession } from '@archa/core';
 import { ADAPTERS, type Adapter, type AgentEvent, type Attachment, type McpCommand, type StreamParser } from './agent-adapters';
@@ -263,10 +263,12 @@ export class ChatRunner {
     // Memory (blueprint AGENT_BRIDGE/07): what earlier chats asked to keep rides on the first turn of a thread.
     const memory = firstTurn ? this.svc.memory.forPrompt(docId) : '';
     const memoryBlock = memory ? `\n\n---\n${memory}` : '';
-    // Reasoning scales with the request (blueprint AGENT_BRIDGE/08): a small edit thinks less and skips Plan.
+    // Reasoning scales with the request (blueprint AGENT_BRIDGE/08): a small edit thinks less and skips Plan;
+    // web/browser research is gated unless explicitly requested.
     const root = session.doc.get(session.doc.pages[0]!.rootId) as { children?: string[] } | undefined;
+    const research = wantsResearch(asked);
     const profile = TASK_PROFILES[classifyTask(asked, { topLevel: root?.children?.length ?? 0 })];
-    const brief = lead ? '' : `\n\n${turnBrief(profile)}`;
+    const brief = lead ? '' : `\n\n${turnBrief(profile, { research })}`;
     const fullPrompt = `${lead ? `${ORCHESTRATOR_PROMPT}\n\n---\nRequest:\n` : ''}${request}${brief}${focusLine}${imageLine}${skillLine}${skillIndex}${memoryBlock}\n\n---\nCurrent canvas state (fresh, no need to call get_state first):\n${this.host.describe(session)}${guides ? `\n\n---\nGuides for this task:\n${guides}` : ''}`;
     const run: Run = { id: runId, docId, threadId, agent: agentId, persona: this.personaFor(docId, threadId), prompt: request, child: null, stopped: false, replied: false, failed: false, startedAt: Date.now(), fromLead: !!q.fromLead, profile, guard: new RevisionGuard(profile.revisions) };
     this.runs.set(runId, run);
@@ -275,7 +277,7 @@ export class ChatRunner {
     this.host.broadcast('chat.run', this.runEvent(run, 'running'));
 
     if (adapter.warm) {
-      this.ensureWarm(docId, threadId, adapter, model, account).then((w) => {
+      this.ensureWarm(docId, threadId, adapter, model, account, research).then((w) => {
         if (run.stopped) { this.finishRun(run, 'stopped'); return; }
         if (w.dead) { run.failed = true; this.emit(run, 'error', 'The agent process closed before this turn started'); this.finishRun(run, 'failed'); return; }
         clearTimeout(w.idle);
@@ -283,10 +285,10 @@ export class ChatRunner {
         w.lastUsed = Date.now();
         run.child = w.child;
         if (adapter.warm!.effort) w.child.stdin?.write(`${adapter.warm!.effort(profile.effort)}\n`);
-        w.child.stdin?.write(`${adapter.warm!.message(fullPrompt, { first: w.turns === 0, resumed: w.resumed, images })}\n`);
+        w.child.stdin?.write(`${adapter.warm!.message(fullPrompt, { first: w.turns === 0, resumed: w.resumed, images, research })}\n`);
         w.turns++;
       }, (e: Error) => { run.failed = true; this.emit(run, 'error', e.message); this.finishRun(run, 'failed'); });
-    } else this.startCold(run, adapter, cli, login, fullPrompt, model, account, images);
+    } else this.startCold(run, adapter, cli, login, fullPrompt, model, account, images, research);
     return { runId, threadId, persona: run.persona };
   }
 
@@ -315,13 +317,13 @@ export class ChatRunner {
     return { threadId, warm: true };
   }
 
-  private warmKey(docId: string, agentId: string, model?: string, account?: string) {
-    return JSON.stringify([docId, agentId, model ?? '', account ?? '', Object.keys(this.svc.mcpServers.forRun()).sort(), this.svc.skills.forRun(this.host.skillsDir(docId))]);
+  private warmKey(docId: string, agentId: string, model?: string, account?: string, research = false) {
+    return JSON.stringify([docId, agentId, model ?? '', account ?? '', agentId === 'claude' ? research : false, Object.keys(this.svc.mcpServers.forRun()).sort(), this.svc.skills.forRun(this.host.skillsDir(docId))]);
   }
 
   /** The thread's live process when its settings still match, else a fresh one (resuming the CLI session). */
-  private ensureWarm(docId: string, threadId: string, adapter: Adapter, model?: string, account?: string): Promise<Warm> {
-    const key = this.warmKey(docId, adapter.id, model, account);
+  private ensureWarm(docId: string, threadId: string, adapter: Adapter, model?: string, account?: string, research = false): Promise<Warm> {
+    const key = this.warmKey(docId, adapter.id, model, account, research);
     const live = this.warm.get(threadId);
     if (live && live.key === key && !live.dead) return live.ready.then(() => live);
     if (live) this.killWarm(live);
@@ -350,7 +352,7 @@ export class ChatRunner {
     this.trimWarm();
     w.ready = (adapter.prepare ? adapter.prepare(cli.bin, base) : Promise.resolve()).then(() => {
       if (w.dead) throw new Error('Agent session was closed');
-      const args = adapter.warm!.args({ mcp, mcpConfigFile, model, sessionId, extraServers: Object.keys(extra), skills });
+      const args = adapter.warm!.args({ mcp, mcpConfigFile, model, sessionId, extraServers: Object.keys(extra), skills, research });
       // ARCHA_RUN_ID = the process id: its `archa mcp` keeps one identity across every turn.
       w.child = spawn(cli.bin, [...cli.pre, ...args], {
         cwd: cfgDir, shell: false, windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'],
@@ -586,7 +588,7 @@ export class ChatRunner {
     killTree(w.child);
   }
 
-  private startCold(run: Run, adapter: Adapter, cli: NonNullable<ReturnType<typeof resolveCli>>, login: ReturnType<AccountManager['runEnv']>, fullPrompt: string, model?: string, account?: string, images: Attachment[] = []) {
+  private startCold(run: Run, adapter: Adapter, cli: NonNullable<ReturnType<typeof resolveCli>>, login: ReturnType<AccountManager['runEnv']>, fullPrompt: string, model?: string, account?: string, images: Attachment[] = [], research = false) {
     const { id: runId, docId, threadId } = run;
     const base = this.mcpCommand();
     const mcp: McpCommand = { ...base, args: [...base.args, '--doc', docId, '--agent', adapter.id] };
@@ -608,7 +610,7 @@ export class ChatRunner {
         this.finishRun(run, 'stopped');
         return;
       }
-      const built = adapter.build({ prompt: fullPrompt, mcp, mcpConfigFile, model, sessionId, extraServers: Object.keys(extra), skills, images, effort: run.profile.effort });
+      const built = adapter.build({ prompt: fullPrompt, mcp, mcpConfigFile, model, sessionId, extraServers: Object.keys(extra), skills, images, effort: run.profile.effort, research });
       const child = spawn(cli.bin, [...cli.pre, ...built.args], {
         cwd: cfgDir, shell: false, windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'],
         env: { ...process.env, ...login.env, ARCHA_RUN_ID: runId, ARCHA_DOC_ID: docId, NO_COLOR: '1', MCP_TOOL_TIMEOUT: MCP_TIMEOUT_MS },

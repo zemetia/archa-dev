@@ -27,6 +27,8 @@ export type BuildInput = {
   images?: Attachment[];
   /** Reasoning depth for this run, scaled to the request's size (blueprint AGENT_BRIDGE/08). */
   effort?: Effort;
+  /** Whether the request asked for web/URL research (gates web/browser tools). */
+  research?: boolean;
 };
 /** A chat image saved in the thread folder; `data` is its base64 for CLIs that take images inline. */
 export type Attachment = { path: string; mime: string; data: string };
@@ -40,7 +42,7 @@ export type Built = { args: string[]; stdin?: string };
 export type WarmMode = {
   args: (o: Omit<BuildInput, 'prompt'>) => string[];
   /** `first` = first message this process gets; `resumed` = it continues an earlier CLI session. */
-  message: (text: string, ctx: { first: boolean; resumed: boolean; images?: Attachment[] }) => string;
+  message: (text: string, ctx: { first: boolean; resumed: boolean; images?: Attachment[]; research?: boolean }) => string;
   /** Stops the running turn but keeps the process (and its session) alive. */
   interrupt?: () => string;
   /** A control line that sets the reasoning depth for the next turn (written before its message). */
@@ -401,10 +403,17 @@ const toml = (v: unknown) => JSON.stringify(v); // JSON strings/arrays are valid
  * agy does not put MCP tool descriptions in the model's context: it reads them from schema files,
  * which costs minutes of shell/file probing per run. Hand it the tools and the execute API up front.
  */
-export const AGY_TOOLS_NOTE = `Tools: use ONLY the "archadev" MCP server (call_mcp_tool, ServerName "archadev"): ${agyToolList()}. Every document tool also takes doc (id, .archa path or name). The canvas state is at the end of this message, so start designing right away; use browser and place_image for web research and pictures — never a shell, Python or file tools.
+export function agyToolsNote(research = true): string {
+  const mediaHint = research
+    ? 'use browser and place_image for web research and pictures — never a shell, Python or file tools.'
+    : 'use place_image for stock photos during Build — never a shell, Python, web browser, or file tools.';
+  return `Tools: use ONLY the "archadev" MCP server (call_mcp_tool, ServerName "archadev"): ${agyToolList({ research })}. Every document tool also takes doc (id, .archa path or name). The canvas state is at the end of this message, so start designing right away; ${mediaHint}
 
 execute tool documentation:
 ${EXECUTE_API_DOC}`;
+}
+
+export const AGY_TOOLS_NOTE = agyToolsNote(true);
 
 /**
  * Claude design runs replace Claude Code's coding system prompt with ours and switch its built-in
@@ -423,12 +432,12 @@ ${GUIDE_INDEX}`;
  * Thinking: in -p mode Claude Code streams thinking blocks with empty text unless the display is
  * "summarized" (hidden CLI flags, checked on 2.1.332). Adaptive: the model decides how much to think.
  */
-const claudeArgs = ({ mcpConfigFile, model, sessionId, extraServers = [], skills, effort }: Omit<BuildInput, 'prompt'>) => [
+const claudeArgs = ({ mcpConfigFile, model, sessionId, extraServers = [], skills, effort, research }: Omit<BuildInput, 'prompt'>) => [
   '--thinking', 'adaptive', '--thinking-display', 'summarized',
   ...(effort ? ['--effort', effort] : []),
   '--setting-sources', 'project,local',
   '--mcp-config', mcpConfigFile, '--strict-mcp-config',
-  '--allowedTools', [...MCP_TOOLS.map((t) => `mcp__archadev__${t}`), ...extraServers.map((n) => `mcp__${n}`), ...(skills ? ['Skill'] : [])].join(','),
+  '--allowedTools', [...MCP_TOOLS.filter((t) => research !== false || t !== 'browser').map((t) => `mcp__archadev__${t}`), ...extraServers.map((n) => `mcp__${n}`), ...(skills ? ['Skill'] : [])].join(','),
   '--tools', skills ? 'Skill' : '',
   '--system-prompt', CLAUDE_DESIGN_SYSTEM,
   ...(model ? ['--model', model] : []),
@@ -475,14 +484,17 @@ export const ADAPTERS: Adapter[] = [
       if (r.code !== 0) throw new Error(`Could not register the ArchaDev MCP server with agy: ${r.out.trim().slice(0, 300)}`);
       agyRegistered = key;
     },
-    build: ({ prompt, model, sessionId }) => ({
-      args: [
-        '--dangerously-skip-permissions', '--disable-slash-commands', '--output-format', 'stream-json', '--print-timeout', '30m',
-        ...(model ? ['--model', model] : []),
-        ...(sessionId ? ['--conversation', sessionId] : []),
-        '-p', withState(`${sessionId ? AGY_TOOLS_NOTE : `${DESIGNER_PROMPT}\n\n${AGY_TOOLS_NOTE}`}\n\n---\n${prompt}`, MAX_ARG_PROMPT),
-      ],
-    }),
+    build: ({ prompt, model, sessionId, research }) => {
+      const note = agyToolsNote(!!research);
+      return {
+        args: [
+          '--dangerously-skip-permissions', '--disable-slash-commands', '--output-format', 'stream-json', '--print-timeout', '30m',
+          ...(model ? ['--model', model] : []),
+          ...(sessionId ? ['--conversation', sessionId] : []),
+          '-p', withState(`${sessionId ? note : `${DESIGNER_PROMPT}\n\n${note}`}\n\n---\n${prompt}`, MAX_ARG_PROMPT),
+        ],
+      };
+    },
     // agy has no system-prompt flag: the designer brief rides on the first message a process gets.
     warm: {
       args: ({ model, sessionId }) => [
@@ -491,7 +503,14 @@ export const ADAPTERS: Adapter[] = [
         ...(sessionId ? ['--conversation', sessionId] : []),
         '-p=',
       ],
-      message: (text, { first, resumed }) => JSON.stringify({ event: 'user', message: { content: first ? `${resumed ? AGY_TOOLS_NOTE : `${DESIGNER_PROMPT}\n\n${CORE_GUIDES}\n\n${AGY_TOOLS_NOTE}`}\n\n---\n${text}` : text } }),
+      message: (text, { first, resumed, research }) => {
+        if (first) {
+          const note = agyToolsNote(!!research);
+          return JSON.stringify({ event: 'user', message: { content: `${resumed ? note : `${DESIGNER_PROMPT}\n\n${CORE_GUIDES}\n\n${note}`}\n\n---\n${text}` } });
+        }
+        const researchNote = research ? 'Research requested — you may also use browser { action, … } (search, open, screenshot, images, download) for this request.\n\n' : '';
+        return JSON.stringify({ event: 'user', message: { content: `${researchNote}${text}` } });
+      },
     },
     parser: agyParser,
     models: (bin) => agyModels(bin),

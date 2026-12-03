@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ADAPTERS, stepMeta, type AgentEvent } from '../src/agent-adapters';
+import { ADAPTERS, agyToolsNote, stepMeta, type AgentEvent } from '../src/agent-adapters';
 
 /* Thinking and step metadata in the agent streams (blueprint AGENT_BRIDGE/08). */
 
@@ -82,5 +82,31 @@ describe('step metadata on tool calls', () => {
     expect(stepMeta({ why: '  two\n lines ', phase: 'dance', step: 42 })).toEqual({ why: 'two lines' });
     expect(stepMeta({ code: 'x' })).toBeUndefined();
     expect(stepMeta({ steps: '["Hero","Menu"]' })).toEqual({ plan: ['Hero', 'Menu'] });
+  });
+});
+
+describe('browser tool gating for research', () => {
+  it('omits browser from agy tool list unless research is requested, while keeping place_image', () => {
+    expect(agyToolsNote(false)).not.toContain('browser {');
+    expect(agyToolsNote(false)).toContain('place_image {');
+    expect(agyToolsNote(true)).toContain('browser {');
+
+    const warmMsg = JSON.parse(adapter('agy').warm!.message('Design a landing page', { first: true, resumed: false, research: false })) as { event: string; message: { content: string } };
+    expect(warmMsg.message.content).not.toContain('browser {');
+    expect(warmMsg.message.content).toContain('place_image {');
+
+    const researchMsg = JSON.parse(adapter('agy').warm!.message('Look at https://stripe.com', { first: true, resumed: false, research: true })) as { event: string; message: { content: string } };
+    expect(researchMsg.message.content).toContain('browser {');
+  });
+
+  it('excludes mcp__archadev__browser from Claude allowedTools when research is false', () => {
+    const plain = adapter('claude').build({ prompt: 'p', mcp, mcpConfigFile: 'c', research: false });
+    const allowedPlain = plain.args[plain.args.indexOf('--allowedTools') + 1]!;
+    expect(allowedPlain).not.toContain('mcp__archadev__browser');
+    expect(allowedPlain).toContain('mcp__archadev__place_image');
+
+    const res = adapter('claude').build({ prompt: 'p', mcp, mcpConfigFile: 'c', research: true });
+    const allowedRes = res.args[res.args.indexOf('--allowedTools') + 1]!;
+    expect(allowedRes).toContain('mcp__archadev__browser');
   });
 });

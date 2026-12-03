@@ -40,6 +40,23 @@ const SECTION = /\b(section|sections|hero|footer|header|navbar|nav|pricing|faq|t
 const ADD = /\b(add|create|insert|build|design|make (a|an)|tambah(kan)?|buat(kan)?)\b/i;
 const EDIT = /\b(make|change|move|resize|rename|recolou?r|align|fix|swap|replace|bigger|smaller|larger|wider|narrower|bolder|darker|lighter|increase|decrease|adjust|tweak|update|set|color|colour|font|spacing|padding|ubah|ganti|perbesar|perkecil|geser|warna)\b/i;
 
+const ASSET_EXT = 'png|jpe?g|webp|gif|svg|pdf|archa|json|md|txt|ts|tsx|js|jsx|css|html|csv';
+const URL_REF = /\b(?:https?:\/\/|www\.)\S+|\blocalhost:\d+\b/i;
+const RESEARCH_WORDS = /\b(?:research|riset|web search|search (?:the )?web|look up|competitors?|benchmark(?:ing)?|browse|cari tahu|referensi)\b/i;
+const SITE_REF = new RegExp(
+  `\\b(?:look at|visit|open|check|inspect|study|follow|match|copy|clone|like|similar to|inspired by|reference|lihat|mirip)\\s+(?:https?:\\/\\/|www\\.|localhost\\b|[a-z0-9][a-z0-9-]*(?:\\.(?!(?:${ASSET_EXT})\\b)[a-z]{2,}){1,2}\\b|(?:this|that|the)\\s+(?:site|website|url|link|web ?page)|[a-z0-9][a-z0-9-]*\\s+(?:site|website))`,
+  'i',
+);
+
+/**
+ * Whether the request explicitly asks for web research or an external website/URL reference.
+ * Design requests without it skip browser/web research in Understand and move straight to Plan+Build.
+ */
+export function wantsResearch(request: string): boolean {
+  const text = request.replace(/\s+/g, ' ').trim();
+  return URL_REF.test(text) || RESEARCH_WORDS.test(text) || SITE_REF.test(text);
+}
+
 /**
  * How big a request is, so reasoning depth, phases and the revision cap scale with it.
  * `topLevel` = top-level nodes already on the canvas (an empty canvas never gets a small edit).
@@ -54,20 +71,27 @@ export function classifyTask(request: string, ctx: { topLevel: number }): TaskSi
   return text.length <= 120 && EDIT.test(text) ? 'edit' : 'section';
 }
 
-/** The per-turn brief the agent gets with the request: size, phases, batching and check rules. */
-export function turnBrief(p: TaskProfile): string {
+/** The per-turn brief the agent gets with the request: size, phases, batching, research limit and check rules. */
+export function turnBrief(p: TaskProfile, opts: { research?: boolean } = {}): string {
+  const research = !!opts.research;
   const phases = p.phases.map((ph) => PHASE_LABEL[ph]).join(' → ');
   if (p.size === 'edit') {
-    return `Task size: ${p.label} → phases ${phases}. Small edit: find the target in the canvas state (one inspect only if you must), make every change in ONE execute, then done. No set_plan. Skip Check entirely (no extra screenshot, no follow-up polish) unless a tool reported an error. Change only what was asked. Give every tool call why (one line) and phase.`;
+    const understand = research
+      ? 'Small edit: restate goal and constraints, inspect the requested URL/reference if needed, and find the target in the canvas state (at most 1 inspect call on the canvas).'
+      : 'Small edit: restate goal and constraints, and find the target in the canvas state (at most 1 inspect call; NO external tools, web research, browser/URL reads, or image searching).';
+    return `Task size: ${p.label} → phases ${phases}. ${understand} Make every change in ONE execute, then done. No set_plan. Skip Check entirely (no extra screenshot, no follow-up polish) unless a tool reported an error. Change only what was asked. Give every tool call why (one line) and phase.`;
   }
+  const understand = research
+    ? 'Understand: restate goal, audience, constraints, read the canvas state once (at most 1 inspect call), and read only the requested site/URL reference with browser before Plan+Build.'
+    : 'Understand: restate goal, audience, constraints, and read the canvas state once (at most 1 inspect call; NO external tools, NO web research, NO browser/URL reads, and NO image searching), then move straight to Plan+Build.';
   const planRule = `Emit set_plan { steps } (${p.size === 'page' ? '4-6' : '3-4'} short steps) in the SAME turn/message as your first execute call${p.size === 'page' ? '(s)' : ''} — never call set_plan on its own and wait for a reply — and tag each build call (including the first) with step, why (one line) and phase.`;
   const buildRule = p.size === 'page'
-    ? 'Build in large batches: combine tokens, page shell, and multiple sections per execute call where tools allow (aim for 1-2 build calls, not one per section).'
-    : 'Build the section in one execute where possible.';
+    ? 'Build in large batches: combine tokens, page shell, and multiple sections per execute call where tools allow (aim for 1-2 build calls, not one per section). Stock photos the design needs may be fetched during Build through the app\'s image tools (place_image / image()), never as open-ended research.'
+    : 'Build the section in one execute where possible. Stock photos the design needs may be fetched during Build through the app\'s image tools (place_image / image()), never as open-ended research.';
   const checkRule = p.size === 'page'
     ? `Check: one screenshot (reuse the auto-screenshot when it covers the page, else one screenshot call) against the fixed checklist (no overlap, no overflow/clipping, no misalignment, readable contrast). Fix ONLY concrete layout faults (no stylistic polish) in at most ${p.revisions} revision call, then done and report what is left.`
     : `Check: quick self-review of the auto-screenshot against the fixed checklist (no overlap, no overflow/clipping, no misalignment, readable contrast); do NOT run a revision loop unless there is a concrete layout fault (at most ${p.revisions} fix call, no stylistic polish).`;
-  return `Task size: ${p.label} → phases ${phases}. ${planRule} ${buildRule} ${checkRule}`;
+  return `Task size: ${p.label} → phases ${phases}. ${understand} ${planRule} ${buildRule} ${checkRule}`;
 }
 
 const TOOL_PHASE: Record<string, Phase> = {

@@ -23,7 +23,7 @@ export const GUIDES: Record<GuideTopic, { title: string; when: string; body: str
   process: {
     title: 'Working loop',
     when: 'every task',
-    body: `1. Plan in your thinking first; for sections/pages emit set_plan alongside your first execute call in the same turn (never on its own; skip set_plan for small edits).
+    body: `1. Understand: restate goal, audience and constraints from the canvas state once (at most 1 inspect call, no external tools, web research, or image searches unless explicitly asked for research/references), then plan in your thinking first; for sections/pages emit set_plan alongside your first execute call in the same turn (never on its own; skip set_plan for small edits).
 2. Build in big batches: on an empty document, define tokens (setVariable for color/bg, color/surface, color/text, color/muted, color/accent, color/border, radius/md), the page frame (findEmptySpace(), layout:"column") and multiple sections together in one execute call where tools allow — never one element or one tiny section per call. On a document that has variables, reuse them.
 3. Repeated pieces (button, card, row, nav item): build once, makeComponent(), then instance().
 4. Check: skip entirely for small edits unless a tool reported an error. Otherwise review the auto-screenshot (or take one screenshot) against concrete layout faults only (overlap, overflow/clipping, misalignment, unreadable contrast) — no stylistic polish, no extra find() sweep; fix only concrete faults in place with update() (at most 1 fix call).
