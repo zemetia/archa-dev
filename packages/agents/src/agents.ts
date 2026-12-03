@@ -59,6 +59,8 @@ type Warm = {
   id: string; threadId: string; docId: string; agent: string; key: string; persona: string;
   child: ChildProcess; sessionKey: string; mcpConfigFile: string;
   turn: Run | null; turns: number; resumed: boolean; cost?: number; dead: boolean; lastUsed: number;
+  /** The setup turn (WarmMode.prime) has not ended yet: its output is not the person's turn. */
+  priming?: boolean;
   idle: ReturnType<typeof setTimeout> | undefined; stopTimer: ReturnType<typeof setTimeout> | undefined; ready: Promise<void>;
 };
 /** An idle warm process is closed after this; the next message resumes the CLI session cold. */
@@ -284,7 +286,7 @@ export class ChatRunner {
     const root = session.doc.get(session.doc.pages[0]!.rootId) as { children?: string[] } | undefined;
     const research = wantsResearch(asked);
     const profile = TASK_PROFILES[classifyTask(asked, { topLevel: root?.children?.length ?? 0 })];
-    const brief = lead ? '' : `\n\n${turnBrief(profile, { research })}`;
+    const brief = lead ? '' : `\n\n${turnBrief(profile, { research, opener: adapter.id === 'agy' ? 'say' : 'text' })}`;
     const fullPrompt = `${lead ? `${ORCHESTRATOR_PROMPT}\n\n---\nRequest:\n` : ''}${request}${brief}${focusLine}${imageLine}${skillLine}${skillIndex}${memoryBlock}\n\n---\nCurrent canvas state (fresh, no need to call get_state first):\n${this.host.describe(session)}${guides ? `\n\n---\nGuides for this task:\n${guides}` : ''}`;
     const run: Run = { id: runId, docId, threadId, agent: agentId, persona: this.personaFor(docId, threadId), prompt: request, child: null, stopped: false, replied: false, failed: false, startedAt: Date.now(), fromLead: !!q.fromLead, profile, guard: new RevisionGuard(profile.revisions), research: research || lead || !!q.fromLead };
     this.runs.set(runId, run);
@@ -376,6 +378,13 @@ export class ChatRunner {
       });
       w.child.stdin?.on('error', () => { /* process gone; the close handler reports it */ });
       this.pipeWarm(w, adapter.parser());
+      const prime = !sessionId && adapter.warm!.prime?.();
+      if (prime) {
+        w.priming = true;
+        w.turns = 1;
+        w.child.stdin?.write(`${prime}
+`);
+      }
     });
     w.ready.catch(() => { this.warm.delete(threadId); rmSync(mcpConfigFile, { force: true }); });
     return w.ready.then(() => w);
@@ -387,6 +396,8 @@ export class ChatRunner {
     const handle = (line: string) => {
       for (const ev of parser.line(line)) {
         if (ev.kind === 'session') this.rememberSession(w.sessionKey, ev.id);
+        // The setup turn ends first even when the person already sent theirs (turns run in order).
+        if (w.priming) { if (ev.kind === 'turn') w.priming = false; continue; }
         if (ev.kind === 'turn') this.endTurn(w, ev.ok, ev.costUsd);
         else if (w.turn) this.onEvent(w.turn, ev, w.sessionKey);
       }

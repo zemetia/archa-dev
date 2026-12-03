@@ -47,6 +47,13 @@ export type WarmMode = {
   interrupt?: () => string;
   /** A control line that sets the reasoning depth for the next turn (written before its message). */
   effort?: (effort: Effort) => string;
+  /**
+   * A setup turn written as soon as a fresh process starts (not a resumed one): the designer brief,
+   * answered with one word and no tools. It pays the CLI's first-turn setup (MCP servers, the
+   * conversation) and caches the long prompt prefix while the person types; the first real message
+   * then goes without the brief (`first` is false).
+   */
+  prime?: () => string;
 };
 
 /** What a stream line means for the chat. `delta` is in-progress text; `text` is a finished message. */
@@ -428,6 +435,9 @@ ${EXECUTE_API_DOC}`;
 
 export const AGY_TOOLS_NOTE = agyToolsNote(true);
 
+/** The setup turn's ask (WarmMode.prime): no tools, one word, so it costs one short model call. */
+export const AGY_PRIME_ASK = 'Setup only — no request yet. The person is typing it now and it comes in the next message with the canvas state. Do not call any tool and do not plan anything; reply with exactly: Ready.';
+
 /**
  * Claude design runs replace Claude Code's coding system prompt with ours and switch its built-in
  * tools off: about a tenth of the context per step, and nothing to tempt it away from the canvas.
@@ -516,6 +526,14 @@ export const ADAPTERS: Adapter[] = [
         ...(sessionId ? ['--conversation', sessionId] : []),
         '-p=',
       ],
+      prime: () => JSON.stringify({ event: 'user', message: { content: `${DESIGNER_PROMPT}
+
+${CORE_GUIDES}
+
+${agyToolsNote(false)}
+
+---
+${AGY_PRIME_ASK}` } }),
       message: (text, { first, resumed, research }) => {
         if (first) {
           const note = agyToolsNote(!!research);

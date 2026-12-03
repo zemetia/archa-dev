@@ -154,3 +154,10 @@ describe('skills covered by guides', () => {
     expect(guideText('landing')).toMatch(/Three planes/);
   });
 });
+
+describe('opening line', () => {
+  it('asks agents that think silently for a lone say call first', () => {
+    expect(turnBrief(TASK_PROFILES.page, { opener: 'say' })).toMatch(/FIRST action.*call say \{ text \} alone/);
+    expect(turnBrief(TASK_PROFILES.page, { opener: 'say' })).not.toMatch(/Open with one short visible line/);
+  });
+});

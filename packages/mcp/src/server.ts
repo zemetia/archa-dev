@@ -130,7 +130,8 @@ const REPLIES: { [N in ToolName]?: Reply<N> } = {
   },
   done: async ({ summary, doc }, { call, pick }) => {
     await call('agent.done', { docId: pick(doc), summary });
-    return text('Done — your cursor is put away. Now reply to the person: what you made, the 2-4 key decisions with their reasons, and any assumptions or issues left.');
+    // The reply rides in the same message as done (DESIGNER_PROMPT → Report): no extra model turn to write it.
+    return text('Done — your cursor is put away. If your reply (what you made, 2-4 key decisions with reasons, assumptions or issues left) is already written, end your turn now with no more text; otherwise write it now.');
   },
   // Orchestrate mode (blueprint AGENT_BRIDGE/06): only a lead thread may use these; others get an error.
   delegate: async ({ tasks }, { call }) => {

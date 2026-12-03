@@ -291,3 +291,37 @@ describe('top-level return in execute', () => {
     expect(!bad.ok && bad.statement).toBe('return nope.x;');
   });
 });
+
+/* A CLI that runs its turns one after another, like agy's stream-json input; "prime" is a slow setup turn. */
+const SEQ_SCRIPT = `
+const rl = require('readline').createInterface({ input: process.stdin });
+const out = (o) => process.stdout.write(JSON.stringify(o) + '\\n');
+let chain = Promise.resolve();
+rl.on('line', (l) => {
+  const first = JSON.parse(l).text.split('\\n')[0];
+  chain = chain.then(() => new Promise((done) => setTimeout(() => { out({ text: first === 'prime' ? 'Ready.' : 'got ' + first }); out({ done: true }); done(); }, first === 'prime' ? 300 : 30)));
+});`;
+const primed = {
+  ...fakeWarm, id: 'primed',
+  warm: { args: () => ['-e', SEQ_SCRIPT], message: (text: string) => JSON.stringify({ text }), prime: () => JSON.stringify({ text: 'prime' }) },
+} as unknown as Adapter;
+
+describe('primed warm sessions', () => {
+  beforeEach(() => { ADAPTERS.push(primed); });
+  afterEach(() => { ADAPTERS.splice(ADAPTERS.indexOf(primed), 1); });
+
+  it('runs the setup turn at warm-up and keeps its output out of the person\'s turn, even when they send before it ends', async () => {
+    const ws = newHost();
+    const ui = fakeChannel();
+    ws.attach(ui.channel, { kind: 'renderer', name: 'window' });
+    const docId = ws.ctx.summaries()[0]!.id;
+    const { threadId } = await ws.chat.warmUp(docId, 'primed');
+    const run = ws.chat.send(docId, 'primed', 'hello', undefined, undefined, threadId);
+    await new Promise<void>((resolve) => {
+      const t = setInterval(() => { if (ui.events.some((e) => e.event === 'chat.run' && (e.data as ChatRunEvent).runId === run.runId && (e.data as ChatRunEvent).status !== 'running')) { clearInterval(t); resolve(); } }, 10);
+    });
+    const replies = ws.chat.list(docId).filter((m) => m.role === 'agent').map((m) => m.text);
+    expect(replies).toEqual(['got hello']);
+    await ws.chat.shutdown();
+  }, 20_000);
+});

@@ -72,11 +72,14 @@ export function classifyTask(request: string, ctx: { topLevel: number }): TaskSi
 }
 
 /** The per-turn brief the agent gets with the request: size, phases, batching, research limit and check rules. */
-export function turnBrief(p: TaskProfile, opts: { research?: boolean } = {}): string {
+export function turnBrief(p: TaskProfile, opts: { research?: boolean; opener?: 'text' | 'say' } = {}): string {
   const research = !!opts.research;
   const phases = p.phases.map((ph) => PHASE_LABEL[ph]).join(' → ');
-  // First visible output (plan REASONING_AGENT → Speed): a line streams before the first tool call.
-  const open = 'Open with one short visible line (what you will build) before any tool call.';
+  // First visible output (plan REASONING_AGENT → Speed): one line before the work. Models that think
+  // silently before their first token (agy/Gemini: 25 s on a page) get it as a lone, cheap first call.
+  const open = opts.opener === 'say'
+    ? 'Your FIRST action, before you plan or think in depth: call say { text } alone with one short line (what you will build), then continue.'
+    : 'Open with one short visible line (what you will build) before any tool call.';
   // Every extra tool call is a model round trip (5-20 s with agy): photos go in the build call itself.
   const photos = 'Stock photos the design needs go in the build call itself with image("https://…", parent, { width, height }) (or one place_image), never as open-ended research.';
   if (p.size === 'edit') {
@@ -93,7 +96,7 @@ export function turnBrief(p: TaskProfile, opts: { research?: boolean } = {}): st
     ? 'Build in large batches: combine tokens, page shell, and multiple sections per execute call where tools allow (aim for 1-2 build calls, not one per section).'
     : 'Build the section in one execute where possible.';
   const checkRule = p.size === 'page'
-    ? `Check: one screenshot (reuse the auto-screenshot when it covers the page, else one screenshot call) against the fixed checklist (no overlap, no overflow/clipping, no misalignment, readable contrast). Fix ONLY concrete layout faults (no stylistic polish) in at most ${p.revisions} revision call, then done and report what is left.`
+    ? `Check: one screenshot (reuse the auto-screenshot when it covers the page, else one screenshot call) against the fixed checklist (no overlap, no overflow/clipping, no misalignment, readable contrast). Fix ONLY concrete layout faults (no stylistic polish) in at most ${p.revisions} revision call, then done right away (no second look) and report what is left.`
     : `Check: quick self-review of the auto-screenshot against the fixed checklist (no overlap, no overflow/clipping, no misalignment, readable contrast); do NOT run a revision loop unless there is a concrete layout fault (at most ${p.revisions} fix call, no stylistic polish).`;
   return `Task size: ${p.label} → phases ${phases}. ${open} ${understand} ${planRule} ${buildRule} ${photos} ${checkRule}`;
 }

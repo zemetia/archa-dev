@@ -128,3 +128,15 @@ describe('run environment', () => {
     expect(runEnv({ PATH: '/bin', ORCA_AGENT_HOOK_PORT: '1', orca_pane_key: 'x', ARCHA_HOME: '/h' })).toEqual({ PATH: '/bin', ARCHA_HOME: '/h' });
   });
 });
+
+describe('agy setup turn', () => {
+  it('carries the designer brief and asks for one word without tools', () => {
+    const line = JSON.parse(adapter('agy').warm!.prime!()) as { event: string; message: { content: string } };
+    expect(line.event).toBe('user');
+    expect(line.message.content).toContain('You are designing inside ArchaDev');
+    expect(line.message.content).toMatch(/Do not call any tool.*reply with exactly: Ready\./);
+    expect(line.message.content).not.toContain('browser {');
+    // The first real message after it goes without the brief.
+    expect(adapter('agy').warm!.message('Design a page', { first: false, resumed: false })).not.toContain('You are designing inside ArchaDev');
+  });
+});
