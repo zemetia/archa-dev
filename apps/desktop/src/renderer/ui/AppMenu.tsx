@@ -5,7 +5,7 @@ import { EDGE, Rows, SEP, SUB_WIDTH, type Entry } from './ContextMenu';
 import { toggleBrowser } from './BrowserPanel';
 import { cn } from './controls';
 import {
-  closeDoc, EXPORT_KINDS, exportEach, exportNode, exportPdf, newDoc, openFile, openProject, openSettings, readingOrder, redo, save, togglePanel, togglePixelGrid, undo, useStore,
+  closeDoc, EXPORT_KINDS, exportEach, exportNode, exportPdf, newDoc, openExportPanel, openFile, openProject, openSettings, readingOrder, redo, save, togglePanel, togglePixelGrid, undo, useStore,
 } from '../lib/store';
 import { copy, deleteSelection, duplicate, hasCopiedLayers, paste, selectAll, zoomTo } from '../lib/commands';
 import { importImageOrSvg } from '../lib/importers';
@@ -93,6 +93,8 @@ function MenuPanel({ anchor, close }: { anchor: React.RefObject<HTMLDivElement |
       SEP,
       { kind: 'item', label: 'Save', keys: 'Ctrl+S', run: () => save(), disabled: !activeDocId },
       { kind: 'item', label: 'Save as…', keys: 'Ctrl+Shift+S', run: () => save(true), disabled: !activeDocId },
+      SEP,
+      { kind: 'item', label: 'Export…', keys: 'Ctrl+Shift+E', run: openExportPanel, disabled: !activeDocId },
       SEP,
       { kind: 'item', label: 'Close file', run: () => activeDocId && closeDoc(activeDocId), disabled: !activeDocId },
     ] },
