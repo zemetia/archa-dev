@@ -3,6 +3,7 @@ import { EXECUTE_API_DOC } from './agent-docs';
 import { BROWSER_TOOL_DOC, browserInputShape, PLACE_IMAGE_DOC, placeImageInputShape } from './browser';
 import { GUIDE_INDEX } from './design-guides';
 import type { MethodName } from './rpc';
+import { PHASES } from './reasoning';
 
 /* ----------------------------------------------------------------------------
  * Agent (MCP) tool registry — single source for `archa mcp` (name, description, zod input),
@@ -172,6 +173,13 @@ ${GUIDE_INDEX}`,
     description: 'Every remembered fact (global and this document\'s), newest first. The newest ones already came with your first message; call this only to see older ones.',
     input: { doc: docParam }, rpc: 'memory.list', agy: 'recall {}',
   }),
+  // Answered inside `archa mcp` (no core round-trip): the steps only feed the chat's plan card.
+  set_plan: tool({
+    description: 'Set the plan for a section or page (skip for small edits): 3-6 short steps in build order. Always emit this in the SAME turn alongside your first execute / build call(s) — never call set_plan alone and wait for a response. Tag your build calls (including the parallel first one) with step (1-based) so items tick off. Call again only if the plan changes.',
+    input: { steps: z.array(z.string().min(1).max(120)).min(1).max(8).describe('Short steps in build order, e.g. "Hero: headline, one CTA, product photo"') },
+    agy: 'set_plan { steps } (sections/pages only: emit in the SAME turn as your first execute call, never alone)',
+    summary: (i) => `plan · ${Array.isArray(i.steps) ? i.steps.length : 0} steps`,
+  }),
   done: tool({
     description: 'Call once when you have finished the request (after your last canvas change): your cursor on the canvas stops and disappears. Optional one-line summary for the activity feed.',
     input: { summary: z.string().max(300).optional(), doc: docParam },
@@ -233,5 +241,18 @@ export function toolSummary(name: string, input: unknown): string {
   return t?.summary ? t.summary((input ?? {}) as Record<string, unknown>) : short;
 }
 
-/** agy's tool list: each tool's `agy` entry, in registry order. */
-export const agyToolList = () => TOOL_NAMES.map((n) => (TOOLS[n] as ToolDef).agy).filter(Boolean).join(', ');
+/**
+ * Fields every tool takes on top of its own input (blueprint AGENT_BRIDGE/08): they feed the chat's step
+ * timeline and never reach the tool itself — `archa mcp` strips them (it passes `phase` on to execute and
+ * screenshot, where the chat loop counts revision rounds).
+ */
+export const STEP_FIELDS = {
+  why: z.string().max(160).optional().describe('One short line: why this call, for the person watching (e.g. "Hero first: it sets the type scale")'),
+  phase: z.enum(PHASES).optional().describe('understand | plan | build | check (also fixes found while checking) | report'),
+  step: z.number().int().min(1).max(8).optional().describe('The plan step (1-based) this call works on'),
+};
+export const STEP_FIELD_NOTE = 'Every tool also takes why (one line: why this call), phase (understand|plan|build|check|report) and step (the plan step it serves).';
+
+/** agy's tool list: each tool's `agy` entry, in registry order. Web `browser` is included only when research is requested (default true for registry checks). */
+export const agyToolList = (opts?: { research?: boolean }) =>
+  `${TOOL_NAMES.filter((n) => opts?.research !== false || n !== 'browser').map((n) => (TOOLS[n] as ToolDef).agy).filter(Boolean).join(', ')}. ${STEP_FIELD_NOTE}`;

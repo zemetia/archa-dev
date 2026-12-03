@@ -265,3 +265,25 @@ describe('forgiving execute input', () => {
     expect(!c.ok && c.reason).toMatch(/logos:<brand>/);
   });
 });
+
+describe('top-level return in execute', () => {
+  it('runs the snippet as a function body and prints what it returns', async () => {
+    const ws = newHost();
+    ws.attach(fakeChannel().channel, { kind: 'renderer', name: 'window' });
+    ws.ctx.requestRender = async () => ({ png: 'AAAA' });
+    const agent = ws.attach(fakeChannel().channel, { kind: 'mcp', name: 'claude', agentId: 'claude' });
+    const docId = ws.ctx.summaries()[0]!.id;
+    const run = (code: string) => ws.handlers['agent.execute']({ docId, code }, agent) as Promise<ExecuteResult>;
+    expect((await run(`insert(null, { type: 'frame', name: 'Hero', width: 200, height: 100 })`)).ok).toBe(true);
+    const r = await run(`const h = get('Hero');\nreturn [h.name];`);
+    if (!r.ok) throw new Error(r.reason);
+    expect(r.output).toEqual(['["Hero"]']);
+    // Changes made before the return still apply.
+    const w = await run(`update('Hero', { width: 320 });\nreturn 'ok'`);
+    expect(w.ok && w.output).toEqual(['ok']);
+    expect(ws.ctx.session(docId).doc.findByName('Hero')[0]).toMatchObject({ width: 320 });
+    // A real error inside still fails, naming the snippet's own line.
+    const bad = await run(`const a = 1;\nreturn nope.x;`);
+    expect(!bad.ok && bad.statement).toBe('return nope.x;');
+  });
+});
