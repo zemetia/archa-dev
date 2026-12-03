@@ -19,15 +19,38 @@ export function PdfExportPanel({ ids: selection }: { ids: string[] }) {
   const doc = useStore((s) => s.doc);
   const client = useStore((s) => s.client);
   const docId = useStore((s) => s.activeDocId);
+  const exportScopeOverride = useStore((s) => s.exportScopeOverride);
+  const exportRequestSeq = useStore((s) => s.exportRequestSeq);
   const docKey = doc?.meta.id;
-  const [s, setS] = useState<PdfSettings | null>(null);
+  const resolveSettings = (): PdfSettings | null => {
+    if (!doc) return null;
+    const loaded = loadPdfSettings(doc);
+    const pages = exportScopeOverride ?? (selection.length === 0 && loaded.pages === 'selection' ? 'all' : loaded.pages);
+    return pages === loaded.pages ? loaded : { ...loaded, pages };
+  };
+  const [s, setS] = useState<PdfSettings | null>(resolveSettings);
   const [advanced, setAdvanced] = useState(false);
   const [input, setInput] = useState<EstimateInput | null>(null);
   const [starting, setStarting] = useState(false);
 
   // Reload only when the document changes, not on every edit.
-  useEffect(() => { if (doc) setS(loadPdfSettings(doc)); }, [docKey]);
-  const ids = useMemo(() => (doc && s ? pagesFor(doc, s, selection) : []), [doc, s, selection]);
+  useEffect(() => {
+    setS(resolveSettings());
+  }, [docKey]);
+  useEffect(() => {
+    if (exportScopeOverride) setS((prev) => (prev ? { ...prev, pages: exportScopeOverride } : prev));
+  }, [exportRequestSeq, exportScopeOverride]);
+  useEffect(() => {
+    if (selection.length === 0) setS((prev) => (prev && prev.pages === 'selection' ? { ...prev, pages: 'all' } : prev));
+  }, [selection.length]);
+
+  const effective = useMemo(() => {
+    if (!s) return null;
+    const pages = exportScopeOverride ?? (selection.length === 0 && s.pages === 'selection' ? 'all' : s.pages);
+    return pages === s.pages ? s : { ...s, pages };
+  }, [s, exportScopeOverride, selection.length]);
+
+  const ids = useMemo(() => (doc && effective ? pagesFor(doc, effective, selection) : []), [doc, effective, selection]);
   const idKey = Array.isArray(ids) ? ids.join(',') : '';
   useEffect(() => {
     if (!client || !docId || !idKey) { setInput(null); return; }
@@ -36,25 +59,33 @@ export function PdfExportPanel({ ids: selection }: { ids: string[] }) {
     return () => { live = false; clearTimeout(t); };
   }, [client, docId, idKey]);
 
-  if (!doc || !s) return null;
-  const change = (patch: Partial<PdfSettings>) => { const next = { ...s, ...patch }; setS(next); savePdfSettings(doc, next); };
-  const preset = presetOf(s);
-  const bytes = input ? estimatePdfBytes(input, s) : null;
-  const warning = bytes !== null ? sizeWarning(bytes, s) : null;
+  if (!doc || !effective) return null;
+  const change = (patch: Partial<PdfSettings>) => {
+    const next = { ...effective, ...patch };
+    setS(next);
+    if (patch.pages !== undefined && exportScopeOverride) useStore.setState({ exportScopeOverride: null });
+    savePdfSettings(doc, next);
+  };
+  const preset = presetOf(effective);
+  const bytes = input ? estimatePdfBytes(input, effective) : null;
+  const warning = bytes !== null ? sizeWarning(bytes, effective) : null;
   const pages = Array.isArray(ids) ? ids.length : 0;
   const describe = preset === 'custom'
-    ? `Custom: ${s.imageDpi} dpi · ${s.imageFormat === 'lossless' ? 'lossless' : `Q${s.jpegQuality}`}${s.color === 'gray' ? ' · grayscale' : ''}`
-    : `${PRESET_INFO[preset].label}: ${PRESET_INFO[preset].hint.toLowerCase()} · ${s.imageDpi} dpi · Q${s.jpegQuality}`;
+    ? `Custom: ${effective.imageDpi} dpi · ${effective.imageFormat === 'lossless' ? 'lossless' : `Q${effective.jpegQuality}`}${effective.color === 'gray' ? ' · grayscale' : ''}`
+    : `${PRESET_INFO[preset].label}: ${PRESET_INFO[preset].hint.toLowerCase()} · ${effective.imageDpi} dpi · Q${effective.jpegQuality}`;
+  const isNeutralHint = ids === 'No frames on the canvas'
+    || ids === 'Select the frames to export, or pick All'
+    || (effective.pages === 'range' && !effective.range.trim());
 
   const go = async () => {
     if (!Array.isArray(ids) || starting) return;
     setStarting(true);
-    try { await startPdfExport(ids, s); } finally { setStarting(false); }
+    try { await startPdfExport(ids, effective); } finally { setStarting(false); }
   };
 
   return (
     <div className="mt-2">
-      <QualitySlider value={preset} onPick={(p) => change(withPreset(s, p))} dpi={s.imageDpi} />
+      <QualitySlider value={preset} onPick={(p) => change(withPreset(effective, p))} dpi={effective.imageDpi} />
       <p className="mt-2 text-[11.5px] leading-snug text-fg-muted">{describe}</p>
       <div className="mt-1.5 flex items-baseline justify-between text-[12px]">
         <span className="text-fg-subtle">{pages} {pages === 1 ? 'page' : 'pages'}</span>
@@ -63,14 +94,14 @@ export function PdfExportPanel({ ids: selection }: { ids: string[] }) {
       {warning && <p className="mt-2 rounded-lg bg-warn/15 px-2.5 py-2 text-[11.5px] leading-relaxed text-fg">{warning}</p>}
 
       <div className="mt-3 space-y-2">
-        <Segmented value={s.pages} onChange={(v) => change({ pages: v })} options={[
-          { value: 'selection', label: `Selected${selection.length ? ` · ${selection.length}` : ''}`, title: 'The selected frames, a page each' },
+        <Segmented value={effective.pages} onChange={(v) => change({ pages: v })} options={[
+          { value: 'selection', label: `Selected${selection.length ? ` · ${selection.length}` : ''}`, title: selection.length ? 'The selected frames, a page each' : 'Select one or more frames to export selection', disabled: !selection.length },
           { value: 'all', label: `All · ${allPages(doc).length}`, title: 'Every frame on the canvas, in reading order' },
           { value: 'range', label: 'Range', title: 'Pages by number, e.g. 1-3, 5' },
         ]} />
-        {s.pages === 'range' && <TextInput value={s.range} onChange={(v) => change({ range: v })} placeholder="Pages, e.g. 1-3, 5" ariaLabel="Page range" />}
-        {typeof ids === 'string' && <p className="text-[11.5px] text-danger">{ids}</p>}
-        <Segmented value={s.output} onChange={(v) => change({ output: v })} options={[
+        {effective.pages === 'range' && <TextInput value={effective.range} onChange={(v) => change({ range: v })} placeholder="Pages, e.g. 1-3, 5" ariaLabel="Page range" />}
+        {typeof ids === 'string' && <p className={cn('text-[11.5px]', isNeutralHint ? 'text-fg-subtle' : 'text-danger')}>{ids}</p>}
+        <Segmented value={effective.output} onChange={(v) => change({ output: v })} options={[
           { value: 'single', label: 'One PDF', title: 'All pages in one file' },
           { value: 'per-page', label: 'PDF per page', title: 'One file per page, named after the file you pick' },
         ]} />
@@ -81,10 +112,10 @@ export function PdfExportPanel({ ids: selection }: { ids: string[] }) {
       </button>
       {advanced && (
         <div className="mt-1 space-y-2 rounded-lg border border-line p-2.5">
-          <Row label="Images"><NumberField label="Max" value={s.imageDpi} min={36} max={1200} suffix="dpi" onCommit={(v) => change({ imageDpi: Math.round(v) })} /></Row>
-          <Row label="Downsample"><NumberField label="Above" value={s.downsampleAbove} min={0} max={200} suffix="%" onCommit={(v) => change({ downsampleAbove: Math.round(v) })} /></Row>
+          <Row label="Images"><NumberField label="Max" value={effective.imageDpi} min={36} max={1200} suffix="dpi" onCommit={(v) => change({ imageDpi: Math.round(v) })} /></Row>
+          <Row label="Downsample"><NumberField label="Above" value={effective.downsampleAbove} min={0} max={200} suffix="%" onCommit={(v) => change({ downsampleAbove: Math.round(v) })} /></Row>
           <Row label="Format">
-            <Dropdown variant="field" placement="auto" menuWidth={200} title="Image format" value={s.imageFormat} onChange={(v) => change({ imageFormat: v })} options={[
+            <Dropdown variant="field" placement="auto" menuWidth={200} title="Image format" value={effective.imageFormat} onChange={(v) => change({ imageFormat: v })} options={[
               { value: 'auto', label: 'Automatic', description: 'Photos JPEG, graphics PNG' },
               { value: 'jpeg', label: 'JPEG', description: 'Smallest; transparency kept as a mask' },
               { value: 'lossless', label: 'Lossless PNG', description: 'Exact pixels, large files' },
@@ -92,18 +123,18 @@ export function PdfExportPanel({ ids: selection }: { ids: string[] }) {
           </Row>
           <Row label="JPEG">
             <div className="flex items-center gap-2">
-              <input type="range" min={1} max={100} value={s.jpegQuality} aria-label="JPEG quality" disabled={s.imageFormat === 'lossless'}
+              <input type="range" min={1} max={100} value={effective.jpegQuality} aria-label="JPEG quality" disabled={effective.imageFormat === 'lossless'}
                 onChange={(e) => change({ jpegQuality: Number(e.target.value) })} className="min-w-0 flex-1 accent-accent disabled:opacity-40" />
-              <span className="w-7 text-right text-[12px] tabular-nums text-fg">{s.jpegQuality}</span>
+              <span className="w-7 text-right text-[12px] tabular-nums text-fg">{effective.jpegQuality}</span>
             </div>
           </Row>
-          <Row label="Blur, effects"><NumberField label="Max" value={s.effectDpi} min={36} max={600} suffix="dpi" onCommit={(v) => change({ effectDpi: Math.round(v) })} /></Row>
+          <Row label="Blur, effects"><NumberField label="Max" value={effective.effectDpi} min={36} max={600} suffix="dpi" onCommit={(v) => change({ effectDpi: Math.round(v) })} /></Row>
           <Row label="Fonts"><span className="text-[11.5px] leading-snug text-fg-muted">Subset: only the letters used; text stays selectable</span></Row>
           <Row label="Colour">
-            <Segmented value={s.color} onChange={(v) => change({ color: v })} options={[{ value: 'rgb', label: 'RGB', title: 'Full colour' }, { value: 'gray', label: 'Gray', title: 'Grayscale' }]} />
+            <Segmented value={effective.color} onChange={(v) => change({ color: v })} options={[{ value: 'rgb', label: 'RGB', title: 'Full colour' }, { value: 'gray', label: 'Gray', title: 'Grayscale' }]} />
           </Row>
-          <Row label="Metadata"><Toggle checked={s.stripMetadata} onChange={(v) => change({ stripMetadata: v })} text="Remove" /></Row>
-          <Row label="Links"><Toggle checked={s.links} onChange={(v) => change({ links: v })} text="Keep clickable" /></Row>
+          <Row label="Metadata"><Toggle checked={effective.stripMetadata} onChange={(v) => change({ stripMetadata: v })} text="Remove" /></Row>
+          <Row label="Links"><Toggle checked={effective.links} onChange={(v) => change({ links: v })} text="Keep clickable" /></Row>
         </div>
       )}
 

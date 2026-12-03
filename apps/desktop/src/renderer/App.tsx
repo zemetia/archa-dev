@@ -1,6 +1,6 @@
 import { useEffect } from 'react';
 import { PanelRightOpen } from 'lucide-react';
-import { init, newDoc, openFile, openProject, redo, save, setTool, togglePanel, toggleRailPanel, undo, useStore } from './lib/store';
+import { init, newDoc, openExportPanel, openFile, openProject, redo, save, setTool, togglePanel, toggleRailPanel, undo, useStore } from './lib/store';
 import { importImageOrSvg } from './lib/importers';
 import {
   arrange, copy, createComponent, deleteSelection, duplicate, group, nudge, pasteFrom, removeLayout, reorder, selectAll, selectChildren, selectParent, ungroup, wrapInFrame, zoomTo,
@@ -108,6 +108,7 @@ function onKey(e: KeyboardEvent) {
   if (mod) {
     if (k === 'f') return run(() => toggleRailPanel('find'));
     if (k === 'k' && e.shiftKey) return run(importImageOrSvg);
+    if (k === 'e' && e.shiftKey) return run(openExportPanel);
     if (k === 'z' && e.shiftKey) return run(redo);
     if (k === 'z') return run(undo);
     if (k === 'y') return run(redo);

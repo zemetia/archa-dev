@@ -129,7 +129,7 @@ Groups refit to the union of their children on every commit (core `fit.ts`). Not
 
 ## App Menu
 
-Clicking the ArchaDev mark in the title bar opens `ui/AppMenu.tsx`, a Figma-style main menu built from the same `Entry` rows as the context menu: File ▸ (New, Open, Save, Save as, Close file) · Edit ▸ (Undo, Redo, Copy, Paste, Duplicate, Delete, Select all) · View ▸ (Sidebar, Design panel, Browser, Pixel grid toggles; zoom) · Import ▸ (Image or SVG; .pen and Figma off, "Not built yet") · Export selection ▸ (every `EXPORT_KINDS` format; off with no selection, code export off for several layers) · Settings… · Help ▸ About. Items only call existing store / command / importer actions; an item with no backend is off with its reason as the tooltip (`hint`).
+Clicking the ArchaDev mark in the title bar opens `ui/AppMenu.tsx`, a Figma-style main menu built from the same `Entry` rows as the context menu: File ▸ (New, Open, Open folder, Save, Save as, Export… `Ctrl+Shift+E`, Close file) · Edit ▸ (Undo, Redo, Copy, Paste, Duplicate, Delete, Select all) · View ▸ (Sidebar, Design panel, Browser, Pixel grid toggles; zoom) · Import ▸ (Image or SVG; .pen and Figma off, "Not built yet") · Export selection ▸ (every `EXPORT_KINDS` format; off with no selection, code export off for several layers) · Settings… · Help ▸ About. Items only call existing store / command / importer actions; an item with no backend is off with its reason as the tooltip (`hint`).
 
 ---
 

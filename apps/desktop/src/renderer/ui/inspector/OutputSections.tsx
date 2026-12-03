@@ -1,8 +1,8 @@
-import { useState } from 'react';
-import { Check as CheckIcon, Component, Copy, Crosshair, Download, RefreshCw, Sparkles, Unlink } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import { Check as CheckIcon, ChevronDown, Component, Copy, Crosshair, Download, Plus, RefreshCw, Sparkles, Unlink } from 'lucide-react';
 import { componentMeta, contextOf, detachOps, instanceOf, instancesOf, makeComponentOps, syncInstanceOps } from '@archa/core';
 import type { Node } from '@archa/schema';
-import { commit, EXPORT_KINDS, exportEach, exportNode, readingOrder, toast, useStore, type ExportKind } from '../../lib/store';
+import { commit, EXPORT_KINDS, exportEach, exportNode, readingOrder, setExportExpanded, toast, useStore, type ExportKind } from '../../lib/store';
 import { revealNode } from '../../lib/thumbs';
 import { cn, Section } from '../controls';
 import { Dropdown } from '../Dropdown';
@@ -77,7 +77,7 @@ export function ContextSection({ node: n }: { node: Node }) {
 type CodeStyle = 'tailwind' | 'css';
 /** Kept across selections, like the last export settings in other design tools. */
 let lastCode: CodeStyle = 'tailwind';
-let lastExport: { kind: ExportKind; scale: string } = { kind: 'png', scale: '2' };
+let lastScale = '2';
 
 export function CodeSection({ nodeId }: { nodeId: string }) {
   const client = useStore((s) => s.client);
@@ -111,35 +111,70 @@ const IMAGE_KINDS = EXPORT_KINDS.filter((k) => k.value !== 'html' && k.value !==
 const FORMAT_HINTS: Partial<Record<ExportKind, string>> = { png: 'Lossless, transparency', jpg: 'Smallest, photos', svg: 'Vector, editable', pdf: 'Multi-page, print' };
 
 /** One layer: one file. PDF: its own panel (quality, pages, background export). Other formats with several layers write one file per layer. */
-export function ExportSection({ ids }: { ids: string[] }) {
-  const [opts, setOpts] = useState(lastExport);
-  const update = (o: typeof opts) => { lastExport = o; setOpts(o); };
-  const raster = opts.kind === 'png' || opts.kind === 'jpg';
+export function ExportSection({ ids, hasFrame = false, isDocumentExport = false }: { ids: string[]; hasFrame?: boolean; isDocumentExport?: boolean }) {
+  const expanded = useStore((s) => s.exportExpanded);
+  const lastExportedFormat = useStore((s) => s.lastExportedFormat);
+  const exportKindOverride = useStore((s) => s.exportKindOverride);
+  const exportRequestSeq = useStore((s) => s.exportRequestSeq);
+  const defaultKind: ExportKind = exportKindOverride ?? lastExportedFormat ?? (isDocumentExport || hasFrame ? 'pdf' : 'png');
+  const [pickedKind, setPickedKind] = useState<ExportKind | null>(null);
+  const [scale, setScale] = useState(lastScale);
+  const rootRef = useRef<HTMLDivElement>(null);
+
+  const kind: ExportKind = exportKindOverride ?? pickedKind ?? defaultKind;
+
+  useEffect(() => {
+    if (exportRequestSeq > 0) setPickedKind(null);
+  }, [exportRequestSeq]);
+
+  useEffect(() => {
+    if (exportRequestSeq > 0 && expanded) {
+      rootRef.current?.scrollIntoView?.({ block: 'nearest', behavior: 'smooth' });
+    }
+  }, [exportRequestSeq, expanded]);
+
+  const raster = kind === 'png' || kind === 'jpg';
   const doc = useStore((s) => s.doc);
   const pages = doc ? readingOrder(doc, ids).length : ids.length;
   const many = pages > 1;
   const run = () => {
-    if (!many) return exportNode(ids[0]!, opts.kind, Number(opts.scale));
-    if (opts.kind !== 'html' && opts.kind !== 'tailwind' && opts.kind !== 'pdf') return exportEach(ids, opts.kind, Number(opts.scale));
+    if (!ids.length) return;
+    if (!many) return exportNode(ids[0]!, kind, Number(scale));
+    if (kind !== 'html' && kind !== 'tailwind' && kind !== 'pdf') return exportEach(ids, kind, Number(scale));
   };
   return (
-    <Section title="Export">
-      <div className="flex gap-2">
-        {raster && (
-          <div className="w-[72px] shrink-0">
-            <Dropdown variant="field" placement="auto" menuWidth="trigger" title="Scale" value={opts.scale} onChange={(scale) => update({ ...opts, scale })} options={['1', '2', '3', '4'].map((v) => ({ value: v, label: `${v}x` }))} />
+    <div ref={rootRef} className="border-b border-line px-4 py-3">
+      <button type="button" aria-expanded={expanded} onClick={() => setExportExpanded(!expanded)}
+        className={cn('flex h-6 w-full items-center justify-between gap-1 text-left', expanded && 'mb-2')}>
+        <span className="text-[12px] font-semibold text-fg">Export</span>
+        <span className="-mr-1.5 flex h-7 w-7 items-center justify-center rounded-lg text-fg-muted hover:bg-panel-3 hover:text-fg">
+          {expanded ? <ChevronDown size={14} /> : <Plus size={14} />}
+        </span>
+      </button>
+      {expanded && (
+        <>
+          <div className="flex gap-2">
+            {raster && (
+              <div className="w-[72px] shrink-0">
+                <Dropdown variant="field" placement="auto" menuWidth="trigger" title="Scale" value={scale}
+                  onChange={(next) => { lastScale = next; setScale(next); }}
+                  options={['1', '2', '3', '4'].map((v) => ({ value: v, label: `${v}x` }))} />
+              </div>
+            )}
+            <Dropdown variant="field" placement="auto" menuWidth="trigger" className="flex-1" title="Format" value={kind}
+              onChange={(next) => { setPickedKind(next); if (exportKindOverride) useStore.setState({ exportKindOverride: null }); }}
+              options={IMAGE_KINDS.map(({ value, label }) => ({ value, label, hint: FORMAT_HINTS[value] }))} />
           </div>
-        )}
-        <Dropdown variant="field" placement="auto" menuWidth="trigger" className="flex-1" title="Format" value={opts.kind} onChange={(kind) => update({ ...opts, kind })}
-          options={IMAGE_KINDS.map(({ value, label }) => ({ value, label, hint: FORMAT_HINTS[value] }))} />
-      </div>
-      {opts.kind === 'pdf' && <PdfExportPanel ids={ids} />}
-      {opts.kind !== 'pdf' && many && <p className="mt-1.5 text-[11px] text-fg-subtle">{pages} files, one per layer, into a folder you pick.</p>}
-      {opts.kind !== 'pdf' && (
-        <button onClick={() => void run()} className={cn(smallBtn, 'mt-2 w-full')}>
-          <Download size={13} />Export {IMAGE_KINDS.find((k) => k.value === opts.kind)?.label}
-        </button>
+          {kind === 'pdf' && <PdfExportPanel ids={ids} />}
+          {kind !== 'pdf' && !ids.length && <p className="mt-1.5 text-[11px] text-fg-subtle">Select layers on the canvas to export as {IMAGE_KINDS.find((k) => k.value === kind)?.label}.</p>}
+          {kind !== 'pdf' && many && <p className="mt-1.5 text-[11px] text-fg-subtle">{pages} files, one per layer, into a folder you pick.</p>}
+          {kind !== 'pdf' && (
+            <button onClick={() => void run()} disabled={!ids.length} className={cn(smallBtn, 'mt-2 w-full')}>
+              <Download size={13} />Export {IMAGE_KINDS.find((k) => k.value === kind)?.label}
+            </button>
+          )}
+        </>
       )}
-    </Section>
+    </div>
   );
 }

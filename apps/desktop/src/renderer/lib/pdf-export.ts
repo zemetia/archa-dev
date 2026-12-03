@@ -66,6 +66,7 @@ export async function startPdfExport(ids: string[], s: PdfSettings): Promise<voi
   }
   const path = await window.archa.showExportDialog(`${name}.pdf`, 'pdf');
   if (!path) return;
+  useStore.setState({ lastExportedFormat: 'pdf' });
   const settings = { ...s };
   const file = path.slice(Math.max(path.lastIndexOf('\\'), path.lastIndexOf('/')) + 1);
   const jobId = `pdf-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;

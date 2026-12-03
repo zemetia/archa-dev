@@ -166,12 +166,12 @@ export function MenuButton({ title, children, items, className }: {
   );
 }
 
-export function Segmented<T extends string>({ value, options, onChange }: { value: T; options: Array<{ value: T; label: ReactNode; title: string }>; onChange: (v: T) => void }) {
+export function Segmented<T extends string>({ value, options, onChange }: { value: T; options: Array<{ value: T; label: ReactNode; title: string; disabled?: boolean }>; onChange: (v: T) => void }) {
   return (
     <div className="flex h-8 rounded-lg bg-panel-2 p-0.5">
       {options.map((o) => (
-        <button key={o.value} title={o.title} onClick={() => onChange(o.value)}
-          className={cn('flex flex-1 items-center justify-center rounded-md text-[12px] text-fg-muted hover:text-fg', value === o.value && 'bg-panel-3 text-fg shadow-sm')}>
+        <button key={o.value} type="button" title={o.title} disabled={o.disabled} onClick={() => onChange(o.value)}
+          className={cn('flex flex-1 items-center justify-center rounded-md text-[12px] text-fg-muted hover:text-fg disabled:pointer-events-none disabled:opacity-40', value === o.value && 'bg-panel-3 text-fg shadow-sm')}>
           {o.label}
         </button>
       ))}
