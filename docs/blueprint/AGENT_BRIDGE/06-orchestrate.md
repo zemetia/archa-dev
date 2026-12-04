@@ -45,7 +45,7 @@ Long calls: Claude runs get `MCP_TOOL_TIMEOUT` = 11 min; codex gets `mcp_servers
 | Brief | When |
 |---|---|
 | `ORCHESTRATOR_PROMPT` | Prepended to the lead's request on its first turn as lead (works for every CLI: it rides on the message). Teaches: split, build the shared foundation first (variables + one empty named section frame per worker), self-contained prompts, research before design, 2-6 workers, wait, check seams, summarise |
-| `workerBrief()` | First message of a worker: its name, its lead, its area (frame) or "do not touch others' nodes", research = no canvas changes, reply with a short report + node ids |
+| `workerBrief()` | First message of a worker: its name, its lead, its area (frame) or "do not touch others' nodes", research = no canvas changes + capture the site and hand over raw data (URL, sections, quoted copy, values — not a paraphrase), reply with a report + node ids. Reports reach the lead up to 12,000 chars; a named site is captured by the lead itself (cached, shared) → [BROWSER/05](../BROWSER/05-capture.md) |
 
 ---
 

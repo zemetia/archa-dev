@@ -17,6 +17,7 @@ A–Z keyword → the doc that owns the rules → the code that implements it to
 | `ARCHA_HOME` / runtime dirs | [STRUCTURE/03](./STRUCTURE/03-runtime-dirs.md), [CODE_MAP/05](./CODE_MAP/05-interfaces.md) | `packages/protocol/src/node.ts` |
 | Auto layout (hug / fill / gap / padding) | [DOCUMENT_MODEL/03](./DOCUMENT_MODEL/03-layout.md) | `packages/core/src/layout.ts` |
 | Background removal (on-device) | [RENDERING/04](./RENDERING/04-background-removal.md) | `main/models.ts`, `main/ml-host.ts`, `renderer/lib/removeBackground.ts` |
+| Capture a web page / import it as layers | [BROWSER/05](./BROWSER/05-capture.md) | `main/capture.ts`, `main/capture-page.ts`, `host/src/domains/capture.ts`, `formats/src/import/capture.ts` |
 | Browser (agent-driven, in-app) | [BROWSER](./BROWSER.md) | `main/browser.ts`, `main/browser-page.ts`, `main/browser-image.ts`, `packages/protocol/src/browser.ts`, `renderer/ui/BrowserPanel.tsx` |
 | Headless core (`archa mcp` without the app) | [ARCHITECTURE/03](./ARCHITECTURE/03-startup-lifecycle.md), [CLI](./CLI.md) | `cli/src/headless.ts`, `host/src/create.ts`, `host/src/in-process.ts`, `host/src/socket.ts` |
 | Images from the web (search, download, place_image) | [BROWSER](./BROWSER.md#images) | `main/browser-image.ts`, `host/src/domains/browser.ts` `agent.placeImage` |
@@ -39,6 +40,7 @@ A–Z keyword → the doc that owns the rules → the code that implements it to
 | Embed / web page node | [DOCUMENT_MODEL/01](./DOCUMENT_MODEL/01-nodes-properties.md) | `renderer/canvas/EmbedLayer.tsx`, `main/index.ts` (`guardWebviews`), `main/embed-shot.ts` |
 | Entry points (open, file association) | [ENTRY_POINTS](./ENTRY_POINTS.md) | `main/index.ts` (`parseArgv`), `apps/desktop/electron-builder.yml` |
 | `execute` sandbox (QuickJS) | [MCP/02](./MCP/02-execute-api.md) | `mcp/src/execute.ts`, `packages/protocol/src/agent-docs.ts` |
+| Website export (static site, breakpoints, .zip) | [RENDERING/06](./RENDERING/06-website-export.md) | `formats/src/export/website.ts`, `main/website.ts`, `host/src/domains/export.ts` |
 | Export (PNG / JPG / SVG / PDF) | [RENDERING/03](./RENDERING/03-export.md) | `packages/render/src/scene.ts`, `packages/formats/src/svg.ts`, `main/pdf/` |
 | PDF quality, size, presets, background export jobs | [RENDERING/05](./RENDERING/05-pdf-export.md) | `main/pdf/`, `protocol/src/pdf-export.ts`, `renderer/lib/pdf-export.ts` |
 | Format version / migrations | [FILE_FORMATS/03](./FILE_FORMATS/03-migrations-validation.md) | `packages/formats/src/migrations/archa/`, fixtures in `packages/formats/test/fixtures/` |
