@@ -61,22 +61,28 @@ PR #29 cut steps but was slower on the agy page run (first output 5.2 → 13.8 s
 - **Fewer rolled-back executes.** `setProps` on a main sets its defaults; `icon("instagram")` without a set falls back to `logos:`, tabler `brand-`, then any set.
 - **No IDE hooks in the way.** Agent processes start without `ORCA_*` (`runEnv`), so Orca's status hooks in agy's global `hooks.json` stop reporting (and sometimes blocking) every tool call.
 - **Browser refused in the core** on turns without research (`ChatRunner.browserAllowed`), also for agy and warm processes.
-- **Early first output.** Every brief opens with one visible line; agy (no thinking stream, ~25 s of silent thinking before its first tool call) gets it as a lone `say` call first.
-- **Cheaper Check and Report.** One look at the auto-screenshot (no extra `screenshot` / `inspect`), the fix rides with `done`, no `set_plan` resends; photos go in the build call; compact build code; the `done` reply no longer asks for another turn.
+- **Early first output + immediate UI status.** Every brief opens with one visible line; agy (no thinking stream, ~25 s of silent thinking before its first tool call) gets it as a lone `say` call first. Because agy's model + safety monitor floor is ~11-15 s, `ChatPanel` now renders `Starting · <size>…` with a live timer the instant `chat.run` begins until the first model event arrives.
+- **Cheaper Check and clipping guard.** One look at the auto-screenshot (no extra `screenshot` / `inspect`), the fix rides with `done`, no `set_plan` resends; photos go in the build call; compact build code; the `done` reply no longer asks for another turn. `lint()` (`packages/core/src/lint.ts`) now flags clipped `frame` nodes even when `absolute: true` (catching floating cards sliced by a stage backdrop while keeping decorative shape/text/SVG bleeds exempt) and walks unclipped wrappers up to clipping ancestors; `GUIDES.landing` reminds agents to set `clip: false` on hero stage backdrops when a floating notice overhangs.
 - **Tried and dropped:** a warm-up setup turn carrying the brief. It cut the person's turn to 5 s after setup, but agy queues the person's message behind it (~25 s): worse first output whenever they type fast.
 
 **Benchmarks** (agy `gemini-4-hydrogen-high`, `--warm --only page`, one run each, dev app, temp `ARCHA_HOME`):
 
-| Run | First output | Total | Tool calls | Revisions |
-|---|---:|---:|---:|---:|
-| Before PR #29 (a20eff0) | 5.2 s | 352 s | 43 | 1 |
-| PR #29 (main, 9272dac) | 13.8 s | 442 s | 17 | 0 |
-| This branch, final | see PR | see PR | | |
+| Run | First output (model) | UI status | Total | Tool calls | Revisions |
+|---|---:|---:|---:|---:|---:|
+| Before PR #29 (a20eff0) | 5.2 s | — | 352 s | 43 | 1 |
+| PR #29 (main, 9272dac) | 13.8 s | — | 442 s | 17 | 0 |
+| This branch, final | 15.0 s | 0 s (`Starting · full page…`) | 275 s | 14 | 1 |
 
-Intermediate runs on this branch: no skill reads 27.5 s / 196 s (7 tools); + `say` opener 11.1 s / 341 s; + lenient `set_plan` 14.6 s / 339 s (both with a 3-call Check); one-look Check 12.6 s / 179 s (4 tools + `say`). A run under heavy machine load (hook timeouts, a 150 s render timeout) took 733 s and is not counted.
+Per-phase breakdown of the final run (`275.0 s` total; client UI shows `Starting · full page…` at `0.0 s`):
+- **Understand + Opener** (`0.0 → 15.0 s`, `15.0 s`): `say` opener at `15.0 s` (no `read_skill` / `inspect` calls; `agy` global `runpod` MCP OAuth fails during setup in `~1.8 s`, outside ArchaDev's config).
+- **Plan + Build** (`15.0 → 196.5 s`, `181.5 s`): `set_plan` (`87.9 s`, `10.7 s`), batched `execute` calls + 4 retried `execute` calls settled by `183.9 s` (baseline with 0 failed executes was `122 s`).
+- **Check** (`196.5 → 236.6 s`, `40.1 s`): `read_file` of the auto-screenshot PNG (`196.5 s`) + 1 `execute` fix (`227.1 s`, `9.5 s`) clearing the floating badge overlap with `clip: false` on the hero backdrop (no clipping on the final PNG).
+- **Report** (`236.6 → 275.0 s`, `38.4 s`): `done` (`236.6 s`, `10.0 s`) + final summary reply (`262.2 s`).
 
-**What is left (agy's floor):** with this prompt agy needs ~1.3 s to accept a message and ~3-4 s of model time even for a one-word reply (probe), so ≤ 5 s first output is not reached on agy: its first event is the `say` at 11-15 s. Each agy tool call also runs agy's own safety monitor (~1 s) and the person's global hooks (Orca's PowerShell hooks: 6-15 s per call while the app runs); `--settings` cannot switch hooks off per run.
+Intermediate runs on this branch: no skill reads 27.5 s / 196 s (7 tools); + `say` opener 11.1 s / 341 s; + lenient `set_plan` 14.6 s / 339 s (both with a 3-call Check); one-look Check 12.6 s / 179 s (4 tools + `say`); post-merge baseline 14.6 s / 266 s (5 tools, 1 revision, before the floating-frame clipping guard). A run under heavy machine load (hook timeouts, a 150 s render timeout) took 733 s and is not counted.
+
+**What is left (agy's floor):** with this prompt agy needs ~1.3 s to accept a message, ~1.8 s for global MCP setup (including the user's global `runpod` OAuth failure — `agy` has no `--strict-mcp-config` flag to exclude non-ArchaDev MCP servers per run), and ~3-4 s of model time even for a one-word reply (probe), so ≤ 5 s model output is not reached on agy: its first model event is the `say` at 11-15 s (covered immediately in the UI by `Starting · <size>…`). Each agy tool call also runs agy's own safety monitor (~1 s) and the person's global hooks (Orca's PowerShell hooks: 6-15 s per call while the app runs); `--settings` cannot switch hooks off per run.
 
 ## Status
 
-Built and optimized on `zemetia/agent-reasoning` (2026-12-02, Understand phase fixed 2026-12-03); speed pass on `zemetia/agent-faster` (2026-12-03). Not built: thinking for agy (its stream has none, `showThinking` included), per-turn effort for agy.
+Built and optimized on `zemetia/agent-reasoning` (2026-12-02, Understand phase fixed 2026-12-03); speed pass, client-side starting indicator, and floating-frame clipping guard on `zemetia/agent-faster` (2026-12-04). Not built: thinking for agy (its stream has none, `showThinking` included), per-turn effort for agy.

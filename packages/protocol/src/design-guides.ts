@@ -126,7 +126,7 @@ The design-website rules, for the canvas (this replaces reading that skill):
 - No eyebrows: no small uppercase label above any heading, no hero pill badge, no gradient text, no decorative section numbers. The heading carries itself.
 - Decoration budget per page: 1 accent colour, 2 typefaces (display + text), 0-1 decorative background shape, 0-1 subtle tonal gradient.
 - Three planes: ground (color/bg, every second or third section a color/surface band) → raised (cards and product panels: a lighter fill, 1px border, two tinted shadows: { type: "drop-shadow", y: 1, blur: 2, color: "#17161410" } + { type: "drop-shadow", y: 4, blur: 12, color: "#1716140d" }) → floating (ONE element per page, usually in the hero, absolute: true and overlapping a raised card: { y: 24, blur: 48, color: "#1716142e" }). Shadows take the text colour's hue, never pure black.
-- The hero shows the product, built in layers: a tinted backdrop frame (plane 0), a believable product card with real rows, numbers or a photo (plane 1), one small floating notice overlapping it (plane 2). Never an icon, blob or empty grey box.
+- The hero shows the product, built in layers: a tinted backdrop frame (plane 0, hug or fixed height — set clip: false if the floating notice overhangs its edge), a believable product card with real rows, numbers or a photo (plane 1), one small floating notice overlapping it (plane 2, never clipped). Never an icon, blob or empty grey box.
 - Rhythm: alternate layouts (split, full width, grid) and grounds; uneven splits (fill + fixed 520) instead of equal halves everywhere; a 72-88 display headline next to 17 body; real names, prices, cities, times.`,
   },
   'web-app': {

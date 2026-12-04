@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { ArrowLeft, ArrowUp, Copy, Crosshair, FileText, History, ImagePlus, Loader2, MessageSquare, Network, Settings, Sparkles, Square, SquarePen, Timer, UserRound, X, Zap } from 'lucide-react';
-import { chatThreads, formatElapsed, GUIDES, threadOf, type ChatImage, type ChatMode, type ModelOption } from '@archa/protocol';
+import { chatThreads, formatElapsed, GUIDES, TASK_PROFILES, threadOf, type ChatImage, type ChatMode, type ModelOption } from '@archa/protocol';
 import { loadSkills, runOfThread, toast, useStore } from '../lib/store';
 import { imageFiles, MAX_CHAT_IMAGES, toChatImage } from '../lib/chatImages';
 import { assetUrl } from '../lib/asset-urls';
@@ -82,6 +82,8 @@ export function ChatThread() {
     if (el) stick.current = el.scrollHeight - el.scrollTop - el.clientHeight < 48;
   };
   const turns = useMemo(() => turnsOf(items), [items]);
+  const hasRunOutput = !!running && items.some((m) => m.runId === running.runId && (m.role === 'agent' || m.role === 'tool' || m.role === 'thinking'));
+  const startLabel = running?.size ? `Starting · ${TASK_PROFILES[running.size].label}…` : 'Starting…';
   const renderMessage = (m: TimelineItem) => (
     <>
       {m.role === 'user' && (
@@ -180,7 +182,7 @@ export function ChatThread() {
           : <div key={t.key}>{renderMessage(t.items[0]!)}</div>))}
         {thinking && running && thinking.runId === running.runId && <LiveThinking text={thinking.text} startedAt={thinking.startedAt} />}
         {live && <AgentText agent={live.agent} persona={persona} label={agentLabel(live.agent)} text={live.text} streaming />}
-        {running && !live && !thinking && <div className="flex items-center gap-2 px-1 text-[12px] text-agent"><Loader2 size={13} className="animate-spin" />{running.persona} is working on the canvas…<Elapsed since={running.startedAt} /></div>}
+        {running && !live && !thinking && <div className="flex items-center gap-2 px-1 text-[12px] text-agent"><Loader2 size={13} className="animate-spin" />{hasRunOutput ? `${running.persona} is working on the canvas…` : startLabel}<Elapsed since={running.startedAt} /></div>}
         {running && live && <div className="flex items-center gap-1.5 px-1 text-[11px] text-fg-subtle"><Timer size={11} className="shrink-0" />Working<Elapsed since={running.startedAt} /></div>}
         <div ref={end} />
       </div>

@@ -70,6 +70,7 @@ Fixtures: `packages/formats/test/fixtures/archa-v1/`, `archa-v2/` — every `for
 | [`test/changes.test.ts`](../../../apps/desktop/test/changes.test.ts) | Which changes animate, pop-in + sibling glide, delete closes gap, interrupted glide | `renderer/canvas/changes.ts` | [RENDERING/02](../RENDERING/02-layers-hit-testing.md) |
 | [`test/slides.test.ts`](../../../apps/desktop/test/slides.test.ts) | Size presets + labels, custom size parsing, slide order, insert between / top / end as one undo step, placement, resize pins hug | `renderer/lib/slides.ts` | [APP_UI/05](../APP_UI/05-slides-view.md) |
 | [`test/chat-timeline.test.tsx`](../../../apps/desktop/test/chat-timeline.test.tsx) | Thinking rows (live, folded, no text), phase groups with why + duration, plan card, show-thinking off, turns by run | `renderer/ui/ChatTimeline.tsx` | [AGENT_BRIDGE/08](../AGENT_BRIDGE/08-reasoning.md) |
+| [`test/chat-starting.test.tsx`](../../../apps/desktop/test/chat-starting.test.tsx) | Immediate client-side "Starting · <size>…" status line before model output, switching to working once output arrives | `renderer/ui/ChatPanel.tsx` | [AGENT_BRIDGE/08](../AGENT_BRIDGE/08-reasoning.md) |
 | [`test/cursors.test.ts`](../../../apps/desktop/test/cursors.test.ts) | Cursor never teleports, clicks only on change, hides after the session ends | `renderer/canvas/cursors.ts` | [RENDERING/02](../RENDERING/02-layers-hit-testing.md) |
 
 ---
