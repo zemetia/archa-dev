@@ -1,10 +1,12 @@
 import { basename, dirname, isAbsolute, join, normalize, resolve } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { existsSync, statSync } from 'node:fs';
 import { app, BrowserWindow, dialog, ipcMain, MessageChannelMain, Notification, shell, utilityProcess, type UtilityProcess } from 'electron';
 import { z } from 'zod';
-import { browserCommandSchema, captureRequestSchema, formatBytes, pdfSettingsSchema, type MainBridgeResponse } from '@archa/protocol';
+import { browserCommandSchema, captureRequestSchema, formatBytes, websiteJobSchema, pdfSettingsSchema, type MainBridgeResponse } from '@archa/protocol';
 import { BrowserManager } from './browser';
 import { capturePage } from './capture';
+import { exportWebsite, WebsiteCancelled } from './website';
 import { paths } from '@archa/protocol/node';
 import { captureKey } from '@archa/protocol';
 import { exportPdf, PdfCancelled } from './pdf';
@@ -303,6 +305,35 @@ if (!app.requestSingleInstanceLock()) {
       } finally {
         pdfCancel.delete(jobId);
       }
+    });
+    // Website (blueprint RENDERING/06): the core's pages + the pictures and fonts to copy; written in the background.
+    const siteCancel = new Set<string>();
+    ipcMain.handle('export:website', async (e, args: unknown) => {
+      const a = websiteJobSchema.safeParse(args);
+      if (!a.success || !isAbsolute(a.data.dir)) return { error: 'Invalid website export request' };
+      const { jobId, ...job } = a.data;
+      const name = basename(job.dir);
+      try {
+        const r = await exportWebsite(job, (p) => { if (!e.sender.isDestroyed()) e.sender.send('export:website-progress', { jobId, ...p }); }, () => siteCancel.has(jobId));
+        notify(`Website exported: ${name}`, `${r.files} files · ${formatBytes(r.bytes)}${r.savedBytes > 0 ? ` (pictures ${formatBytes(r.savedBytes)} smaller)` : ''} · ${(r.ms / 1000).toFixed(1)} s`, () => { void shell.openExternal(pathToFileURL(r.index).href); });
+        if (job.settings.openAfter) void shell.openExternal(pathToFileURL(r.index).href);
+        return r;
+      } catch (err) {
+        if (err instanceof WebsiteCancelled) return { cancelled: true };
+        notify(`Website export failed: ${name}`, (err as Error).message, () => BrowserWindow.fromWebContents(e.sender)?.focus());
+        return { error: (err as Error).message };
+      } finally {
+        siteCancel.delete(jobId);
+      }
+    });
+    // Preview builds go to a temp folder per site (replaced each time), never somewhere the person picked.
+    ipcMain.handle('export:website-preview-dir', (_e, name: unknown) => join(app.getPath('temp'), 'archadev-preview', String(name ?? 'site').replace(/[^A-Za-z0-9_-]+/g, '-').slice(0, 60) || 'site'));
+    ipcMain.on('export:website-cancel', (_e, jobId: unknown) => { if (typeof jobId === 'string') siteCancel.add(jobId); });
+    // Preview: an exported (or temporary) index.html in the person's default browser.
+    ipcMain.handle('shell:open-html', async (_e, path: unknown) => {
+      if (typeof path !== 'string' || !isAbsolute(path) || !existsSync(path) || !/\.html?$/i.test(path)) return 'File not found';
+      await shell.openExternal(pathToFileURL(path).href);
+      return '';
     });
     ipcMain.handle('shell:open-file', async (_e, path: unknown) => {
       if (typeof path !== 'string' || !isAbsolute(path) || !existsSync(path) || !statSync(path).isFile()) return 'File not found';

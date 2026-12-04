@@ -22,6 +22,7 @@
     "@archa/render": "workspace:*",
     "@archa/schema": "workspace:*",
     "@modelcontextprotocol/sdk": "^1.32.2",
+    "fflate": "^0.8.3",
     "onnxruntime-node": "1.23.2",
     "pdf-lib": "1.17.1",
     "pdfjs-dist": "6.5.438",
