@@ -99,6 +99,16 @@ type State = {
   bgJob: { nodeId: string; phase: 'download' | 'working'; progress: number } | null;
   /** Background PDF exports, newest last (blueprint RENDERING/05; queue in lib/pdf-export.ts). */
   pdfJobs: Array<Job<{ files: string[]; bytes: number; ms: number }>>;
+  /** Inspector Export section collapsed/expanded state; remembered per session. */
+  exportExpanded: boolean;
+  /** True when File > Export / Ctrl+Shift+E opens Export in the empty-selection inspector. */
+  documentExportOpen: boolean;
+  /** Last non-code format exported in this session, or null before any export. */
+  lastExportedFormat: ExportKind | null;
+  /** Explicit format/scope requested by File > Export or Ctrl+Shift+E. */
+  exportKindOverride: ExportKind | null;
+  exportScopeOverride: 'all' | null;
+  exportRequestSeq: number;
 };
 
 /** The browser pane opens at this width (fits a phone-width page) and can only be dragged wider. */
@@ -113,6 +123,7 @@ export const useStore = create<State>(() => ({
   browserOpen: false, browserWidth: BROWSER_MIN_WIDTH, browser: { tabs: [], activeId: null, agent: null, emulated: null },
   railPanel: null, showComments: true, openComment: null, commentDraft: null, interactEmbed: null,
   contextMenu: null, customIcons: null, pixelGrid: readFlag('archa.pixelGrid'), bgJob: null, pdfJobs: [],
+  exportExpanded: false, documentExportOpen: false, lastExportedFormat: null, exportKindOverride: null, exportScopeOverride: null, exportRequestSeq: 0,
 }));
 
 /** Switches tool and closes per-tool UI that no longer applies. */
@@ -148,6 +159,29 @@ export function togglePanel(side: 'left' | 'right', open?: boolean) {
   const next = open ?? !useStore.getState()[key];
   useStore.setState({ [key]: next });
   try { localStorage.setItem(`archa.${key}`, next ? '1' : '0'); } catch { /* storage blocked: keep in-memory state */ }
+}
+
+export function setExportExpanded(open: boolean) {
+  set((s) => ({
+    exportExpanded: open,
+    documentExportOpen: open ? s.documentExportOpen : false,
+  }));
+}
+
+export function openExportPanel() {
+  const { doc, tool, selection } = get();
+  if (!doc) return;
+  const hasSelection = selection.some((id) => doc.get(id));
+  set((s) => ({
+    rightOpen: true,
+    tool: tool === 'comment' ? 'select' : tool,
+    exportExpanded: true,
+    documentExportOpen: !hasSelection,
+    exportKindOverride: 'pdf',
+    exportScopeOverride: 'all',
+    exportRequestSeq: s.exportRequestSeq + 1,
+  }));
+  try { localStorage.setItem('archa.rightOpen', '1'); } catch { /* storage blocked: keep in-memory state */ }
 }
 
 const set = useStore.setState;
@@ -388,7 +422,7 @@ export async function activate(docId: string | null) {
   changes.reset();
   // Reopen the most recent conversation of this document.
   const last = chat.at(-1);
-  set((s) => ({ activeDocId: docId, doc: new ArchaDocument(snap.data, snap.revision), rev: s.rev + 1, selection: [], chat, chatThread: last ? threadOf(last) : null, orchestraView: null, cursors: {}, editingText: null, fitRequest: s.fitRequest + 1 }));
+  set((s) => ({ activeDocId: docId, doc: new ArchaDocument(snap.data, snap.revision), rev: s.rev + 1, selection: [], documentExportOpen: false, exportKindOverride: null, exportScopeOverride: null, chat, chatThread: last ? threadOf(last) : null, orchestraView: null, cursors: {}, editingText: null, fitRequest: s.fitRequest + 1 }));
   // The core remembers the shown document: it reopens active next start, and agents default to it.
   void client.call('selection.set', { docId, ids: [] }).catch(() => {});
 }
@@ -426,7 +460,12 @@ export async function commit(label: string, ops: Op[]): Promise<boolean> {
 }
 
 export function select(ids: string[]) {
-  set({ selection: ids });
+  set((s) => ({
+    selection: ids,
+    documentExportOpen: ids.length ? false : s.documentExportOpen,
+    exportKindOverride: null,
+    exportScopeOverride: null,
+  }));
   const { client, activeDocId } = get();
   if (client && activeDocId) void client.call('selection.set', { docId: activeDocId, ids });
 }
@@ -517,6 +556,7 @@ export async function exportNode(nodeId: string, kind: ExportKind, scale = 2) {
   if (kind === 'pdf') return exportPdf([nodeId]);
   const path = await window.archa.showExportDialog(`${node.name}${scaleSuffix(kind, scale)}.${spec.ext}`, spec.ext);
   if (!path) return;
+  if (kind === 'png' || kind === 'jpg' || kind === 'svg') set({ lastExportedFormat: kind });
   try {
     const files = await saveExport(nodeId, kind, scale, path);
     toast(files > 1 ? `Exported ${spec.label} (${files} files)` : `Exported ${spec.label}`);
@@ -543,6 +583,7 @@ export async function exportEach(nodeIds: string[], kind: Exclude<ExportKind, 'p
   const ids = readingOrder(doc, nodeIds);
   const folder = ids.length ? await window.archa.pickFolder(`Export ${ids.length} layers as ${spec.label}`) : null;
   if (!folder) return;
+  if (kind === 'png' || kind === 'jpg' || kind === 'svg') set({ lastExportedFormat: kind });
   const sep = folder.includes('\\') ? '\\' : '/';
   const used = new Map<string, number>();
   try {

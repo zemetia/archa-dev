@@ -8,7 +8,6 @@ import { CommentsPanel } from './CommentsPanel';
 import { AlignmentSection, ArrangeSection, DimensionsSection, LayoutSection, PositionSection } from './inspector/ArrangeSections';
 import { AppearanceSection, EffectsSection, FillSection, StrokeSection, TextSection, TypeExtras } from './inspector/StyleSections';
 import { CodeSection, ComponentRow, ContextSection, ExportSection } from './inspector/OutputSections';
-import { PdfExportPanel } from './inspector/PdfExportPanel';
 import { patchNodes } from './inspector/shared';
 
 export const RIGHT_WIDTH = 280;
@@ -31,7 +30,7 @@ const TYPE_ICONS: Record<NodeType, LucideIcon> = {
   page: Frame, frame: Frame, group: Group, rect: Square, ellipse: Circle, text: Type, polygon: Triangle, path: PenTool, image: ImageIcon, sticky: StickyNote, embed: Globe, connector: Workflow,
 };
 
-function DesignPanel() {
+export function DesignPanel() {
   const doc = useStore((s) => s.doc);
   useStore((s) => s.rev);
   const selection = useStore((s) => s.selection);
@@ -59,7 +58,7 @@ function DesignPanel() {
             <>
               <AlignmentSection ids={selection} />
               <ArrangeSection ids={selection} />
-              <ExportSection ids={selection.filter((id) => doc.get(id))} />
+              <ExportSection ids={nodes.map((n) => n.id)} hasFrame={nodes.some((n) => n.type === 'frame')} />
             </>
           )}
           {single && <NodeSections key={single.id} node={single} />}
@@ -105,7 +104,7 @@ function NodeSections({ node: n }: { node: Node }) {
       {'strokes' in n && <StrokeSection node={n} set={set} />}
       {'effects' in n && <EffectsSection node={n} set={set} />}
       <CodeSection nodeId={n.id} />
-      <ExportSection ids={[n.id]} />
+      <ExportSection ids={[n.id]} hasFrame={n.type === 'frame'} />
     </>
   );
 }
@@ -114,6 +113,7 @@ function DocumentSections() {
   const docs = useStore((s) => s.docs);
   const activeDocId = useStore((s) => s.activeDocId);
   const client = useStore((s) => s.client);
+  const documentExportOpen = useStore((s) => s.documentExportOpen);
   const summary = docs.find((d) => d.id === activeDocId);
   return (
     <>
@@ -124,14 +124,14 @@ function DocumentSections() {
           className="h-8 w-full rounded-lg bg-panel-2 px-2 text-[12.5px] ring-1 ring-transparent focus:ring-accent" />
         <p className="mt-2 truncate text-[11px] text-fg-subtle">{summary?.filePath ?? 'Not saved yet · Ctrl+S'}</p>
       </Section>
-      <Section title="Export PDF"><PdfExportPanel ids={[]} /></Section>
       <Section title="Shortcuts">
         <dl className="grid grid-cols-[1fr_auto] gap-y-1.5 text-[11.5px] text-fg-muted">
-          {[['Frame / Rect / Ellipse / Text', 'F R O T'], ['Pen / Sticky / Web page / Comment', 'P S B C'], ['Move / Scale / Hand', 'V K H'], ['Find layer', 'Ctrl+F'], ['Wrap selection in auto-layout', 'Shift+A'], ['Group into frame', 'Ctrl+Alt+G'], ['Duplicate', 'Ctrl+D'], ['Undo / Redo', 'Ctrl+Z / Ctrl+Shift+Z'], ['Zoom to fit', 'Shift+1'], ['Pan', 'Space + drag'], ['Deep select', 'Ctrl+click'], ['Toggle left / right sidebar', 'Ctrl+\\ / Ctrl+Shift+\\']].map(([a, b]) => (
+          {[['Frame / Rect / Ellipse / Text', 'F R O T'], ['Pen / Sticky / Web page / Comment', 'P S B C'], ['Move / Scale / Hand', 'V K H'], ['Find layer', 'Ctrl+F'], ['Wrap selection in auto-layout', 'Shift+A'], ['Group into frame', 'Ctrl+Alt+G'], ['Duplicate', 'Ctrl+D'], ['Export', 'Ctrl+Shift+E'], ['Undo / Redo', 'Ctrl+Z / Ctrl+Shift+Z'], ['Zoom to fit', 'Shift+1'], ['Pan', 'Space + drag'], ['Deep select', 'Ctrl+click'], ['Toggle left / right sidebar', 'Ctrl+\\ / Ctrl+Shift+\\']].map(([a, b]) => (
             <div key={a} className="contents"><dt>{a}</dt><dd className="text-right font-mono text-[10.5px] text-fg-subtle">{b}</dd></div>
           ))}
         </dl>
       </Section>
+      {documentExportOpen && <ExportSection ids={[]} isDocumentExport />}
     </>
   );
 }
