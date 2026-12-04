@@ -6,7 +6,7 @@ import { renderNodeImage, renderNodePng, renderNodeSlices } from '@archa/render'
 import { onChatRun } from './comments';
 import { markDone, pushTrail, type AgentCursor } from '../canvas/cursors';
 import * as changes from '../canvas/changes';
-import { readingOrder } from './geometry';
+import { pageOrder, readingOrder } from './geometry';
 import type { Job } from './job-queue';
 
 export type LeftTab = 'chat' | 'history' | 'layers' | 'components' | 'slides' | 'library';
@@ -591,7 +591,7 @@ export async function exportEach(nodeIds: string[], kind: Exclude<ExportKind, 'p
   const { doc } = get();
   const spec = EXPORT_KINDS.find((k) => k.value === kind);
   if (!doc || !spec) return;
-  const ids = readingOrder(doc, nodeIds);
+  const ids = pageOrder(doc, nodeIds);
   if (kind === 'website') return exportWebsite(ids);
   const folder = ids.length ? await window.archa.pickFolder(`Export ${ids.length} layers as ${spec.label}`) : null;
   if (!folder) return;

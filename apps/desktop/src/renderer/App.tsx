@@ -1,6 +1,6 @@
 import { useEffect } from 'react';
 import { PanelRightOpen } from 'lucide-react';
-import { init, newDoc, openExportPanel, openFile, openProject, redo, save, setTool, togglePanel, toggleRailPanel, undo, useStore } from './lib/store';
+import { init, newDoc, openExportPanel, openFile, openProject, redo, save, select, setTool, togglePanel, toggleRailPanel, undo, useStore } from './lib/store';
 import { importImageOrSvg } from './lib/importers';
 import {
   arrange, copy, createComponent, deleteSelection, duplicate, group, nudge, pasteFrom, removeLayout, reorder, selectAll, selectChildren, selectParent, ungroup, wrapInFrame, zoomTo,
@@ -13,7 +13,7 @@ import { RightPanel } from './ui/RightPanel';
 import { ToolRail, TOOL_KEYS } from './ui/ToolRail';
 import { RailPanels } from './ui/RailPanels';
 import { ZoomBar } from './ui/ZoomBar';
-import { TextToolbar } from './ui/TextToolbar';
+import { ContextToolbar } from './ui/toolbars/ContextToolbar';
 import { TextEffectsPanel } from './ui/TextEffectsPanel';
 import { cn } from './ui/controls';
 import { PdfJobsStack } from './ui/PdfJobsStack';
@@ -29,6 +29,7 @@ export function App() {
   const toasts = useStore((s) => s.toasts);
   const browserOpen = useStore((s) => s.browserOpen);
   const rightOpen = useStore((s) => s.rightOpen);
+  const slidesView = useStore((s) => s.slidesView);
   useBrowserSync();
 
   useEffect(() => { void init(); }, []);
@@ -53,11 +54,12 @@ export function App() {
         <main data-canvas-host className="relative min-w-0 flex-1 overflow-hidden rounded-2xl border border-line">
           {ready ? <Canvas /> : <div className="flex h-full items-center justify-center text-fg-subtle">Connecting to core…</div>}
           {/* Centred beside the canvas; on a short window the rail scrolls instead of running off the edges. */}
-          <div className="pointer-events-none absolute inset-y-3 left-3 z-30 flex items-center"><ToolRail /></div>
-          <RailPanels />
-          <div className="pointer-events-none absolute bottom-3 left-1/2 -translate-x-1/2"><ZoomBar /></div>
-          {/* Canva-like text tools while one text layer is selected. */}
-          <div className="pointer-events-none absolute left-1/2 top-3 z-30 -translate-x-1/2"><TextToolbar /></div>
+          {/* The slide view brings its own add bar and fits the slide itself. */}
+          {!slidesView && <div className="pointer-events-none absolute inset-y-3 left-3 z-30 flex items-center"><ToolRail /></div>}
+          {!slidesView && <RailPanels />}
+          {!slidesView && <div className="pointer-events-none absolute bottom-3 left-1/2 -translate-x-1/2"><ZoomBar /></div>}
+          {/* Canva-like tools for the selected layer (the slide view shows its own under its top bar). */}
+          {!slidesView && <div className="pointer-events-none absolute left-1/2 top-3 z-30 -translate-x-1/2"><ContextToolbar /></div>}
           <TextEffectsPanel />
           <SlidesView />
           {!rightOpen && (
@@ -138,8 +140,8 @@ function onKey(e: KeyboardEvent) {
   if (k === 'escape') {
     e.preventDefault();
     const st = useStore.getState();
-    if (st.slidesView) closeSlidesView();
-    else if (st.interactEmbed) useStore.setState({ interactEmbed: null });
+    if (st.interactEmbed) useStore.setState({ interactEmbed: null });
+    else if (st.slidesView) { if (st.selection.length) select([]); else closeSlidesView(); }
     else if (st.openComment) useStore.setState({ openComment: null, commentDraft: null });
     else if (st.railPanel) useStore.setState({ railPanel: null });
     else if (st.tool !== 'select') setTool('select');

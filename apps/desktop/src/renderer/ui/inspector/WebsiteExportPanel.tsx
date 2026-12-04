@@ -76,7 +76,7 @@ export function WebsiteExportPanel({ ids: selection }: { ids: string[] }) {
       <div className="space-y-2">
         <Segmented value={effective.pages} onChange={(v) => change({ pages: v })} options={[
           { value: 'selection', label: `Selected${selection.length ? ` · ${selection.length}` : ''}`, title: selection.length ? 'The selected frames' : 'Select one or more frames to export selection', disabled: !selection.length },
-          { value: 'all', label: `All · ${allPages(doc).length}`, title: 'Every frame on the canvas, in reading order' },
+          { value: 'all', label: `All · ${allPages(doc).length}`, title: 'Every frame on the canvas, in slide order' },
         ]} />
         {typeof ids === 'string'
           ? <p className="text-[11.5px] text-fg-subtle">{ids}</p>

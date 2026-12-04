@@ -41,6 +41,7 @@ export function TextEffectsPanel() {
   const doc = useStore((s) => s.doc);
   useStore((s) => s.rev);
   const selection = useStore((s) => s.selection);
+  const slides = useStore((s) => s.slidesView);
   const n = selection.length === 1 ? doc?.get(selection[0]!) : undefined;
   if (!open || n?.type !== 'text') return null;
   const close = () => useStore.setState({ textEffectsOpen: false });
@@ -48,7 +49,7 @@ export function TextEffectsPanel() {
   const set = (textEffect: TextEffect | null, label: string) => commitPatch(n.id, { textEffect }, label);
 
   return (
-    <aside className="pointer-events-auto absolute bottom-3 left-[68px] top-3 z-30 flex w-[288px] flex-col overflow-hidden rounded-2xl border border-line bg-panel shadow-xl shadow-black/30">
+    <aside className={cn('pointer-events-auto absolute flex w-[288px] flex-col overflow-hidden rounded-2xl border border-line bg-panel shadow-xl shadow-black/30', slides ? 'bottom-[148px] left-3 top-[112px] z-[45]' : 'bottom-3 left-[68px] top-3 z-30')}>
       <div className="flex h-12 shrink-0 items-center justify-between px-4">
         <span className="text-[14px] font-semibold text-fg">Effects</span>
         <button title="Close" aria-label="Close effects" onClick={close} className="flex h-8 w-8 items-center justify-center rounded-lg text-fg-muted hover:bg-panel-3 hover:text-fg"><X size={16} /></button>

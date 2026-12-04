@@ -67,6 +67,8 @@ pnpm dist           # CLI + installer
 pnpm docs:check     # blueprint backlinks, code-map coverage, broken links, 150-line limit
 ```
 
+Antigravity delegation: always name the model, `agy-delegate -m "Gemini 4 Hydrogen (High)"` for heavier subtasks, `-m "Gemini 4 Hydrogen (Medium)"` for simple ones (boilerplate, styling, tests); never `--tier pro` (maps to Gemini 3.1, not on this plan).
+
 CI (`.github/workflows/ci.yml`) runs typecheck, lint, test and docs:check on every push and PR. Planned, not wired yet: `pnpm bench`, `pnpm gen:api-docs`.
 
 ## Non-negotiables

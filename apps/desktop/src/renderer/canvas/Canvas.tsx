@@ -280,7 +280,8 @@ export function Canvas() {
     // Resize handle of a single selection.
     if (st.selection.length === 1 && selConn?.type !== 'connector') {
       const n = d.require(st.selection[0]!);
-      const handle = handleAt(d, n, w, st.camera.zoom);
+      // The slide view's open slide is the page: it is resized from its size menu, never dragged.
+      const handle = st.slidesView && n.parentId === pageRoot(d) ? null : handleAt(d, n, w, st.camera.zoom);
       if (handle === 'rotate') {
         const m = nodeMatrix(d, n.id);
         const center = applyMat(m, n.width / 2, n.height / 2);
@@ -311,6 +312,11 @@ export function Canvas() {
       return;
     }
     if (!st.selection.includes(picked.id)) select([picked.id]);
+    // In the slide view a press on the slide itself selects it (its background tools) and draws a selection box.
+    if (st.slidesView && picked.parentId === pageRoot(d)) {
+      gesture.current = { kind: 'marquee', start: w, cur: w };
+      return;
+    }
     const ids = useStore.getState().selection;
     picked = d.require(ids[0]!);
     const orig = new Map(ids.map((id) => [id, { x: d.require(id).x, y: d.require(id).y }]));
@@ -567,7 +573,9 @@ export function Canvas() {
     if (g.kind === 'marquee') {
       const r = rectOf(g.start, g.cur);
       if (r.width < 2 && r.height < 2) { redraw(); return; }
-      const scope = st.selection[0] ? d.get(st.selection[0])?.parentId ?? pageRoot(d) : pageRoot(d);
+      const first = st.selection[0] ? d.get(st.selection[0]) : undefined;
+      // In the slide view a box drawn on the slide picks layers on that slide, never other slides.
+      const scope = st.slidesView && first?.parentId === pageRoot(d) && first.type === 'frame' ? first.id : first?.parentId ?? pageRoot(d);
       const hits = d.children(scope).filter((n) => n.visible && !n.locked && intersects(d.worldBounds(n.id), r)).map((n) => n.id);
       select(e.shiftKey ? [...new Set([...st.selection, ...hits])] : hits);
       redraw();

@@ -1,6 +1,6 @@
 import { DEFAULT_WEBSITE_SETTINGS, websiteSettingsSchema, type WebsiteResult, type WebsiteSettings, type WebsiteSource } from '@archa/protocol';
 import type { ArchaDocument } from '@archa/core';
-import { readingOrder } from './geometry';
+import { pageOrder } from './geometry';
 import { CANCELLED, JobQueue } from './job-queue';
 import { allPages } from './pdf-export';
 import { toast, useStore } from './store';
@@ -30,7 +30,7 @@ export function saveWebsiteSettings(doc: ArchaDocument, s: WebsiteSettings) {
 
 /** The node ids to export for these settings, or a message saying why there are none. */
 export function websitePagesFor(doc: ArchaDocument, s: WebsiteSettings, selection: string[]): string[] | string {
-  if (s.pages === 'selection') return selection.length ? readingOrder(doc, selection) : 'Select the frames to export, or pick All';
+  if (s.pages === 'selection') return selection.length ? pageOrder(doc, selection) : 'Select the frames to export, or pick All';
   const all = allPages(doc);
   return all.length ? all : 'No frames on the canvas';
 }

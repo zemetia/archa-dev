@@ -1,4 +1,4 @@
-import { colorToHex, hexToColor, isContainer, paintColor, type Color, type Node, type Paint, type TextNode } from '@archa/schema';
+import { colorToHex, hexToColor, imageFilterCss, isContainer, paintColor, type Color, type Node, type Paint, type TextNode } from '@archa/schema';
 import { baseStyle, styledParagraphs, type ArchaDocument, type RunStyle } from '@archa/core';
 import { exportSvg } from '../svg';
 import { tailwindClasses } from './tailwind';
@@ -194,11 +194,16 @@ function build(ctx: Ctx, n: Node, parent: Node | null): El | null {
   const radius = 'cornerRadius' in n ? n.cornerRadius : n.type === 'ellipse' ? -1 : 0;
   if (radius === -1) s.push(['border-radius', '50%']);
   else if (radius > 0) s.push(['border-radius', ctx.token(n, 'cornerRadius', px(radius))]);
-  if ('strokes' in n && 'effects' in n && n.type !== 'polygon' && n.type !== 'path' && n.type !== 'text') {
+  if ('effects' in n && n.type !== 'polygon' && n.type !== 'path' && n.type !== 'text') {
     const shadows: string[] = [];
-    for (const st of n.strokes) {
+    for (const st of 'strokes' in n ? n.strokes : []) {
       if (!st.visible || st.width <= 0) continue;
       const c = hex(st.color);
+      // Dashed and dotted borders have no box-shadow form: an outline drawn where the stroke sits.
+      if (st.dash === 'dashed' || st.dash === 'dotted') {
+        s.push(['outline', `${px(st.width)} ${st.dash} ${c}`], ['outline-offset', px(st.align === 'inside' ? -st.width : st.align === 'center' ? -st.width / 2 : 0)]);
+        continue;
+      }
       if (st.align === 'inside') shadows.push(`inset 0 0 0 ${px(st.width)} ${c}`);
       else if (st.align === 'outside') shadows.push(`0 0 0 ${px(st.width)} ${c}`);
       else shadows.push(`inset 0 0 0 ${px(st.width / 2)} ${c}`, `0 0 0 ${px(st.width / 2)} ${c}`);
@@ -257,6 +262,19 @@ function build(ctx: Ctx, n: Node, parent: Node | null): El | null {
       el.tag = 'img';
       el.attrs = ` src="${esc(ctx.asset(n.src))}" alt="${esc(n.name)}"`;
       s.push(['display', 'block'], ['object-fit', n.fit === 'fill' ? 'fill' : n.fit === 'fit' ? 'contain' : 'cover']);
+      if (n.crop) {
+        const pc = (v: number) => `${Math.round(v * 10000) / 100}%`;
+        s.push(['object-view-box', `inset(${pc(n.crop.y)} ${pc(1 - n.crop.x - n.crop.width)} ${pc(1 - n.crop.y - n.crop.height)} ${pc(n.crop.x)})`]);
+      }
+      {
+        const adjust = imageFilterCss(n.filters);
+        if (adjust) {
+          const blur = s.findIndex(([k]) => k === 'filter');
+          if (blur >= 0) s[blur] = ['filter', `${s[blur]![1]} ${adjust}`];
+          else s.push(['filter', adjust]);
+        }
+      }
+      if (n.flipX || n.flipY) s.push(['scale', `${n.flipX ? -1 : 1} ${n.flipY ? -1 : 1}`]);
       break;
     case 'embed':
       el.tag = 'iframe';
