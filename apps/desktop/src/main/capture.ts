@@ -90,7 +90,7 @@ async function run(url: string, dir: string, progress: CaptureProgress): Promise
     capturedAt: new Date().toISOString(), ms: { desktop: desktop!.ms, mobile: mobile!.ms, assets: Date.now() - tAssets, total: Date.now() - t0 },
     viewports: { desktop: desktop!.view, mobile: mobile!.view },
     tokens: desktop!.data.tokens, fonts,
-    assets: [...assets].map(([u, file]) => ({ url: u, file })),
+    assets: [...[...assets].map(([u, file]) => ({ url: u, file })), ...desktop!.shots, ...mobile!.shots],
     stylesheets: desktop!.data.sheets, truncated: desktop!.data.truncated || mobile!.data.truncated,
   };
   await files('manifest.json', manifest);
@@ -129,6 +129,8 @@ async function captureViewport(url: string, name: CaptureViewportName, dir: stri
     progress(`${name}: files`);
     // The whole page as JPEG (big, only for looking and compare); sections stay PNG so text is crisp.
     const full = name === 'desktop' ? 'desktop-full.jpg' : 'mobile-full.jpg';
+    // <canvas>, <iframe> and video have no markup to rebuild: their pixels become pictures the import places.
+    const shots = await cropShots(data.layout, tiles, dir, name);
     const sections: CaptureSection[] = [];
     // Sections are cropped out of the tiles (one capture, consistent pixels); a section across tiles is cut at the seam.
     await Promise.all(tiles.map(async (t, ti) => writeFile(join(dir, tiles.length === 1 ? full : full.replace('.jpg', `-${ti + 1}.jpg`)), t.png.toJPEG(90))));
@@ -141,7 +143,7 @@ async function captureViewport(url: string, name: CaptureViewportName, dir: stri
       sections.push({ i: s.i, name: s.name, tag: s.tag, path: s.path, y: s.y, h: s.h, shot: file, copy: s.copy.length });
     }
     return {
-      data, ms: Date.now() - t0,
+      data, shots, ms: Date.now() - t0,
       view: { width: vp.width, height, full: tiles.length === 1 ? [full] : tiles.map((_, ti) => full.replace('.jpg', `-${ti + 1}.jpg`)), tileHeight: TILE, sections, background: data.tokens.background },
     };
   } finally {
@@ -196,6 +198,32 @@ function preview(tiles: Tile[], width: number): Electron.NativeImage {
     y += rows;
   }
   return nativeImage.createFromBitmap(out, { width, height });
+}
+
+type ShotBox = { k: string; x: number; y: number; w: number; h: number; src?: string; children?: ShotBox[] };
+
+/** Pixels of every `shot` box (canvas, iframe) cut out of the tiles into assets/; the box gets a capture:// src. */
+async function cropShots(layout: unknown, tiles: Tile[], dir: string, vp: string): Promise<Array<{ url: string; file: string }>> {
+  const out: Array<{ url: string; file: string }> = [];
+  const walk = async (n: ShotBox) => {
+    if (n.k === 'shot' && n.w >= 4 && n.h >= 4 && out.length < 40) {
+      const t = tiles.find((x) => n.y >= x.y && n.y < x.y + x.png.getSize().height);
+      if (t) {
+        const size = t.png.getSize();
+        const x = Math.max(0, Math.round(n.x)), y = Math.max(0, Math.round(n.y - t.y));
+        const w = Math.min(Math.round(n.w), size.width - x), h = Math.min(Math.round(n.h), size.height - y);
+        if (w > 0 && h > 0) {
+          const file = `assets/shot-${vp}-${out.length + 1}.png`;
+          await writeFile(join(dir, file), t.png.crop({ x, y, width: w, height: h }).toPNG());
+          n.src = `capture://shot/${vp}/${out.length + 1}`;
+          out.push({ url: n.src, file });
+        }
+      }
+    }
+    for (const c of n.children ?? []) await walk(c);
+  };
+  await walk(layout as ShotBox);
+  return out;
 }
 
 /** Page rows [y0, y1) out of the tiles (the first tile holding y0; cut at its end). */

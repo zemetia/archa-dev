@@ -124,47 +124,87 @@ export const CAPTURE_PAGE = String.raw`(() => {
     range.selectNodeContents(el);
     const r = range.getBoundingClientRect();
     if (r.width < 1 || r.height < 1) return null;
-    const raw = el.innerText !== undefined ? el.innerText : el.textContent;
-    const text = String(raw || '').replace(/[ \t]+/g, ' ').replace(/ *\n */g, '\n').trim();
-    if (!text) return null;
     const fs = parseFloat(cs.fontSize) || 16;
+    const lhPx = lineHeight(cs) * fs;
+    // The text as the browser laid it out: whitespace collapsed like CSS, a line break wherever the browser
+    // started a new line (so the canvas keeps the same lines even when its font measures a little wider).
+    // Each character remembers the element it came from, for spans.
+    let out = '';
+    const owners = [];
+    let lastTop = null;
+    const pre = /^pre/.test(cs.whiteSpace);
+    const push = (ch, owner) => { out += ch; owners.push(owner); };
+    const walk = (node) => {
+      for (const c of node.childNodes) {
+        if (c.nodeType === 1) {
+          if (c.tagName === 'BR') { if (out && !out.endsWith('\n')) { if (out.endsWith(' ')) { out = out.slice(0, -1) + '\n'; } else push('\n', c.parentElement); } lastTop = null; continue; }
+          const ccs = getComputedStyle(c);
+          if (!visible(c, ccs)) continue;
+          walk(c);
+          continue;
+        }
+        if (c.nodeType !== 3) continue;
+        const s = String(c.textContent || '');
+        for (let j = 0; j < s.length; j++) {
+          let ch = s[j];
+          const ws = /\s/.test(ch);
+          if (ws && !pre) { if (!out || out.endsWith(' ') || out.endsWith('\n')) continue; ch = ' '; }
+          if (!ws) {
+            range.setStart(c, j); range.setEnd(c, j + 1);
+            const rr = range.getClientRects()[0];
+            if (rr) {
+              if (lastTop !== null && rr.top > lastTop + lhPx * 0.5 && out && !out.endsWith('\n')) {
+                if (out.endsWith(' ')) out = out.slice(0, -1) + '\n'; else push('\n', c.parentElement);
+              }
+              lastTop = rr.top;
+            }
+          }
+          push(ch, c.parentElement);
+        }
+      }
+    };
+    walk(el);
+    const lead = out.length - out.trimStart().length;
+    const text = out.trim();
+    if (!text) return null;
+    const own = owners.slice(lead, lead + text.length);
     const family = firstFamily(cs.fontFamily);
     fontTally.set(family + ' ' + cs.fontWeight, (fontTally.get(family + ' ' + cs.fontWeight) || 0) + text.length);
     sizeTally.set(fs, (sizeTally.get(fs) || 0) + text.length);
     const color = toHex(cs.color);
     tallyColor(color, 'text', text.length);
     // Inline children with their own colour / weight / style become spans of the text.
-    const spans = [];
-    let offset = 0;
-    const walk = (node, inherited) => {
-      for (const c of node.childNodes) {
-        if (c.nodeType === 3) { offset += String(c.textContent).replace(/\s+/g, ' ').length; continue; }
-        if (c.nodeType !== 1) continue;
-        const ccs = getComputedStyle(c);
-        const start = offset;
-        walk(c, ccs);
-        const span = { start, end: offset };
-        const cc = toHex(ccs.color);
-        if (cc && cc !== color) span.color = cc;
-        if (ccs.fontWeight !== cs.fontWeight) span.fontWeight = +ccs.fontWeight;
-        if (ccs.fontStyle !== cs.fontStyle) span.fontStyle = ccs.fontStyle === 'italic' ? 'italic' : 'normal';
-        if (firstFamily(ccs.fontFamily) !== family) span.fontFamily = firstFamily(ccs.fontFamily);
-        if (parseFloat(ccs.fontSize) !== fs) span.fontSize = parseFloat(ccs.fontSize);
-        if (/underline/.test(ccs.textDecorationLine) && !/underline/.test(cs.textDecorationLine)) span.underline = true;
-        if (Object.keys(span).length > 2 && span.end > span.start) spans.push(span);
-      }
+    const styleCache = new Map();
+    const diff = (owner) => {
+      if (!owner || owner === el) return '';
+      if (styleCache.has(owner)) return styleCache.get(owner);
+      const ccs = getComputedStyle(owner);
+      const d = {};
+      const cc = toHex(ccs.color);
+      if (cc && cc !== color) d.color = cc;
+      if (ccs.fontWeight !== cs.fontWeight) d.fontWeight = +ccs.fontWeight;
+      if (ccs.fontStyle !== cs.fontStyle) d.fontStyle = ccs.fontStyle === 'italic' ? 'italic' : 'normal';
+      if (firstFamily(ccs.fontFamily) !== family) d.fontFamily = firstFamily(ccs.fontFamily);
+      if (parseFloat(ccs.fontSize) !== fs) d.fontSize = parseFloat(ccs.fontSize);
+      if (/underline/.test(ccs.textDecorationLine) && !/underline/.test(cs.textDecorationLine)) d.underline = true;
+      const key = Object.keys(d).length ? JSON.stringify(d) : '';
+      styleCache.set(owner, key);
+      return key;
     };
-    walk(el, cs);
-    const flat = String(el.textContent || '').replace(/\s+/g, ' ');
-    const lead = flat.length - flat.trimStart().length;
+    const spans = [];
+    let runStart = 0, runKey = diff(own[0]);
+    for (let i = 1; i <= text.length; i++) {
+      const k = i < text.length ? diff(own[i]) : null;
+      if (k !== runKey) { if (runKey) spans.push({ start: runStart, end: i, ...JSON.parse(runKey) }); runStart = i; runKey = k; }
+    }
     return {
       k: 'text', ...rectOf(r), text,
       font: family, size: fs, weight: +cs.fontWeight || 400, italic: cs.fontStyle === 'italic',
       lh: lineHeight(cs), ls: cs.letterSpacing === 'normal' ? 0 : parseFloat(cs.letterSpacing) || 0,
       color, align: /center/.test(cs.textAlign) ? 'center' : /right|end/.test(cs.textAlign) ? 'right' : 'left',
       case: textCase(cs.textTransform), underline: /underline/.test(cs.textDecorationLine), strike: /line-through/.test(cs.textDecorationLine),
-      lines: Math.max(1, Math.round(r.height / (lineHeight(cs) * fs))),
-      spans: spans.map((s) => ({ ...s, start: Math.max(0, s.start - lead), end: Math.max(0, s.end - lead) })).filter((s) => s.end > s.start && s.start < text.length),
+      lines: text.split('\n').length,
+      spans,
       opacity: +cs.opacity,
     };
   };

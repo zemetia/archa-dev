@@ -95,12 +95,17 @@ export function captureToNodes(layout: CaptureBox, opts: CaptureImportOptions): 
       case 'text': {
         if (!c.text.trim()) return null;
         counts.texts++;
+        // Lines are the browser's own (explicit breaks), so the box gets a little slack: a font that measures a
+        // bit wider on the canvas must not wrap a line again. Centred / right text grows to both / the left side.
         const single = c.lines <= 1 && !c.text.includes('\n');
+        const autoWidth = single && c.align === 'left';
+        const slack = autoWidth ? 0 : Math.max(8, Math.round(c.w * 0.06));
+        const box = { ...at, x: round(at.x - (c.align === 'center' ? slack / 2 : c.align === 'right' ? slack : 0)), width: round(at.width + slack) };
         return {
-          type: 'text', name: nameOfText(c.text), ...at, text: c.text,
+          type: 'text', name: nameOfText(c.text), ...box, text: c.text,
           fontFamily: font(c.font), fontSize: round(c.size), fontWeight: Math.min(900, Math.max(100, Math.round(c.weight / 100) * 100)),
           fontStyle: c.italic ? 'italic' : 'normal', lineHeight: c.vcenter ? round(c.h / c.size) : Math.max(0.5, c.lh), letterSpacing: round(c.ls),
-          textAlign: c.align, textSizing: single && c.align === 'left' ? 'auto-width' : 'auto-height',
+          textAlign: c.align, textSizing: autoWidth ? 'auto-width' : 'auto-height',
           textCase: c.case ?? 'none', underline: !!c.underline, strikethrough: !!c.strike,
           fills: c.color ? [{ type: 'solid', color: c.color }] : [],
           ...(c.opacity !== undefined && c.opacity < 1 ? { opacity: round(c.opacity) } : {}),

@@ -274,12 +274,16 @@ export class BrowserManager {
   }
 
   private async click(tab: Tab, p: Point, button = 'left', clickCount = 1) {
-    await this.mouse(tab, 'mouseMoved', p);
     const mask = button === 'left' ? 1 : button === 'right' ? 2 : 4;
-    for (let i = 1; i <= clickCount; i++) {
-      await this.mouse(tab, 'mousePressed', p, { button, buttons: mask, clickCount: i });
-      await this.mouse(tab, 'mouseReleased', p, { button, buttons: 0, clickCount: i });
-    }
+    const real = async () => {
+      await this.mouse(tab, 'mouseMoved', p);
+      for (let i = 1; i <= clickCount; i++) {
+        await this.mouse(tab, 'mousePressed', p, { button, buttons: mask, clickCount: i });
+        await this.mouse(tab, 'mouseReleased', p, { button, buttons: 0, clickCount: i });
+      }
+    };
+    // Trusted input waits for the page's acknowledgement (never sent while the window is occluded): fall back to a DOM click.
+    await withTimeout(real(), 4000, 'click').catch(() => this.page(tab, `(() => { const el = document.elementFromPoint(${p.x}, ${p.y}); if (el) { el.dispatchEvent(new MouseEvent('mousedown', { bubbles: true })); el.dispatchEvent(new MouseEvent('mouseup', { bubbles: true })); el.click(); } })()`));
     void this.page(tab, `A.ripple(${p.x}, ${p.y})`).catch(() => {});
   }
 
@@ -593,7 +597,10 @@ export class BrowserManager {
           out.push(`Scrolled ${await this.page<string>(tab, `A.scrollIntoView(${JSON.stringify(target)})`)} into view.`);
         } else {
           const p = hasTarget || cmd.x !== undefined ? await this.locate(tab, target, cmd.x, cmd.y) : { x: Math.round(i0.vw / 2), y: Math.round(i0.vh / 2), desc: 'page' };
-          await this.mouse(tab, 'mouseWheel', p, { deltaX: cmd.dx ?? 0, deltaY: cmd.dy ?? 0 });
+          // A wheel event waits for the page to acknowledge it, which never comes while the window is occluded
+          // or minimised: after 3 s scroll in the page instead (the element under the point, else the page).
+          await withTimeout(this.mouse(tab, 'mouseWheel', p, { deltaX: cmd.dx ?? 0, deltaY: cmd.dy ?? 0 }), 3000, 'wheel').catch(() =>
+            this.page(tab, `(() => { let el = document.elementFromPoint(${p.x}, ${p.y}); while (el && el !== document.scrollingElement && !(el.scrollHeight > el.clientHeight && /auto|scroll/.test(getComputedStyle(el).overflowY))) el = el.parentElement; (el && el !== document.body ? el : window).scrollBy(${cmd.dx ?? 0}, ${cmd.dy ?? 0}); })()`));
         }
         await sleep(350);
         const i1 = await this.info(tab);

@@ -41,7 +41,7 @@ describe('captureToNodes', () => {
     expect(img).toMatchObject({ type: 'image', name: 'Team photo', x: 20, y: 20, src: 'C:/cap/assets/a.png', cornerRadius: 8 });
     expect(svg).toMatchObject({ x: 140, y: 20 });
     expect(rule!.children![0]).toMatchObject({ type: 'rect', name: 'Border top', height: 1 });
-    expect(below).toMatchObject({ type: 'text', textSizing: 'auto-height', width: 600 });
+    expect(below).toMatchObject({ type: 'text', textSizing: 'auto-height', width: 636 }); // 6% slack so the browser's lines never wrap again
     expect(r.counts).toMatchObject({ texts: 2, images: 1, vectors: 1 });
   });
 

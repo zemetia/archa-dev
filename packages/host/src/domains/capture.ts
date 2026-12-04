@@ -168,7 +168,7 @@ export function captureRoutes(ctx: HostContext, executor: (conn: Connection) => 
         fontFor: (f) => matchFontFamily(f, known),
         imageFor: (u) => files.get(u) ?? (/^https?:/.test(u) ? u : null),
       });
-      const note = `${r.counts.frames} boxes, ${r.counts.texts} texts, ${r.counts.images} pictures, ${r.counts.vectors} vectors${r.dropped ? `, ${r.dropped} left out (canvas/iframe/empty)` : ''} — from ${m.finalUrl}${section ? ` section ${section}` : ''} at ${view.width}px`;
+      const note = `${r.counts.frames} boxes, ${r.counts.texts} texts, ${r.counts.images} pictures, ${r.counts.vectors} vectors${r.dropped ? `, ${r.dropped} left out (canvas/iframe/empty)` : ''} — from ${m.finalUrl}${section ? ` section ${section}` : ''} at ${view.width}px. Contrast or clipping issues below come from the site itself: keep them for a 1:1 copy`;
       return executor(conn).insertTree(s, r.node, { x, y, note });
     },
   };
