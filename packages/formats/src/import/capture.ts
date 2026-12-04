@@ -164,7 +164,8 @@ export function captureToNodes(layout: CaptureBox, opts: CaptureImportOptions): 
   const height = Math.max(1, round(y1 - y0));
   const root = {
     type: 'frame', name: opts.name, x: 0, y: 0, width: opts.width, height, layout: 'none', clip: true,
-    fills: [...(opts.background ? [{ type: 'solid', color: opts.background }] : []), ...paints(layout.fills)],
+    // The page ground: the body's own paint, else the page background colour (never both stacked).
+    fills: layout.fills.length ? paints(layout.fills) : opts.background ? [{ type: 'solid', color: opts.background }] : [],
     children: childrenOf(layout, 0, y0),
   } as unknown as NodeInput;
   return { node: root, counts, dropped };

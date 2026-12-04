@@ -4,6 +4,17 @@ All notable changes to this project are documented in this file, following [Keep
 
 ## [Unreleased]
 
+### Agents and the web
+- **Agents can read any website for real.** A new `capture` tool loads a page at desktop (1440) and mobile (390) width at the same time and saves everything an agent needs: the HTML after scripts ran, all CSS, fonts and pictures (downloaded), colours, fonts, type sizes and container width, the exact text of every section, and a screenshot of the whole page and of every section. It is kept with the design (`<name>-data/reference/web/`) and cached, so asking again is instant. Measured on axen.software: about 10 s for both widths, 20 ms from the cache.
+- **Import a website as layers.** `import_capture` turns a captured page or one section into editable layers that match the original (boxes, borders, shadows, text with its own line breaks and colours, pictures, icons as vectors, canvas drawings as pictures). On axen.software a section differs from the screenshot by about 6% of pixels, mostly text anti-aliasing.
+- **The browser is always there.** Before, the agent lost the browser on any message that did not contain the link, and the lead of a team only got a short summary from its researcher. Now every agent has the browser and capture on every turn, keeps the links of the conversation in mind, and researchers hand over the raw material instead of a summary.
+- **A native browser for the agent**: each agent session has its own tab that stays between messages; besides click, type, scroll, hover and screenshots it reads the page's source (`source`: rendered HTML, the server's HTML, CSS, scripts, network requests). Scrolling and clicking keep working when the window is behind other windows.
+- **You see what the agent saw**: screenshots from the browser and from captures show under their step in the chat.
+- When a site is named, the agent captures it before designing, uses its text word for word and checks the result with `compare` against the section screenshot.
+
+### Export
+- **Export → Website**: frames become a static website: `index.html` (and a page per other frame), one `styles.css`, pictures shrunk to the size they show at (opaque photos as JPEG), Google fonts saved locally, and a `.zip` next to the folder. Frames that differ only by a size word (`Home` and `Home Mobile`) become one responsive page that switches layout by screen width. Shapes that are not HTML export as SVG. Runs in the background with a progress card and a system notification; **Preview** opens a quick build in your browser.
+
 ## [1.9.0] - 2026-12-03
 
 ### Export
