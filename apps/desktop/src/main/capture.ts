@@ -15,7 +15,7 @@ import { CAPTURE_PAGE, FREEZE_CSS, SCROLL_THROUGH } from './capture-page';
 
 const PARTITION = 'persist:archa-capture';
 const MAX_AGE_MS = 24 * 60 * 60 * 1000;
-const TILE = 8000; // tallest single screenshot; taller pages are captured in tiles
+const TILE = 16_000; // tallest single screenshot Chromium takes reliably; taller pages are captured in tiles
 const MAX_PAGE = 40_000;
 const ASSET_LIMIT = 15 * 1024 * 1024;
 const ASSET_TOTAL = 120 * 1024 * 1024;
@@ -63,15 +63,17 @@ async function run(url: string, dir: string, progress: CaptureProgress): Promise
   await mkdir(join(dir, 'assets'), { recursive: true });
   const ses = session.fromPartition(PARTITION);
   progress('loading');
+  // Pictures and fonts download while the windows still take screenshots (each viewport adds its list when measured).
+  const fetcher = new AssetFetcher(dir, ses, url);
   // Mobile measures the sections desktop found (same parts of the page), so section n is the same content in both.
   let shareSections!: (s: PageData['sections'] | null) => void;
   const desktopSections = new Promise<PageData['sections'] | null>((r) => { shareSections = r; });
-  const desktopRun = captureViewport(url, 'desktop', dir, ses, progress, { share: shareSections });
+  const desktopRun = captureViewport(url, 'desktop', dir, ses, progress, { share: shareSections, assets: (d) => fetcher.add(d) });
   desktopRun.catch(() => shareSections(null));
-  const [desktop, mobile] = await Promise.all([desktopRun, captureViewport(url, 'mobile', dir, ses, progress, { follow: desktopSections })]);
+  const [desktop, mobile] = await Promise.all([desktopRun, captureViewport(url, 'mobile', dir, ses, progress, { follow: desktopSections, assets: (d) => fetcher.add(d) })]);
   progress('assets');
   const tAssets = Date.now();
-  const [assets, css] = await Promise.all([downloadAssets(desktop!.data, mobile!.data, dir, ses), fetchCss(desktop!.data, ses)]);
+  const [assets, css] = await Promise.all([fetcher.done(), fetchCss(desktop!.data, ses)]);
   await writeFile(join(dir, 'styles.css'), css);
   const files = (name: string, value: unknown) => writeFile(join(dir, name), typeof value === 'string' ? value : `${JSON.stringify(value, null, 1)}\n`);
   const fonts = desktop!.data.fontFaces.filter((f) => f.urls.length).map((f) => ({ family: f.family, weight: f.weight, style: f.style, files: f.urls.map((u) => assets.get(u)).filter((x): x is string => !!x) }));
@@ -95,7 +97,7 @@ async function run(url: string, dir: string, progress: CaptureProgress): Promise
   return manifest;
 }
 
-async function captureViewport(url: string, name: CaptureViewportName, dir: string, ses: Session, progress: CaptureProgress, link: { share?: (s: PageData['sections']) => void; follow?: Promise<PageData['sections'] | null> }) {
+async function captureViewport(url: string, name: CaptureViewportName, dir: string, ses: Session, progress: CaptureProgress, link: { share?: (s: PageData['sections']) => void; follow?: Promise<PageData['sections'] | null>; assets: (d: PageData) => void }) {
   const t0 = Date.now();
   const vp = CAPTURE_VIEWPORTS[name];
   const win = new BrowserWindow({ show: false, width: vp.width, height: vp.height, paintWhenInitiallyHidden: true, webPreferences: { session: ses, backgroundThrottling: false, sandbox: true, contextIsolation: true, javascript: true } });
@@ -113,6 +115,7 @@ async function captureViewport(url: string, name: CaptureViewportName, dir: stri
     progress(`${name}: page loaded`);
     const height = Math.min(MAX_PAGE, Number(await evaluate(wc, SCROLL_THROUGH)) || vp.height);
     const data = await pageData(wc);
+    link.assets(data);
     link.share?.(data.sections);
     const lead = link.follow ? await link.follow : null;
     if (lead?.length) {
@@ -123,10 +126,12 @@ async function captureViewport(url: string, name: CaptureViewportName, dir: stri
     await writeFile(join(dir, name === 'desktop' ? 'page.html' : 'page-mobile.html'), String(await evaluate(wc, 'document.documentElement.outerHTML')));
     progress(`${name}: screenshots`);
     const tiles = await screenshotTiles(cdp, wc, vp, height);
-    const full = name === 'desktop' ? 'desktop-full.png' : 'mobile-full.png';
+    progress(`${name}: files`);
+    // The whole page as JPEG (big, only for looking and compare); sections stay PNG so text is crisp.
+    const full = name === 'desktop' ? 'desktop-full.jpg' : 'mobile-full.jpg';
     const sections: CaptureSection[] = [];
     // Sections are cropped out of the tiles (one capture, consistent pixels); a section across tiles is cut at the seam.
-    await Promise.all(tiles.map(async (t, ti) => writeFile(join(dir, tiles.length === 1 ? full : full.replace('.png', `-${ti + 1}.png`)), t.png.toPNG())));
+    await Promise.all(tiles.map(async (t, ti) => writeFile(join(dir, tiles.length === 1 ? full : full.replace('.jpg', `-${ti + 1}.jpg`)), t.png.toJPEG(90))));
     await writeFile(join(dir, `${name}-preview.jpg`), preview(tiles, name === 'desktop' ? 400 : 200).toJPEG(72));
     for (const s of data.sections) {
       const file = `sections/${name}-${String(s.i + 1).padStart(2, '0')}-${slug(s.name)}.png`;
@@ -137,7 +142,7 @@ async function captureViewport(url: string, name: CaptureViewportName, dir: stri
     }
     return {
       data, ms: Date.now() - t0,
-      view: { width: vp.width, height, full: tiles.length === 1 ? [full] : tiles.map((_, ti) => full.replace('.png', `-${ti + 1}.png`)), tileHeight: TILE, sections, background: data.tokens.background },
+      view: { width: vp.width, height, full: tiles.length === 1 ? [full] : tiles.map((_, ti) => full.replace('.jpg', `-${ti + 1}.jpg`)), tileHeight: TILE, sections, background: data.tokens.background },
     };
   } finally {
     if (!win.isDestroyed()) win.destroy();
@@ -168,7 +173,7 @@ async function screenshotTiles(cdp: <T>(m: string, p?: object) => Promise<T>, wc
     await cdp('Emulation.setDeviceMetricsOverride', { width: vp.width, height: h, deviceScaleFactor: 1, mobile: vp.mobile });
     await evaluate(wc, `window.scrollTo(0, ${y}); new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))`);
     await sleep(120);
-    const { data } = await withTimeout(cdp<{ data: string }>('Page.captureScreenshot', { format: 'png', fromSurface: true, captureBeyondViewport: false }), 30_000);
+    const { data } = await withTimeout(cdp<{ data: string }>('Page.captureScreenshot', { format: 'png', fromSurface: true, captureBeyondViewport: false, optimizeForSpeed: true }), 30_000);
     tiles.push({ y, png: nativeImage.createFromBuffer(Buffer.from(data, 'base64')) });
   }
   return tiles;
@@ -205,33 +210,46 @@ function cropRange(tiles: Tile[], y0: number, y1: number): Electron.NativeImage 
 
 const EXT: Record<string, string> = { 'image/png': '.png', 'image/jpeg': '.jpg', 'image/webp': '.webp', 'image/gif': '.gif', 'image/svg+xml': '.svg', 'image/avif': '.avif', 'font/woff2': '.woff2', 'font/woff': '.woff', 'font/ttf': '.ttf', 'font/otf': '.otf', 'image/x-icon': '.ico', 'image/vnd.microsoft.icon': '.ico' };
 
-/** Every picture and font file both viewports used, 8 at a time, into assets/; url → path relative to the capture. */
-async function downloadAssets(a: PageData, b: PageData, dir: string, ses: Session): Promise<Map<string, string>> {
-  const all = new Map<string, string>();
-  for (const x of [...a.assets, ...b.assets]) if (!all.has(x.url) && /^https?:/.test(x.url)) all.set(x.url, x.kind);
-  const out = new Map<string, string>();
-  const queue = [...all];
-  let total = 0;
-  const worker = async () => {
-    for (let job = queue.shift(); job; job = queue.shift()) {
+/** Every picture and font file the viewports used, 8 at a time, into assets/; url → path relative to the capture. */
+class AssetFetcher {
+  private seen = new Set<string>();
+  private queue: Array<[string, string]> = [];
+  private out = new Map<string, string>();
+  private total = 0;
+  private workers: Array<Promise<void>> = [];
+  private running = 0;
+
+  constructor(private readonly dir: string, private readonly ses: Session, private readonly referer: string) {}
+
+  add(d: PageData) {
+    for (const x of d.assets) if (!this.seen.has(x.url) && /^https?:/.test(x.url)) { this.seen.add(x.url); this.queue.push([x.url, x.kind]); }
+    while (this.running < 8 && this.queue.length) { this.running++; this.workers.push(this.work().finally(() => { this.running--; })); }
+  }
+
+  async done(): Promise<Map<string, string>> {
+    while (this.workers.length) await Promise.all(this.workers.splice(0));
+    return this.out;
+  }
+
+  private async work() {
+    const { dir, ses } = this;
+    for (let job = this.queue.shift(); job; job = this.queue.shift()) {
       const [url, kind] = job;
       try {
-        const res = await withTimeout(ses.fetch(url, { headers: { Referer: a.url } }), 20_000);
+        const res = await withTimeout(ses.fetch(url, { headers: { Referer: this.referer } }), 20_000);
         if (!res.ok) continue;
         const buf = Buffer.from(await res.arrayBuffer());
-        if (buf.length > ASSET_LIMIT || total + buf.length > ASSET_TOTAL) continue;
-        total += buf.length;
+        if (buf.length > ASSET_LIMIT || this.total + buf.length > ASSET_TOTAL) continue;
+        this.total += buf.length;
         const type = (res.headers.get('content-type') ?? '').split(';')[0]!.trim();
         const ext = EXT[type] ?? (extname(new URL(url).pathname).toLowerCase().slice(0, 6) || (kind === 'font' ? '.woff2' : '.bin'));
         const file = `assets/${kind === 'font' ? 'fonts/' : ''}${createHash('sha1').update(url).digest('hex').slice(0, 12)}${ext}`;
         await mkdir(join(dir, 'assets', 'fonts'), { recursive: true });
         await writeFile(join(dir, file), buf);
-        out.set(url, file);
+        this.out.set(url, file);
       } catch { /* one missing picture does not fail the capture */ }
     }
-  };
-  await Promise.all(Array.from({ length: 8 }, worker));
-  return out;
+  }
 }
 
 async function fetchCss(d: PageData, ses: Session): Promise<string> {
