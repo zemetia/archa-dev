@@ -20,7 +20,7 @@ main      website.ts: pictures 4 at a time (shrink to 2× the largest size shown
 
 - Frames whose names differ only by a breakpoint word (`Desktop`, `Tablet`, `Mobile`, `Phone`, `sm…xl`, `@768`, `390px`) are **one page** (`pageBaseName`). Owner decision 2026-12-04.
 - Widest variant is the default; each variant shows between the midpoints of its neighbours' widths (1440 / 768 / 390 → ≥ 1104, 579–1103, ≤ 578) via `display: none` + `@media`.
-- First page = `index.html`, others `<slug>.html`.
+- First page = `index.html`, others `<slug>.html`, in slide order (`pageOrder` in `lib/geometry.ts`).
 - A page narrower than its design scales as a whole (`zoom` set by a small inline script), because layers outside auto layout are absolutely placed. Body background = the frame's top solid fill.
 
 ## Content mapping

@@ -2,9 +2,9 @@
 
 ← [APP_UI.md](../APP_UI.md) | [Blueprint INDEX](../INDEX.md) | [← 04 — Design panel](./04-design-panel.md)
 
-**Built** on `zemetia/slides-view`. Code: `renderer/ui/SlidesView.tsx` (view), `renderer/lib/slides.ts` (pure logic, tested in `apps/desktop/test/slides.test.ts`), entry button in `renderer/ui/SlidesPanel.tsx`.
+**Built** on `zemetia/slides-view`, updated with the real-canvas slide editor. Code: `renderer/ui/SlidesView.tsx` (editor, strip, presenter), `renderer/lib/slides.ts` (pure logic, tested in `apps/desktop/test/slides.test.ts`), `renderer/ui/SlidesPanel.tsx` (left tab).
 
-A Canva-like way to work on a deck: every slide stacked top to bottom at fit-width, scrolled vertically, with "+" between slides to add one at that spot. It covers the canvas inside the `<main>` card; the canvas stays mounted underneath, so going back keeps the camera.
+A Canva-like slide editor over the **real canvas**: the canvas stays mounted underneath, the camera fits one open slide inside the centre hole, and everything around it is masked (`bg-canvas`, pointer-down clears selection). Selecting, typing, moving, resizing, rotating, undo, live embeds (`EmbedLayer`) and agents all act on the one document with no copy.
 
 ---
 
@@ -14,11 +14,13 @@ Same notion as the Slides tab ([APP_UI/01](./01-shell-tools-panels.md) → Left 
 
 | Rule | Detail |
 |---|---|
-| Order | The page root's child order (`slideFrames(doc, rootId)`), the same order the Slides tab shows |
-| Insert position | Slide position `at` maps to a child index: before slide `at`, or after the last slide (other top-level layers keep their index) |
-| Canvas position | Right of the previous slide on its row (gap 80), stepping right past anything it would overlap (`placeSlide`); an empty page starts at 0,0 |
+| Order | Page root's child order (`slideFrames(doc, rootId)`); shared by the Slides tab, bottom strip, Presenter, and PDF/Website exports (`pageOrder` in `lib/geometry.ts`) |
+| Reorder | `moveSlideOps(doc, rootId, id, to)` emits one `move` op in the page root (other top-level layers stay in place; one undo step) |
+| Duplicate | `duplicateSlideOps(doc, rootId, id)` inserts `<name> copy` right after `id` in slide order, placed beside it via `placeSlide` |
+| Insert position | Slide position `at` maps to a child index: before slide `at`, or after the last slide |
+| Canvas position | Right of the previous slide on its row (gap 80), stepping right past overlaps (`placeSlide`); empty page starts at 0,0 |
 | New frame | `Slide N` (first free N), white fill, clip on, fixed size; one `insert` op → one undo step |
-| Resize | One `update` of `width` / `height`; hug / fill axes become fixed so the size sticks. Children keep their positions (no scaling) |
+| Resize | `resizeSlideOps` updates `width` / `height` and pins `hug` / `fill` axes to `fixed` |
 
 ---
 
@@ -33,27 +35,20 @@ Same notion as the Slides tab ([APP_UI/01](./01-shell-tools-panels.md) → Left 
 | Social | Square 1080×1080 · Portrait post 4:5 1080×1350 · Story 9:16 1080×1920 |
 | Custom | Width × height fields, 1–10000 px each (`parseSize`) |
 
-A new slide defaults to the size of the slide before it (the first slide when added at the top; 1920×1080 on an empty page) — `defaultSizeAt`. The picker's first row is that size; one click adds it.
+A new slide defaults to the size of the slide before it (the first slide when added at the top; 1920×1080 on an empty page) — `defaultSizeAt`.
 
 ---
 
-## Layout and Interaction
+## Editor, Strip, Presenter and Slides Tab
 
 | Part | Behaviour |
 |---|---|
-| Open | Slides tab → **Slide view** button (it turns into **Back to canvas** while open). State: `slidesView` in the view store, not persisted |
-| Header bar | **← Canvas** (back), title + slide count, **Add slide** (adds after the last slide) |
-| Slide card | Page number, name, size menu, "Open on canvas". Picture fits the column width (max 1040 px) and is capped by window height for tall sizes; rendered by `useNodeThumb` (subtree-hash cache, [CACHE/01](../CACHE/01-layers-keys.md)) |
-| Click | Selects the slide; the Design panel edits it. Empty space clears the selection |
-| Double-click / Open on canvas | Leaves the view and frames that slide on the canvas (`revealNode`) |
-| "+" between slides | Shows on hover of the gap; opens the size picker; the new slide is selected and scrolled into view |
-| Size menu | Same picker, action Resize |
-| Back | Header button, the Slides tab button or **Esc**; the canvas zooms to the selected slide |
-| Slides tab while open | Clicking a thumbnail scrolls the view to that slide instead of moving the canvas |
-
-Depth follows the owner's taste: slides float on the canvas colour with a two-layer shadow, popovers sit above them with a heavier one; no eyebrow labels.
-
-Not built: dragging slides to reorder, editing layers inside the view (open on canvas instead), scaling content on resize.
+| Open / Back | Slides tab → **Slide view** button (`slidesView` in view store). Back via **← Canvas**, tab button or **Esc**; frames the canvas on the selection (`revealNode`) |
+| Top bar | **← Canvas**, slide name + `N/M` index + `SizeMenu` (quick resize), **Add elements** (Text, Image, Shape dropdown: Rectangle / Rounded / Ellipse / Triangle / Frame / Auto-layout frame, Website URL popover — scaled by `slideWidth / 1920` at the open slide's centre), **Present**, **Add slide** |
+| Contextual toolbar | `ContextToolbar` sits centred under the top bar (`top-[56px]`) for the active selection → [APP_UI/01](./01-shell-tools-panels.md) |
+| Bottom strip (`SlideStrip`) | Thumbnails (`useNodeThumb`, [CACHE/01](../CACHE/01-layers-keys.md)) along the bottom; click opens, HTML5 drag-and-drop reorders with a vertical insertion line (`'Reorder slides'`), hover shows Duplicate and Delete, **Add slide** tile at the end |
+| Slides tab (`SlidesPanel`) | Vertical thumbnails at aspect ratio (max height 420); click selects + opens/zooms, HTML5 drag-and-drop reorders (`moveSlideOps`), hover shows Duplicate and Delete |
+| Presenter | Full-screen slideshow in slide order; Arrow keys, Space, Enter, PageUp/Down, Home/End and left/right clicks step slides, Esc exits back to the viewed slide |
 
 <!-- backlinks:start — generated by `node scripts/gen-backlinks.mjs`; do not edit by hand -->
 
@@ -61,5 +56,5 @@ Not built: dragging slides to reorder, editing layers inside the view (open on c
 
 **Linked from:** [APP_UI/01](./01-shell-tools-panels.md)
 
-**Code:** [`apps/desktop/src/renderer/lib/slides.ts`](../../../apps/desktop/src/renderer/lib/slides.ts) · [`apps/desktop/src/renderer/lib/store.ts`](../../../apps/desktop/src/renderer/lib/store.ts) · [`apps/desktop/src/renderer/ui/SlidesPanel.tsx`](../../../apps/desktop/src/renderer/ui/SlidesPanel.tsx) · [`apps/desktop/src/renderer/ui/SlidesView.tsx`](../../../apps/desktop/src/renderer/ui/SlidesView.tsx) · [`apps/desktop/test/slides.test.ts`](../../../apps/desktop/test/slides.test.ts)
+**Code:** [`apps/desktop/src/renderer/lib/geometry.ts`](../../../apps/desktop/src/renderer/lib/geometry.ts) · [`apps/desktop/src/renderer/lib/slides.ts`](../../../apps/desktop/src/renderer/lib/slides.ts) · [`apps/desktop/src/renderer/lib/store.ts`](../../../apps/desktop/src/renderer/lib/store.ts) · [`apps/desktop/src/renderer/ui/SlidesPanel.tsx`](../../../apps/desktop/src/renderer/ui/SlidesPanel.tsx) · [`apps/desktop/src/renderer/ui/SlidesView.tsx`](../../../apps/desktop/src/renderer/ui/SlidesView.tsx) · [`apps/desktop/src/renderer/ui/toolbars/ContextToolbar.tsx`](../../../apps/desktop/src/renderer/ui/toolbars/ContextToolbar.tsx) · [`apps/desktop/test/slides.test.ts`](../../../apps/desktop/test/slides.test.ts)
 <!-- backlinks:end -->

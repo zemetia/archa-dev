@@ -4,6 +4,10 @@ All notable changes to this project are documented in this file, following [Keep
 
 ## [Unreleased]
 
+### Slide editor and toolbars
+- **Real-canvas slide editor**: Slide view now frames one slide at a time directly over the canvas (everything around it covered), so selecting, typing, moving, resizing, rotating, undo, live websites and agent edits work on the single document. A top bar adds Text, Image, Shape / Frame and Website elements and launches a full-screen **Present** slideshow; the bottom strip and the left Slides tab reorder slides by drag-and-drop and duplicate or delete on hover.
+- **Contextual toolbars**: Selecting a layer shows a floating toolbar for its type — **Image** (replace, crop, flip, brightness/contrast/saturation/grayscale/blur adjustments, rounding, border, transparency, effects), **Shape / Frame** (fill, solid/dashed/dotted border, rounding, transparency, effects, auto-layout spacing), **Website** (URL bar, refresh, Interact toggle, Phone/Tablet/Desktop sizes, rounding, transparency, effects) and **Text** — each ending with layer order, lock, duplicate and delete.
+
 ### Agents and the web
 - **Agents can read any website for real.** A new `capture` tool loads a page at desktop (1440) and mobile (390) width at the same time and saves everything an agent needs: the HTML after scripts ran, all CSS, fonts and pictures (downloaded), colours, fonts, type sizes and container width, the exact text of every section, and a screenshot of the whole page and of every section. It is kept with the design (`<name>-data/reference/web/`) and cached, so asking again is instant. Measured on axen.software: about 10 s for both widths, 20 ms from the cache.
 - **Import a website as layers.** `import_capture` turns a captured page or one section into editable layers that match the original (boxes, borders, shadows, text with its own line breaks and colours, pictures, icons as vectors, canvas drawings as pictures). On axen.software a section differs from the screenshot by about 6% of pixels, mostly text anti-aliasing.
@@ -13,6 +17,7 @@ All notable changes to this project are documented in this file, following [Keep
 - When a site is named, the agent captures it before designing, uses its text word for word and checks the result with `compare` against the section screenshot.
 
 ### Export
+- **Export follows slide order**: Multi-page PDF and Website exports now order pages by the slide list (drag-and-drop order in Slides) instead of canvas position, and keep image crop, flip, adjustments and dashed/dotted borders (SVG omits crop).
 - **Export → Website**: frames become a static website: `index.html` (and a page per other frame), one `styles.css`, pictures shrunk to the size they show at (opaque photos as JPEG), Google fonts saved locally, and a `.zip` next to the folder. Frames that differ only by a size word (`Home` and `Home Mobile`) become one responsive page that switches layout by screen width. Shapes that are not HTML export as SVG. Runs in the background with a progress card and a system notification; **Preview** opens a quick build in your browser.
 
 ## [1.9.0] - 2026-12-03
