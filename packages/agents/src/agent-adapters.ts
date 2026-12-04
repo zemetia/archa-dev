@@ -60,7 +60,7 @@ export type AgentEvent =
   /** A tool call: a one-line summary, the full input (`detail`) and an id to pair its result with. */
   | { kind: 'tool'; text: string; detail?: string; callId?: string; meta?: StepMeta }
   /** What a tool call returned (text only, clipped), for the chat's expandable tool rows. */
-  | { kind: 'result'; callId: string; text: string; failed: boolean }
+  | { kind: 'result'; callId: string; text: string; failed: boolean; images?: Array<{ mime: string; data: string }> }
   | { kind: 'error'; text: string }
   | { kind: 'final'; text: string }
   /** End of one turn in a warm process; `costUsd` is the session total so far when the CLI reports it. */
@@ -241,7 +241,7 @@ function claudeParser(): StreamParser {
           const body = typeof c.content === 'string' ? c.content : Array.isArray(c.content) ? (c.content as Array<{ text?: string }>).map((x) => x.text ?? '').join('\n') : '';
           const r = resultEvent(body);
           if (r) out.push(r);
-          if (typeof c.tool_use_id === 'string') out.push(callResult(c.tool_use_id, body, c.is_error === true));
+          if (typeof c.tool_use_id === 'string') out.push(callResult(c.tool_use_id, body, c.is_error === true, resultImages(c.content)));
         }
       } else if (ev.type === 'result') {
         if (ev.is_error) {
@@ -389,10 +389,18 @@ export function toolDetail(input: unknown): string | undefined {
   return pretty(input);
 }
 
-function callResult(callId: string, text: string, failed: boolean): AgentEvent {
+function callResult(callId: string, text: string, failed: boolean, images?: Array<{ mime: string; data: string }>): AgentEvent {
   // Screenshots come back as image blocks or long base64: keep the text around them only.
   const clean = text.replace(/data:image\/[a-z]+;base64,[A-Za-z0-9+/=]{200,}/g, '[image]').replace(/[A-Za-z0-9+/=]{2000,}/g, '[binary]').trim();
-  return { kind: 'result', callId, text: clipDetail(clean || '(no text output)'), failed };
+  return { kind: 'result', callId, text: clipDetail(clean || '(no text output)'), failed, ...(images?.length ? { images } : {}) };
+}
+
+/** Image blocks of a tool result (a browser or capture screenshot), so the chat can show what the agent saw: at most 4. */
+export function resultImages(content: unknown): Array<{ mime: string; data: string }> {
+  if (!Array.isArray(content)) return [];
+  return (content as Array<{ type?: string; source?: { type?: string; media_type?: string; data?: string } }>)
+    .filter((c) => c.type === 'image' && c.source?.type === 'base64' && typeof c.source.data === 'string' && /^image\/(png|jpeg|webp)$/.test(c.source.media_type ?? ''))
+    .slice(0, 4).map((c) => ({ mime: c.source!.media_type!, data: c.source!.data! }));
 }
 
 /* -------------------------------- adapters -------------------------------- */

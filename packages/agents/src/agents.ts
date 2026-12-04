@@ -2,7 +2,7 @@ import { spawn, type ChildProcess } from 'node:child_process';
 import { cpSync, existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { newId } from '@archa/schema';
-import { classifyTask, formatElapsed, GUIDES, guidesFor, guideText, ORCHESTRATOR_PROMPT, RevisionGuard, TASK_PROFILES, threadOf, turnBrief, referenceUrls, wantsResearch, workerBrief, type Phase, type TaskProfile, type ChatImage, type ChatMessage, type CoreEvents, type EventName, type ChatMode, type ChatQueued, type ChatRunEvent, type ModelOption, type OrchestraMeta, type OrchestraReport, type OrchestraTask, type OrchestraWorker } from '@archa/protocol';
+import { classifyTask, formatElapsed, GUIDES, guidesFor, guideText, ORCHESTRATOR_PROMPT, RevisionGuard, TASK_PROFILES, threadOf, turnBrief, referenceUrls, toolOf, wantsResearch, workerBrief, type Phase, type TaskProfile, type ChatImage, type ChatMessage, type CoreEvents, type EventName, type ChatMode, type ChatQueued, type ChatRunEvent, type ModelOption, type OrchestraMeta, type OrchestraReport, type OrchestraTask, type OrchestraWorker } from '@archa/protocol';
 import { paths, anyObject, readJson, writeJsonAtomic, dataDirFor } from '@archa/protocol/node';
 import type { DocumentSession } from '@archa/core';
 import { ADAPTERS, type Adapter, type AgentEvent, type Attachment, type McpCommand, type StreamParser } from './agent-adapters';
@@ -20,6 +20,9 @@ import { ChatStore } from './chat-store';
  */
 
 export { ADAPTERS, findBin, type McpCommand } from './agent-adapters';
+
+/** Steps whose screenshots the chat keeps (web pages the agent looked at); canvas shots are already on the canvas. */
+const WEB_TOOLS = new Set(['browser', 'capture']);
 
 /**
  * What a chat run needs from the core host. The host implements it; this package never
@@ -187,11 +190,13 @@ export class ChatRunner {
   }
 
   /** A tool call's result arrives after its row: fill it in (same id, so the chat and history replace the row). */
-  private attachResult(run: Run, callId: string, result: string, failed: boolean) {
+  private attachResult(run: Run, callId: string, result: string, failed: boolean, images?: Array<{ mime: string; data: string }>) {
     const list = this.list(run.docId);
     const i = list.findLastIndex((m) => m.runId === run.id && m.callId === callId);
     if (i < 0) return;
-    const m: ChatMessage = { ...list[i]!, result, ...(failed ? { failed } : {}), durationMs: Math.max(0, Date.now() - list[i]!.ts) };
+    // What the agent looked at (browser / capture screenshots) is kept with the step, so the person sees it too.
+    const shots = (WEB_TOOLS.has(toolOf(list[i]!.text)) ? images ?? [] : []).flatMap((im) => { const r = this.store.saveImage(run.docId, run.threadId, im.mime, im.data); return r ? [r.ref] : []; });
+    const m: ChatMessage = { ...list[i]!, result, ...(failed ? { failed } : {}), ...(shots.length ? { images: shots } : {}), durationMs: Math.max(0, Date.now() - list[i]!.ts) };
     this.store.append(run.docId, m);
     this.host.broadcast('chat.message', m);
   }
@@ -668,7 +673,7 @@ export class ChatRunner {
       run.thinkingAt = undefined;
       if (ev.text || ev.ms >= 1000) this.emit(run, 'thinking', ev.text, undefined, { elapsedMs: ev.ms });
     }
-    else if (ev.kind === 'result') this.attachResult(run, ev.callId, ev.text, ev.failed);
+    else if (ev.kind === 'result') this.attachResult(run, ev.callId, ev.text, ev.failed, ev.images);
     // An interrupted turn ends "with an error" by design; that is a stop, not a failure.
     else if (ev.kind === 'error') { if (!run.stopped) { run.failed = true; this.emit(run, 'error', ev.text); } }
     // The final answer repeats the last message; show it only when nothing was said along the way.
