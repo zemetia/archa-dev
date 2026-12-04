@@ -148,6 +148,18 @@ describe('components v2', () => {
     expect(() => setPropsOps(s.doc, inst.rootId, { colour: 'red' })).toThrow(/no prop "colour" — props: label, showIcon/);
   });
 
+  it('sets the props of a main as its defaults', () => {
+    const { s, root, apply, id, label, icon } = button();
+    apply(makeComponentOps(s.doc, id, 'CTA', { props: { label: { type: 'text', node: label }, showIcon: { type: 'boolean', node: icon } } }));
+    apply(setPropsOps(s.doc, id, { showIcon: false }));
+    expect(s.doc.require(icon).visible).toBe(false);
+    const inst = instanceOps(s.doc, id, root, { x: 300 });
+    apply(inst.ops);
+    expect(s.doc.children(inst.rootId).find((c) => c.name === 'Icon')!.visible).toBe(false);
+    expect(() => setPropsOps(s.doc, id, { colour: 'red' })).toThrow(/no prop "colour"/);
+    expect(() => setPropsOps(s.doc, root, { label: 'x' })).toThrow(/is not an instance/);
+  });
+
   it('swaps variants of a set, keeping props and overrides', () => {
     const { s, root, apply, insert, id, label } = button();
     apply(makeComponentOps(s.doc, id, '', { set: 'Button', variant: { size: 'md' }, props: { label: { type: 'text', node: label } } }));

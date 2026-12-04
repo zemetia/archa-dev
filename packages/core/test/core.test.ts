@@ -112,4 +112,17 @@ describe('lint', () => {
     expect(issues.filter((i) => i.rule === 'a11y/contrast').map((i) => i.nodeName)).toEqual(['Ghost']); // Price sits on the disc, not the cream post
     expect(issues.some((i) => i.rule === 'layout/clipped')).toBe(false); // the hero bleed is marked absolute
   });
+
+  it('flags a floating frame clipped by its stage backdrop, even with absolute: true', () => {
+    const { s, root } = setup();
+    const { ops, rootId } = insertOpsFor({ type: 'frame', name: 'Hero Stage', width: 520, height: 420, clip: true, children: [
+      { type: 'frame', name: 'Floating Notice', absolute: true, x: -24, y: 320, width: 220, height: 64, fill: '#18181b' },
+      { type: 'frame', name: 'Wrapper', clip: false, x: 0, y: 0, width: 520, height: 420, children: [
+        { type: 'rect', name: 'Overflowing Bar', x: 450, y: 20, width: 120, height: 20, fill: '#333' },
+      ] },
+    ] } as never, root);
+    s.apply({ author: user, label: 'x', baseRevision: 0, ops });
+    const clipped = lint(s.doc, [rootId]).filter((i) => i.rule === 'layout/clipped').map((i) => i.nodeName);
+    expect(clipped).toEqual(['Floating Notice', 'Overflowing Bar']);
+  });
 });

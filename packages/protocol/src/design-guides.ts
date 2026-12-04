@@ -120,8 +120,14 @@ Check every screenshot at thumbnail size: if the headline is not readable when t
     title: 'Landing page',
     when: 'marketing sites, heroes, pricing',
     body: `Build the sections the request names. When it names none, keep it minimal: Nav (logo, up to 3 links, one button) → Hero (headline ≤ 8 words, one short line, one button, one visual) → at most one section with real content → a one-line footer. Social proof, feature grids, pricing, testimonials, FAQ and multi-column footers only when asked.
-Width 1440, inner container 1200. Hero padding 96-128 top. Separate sections with space, or alternate bg / surface — not borders.
-Pricing: 3 tiers in a row, middle one highlighted (accent border or dark surface), price large (40-48), feature list with check icons, one button per tier.`,
+Width 1440, inner container 1200. Hero padding 96-128 top. Separate sections with space, or alternate bg / surface — not borders. One desktop frame unless the person asks for mobile too.
+Pricing: 3 tiers in a row, middle one highlighted (accent border or dark surface), price large (40-48), feature list with check icons, one button per tier.
+The design-website rules, for the canvas (this replaces reading that skill):
+- No eyebrows: no small uppercase label above any heading, no hero pill badge, no gradient text, no decorative section numbers. The heading carries itself.
+- Decoration budget per page: 1 accent colour, 2 typefaces (display + text), 0-1 decorative background shape, 0-1 subtle tonal gradient.
+- Three planes: ground (color/bg, every second or third section a color/surface band) → raised (cards and product panels: a lighter fill, 1px border, two tinted shadows: { type: "drop-shadow", y: 1, blur: 2, color: "#17161410" } + { type: "drop-shadow", y: 4, blur: 12, color: "#1716140d" }) → floating (ONE element per page, usually in the hero, absolute: true and overlapping a raised card: { y: 24, blur: 48, color: "#1716142e" }). Shadows take the text colour's hue, never pure black.
+- The hero shows the product, built in layers: a tinted backdrop frame (plane 0, hug or fixed height — set clip: false if the floating notice overhangs its edge), a believable product card with real rows, numbers or a photo (plane 1), one small floating notice overlapping it (plane 2, never clipped). Never an icon, blob or empty grey box.
+- Rhythm: alternate layouts (split, full width, grid) and grounds; uneven splits (fill + fixed 520) instead of equal halves everywhere; a 72-88 display headline next to 17 body; real names, prices, cities, times.`,
   },
   'web-app': {
     title: 'Web app and dashboard',
@@ -169,6 +175,16 @@ export function guidesFor(request: string): GuideTopic[] {
   // A social post is not a page or a screen: their sizes would fight the social ones.
   return picked.includes('social') ? picked.filter((t) => t !== 'landing' && t !== 'web-app' && t !== 'mobile') : picked;
 }
+
+/**
+ * Built-in skills whose canvas rules a guide already carries. When that guide rides along with a
+ * request, the skill is left out of the agent's skill list: reading it (SKILL.md, then its references
+ * and examples) cost agy minutes before the first build call, for rules it already had.
+ */
+export const SKILL_GUIDES: Record<string, GuideTopic[]> = { 'design-website': ['landing'] };
+
+/** Whether a skill is covered by the guides pre-loaded for a request. */
+export const skillCoveredBy = (skill: string, guides: GuideTopic[]) => (SKILL_GUIDES[skill] ?? []).some((t) => guides.includes(t));
 
 /** Guides every design run needs, sent once in the (cached) system prompt so the agent never has to fetch them. */
 export const CORE_GUIDE_TOPICS: GuideTopic[] = ['process', 'layout', 'effects', 'taste', 'type-color', 'components', 'icons'];

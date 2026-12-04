@@ -3,7 +3,7 @@ import { EXECUTE_API_DOC } from './agent-docs';
 import { BROWSER_TOOL_DOC, browserInputShape, PLACE_IMAGE_DOC, placeImageInputShape } from './browser';
 import { GUIDE_INDEX } from './design-guides';
 import type { MethodName } from './rpc';
-import { PHASES } from './reasoning';
+import { PHASES, type Phase } from './reasoning';
 
 /* ----------------------------------------------------------------------------
  * Agent (MCP) tool registry — single source for `archa mcp` (name, description, zod input),
@@ -176,7 +176,8 @@ ${GUIDE_INDEX}`,
   // Answered inside `archa mcp` (no core round-trip): the steps only feed the chat's plan card.
   set_plan: tool({
     description: 'Set the plan for a section or page (skip for small edits): 3-6 short steps in build order. Always emit this in the SAME turn alongside your first execute / build call(s) — never call set_plan alone and wait for a response. Tag your build calls (including the parallel first one) with step (1-based) so items tick off. Call again only if the plan changes.',
-    input: { steps: z.array(z.string().min(1).max(120)).min(1).max(8).describe('Short steps in build order, e.g. "Hero: headline, one CTA, product photo"') },
+    // Lenient like STEP_FIELDS: Gemini sometimes sends { title, status } items or a long step; planSteps() cleans them.
+    input: { steps: z.array(z.union([z.string(), z.record(z.string(), z.unknown())])).min(1).describe('Short steps in build order (strings), e.g. "Hero: headline, one CTA, product photo"') },
     agy: 'set_plan { steps } (sections/pages only: emit in the SAME turn as your first execute call, never alone)',
     summary: (i) => `plan · ${Array.isArray(i.steps) ? i.steps.length : 0} steps`,
   }),
@@ -247,9 +248,26 @@ export function toolSummary(name: string, input: unknown): string {
  * screenshot, where the chat loop counts revision rounds).
  */
 export const STEP_FIELDS = {
-  why: z.string().max(160).optional().describe('One short line: why this call, for the person watching (e.g. "Hero first: it sets the type scale")'),
-  phase: z.enum(PHASES).optional().describe('understand | plan | build | check (also fixes found while checking) | report'),
-  step: z.number().int().min(1).max(8).optional().describe('The plan step (1-based) this call works on'),
+  // Lenient on purpose: a label the agent got slightly wrong (a long why, "Plan" or step "2") must never
+  // fail the call itself — a rejected call costs a whole model round trip. stepMeta() cleans them up.
+  why: z.string().optional().describe('One short line: why this call, for the person watching (e.g. "Hero first: it sets the type scale")'),
+  phase: z.string().optional().describe(`${PHASES.join(' | ')} (check also covers fixes found while checking)`),
+  step: z.union([z.number(), z.string()]).optional().describe('The plan step (1-based number) this call works on'),
+};
+
+/** set_plan steps as the plan card shows them: strings (or { title | text | step } items), at most 8, 120 characters each. */
+export function planSteps(v: unknown): string[] {
+  let a = v;
+  if (typeof a === 'string') { try { a = JSON.parse(a); } catch { return []; } }
+  if (!Array.isArray(a)) return [];
+  const text = (x: unknown) => (typeof x === 'string' ? x : x && typeof x === 'object' ? ['title', 'text', 'step', 'content', 'name'].map((k) => (x as Record<string, unknown>)[k]).find((t) => typeof t === 'string') : undefined);
+  return a.map(text).filter((t): t is string => !!t?.trim()).slice(0, 8).map((t) => t.trim().slice(0, 120));
+}
+
+/** A phase the agent wrote ("Build", " check ") as one of PHASES, else undefined. */
+export const phaseLabel = (v: unknown): Phase | undefined => {
+  const p = typeof v === 'string' ? v.trim().toLowerCase() : '';
+  return (PHASES as readonly string[]).includes(p) ? (p as Phase) : undefined;
 };
 export const STEP_FIELD_NOTE = 'Every tool also takes why (one line: why this call), phase (understand|plan|build|check|report) and step (the plan step it serves).';
 

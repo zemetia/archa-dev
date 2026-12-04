@@ -1,5 +1,7 @@
+import { STEP_FIELDS, TOOLS } from '@archa/protocol';
 import { describe, expect, it } from 'vitest';
-import { ADAPTERS, agyToolsNote, stepMeta, type AgentEvent } from '../src/agent-adapters';
+import { z } from 'zod';
+import { ADAPTERS, agyToolsNote, runEnv, stepMeta, type AgentEvent } from '../src/agent-adapters';
 
 /* Thinking and step metadata in the agent streams (blueprint AGENT_BRIDGE/08). */
 
@@ -82,6 +84,16 @@ describe('step metadata on tool calls', () => {
     expect(stepMeta({ why: '  two\n lines ', phase: 'dance', step: 42 })).toEqual({ why: 'two lines' });
     expect(stepMeta({ code: 'x' })).toBeUndefined();
     expect(stepMeta({ steps: '["Hero","Menu"]' })).toEqual({ plan: ['Hero', 'Menu'] });
+    expect(stepMeta({ phase: ' Build ', step: '2' })).toEqual({ phase: 'build', step: 2 });
+    // Gemini sometimes sends plan items as objects.
+    expect(stepMeta({ steps: [{ status: 'in_progress', title: 'Tokens and shell' }, { title: 'Hero' }] })).toEqual({ plan: ['Tokens and shell', 'Hero'] });
+  });
+
+  it('never rejects a call over its step labels (a rejected call costs a model round trip)', () => {
+    const fields = z.object(STEP_FIELDS);
+    expect(fields.safeParse({ why: 'x'.repeat(400), phase: 'Understand', step: 'Understand requirements' }).success).toBe(true);
+    expect(fields.safeParse({ step: 3 }).success).toBe(true);
+    expect(z.object(TOOLS.set_plan.input).safeParse({ steps: [{ status: 'pending', title: 'Hero' }, 'x'.repeat(200)] }).success).toBe(true);
   });
 });
 
@@ -110,3 +122,10 @@ describe('browser tool gating for research', () => {
     expect(allowedRes).toContain('mcp__archadev__browser');
   });
 });
+
+describe('run environment', () => {
+  it('drops the variables of a host IDE so its global agy hooks stay idle during design runs', () => {
+    expect(runEnv({ PATH: '/bin', ORCA_AGENT_HOOK_PORT: '1', orca_pane_key: 'x', ARCHA_HOME: '/h' })).toEqual({ PATH: '/bin', ARCHA_HOME: '/h' });
+  });
+});
+

@@ -216,6 +216,7 @@ describe('execute helpers', () => {
       icon('ph-fill:house', null, { size: 32, name: 'P' });
       icon('hero-solid:bell', null, { name: 'H' });
       icon('logos:github', null, { size: 40 });
+      icon('instagram', null, { size: 18, color: '#555555', name: 'IG' });
       icon('my:Brand mark', null, { size: 96, color: '#00ff00' });
       print(icons('github').slice(0, 3).join(','));
       print(icons('house', { set: 'ph' }).slice(0, 2).join(','));
@@ -227,6 +228,7 @@ describe('execute helpers', () => {
     expect(doc.findByName('P')[0]).toMatchObject({ type: 'path', width: 32, viewBox: { width: 256 }, strokes: [] });
     const logo = doc.findByName('GitHub')[0]!;
     expect(logo.type === 'path' && colorToHex((logo.fills[0] as { color: Color }).color)).toBe('#181717');
+    expect(doc.findByName('IG')[0]).toMatchObject({ type: 'path', width: 18 }); // no set named: the brand logo
     const mine = doc.findByName('Brand mark')[0]!;
     expect(mine).toMatchObject({ width: 96, height: 48 });
     expect(mine.type === 'path' && colorToHex((mine.fills[0] as { color: Color }).color)).toBe('#00ff00');
@@ -261,7 +263,9 @@ describe('forgiving execute input', () => {
     expect(doc.findByName('U')[0]).toMatchObject({ sizing: { horizontal: 'fill', vertical: 'hug' } });
     const bad = await run(`insert('Box', { type: 'frame', name: 'Bad', sizing: { vertical: 'grow' } })`);
     expect(!bad.ok && bad.reason).toMatch(/\(got "grow"\)/);
-    const c = await run(`icon('twitter', 'Box')`);
+    // A brand named without its set resolves to the logo; a name no set has still points at logos:<brand>.
+    expect((await run(`icon('twitter', 'Box')`)).ok).toBe(true);
+    const c = await run(`icon('qqzzwidget', 'Box')`);
     expect(!c.ok && c.reason).toMatch(/logos:<brand>/);
   });
 });
@@ -287,3 +291,4 @@ describe('top-level return in execute', () => {
     expect(!bad.ok && bad.statement).toBe('return nope.x;');
   });
 });
+

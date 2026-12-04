@@ -4,6 +4,11 @@ All notable changes to this project are documented in this file, following [Keep
 
 ## [Unreleased]
 
+### Agents
+- **Faster agent turns (especially Antigravity):** skips redundant pre-build skill reads when a pre-loaded design guide covers the rules, accepts flexible `step`/`phase`/`steps` inputs without rejecting calls, strips host IDE hook env vars (`ORCA_*`) from design runs, enforces the non-research browser gate in the core for all agents, keeps Check to a single look at the auto-screenshot with any fix sent alongside `done`, and opens Antigravity turns with a standalone `say` line.
+- **Immediate turn status:** the chat panel shows `Starting · <task size>…` with a live timer as soon as a turn begins, before the first model event arrives.
+- **Better clipping & icon fallbacks:** `lint()` now catches floating `frame` layers clipped by a stage backdrop (even with `absolute: true`), `setProps` works on component mains, and `icon()` without a set prefix falls back cleanly to brand sets.
+
 ## [1.9.0] - 2026-12-03
 
 ### Export
