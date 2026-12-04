@@ -34,7 +34,7 @@ Every MCP tool takes `why` (one line), `phase` and `step` on top of its own inpu
 
 ## Speed
 
-Wall-clock time is the measure (plan REASONING_AGENT → 4). Every turn opens with one short visible line before any tool call (`turnBrief`, `DESIGNER_PROMPT` → Speed); the final reply goes in the same message as `done`. Photos go in the build call (`image(url, …)`), not separate calls. A built-in skill whose rules a pre-loaded guide carries is left out of the skill list (`SKILL_GUIDES`, `skillCoveredBy`: `design-website` ↔ the `landing` guide, which holds its canvas rules). Agent processes start without a host IDE's `ORCA_*` variables (`runEnv`): agy runs the person's global `hooks.json`, and with them set Orca's status hooks reported every tool call to Orca and sometimes failed the call.
+Wall-clock time is the measure (plan REASONING_AGENT → 4). Every turn opens with one short visible line before any tool call (`turnBrief`, `DESIGNER_PROMPT` → Speed); agy, which thinks silently before its first token, gets it as a lone `say` call (`turnBrief({ opener: 'say' })`). Check is one look at the auto-screenshot (no extra `screenshot` / `inspect`), a fix rides with `done`, `set_plan` is not resent to tick steps, and the `done` reply does not ask for another turn. Photos go in the build call (`image(url, …)`), not separate calls. A built-in skill whose rules a pre-loaded guide carries is left out of the skill list (`SKILL_GUIDES`, `skillCoveredBy`: `design-website` ↔ the `landing` guide, which holds its canvas rules). Agent processes start without a host IDE's `ORCA_*` variables (`runEnv`): agy runs the person's global `hooks.json`, and with them set Orca's status hooks reported every tool call to Orca and sometimes failed the call.
 
 ## Thinking
 
