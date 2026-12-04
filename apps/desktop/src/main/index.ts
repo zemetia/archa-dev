@@ -2,8 +2,11 @@ import { basename, dirname, isAbsolute, join, normalize, resolve } from 'node:pa
 import { existsSync, statSync } from 'node:fs';
 import { app, BrowserWindow, dialog, ipcMain, MessageChannelMain, Notification, shell, utilityProcess, type UtilityProcess } from 'electron';
 import { z } from 'zod';
-import { browserCommandSchema, formatBytes, pdfSettingsSchema, type MainBridgeResponse } from '@archa/protocol';
+import { browserCommandSchema, captureRequestSchema, formatBytes, pdfSettingsSchema, type MainBridgeResponse } from '@archa/protocol';
 import { BrowserManager } from './browser';
+import { capturePage } from './capture';
+import { paths } from '@archa/protocol/node';
+import { captureKey } from '@archa/protocol';
 import { exportPdf, PdfCancelled } from './pdf';
 import { embedShotArgs, saveEmbedShot } from './embed-shot';
 import { segment, segmentArgs, stopMlHost } from './models';
@@ -71,7 +74,21 @@ const browser = new BrowserManager();
 /* The core host relays agent `browser` calls here; pages live in this process (blueprint BROWSER). */
 const bridgeRequest = z.object({ type: z.literal('browser'), id: z.number(), agent: z.string().max(200), cmd: browserCommandSchema });
 
+const captureMessage = z.object({ type: z.literal('capture'), id: z.number(), req: captureRequestSchema });
+
 function onCoreMessage(msg: unknown) {
+  // `capture` (blueprint BROWSER/05): hidden windows of their own, never the browser pane.
+  if ((msg as { type?: string })?.type === 'capture') {
+    const parsed = captureMessage.safeParse(msg);
+    const id = (msg as { id?: unknown }).id;
+    if (!parsed.success) { if (typeof id === 'number') core?.postMessage({ type: 'capture-result', id, ok: false, error: 'Invalid capture request' } satisfies MainBridgeResponse); return; }
+    const { req } = parsed.data;
+    capturePage(req.url, { refresh: req.refresh }).then(
+      (manifest) => core?.postMessage({ type: 'capture-result', id: parsed.data.id, ok: true, manifest, dir: paths.capture(captureKey(req.url)) } satisfies MainBridgeResponse),
+      (e: unknown) => core?.postMessage({ type: 'capture-result', id: parsed.data.id, ok: false, error: (e as Error).message } satisfies MainBridgeResponse),
+    );
+    return;
+  }
   if ((msg as { type?: string })?.type !== 'browser') return;
   const parsed = bridgeRequest.safeParse(msg);
   const reply = (r: MainBridgeResponse) => core?.postMessage(r);

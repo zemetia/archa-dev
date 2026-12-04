@@ -18,7 +18,9 @@ const PARTITION = 'persist:archa-browser';
 const MAX_FULL_PAGE_HEIGHT = 32_000; // what Chromium can capture in one surface
 
 type ConsoleEntry = { seq: number; ts: number; level: string; text: string };
-type Tab = { id: string; view: WebContentsView; log: ConsoleEntry[]; readSeq: number; reportedSeq: number };
+type NetEntry = { url: string; type: string; status: number; mime: string; bytes: number };
+type Tab = { id: string; view: WebContentsView; log: ConsoleEntry[]; readSeq: number; reportedSeq: number; net: Map<string, NetEntry>; owner?: string };
+const SOURCE_PAGE = 30_000;
 type Point = { x: number; y: number; desc: string; covered?: string | null };
 type Target = { ref?: string; selector?: string; text?: string };
 type PageInfo = { url: string; title: string; vw: number; vh: number; sx: number; sy: number; pw: number; ph: number };
@@ -149,7 +151,7 @@ export class BrowserManager {
     view.setBackgroundColor('#ffffff');
     view.setVisible(false);
     this.host.contentView.addChildView(view);
-    const tab: Tab = { id: `t${++this.seq}`, view, log: [], readSeq: 0, reportedSeq: 0 };
+    const tab: Tab = { id: `t${++this.seq}`, view, log: [], readSeq: 0, reportedSeq: 0, net: new Map() };
     this.tabs.set(tab.id, tab);
     const wc = view.webContents;
     wc.setWindowOpenHandler(({ url: u }) => {
@@ -180,10 +182,22 @@ export class BrowserManager {
     if (dbg.isAttached()) return;
     dbg.attach('1.3');
     dbg.on('message', (_e, method: string, params: Record<string, unknown>) => this.onCdpEvent(tab, method, params));
-    for (const domain of ['Page.enable', 'Runtime.enable', 'Log.enable']) void dbg.sendCommand(domain).catch(() => { /* page not ready yet */ });
+    for (const domain of ['Page.enable', 'Runtime.enable', 'Log.enable', 'Network.enable']) void dbg.sendCommand(domain).catch(() => { /* page not ready yet */ });
   }
 
   private onCdpEvent(tab: Tab, method: string, p: Record<string, unknown>) {
+    // Network log for source { what: "network" }: what the page loaded, reset when the top page changes.
+    if (method === 'Network.responseReceived') {
+      const r = p.response as { url: string; status: number; mimeType: string };
+      if (tab.net.size < 1500) tab.net.set(String(p.requestId), { url: r.url, type: String(p.type ?? ''), status: r.status, mime: r.mimeType, bytes: 0 });
+      return;
+    }
+    if (method === 'Network.loadingFinished') {
+      const e = tab.net.get(String(p.requestId));
+      if (e) e.bytes = Number(p.encodedDataLength ?? 0);
+      return;
+    }
+    if (method === 'Page.frameNavigated' && !(p.frame as { parentId?: string }).parentId) { tab.net.clear(); return; }
     if (method === 'Runtime.consoleAPICalled') {
       const args = (p.args as Array<{ value?: unknown; description?: string; unserializableValue?: string }>) ?? [];
       const text = args.map((a) => (a.value !== undefined ? (typeof a.value === 'string' ? a.value : JSON.stringify(a.value)) : a.description ?? a.unserializableValue ?? '')).join(' ');
@@ -342,6 +356,45 @@ export class BrowserManager {
   }
 
   /** Footer every reply carries: where the page is now, and errors since the last reply. */
+  /** source: the page's code, paged — rendered DOM, raw server HTML, stylesheets, scripts or the network log. */
+  private async source(tab: Tab, what: 'dom' | 'raw' | 'css' | 'js' | 'network', url: string | undefined, offset: number): Promise<string[]> {
+    const wc = tab.view.webContents;
+    const paged = (label: string, text: string) => {
+      const part = text.slice(offset, offset + SOURCE_PAGE);
+      const more = offset + SOURCE_PAGE < text.length ? `\n[${label}: ${offset}–${offset + part.length} of ${text.length} chars · next: offset ${offset + SOURCE_PAGE}]` : `\n[${label}: end · ${text.length} chars]`;
+      return [part + more];
+    };
+    const fetchText = async (u: string) => {
+      const res = await session.fromPartition(PARTITION).fetch(u, { headers: { Referer: wc.getURL() } });
+      if (!res.ok) throw new Error(`${u} answered ${res.status}`);
+      return res.text();
+    };
+    if (what === 'network') {
+      const rows = [...tab.net.values()];
+      const kb = (n: number) => (n ? `${(n / 1024).toFixed(1)} KB` : '—');
+      const lines = rows.map((r) => `${r.type.padEnd(10)} ${String(r.status).padEnd(4)} ${kb(r.bytes).padStart(9)}  ${r.mime.padEnd(24)} ${r.url}`);
+      return paged('network', `${rows.length} requests since the page loaded:\n${lines.join('\n')}`);
+    }
+    if (what === 'dom') {
+      // Sliced in the page: a whole DOM in one CDP reply can stall.
+      const r = await this.page<{ part: string; total: number }>(tab, `(() => { const h = document.documentElement.outerHTML; return { part: h.slice(${offset}, ${offset + SOURCE_PAGE}), total: h.length }; })()`);
+      const more = offset + SOURCE_PAGE < r.total ? `[dom: ${offset}–${offset + r.part.length} of ${r.total} chars · next: offset ${offset + SOURCE_PAGE}]` : `[dom: end · ${r.total} chars]`;
+      return [r.part, more];
+    }
+    if (what === 'raw') return paged('raw HTML', await fetchText(url ?? wc.getURL()));
+    const list = await this.page<Array<{ src: string; size: number }>>(tab, what === 'css'
+      ? "[...document.styleSheets].map((s) => ({ src: s.href || 'inline', size: s.href ? 0 : (s.ownerNode && s.ownerNode.textContent || '').length }))"
+      : "[...document.scripts].map((s) => ({ src: s.src || 'inline', size: s.src ? 0 : s.textContent.length }))");
+    if (url) return paged(what, await fetchText(url));
+    if (what === 'css') {
+      const parts = await Promise.all(list.map(async (s, i) => (s.src === 'inline'
+        ? `/* inline <style> ${i + 1} */\n${await this.page<string>(tab, `(document.styleSheets[${i}].ownerNode || {}).textContent || ''`)}`
+        : `/* ${s.src} */\n${await fetchText(s.src).catch((e: Error) => `/* ${e.message} */`)}`)));
+      return paged('css', parts.join('\n\n'));
+    }
+    return [`${list.length} scripts (source { what: "js", url } reads one):`, ...list.map((s) => `  ${s.src}${s.size ? ` (${s.size} chars inline)` : ''}`)];
+  }
+
   private async footer(tab: Tab, beforeUrl?: string) {
     const lines: string[] = [];
     const wc = tab.view.webContents;
@@ -358,8 +411,14 @@ export class BrowserManager {
 
   /* ------------------------------ agent entry ------------------------------ */
 
+  /** The agent session the current command comes from: it browses in its own tab (kept across turns). */
+  private caller = '';
+
   async run(cmd: BrowserCommand, agentName: string): Promise<BrowserReply> {
+    this.caller = agentName;
     this.agent = { name: agentName, action: cmd.action, ts: Date.now() };
+    const own = [...this.tabs.values()].find((t) => t.owner === agentName);
+    if (own && this.activeId !== own.id && cmd.action !== 'tabs') this.activate(own.id);
     // Fetching a picture by URL needs no page, so it does not pop the panel open.
     if (!(cmd.action === 'download' && cmd.url && !cmd.capture)) await this.reveal();
     this.pushState();
@@ -385,7 +444,9 @@ export class BrowserManager {
     if (cmd.action === 'open') {
       if (!cmd.url) throw new Error('open needs url.');
       const url = normalizeUrl(cmd.url);
-      const tab = this.active() ?? this.createTab();
+      // The session's own tab; a new one the first time, so it never navigates away from the person's page.
+      let tab = [...this.tabs.values()].find((t) => t.owner === this.caller) ?? null;
+      if (!tab) { tab = this.createTab(); tab.owner = this.caller || undefined; }
       this.activate(tab.id);
       const note = await this.load(tab, url);
       await this.settle(tab, 50);
@@ -591,6 +652,10 @@ export class BrowserManager {
         const what = cond.selector ? `selector "${cond.selector}"` : `text "${cond.text}"`;
         if (!met) throw new Error(`Timed out after ${limit} ms waiting for ${what} to ${cmd.gone ? 'disappear' : 'appear'}. Snapshot or screenshot to see the page.`);
         out.push(`${what} ${cmd.gone ? 'is gone' : 'is there'} after ${Date.now() - start} ms.`);
+        break;
+      }
+      case 'source': {
+        out.push(...(await this.source(tab, cmd.what ?? 'dom', cmd.url, cmd.offset ?? 0)));
         break;
       }
       case 'evaluate': {

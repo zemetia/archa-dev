@@ -8,6 +8,8 @@ export type CustomIconInfo = { name: string; width: number; height: number; node
 export * from './agent-docs';
 export * from './design-guides';
 export * from './browser';
+export * from './capture';
+export * from './website';
 export * from './settings';
 export * from './fonts';
 export * from './gemini-schema';

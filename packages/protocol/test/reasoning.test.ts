@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { ChatMessage } from '../src/index';
-import { classifyTask, groupTurn, phaseOf, planState, RevisionGuard, TASK_PROFILES, turnBrief, wantsResearch } from '../src/reasoning';
+import { classifyTask, groupTurn, phaseOf, planState, referenceUrls, RevisionGuard, TASK_PROFILES, turnBrief, wantsResearch } from '../src/reasoning';
 
 let n = 0;
 const msg = (role: ChatMessage['role'], text: string, extra: Partial<ChatMessage> = {}): ChatMessage =>
@@ -41,7 +41,13 @@ describe('classifyTask', () => {
     expect(turnBrief(TASK_PROFILES.page, { research: false })).toMatch(/at most 1 inspect call/i);
     expect(turnBrief(TASK_PROFILES.page, { research: false })).toMatch(/no web research/i);
     expect(turnBrief(TASK_PROFILES.page, { research: false })).toMatch(/place_image \/ image\(\)/i);
-    expect(turnBrief(TASK_PROFILES.page, { research: true })).toMatch(/requested site\/url reference with browser/i);
+    expect(turnBrief(TASK_PROFILES.page, { research: true })).toMatch(/capture \{ url \} every web page the person named BEFORE Plan\+Build/i);
+    expect(turnBrief(TASK_PROFILES.page, { research: true })).toMatch(/compare\(node/i);
+  });
+
+  it('referenceUrls keeps every page a conversation named, first mention first', () => {
+    expect(referenceUrls(['tiru https://axen.software/en ya', 'buat lebih mirip', 'juga lihat www.stripe.com.'])).toEqual(['https://axen.software/en', 'https://www.stripe.com']);
+    expect(referenceUrls(['no links here'])).toEqual([]);
   });
 });
 

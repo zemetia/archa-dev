@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import type { CaptureManifest } from './capture';
 
 /* ----------------------------------------------------------------------------
  * In-app browser the agent drives (blueprint BROWSER). One MCP tool, `browser`,
@@ -9,7 +10,7 @@ export const BROWSER_ACTIONS = [
   'open', 'search', 'back', 'forward', 'reload',
   'snapshot', 'screenshot', 'images', 'element', 'console', 'download',
   'click', 'hover', 'type', 'press', 'scroll', 'select', 'drag', 'upload',
-  'wait', 'evaluate', 'resize', 'tabs', 'cdp',
+  'wait', 'evaluate', 'resize', 'tabs', 'cdp', 'source',
 ] as const;
 export type BrowserAction = (typeof BROWSER_ACTIONS)[number];
 
@@ -56,6 +57,8 @@ export const browserInputShape = {
   reset: z.boolean().optional().describe('resize: back to the panel size'),
   op: z.enum(['list', 'new', 'switch', 'close']).optional().describe('tabs: what to do (default list)'),
   tabId: z.string().max(32).optional().describe('tabs: tab to switch to or close'),
+  what: z.enum(['dom', 'raw', 'css', 'js', 'network']).optional().describe('source: dom (HTML after JS, default) | raw (the HTML the server sent, view-source) | css (stylesheets; url = one of them) | js (scripts; url = one of them) | network (every request the page made: type, status, size, URL)'),
+  offset: z.number().int().min(0).optional().describe('source: character offset of the next page of a long text'),
   method: z.string().max(200).optional().describe('cdp: Chrome DevTools Protocol method, e.g. "Network.getCookies"'),
   params: z.record(z.string(), z.unknown()).optional().describe('cdp: method params'),
 };
@@ -112,7 +115,9 @@ export type BrowserState = {
 
 /** core host ↔ main messages over parentPort (blueprint BROWSER, "Process path"). */
 export type MainBridgeRequest = { type: 'browser'; id: number; agent: string; cmd: BrowserCommand };
-export type MainBridgeResponse = { type: 'browser-result'; id: number; ok: true; reply: BrowserReply } | { type: 'browser-result'; id: number; ok: false; error: string };
+export type MainBridgeResponse =
+  | { type: 'browser-result'; id: number; ok: true; reply: BrowserReply } | { type: 'browser-result'; id: number; ok: false; error: string }
+  | { type: 'capture-result'; id: number; ok: true; manifest: CaptureManifest; dir: string } | { type: 'capture-result'; id: number; ok: false; error: string };
 
 export const BROWSER_TOOL_DOC = `Drive ArchaDev's built-in web browser (a real Chromium tab the person watches live next to the canvas). Use it to study reference sites, check a running web app (localhost), or compare a build with the design.
 
@@ -133,6 +138,8 @@ Actions:
   wait {selector?|text?, gone?, timeout?} or {ms}
   evaluate {expression}              run JS in the page, get JSON back
   element {target}                   outerHTML + computed styles + box of one element
+  source {what?: dom|raw|css|js|network, url?, offset?}
+                                     the page's code: rendered DOM, the server's raw HTML (view-source), stylesheets, scripts, network requests
   images {minSize?, viewportOnly?}   pictures on the page: ref, file size in px, size on screen, alt, URL
   download {url | target, path?, capture?}
                                      save an image (http(s), data: URL, or an <img>/background by ref) to disk and see it.
@@ -143,4 +150,5 @@ Actions:
   cdp {method, params}               raw Chrome DevTools Protocol command (escape hatch)
 Images: search {kind:"images"} → screenshot to look → click a thumbnail for the large preview → images → download or place_image the big one. Thumbnails are small; prefer the preview's original URL.
 Target = ref (best, from snapshot or images) | selector | text (visible text) | x+y (viewport CSS px from a 1:1 screenshot).
-Every reply reports URL changes and new console errors. Input is real (trusted) mouse and keyboard events.`;
+Every reply reports URL changes and new console errors. Input is real (trusted) mouse and keyboard events.
+Each agent session browses in its own tab, kept between turns (tabs lists them). To read a whole page you design from (all sections, exact copy, tokens, screenshots at desktop + mobile), call capture { url } instead of scrolling and screenshotting it by hand.`;

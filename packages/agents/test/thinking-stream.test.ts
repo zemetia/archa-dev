@@ -85,28 +85,28 @@ describe('step metadata on tool calls', () => {
   });
 });
 
-describe('browser tool gating for research', () => {
-  it('omits browser from agy tool list unless research is requested, while keeping place_image', () => {
-    expect(agyToolsNote(false)).not.toContain('browser {');
-    expect(agyToolsNote(false)).toContain('place_image {');
-    expect(agyToolsNote(true)).toContain('browser {');
-
+describe('browser and capture are always there (blueprint BROWSER/05)', () => {
+  it('lists browser, capture and import_capture in every agy message, with or without a URL', () => {
+    for (const note of [agyToolsNote()]) {
+      expect(note).toContain('browser {');
+      expect(note).toContain('capture {');
+      expect(note).toContain('import_capture {');
+      expect(note).toContain('place_image {');
+    }
     const warmMsg = JSON.parse(adapter('agy').warm!.message('Design a landing page', { first: true, resumed: false, research: false })) as { event: string; message: { content: string } };
-    expect(warmMsg.message.content).not.toContain('browser {');
-    expect(warmMsg.message.content).toContain('place_image {');
-
-    const researchMsg = JSON.parse(adapter('agy').warm!.message('Look at https://stripe.com', { first: true, resumed: false, research: true })) as { event: string; message: { content: string } };
-    expect(researchMsg.message.content).toContain('browser {');
+    expect(warmMsg.message.content).toContain('browser {');
+    // A follow-up turn without a URL still gets the plain request (the tools came with the first message).
+    const next = JSON.parse(adapter('agy').warm!.message('make it closer to the site', { first: false, resumed: false, research: false })) as { message: { content: string } };
+    expect(next.message.content).toBe('make it closer to the site');
   });
 
-  it('excludes mcp__archadev__browser from Claude allowedTools when research is false', () => {
-    const plain = adapter('claude').build({ prompt: 'p', mcp, mcpConfigFile: 'c', research: false });
-    const allowedPlain = plain.args[plain.args.indexOf('--allowedTools') + 1]!;
-    expect(allowedPlain).not.toContain('mcp__archadev__browser');
-    expect(allowedPlain).toContain('mcp__archadev__place_image');
-
-    const res = adapter('claude').build({ prompt: 'p', mcp, mcpConfigFile: 'c', research: true });
-    const allowedRes = res.args[res.args.indexOf('--allowedTools') + 1]!;
-    expect(allowedRes).toContain('mcp__archadev__browser');
+  it('allows mcp__archadev__browser and capture for Claude on every turn', () => {
+    for (const research of [false, true]) {
+      const built = adapter('claude').build({ prompt: 'p', mcp, mcpConfigFile: 'c', research });
+      const allowed = built.args[built.args.indexOf('--allowedTools') + 1]!;
+      expect(allowed).toContain('mcp__archadev__browser');
+      expect(allowed).toContain('mcp__archadev__capture');
+      expect(allowed).toContain('mcp__archadev__import_capture');
+    }
   });
 });

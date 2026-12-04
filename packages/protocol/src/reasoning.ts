@@ -57,6 +57,19 @@ export function wantsResearch(request: string): boolean {
   return URL_REF.test(text) || RESEARCH_WORDS.test(text) || SITE_REF.test(text);
 }
 
+/** Web pages named in these messages (http(s) URLs and www. domains), first mention first, at most 6. */
+export function referenceUrls(texts: string[]): string[] {
+  const out: string[] = [];
+  for (const t of texts) {
+    for (const m of t.matchAll(/\b(?:https?:\/\/|www\.)[^\s<>"'`)\]]+/gi)) {
+      const url = m[0].replace(/[.,;:!?]+$/, '');
+      const full = /^https?:/i.test(url) ? url : `https://${url}`;
+      if (!out.includes(full)) out.push(full);
+    }
+  }
+  return out.slice(0, 6);
+}
+
 /**
  * How big a request is, so reasoning depth, phases and the revision cap scale with it.
  * `topLevel` = top-level nodes already on the canvas (an empty canvas never gets a small edit).
@@ -77,12 +90,12 @@ export function turnBrief(p: TaskProfile, opts: { research?: boolean } = {}): st
   const phases = p.phases.map((ph) => PHASE_LABEL[ph]).join(' → ');
   if (p.size === 'edit') {
     const understand = research
-      ? 'Small edit: restate goal and constraints, inspect the requested URL/reference if needed, and find the target in the canvas state (at most 1 inspect call on the canvas).'
+      ? 'Small edit: restate goal and constraints, read the web reference with capture { url, section } if the edit depends on it (cached: instant), and find the target in the canvas state (at most 1 inspect call on the canvas).'
       : 'Small edit: restate goal and constraints, and find the target in the canvas state (at most 1 inspect call; NO external tools, web research, browser/URL reads, or image searching).';
     return `Task size: ${p.label} → phases ${phases}. ${understand} Make every change in ONE execute, then done. No set_plan. Skip Check entirely (no extra screenshot, no follow-up polish) unless a tool reported an error. Change only what was asked. Give every tool call why (one line) and phase.`;
   }
   const understand = research
-    ? 'Understand: restate goal, audience, constraints, read the canvas state once (at most 1 inspect call), and read only the requested site/URL reference with browser before Plan+Build.'
+    ? 'Understand: restate goal, audience, constraints, read the canvas state once (at most 1 inspect call), and capture { url } every web page the person named BEFORE Plan+Build — never design a site from memory or a summary. capture gives the section list, tokens, exact copy and screenshots; call capture { url, section } for the sections you build, and use the copy word for word. To copy a page or section 1:1, import_capture { url, section } it instead of rebuilding by hand. Use browser (open, click, scroll, hover, screenshot, source) only for what a capture cannot show: menus, hover states, other pages of the site.'
     : 'Understand: restate goal, audience, constraints, and read the canvas state once (at most 1 inspect call; NO external tools, NO web research, NO browser/URL reads, and NO image searching), then move straight to Plan+Build.';
   const planRule = `Emit set_plan { steps } (${p.size === 'page' ? '4-6' : '3-4'} short steps) in the SAME turn/message as your first execute call${p.size === 'page' ? '(s)' : ''} — never call set_plan on its own and wait for a reply — and tag each build call (including the first) with step, why (one line) and phase.`;
   const buildRule = p.size === 'page'
@@ -91,7 +104,8 @@ export function turnBrief(p: TaskProfile, opts: { research?: boolean } = {}): st
   const checkRule = p.size === 'page'
     ? `Check: one screenshot (reuse the auto-screenshot when it covers the page, else one screenshot call) against the fixed checklist (no overlap, no overflow/clipping, no misalignment, readable contrast). Fix ONLY concrete layout faults (no stylistic polish) in at most ${p.revisions} revision call, then done and report what is left.`
     : `Check: quick self-review of the auto-screenshot against the fixed checklist (no overlap, no overflow/clipping, no misalignment, readable contrast); do NOT run a revision loop unless there is a concrete layout fault (at most ${p.revisions} fix call, no stylistic polish).`;
-  return `Task size: ${p.label} → phases ${phases}. ${understand} ${planRule} ${buildRule} ${checkRule}`;
+  const refCheck = research ? ' When you built from a captured page, Check with compare(node, the section or full-page PNG path from capture) and fix the worst regions it names.' : '';
+  return `Task size: ${p.label} → phases ${phases}. ${understand} ${planRule} ${buildRule} ${checkRule}${refCheck}`;
 }
 
 const TOOL_PHASE: Record<string, Phase> = {

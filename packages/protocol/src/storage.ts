@@ -66,6 +66,9 @@ export const paths = {
   legacyChatsDir: () => home('chats'),
   downloads: () => home('downloads'),
   models: () => home('cache', 'models'),
+  /** Web page captures, one folder per URL (blueprint BROWSER/05); a cache, safe to delete. */
+  captures: () => home('cache', 'captures'),
+  capture: (key: string) => home('cache', 'captures', safeSegment(key, 'page')),
 };
 
 /* ------------------------- a document's data folder ------------------------ */
