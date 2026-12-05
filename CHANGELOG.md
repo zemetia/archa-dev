@@ -4,6 +4,8 @@ All notable changes to this project are documented in this file, following [Keep
 
 ## [Unreleased]
 
+## [1.9.1] - 2026-12-05
+
 ### Slide editor and toolbars
 - **Real-canvas slide editor**: Slide view now frames one slide at a time directly over the canvas (everything around it covered), so selecting, typing, moving, resizing, rotating, undo, live websites and agent edits work on the single document. A top bar adds Text, Image, Shape / Frame and Website elements and launches a full-screen **Present** slideshow; the bottom strip and the left Slides tab reorder slides by drag-and-drop and duplicate or delete on hover.
 - **Contextual toolbars**: Selecting a layer shows a floating toolbar for its type — **Image** (replace, crop, flip, brightness/contrast/saturation/grayscale/blur adjustments, rounding, border, transparency, effects), **Shape / Frame** (fill, solid/dashed/dotted border, rounding, transparency, effects, auto-layout spacing), **Website** (URL bar, refresh, Interact toggle, Phone/Tablet/Desktop sizes, rounding, transparency, effects) and **Text** — each ending with layer order, lock, duplicate and delete.
