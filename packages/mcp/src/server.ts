@@ -151,6 +151,12 @@ const REPLIES: { [N in ToolName]?: Reply<N> } = {
     return r.png ? [{ type: 'image', data: r.png, mimeType: 'image/png' }, { type: 'text', text: r.text }] : text(r.text);
   },
   place_image: async ({ doc, ...args }, { call, pick }) => formatExecute(await call('agent.placeImage', { docId: pick(doc), ...args })),
+  // A web page read into files: the text, then each screenshot with its label.
+  capture: async ({ doc, ...args }, { call, pick }) => {
+    const r = await call('agent.capture', { docId: pick(doc), ...args });
+    return [{ type: 'text', text: r.text }, ...r.images.flatMap((im): Content[] => [{ type: 'text', text: im.label }, { type: 'image', data: im.data, mimeType: im.mime }])];
+  },
+  import_capture: async ({ doc, ...args }, { call, pick }) => formatExecute(await call('agent.importCapture', { docId: pick(doc), ...args })),
 };
 
 const verifyLine = 'Checklist (concrete layout faults only — no stylistic polish): no overlap, no overflow/clipping, no misalignment, readable contrast.';

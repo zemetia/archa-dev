@@ -11,6 +11,7 @@ import { documentRoutes } from './domains/documents';
 import { exportRoutes } from './domains/export';
 import { agentToolRoutes } from './domains/agent-tools';
 import { browserRoutes, type BrowserBridge } from './domains/browser';
+import { captureRoutes, type CaptureBridge } from './domains/capture';
 import { chatRoutes } from './domains/chat';
 import { libraryRoutes } from './domains/library';
 import { accountRoutes, mcpServerRoutes, memoryRoutes, skillRoutes } from './domains/settings';
@@ -19,6 +20,8 @@ import { appRoutes } from './domains/app';
 export type HostOptions = {
   /** The app's main-process browser; omitted when headless (browser tools then report that they need the app). */
   browser?: BrowserBridge;
+  /** The app's page capture (hidden Chromium windows); omitted when headless. */
+  capture?: CaptureBridge;
   /** How a launched agent starts `archa mcp` (the CLI bundle, run by node or by Electron as node). */
   mcpCommand: () => McpCommand;
   /** The `archa` CLI bundle, for Settings → Connect. */
@@ -67,6 +70,7 @@ export class Host {
       ['export', exportRoutes(ctx)],
       ['agent-tools', agentToolRoutes(ctx, this.skills, executor, (runId, tool, phase) => this.chat.revision(runId, tool, phase))],
       ['browser', browserRoutes(ctx, executor, opts.browser)],
+      ['capture', captureRoutes(ctx, executor, opts.capture)],
       ['chat', chatRoutes(ctx, this.chat)],
       ['library', libraryRoutes(ctx)],
       ['accounts', accountRoutes(this.accounts)],

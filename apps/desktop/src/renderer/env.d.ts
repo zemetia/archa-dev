@@ -1,4 +1,4 @@
-import type { BrowserState } from '@archa/protocol';
+import type { BrowserState, WebsiteJob, WebsiteProgress, WebsiteResult } from '@archa/protocol';
 
 export type BrowserUiAction = 'navigate' | 'back' | 'forward' | 'reload' | 'stop' | 'devtools' | 'new' | 'switch' | 'close';
 
@@ -14,6 +14,11 @@ declare global {
       openFile(path: string): Promise<string>;
       showInFolder(path: string): Promise<void>;
       onPdfProgress(cb: (p: { jobId: string; phase: 'load' | 'images' | 'page' | 'finish'; done: number; total: number }) => void): () => void;
+      exportWebsite(job: WebsiteJob): Promise<WebsiteResult | { cancelled: true } | { error: string }>;
+      websitePreviewDir(name: string): Promise<string>;
+      cancelWebsite(jobId: string): void;
+      onWebsiteProgress(cb: (p: WebsiteProgress) => void): () => void;
+      openHtml(path: string): Promise<string>;
       embedScreenshot(webContentsId: number, mode: 'wide' | 'object'): Promise<{ path?: string | null; error?: string }>;
       segment(rgb: Uint8Array): Promise<{ mask?: Uint8Array; error?: string }>;
       onModelProgress(cb: (p: { received: number; total: number }) => void): () => void;

@@ -7,9 +7,10 @@ export type GuideTopic = 'process' | 'layout' | 'effects' | 'taste' | 'type-colo
 
 export const GUIDES: Record<GuideTopic, { title: string; when: string; body: string }> = {
   rebuild: {
-    title: 'Rebuild from a reference (PDF, mockup, screenshot)',
-    when: 'the person gives a PDF / image to recreate',
-    body: `Measure first, then build — never eyeball a screenshot. Measuring is one call per page, not a phase: never re-read the same page or its JSON, and never screenshot before you have built something. Multi-page PDF: one page at a time — read it, build it, then the next.
+    title: 'Rebuild from a reference (web page, PDF, mockup, screenshot)',
+    when: 'the person gives a URL, PDF or image to recreate',
+    body: `A web page (URL): capture({ url }) is the reference — section list, tokens (colours by use, fonts, type scale, container width, radii), exact copy and per-section screenshots (desktop + mobile). For a 1:1 copy, import_capture({ url, section }) each section into the page frame (exact layers, absolutely placed), then fix what differs; to restyle or rebuild with auto layout, build from capture({ url, section: n }) — copy word for word, the measured sizes, the downloaded pictures (the reply names their files for image()). Check every section with compare({ node, reference: <the section PNG path from capture> }). The steps below are for PDF / image references.
+Measure first, then build — never eyeball a screenshot. Measuring is one call per page, not a phase: never re-read the same page or its JSON, and never screenshot before you have built something. Multi-page PDF: one page at a time — read it, build it, then the next.
 1. reference({ path, page }) — read the summary: page size, fill palette, type scale, text lines (x, y, size, colour), boxes (rects / rounded rects with radius), images. The full data with SVG paths is in the JSON file it names; read it for exact values.
 2. Tokens: setVariable for every palette colour you will reuse (color/ink, color/muted, color/accent, color/canvas…), the radii and the type sizes. Bind nodes to them: write "$color/accent" as the value (fills: ["$color/accent"], cornerRadius: "$radius/card") or bind(node, { fill: "color/accent" }).
 3. Fonts: use the reference's family when it is one of the bundled fonts (listed in the execute API; drawn and measured exactly), else the closest one.
@@ -154,7 +155,7 @@ export function guideText(topic: string): string {
 }
 
 const KEYWORDS: Array<[GuideTopic, RegExp]> = [
-  ['rebuild', /\b(pdf|reference|mockup|recreate|rebuild|replicate|reproduce|pixel[- ]perfect|from (this|the) (design|screenshot|image)|sesuai (pdf|desain|gambar)|tiru|buat ulang)\b/i],
+  ['rebuild', /\b(pdf|reference|mockup|recreate|rebuild|replicate|reproduce|clone|copy (this|the) (site|website|page)|pixel[- ]perfect|from (this|the) (design|screenshot|image)|sesuai (pdf|desain|gambar)|tiru|tiruan|mirip|buat ulang)\b|https?:\/\//i],
   ['effects', /\b(glass|glassy|frosted|blur|blurred|kaca|buram|backdrop|gradients?|gradien|scrim|overlay|two-tone|dua warna)\b/i],
   ['landing', /\b(landing|hero|marketing|website|homepage|home page|pricing|waitlist|portfolio|company profile|saas site)\b/i],
   ['web-app', /\b(dashboard|admin|analytics|table|crm|settings page|web ?app|saas|console|form|kanban|inbox|sidebar)\b/i],

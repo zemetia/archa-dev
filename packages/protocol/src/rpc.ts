@@ -2,6 +2,8 @@ import { z } from 'zod';
 import type { DocumentData, NodeInput, Op } from '@archa/schema';
 import { browserCommandSchema, placeImageSchema, type BrowserReply } from './browser';
 import { PHASES } from './reasoning';
+import { captureInputShape, importCaptureInputShape } from './capture';
+import type { WebsiteSource } from './website';
 import type { EstimateInput } from './pdf-export';
 import type { McpImportCandidate, McpServer, McpTestResult, MemoryEntry, Skill, SkillsOverview } from './settings';
 import type {
@@ -110,6 +112,10 @@ export const RPC = {
   'agent.done': m(z.object({ docId: optDoc, summary: z.string().optional() }), out<void>(), 'The agent finished its turn'),
   /** Drive the in-app browser (blueprint BROWSER). */
   'agent.browser': m(browserCommandSchema, out<BrowserReply>(), 'Drive the in-app browser'),
+  /** A web page read into files (blueprint BROWSER/05); text + inline screenshots for the agent. */
+  'agent.capture': m(z.object({ docId: optDoc, ...captureInputShape }), out<{ text: string; images: Array<{ data: string; mime: 'image/png' | 'image/jpeg'; label: string }> }>(), 'Capture a web page: HTML, CSS, assets, copy, tokens, screenshots'),
+  /** A captured page (or one section) as canvas layers, 1:1. */
+  'agent.importCapture': m(z.object({ docId: optDoc, ...importCaptureInputShape }), out<ExecuteResult>(), 'Import a captured web page as canvas layers'),
   /** A picture from a URL, file or the browser page onto the canvas (blueprint BROWSER, "Images"). */
   'agent.placeImage': m(placeImageSchema, out<ExecuteResult>(), 'Place a picture on the canvas'),
   /** Orchestrate mode (blueprint AGENT_BRIDGE/06): a lead thread starts worker threads and collects their reports. */
@@ -137,6 +143,8 @@ export const RPC = {
   /** What the PDF size estimate needs, read without decoding any image (blueprint RENDERING/05). */
   'export.pdfEstimate': m(z.object({ docId: z.string().min(1), nodeIds: z.array(z.string().min(1)).min(1).max(500) }), out<EstimateInput>(), 'Image and content summary for the PDF size estimate'),
   /** Code of a node for the clipboard: one HTML file (CSS inlined in a <style>, or Tailwind classes), images embedded. */
+  /** Frames → a static website: pages, stylesheet, the pictures and fonts to copy (blueprint RENDERING/06). */
+  'export.websiteSource': m(z.object({ docId: z.string().min(1), nodeIds: z.array(z.string().min(1)).min(1).max(500), siteName: z.string().max(200).optional() }), out<WebsiteSource>(), 'Static website source of frames'),
   'export.code': m(z.object({ docId: z.string().min(1), nodeId: z.string().min(1), style: z.enum(['css', 'tailwind']) }), out<{ code: string }>(), 'HTML code of a node'),
   // Chat: launch a local agent CLI on this document (blueprint AGENT_BRIDGE/03)
   /**

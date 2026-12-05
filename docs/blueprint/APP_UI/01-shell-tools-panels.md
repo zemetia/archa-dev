@@ -49,7 +49,7 @@ Built today (`ui/ToolRail.tsx`, keys in `TOOL_KEYS`): a family button shows its 
 | Pointer | V · K · H (Space) | Move, Scale (resize scales the whole subtree: text, strokes, radii, gap, padding), Hand. On Move, Alt while resizing does what Scale does; Alt+Shift also keeps the ratio. A multi-selection scales / turns as one unit → [RENDERING/02](../RENDERING/02-layers-hit-testing.md) | `canvas/Canvas.tsx`, `canvas/scale.ts` |
 | Shapes | R · O | Rectangle, Ellipse, Polygon, Icons and logos… (opens Assets), Script (soon), Import image or SVG (Ctrl+Shift+K), Import Figma (soon). Ctrl+V on the canvas imports a clipboard image / SVG markup; layers copied in-app win while the `archadev:layers` mark is still on the clipboard | `lib/importers.ts`, `lib/commands.ts` |
 | Pen | P | Click points, drag for curves, click first point to close, Enter/Esc finish, Backspace undoes a point | `canvas/pen.ts` |
-| Text · Frame | T · F | A selected text gets a Canva-like toolbar over the canvas (`ui/TextToolbar.tsx`: font, size −/+, colour, B/I/U/S, case, align, list, spacing, transparency) and an **Effects** panel (`ui/TextEffectsPanel.tsx`: 9 effects with live previews + sliders, Shape → Curve); sliders preview live and commit once (`lib/livePatch.ts`). Text works like Canva: the tool places a 240 px wide `auto-height` box; typing wraps and never widens it (free `auto-width` text turns `auto-height` at its width on edit, auto-layout text still hugs). Text has no top/bottom handles: sides change the width (rewrap), corners scale the font with the box. Any layer turns with the knob above it or the ↻ field | `canvas/Canvas.tsx`, `canvas/TextEditor.tsx` |
+| Text · Frame | T · F | Text tool places a 240 px `auto-height` box (typing wraps, never widens; corners scale font; sides rewrap). Any layer turns with the knob above it or ↻ | `canvas/Canvas.tsx`, `canvas/TextEditor.tsx` |
 | Sticky note | S | Click/drag on the page; edits in place | |
 | Web page | B | Live page on the page; double-click to scroll/click inside, Esc leaves; URL bar above when selected | `canvas/EmbedLayer.tsx` |
 | Connector | L | Drag from a layer to another (the top-level layer under the pointer; Ctrl = the deepest); release on empty canvas for a free end. Select a connector to drag its end handles onto other layers; the Design panel switches it elbow/straight, radius and caps | `canvas/Canvas.tsx`, `canvas/overlay.ts` |
@@ -62,8 +62,6 @@ Image import keeps pixels in the node (downscaled to 2048 px); SVG becomes a fra
 
 A tool is `{ id, cursor, onPointerDown/Move/Up, onKey }` producing ops through the core client — never mutating the view model directly except as optimistic pending ops.
 
----
-
 ## Collapsible Sidebars
 
 | Rule | Detail |
@@ -72,8 +70,6 @@ A tool is `{ id, cursor, onPointerDown/Move/Up, onKey }` producing ops through t
 | Layout | Wrapper animates `width` to 0 and carries its own 8px gutter; the inner column keeps a fixed width so nothing reflows mid-animation. Canvas follows via its ResizeObserver |
 | State | `leftOpen` / `rightOpen` in the view store, remembered in localStorage (`archa.leftOpen`, `archa.rightOpen`), try/catch, default open |
 | Chat composer | Thread lives in the left card; the composer is its own card below (agent colour dot, violet send, target-document chip). Suggestion chips fill `chatDraft`, never send |
-
----
 
 ## Left Menu
 
@@ -85,7 +81,7 @@ Header row (`LeftTab` in the store): **Chat** on the left (also active while His
 | History | Conversations of this document, newest first (`chatThreads()`), open = resume, two-click delete | `ui/HistoryPanel.tsx` |
 | Layers | Tree; components/instances show a violet icon | `ui/LayersPanel.tsx` |
 | Components | Make from selected frame, description (agents read it), Insert, Sync, Publish, Unmake; instance bar: Reset / Go to main / Detach | `ui/ComponentsPanel.tsx` |
-| Slides | Every visible top-level frame as a thumbnail at its own aspect ratio (height capped at 420), click = select + zoom. **Slide view** button opens the stacked slide view → [05](./05-slides-view.md) | `ui/SlidesPanel.tsx`, `ui/SlidesView.tsx` |
+| Slides | Visible top-level frames as thumbnails (height capped at 420): click = select + zoom, drag-and-drop = reorder, hover = duplicate/delete. **Slide view** opens the slide editor → [05](./05-slides-view.md) | `ui/SlidesPanel.tsx`, `ui/SlidesView.tsx` |
 | Library | Global library items with search; click inserts (main first, then instances); two-click remove | `ui/LibraryPanel.tsx` |
 
 Thumbnails: `lib/thumbs.ts` renders with `renderNodePng`, cached by subtree hash, debounced 250 ms.
@@ -102,8 +98,6 @@ Thumbnails: `lib/thumbs.ts` renders with `renderNodePng`, cached by subtree hash
 | Variables | → [DESIGN_SYSTEM/01](../DESIGN_SYSTEM/01-variables-themes.md) |
 | Issues | Lint for the current page |
 | Activity / Comments | → [AGENT_BRIDGE/04](../AGENT_BRIDGE/04-review-loop.md) |
-
----
 
 ## Workspaces
 
@@ -131,7 +125,17 @@ Groups refit to the union of their children on every commit (core `fit.ts`). Not
 
 Clicking the ArchaDev mark in the title bar opens `ui/AppMenu.tsx`, a Figma-style main menu built from the same `Entry` rows as the context menu: File ▸ (New, Open, Open folder, Save, Save as, Export… `Ctrl+Shift+E`, Close file) · Edit ▸ (Undo, Redo, Copy, Paste, Duplicate, Delete, Select all) · View ▸ (Sidebar, Design panel, Browser, Pixel grid toggles; zoom) · Import ▸ (Image or SVG; .pen and Figma off, "Not built yet") · Export selection ▸ (every `EXPORT_KINDS` format; off with no selection, code export off for several layers) · Settings… · Help ▸ About. Items only call existing store / command / importer actions; an item with no backend is off with its reason as the tooltip (`hint`).
 
----
+## Contextual Toolbars
+
+`ui/toolbars/ContextToolbar.tsx` floats over the canvas and under the slide-editor top bar for the active selection (`livePatch.ts` previews slider drags and commits one undo step on release; `ui/toolbars/parts.tsx` + `common.tsx` share `Bar`, `Pop`, `Transparency`, `Radius`, `Border`, `Effects`):
+
+| Selection | Toolbar | Controls |
+|---|---|---|
+| `text` | `ui/TextToolbar.tsx` | Font, size −/+, colour, B/I/U/S, case, align, list, spacing, transparency, **Effects** (`ui/TextEffectsPanel.tsx`: 9 effects + Shape → Curve), `LayerActions` |
+| `image` | `ui/toolbars/ImageToolbar.tsx` | Replace, crop (% edges), flip H/V, adjust (brightness, contrast, saturation, black & white, blur), corner rounding, border, transparency, effects, `LayerActions` |
+| `frame`, `rect`, `ellipse`, `polygon`, `sticky` | `ui/toolbars/ShapeToolbar.tsx` | Fill/background colour, border (`none`/`solid`/`dashed`/`dotted`, weight, colour — except sticky), corner rounding (`frame`/`rect`), transparency, effects, auto-layout popover (`frame`: direction, gap, padding, align, distribute), `LayerActions` |
+| `embed` | `ui/toolbars/EmbedToolbar.tsx` | URL bar, refresh (`reloadEmbed`), Interact toggle, Phone/Tablet/Desktop presets, rounding, transparency, effects, `LayerActions` |
+| Multi / locked / other | `ui/toolbars/LayerActions.tsx` | Bring forward, send backward, lock/unlock, duplicate, delete |
 
 ## Shortcuts
 
@@ -143,5 +147,5 @@ Registry `lib/shortcuts.ts`: id, default keys per platform, scope (global / canv
 
 **Linked from:** [APP_UI/04](./04-design-panel.md) · [APP_UI/05](./05-slides-view.md)
 
-**Code:** [`apps/desktop/src/renderer/App.tsx`](../../../apps/desktop/src/renderer/App.tsx) · [`apps/desktop/src/renderer/canvas/Canvas.tsx`](../../../apps/desktop/src/renderer/canvas/Canvas.tsx) · [`apps/desktop/src/renderer/canvas/pen.ts`](../../../apps/desktop/src/renderer/canvas/pen.ts) · [`apps/desktop/src/renderer/canvas/scale.ts`](../../../apps/desktop/src/renderer/canvas/scale.ts) · [`apps/desktop/src/renderer/index.html`](../../../apps/desktop/src/renderer/index.html) · [`apps/desktop/src/renderer/lib/commands.ts`](../../../apps/desktop/src/renderer/lib/commands.ts) · [`apps/desktop/src/renderer/lib/livePatch.ts`](../../../apps/desktop/src/renderer/lib/livePatch.ts) · [`apps/desktop/src/renderer/lib/store.ts`](../../../apps/desktop/src/renderer/lib/store.ts) · [`apps/desktop/src/renderer/lib/thumbs.ts`](../../../apps/desktop/src/renderer/lib/thumbs.ts) · [`apps/desktop/src/renderer/main.tsx`](../../../apps/desktop/src/renderer/main.tsx) · [`apps/desktop/src/renderer/ui/AppMenu.tsx`](../../../apps/desktop/src/renderer/ui/AppMenu.tsx) · [`apps/desktop/src/renderer/ui/ArchaLogo.tsx`](../../../apps/desktop/src/renderer/ui/ArchaLogo.tsx) · [`apps/desktop/src/renderer/ui/AssetsPanel.tsx`](../../../apps/desktop/src/renderer/ui/AssetsPanel.tsx) · [`apps/desktop/src/renderer/ui/ChatPanel.tsx`](../../../apps/desktop/src/renderer/ui/ChatPanel.tsx) · [`apps/desktop/src/renderer/ui/ContextMenu.tsx`](../../../apps/desktop/src/renderer/ui/ContextMenu.tsx) · [`apps/desktop/src/renderer/ui/LayersPanel.tsx`](../../../apps/desktop/src/renderer/ui/LayersPanel.tsx) · [`apps/desktop/src/renderer/ui/LeftPanel.tsx`](../../../apps/desktop/src/renderer/ui/LeftPanel.tsx) · [`apps/desktop/src/renderer/ui/OrchestraView.tsx`](../../../apps/desktop/src/renderer/ui/OrchestraView.tsx) · [`apps/desktop/src/renderer/ui/ProjectMenu.tsx`](../../../apps/desktop/src/renderer/ui/ProjectMenu.tsx) · [`apps/desktop/src/renderer/ui/RailPanels.tsx`](../../../apps/desktop/src/renderer/ui/RailPanels.tsx) · [`apps/desktop/src/renderer/ui/SettingsDialog.tsx`](../../../apps/desktop/src/renderer/ui/SettingsDialog.tsx) · [`apps/desktop/src/renderer/ui/SlidesPanel.tsx`](../../../apps/desktop/src/renderer/ui/SlidesPanel.tsx) · [`apps/desktop/src/renderer/ui/TextEffectsPanel.tsx`](../../../apps/desktop/src/renderer/ui/TextEffectsPanel.tsx) · [`apps/desktop/src/renderer/ui/TextToolbar.tsx`](../../../apps/desktop/src/renderer/ui/TextToolbar.tsx) · [`apps/desktop/src/renderer/ui/TitleBar.tsx`](../../../apps/desktop/src/renderer/ui/TitleBar.tsx) · [`apps/desktop/src/renderer/ui/ToolRail.tsx`](../../../apps/desktop/src/renderer/ui/ToolRail.tsx) · [`apps/desktop/src/renderer/ui/ZoomBar.tsx`](../../../apps/desktop/src/renderer/ui/ZoomBar.tsx)
+**Code:** [`apps/desktop/src/renderer/App.tsx`](../../../apps/desktop/src/renderer/App.tsx) · [`apps/desktop/src/renderer/canvas/Canvas.tsx`](../../../apps/desktop/src/renderer/canvas/Canvas.tsx) · [`apps/desktop/src/renderer/canvas/pen.ts`](../../../apps/desktop/src/renderer/canvas/pen.ts) · [`apps/desktop/src/renderer/canvas/scale.ts`](../../../apps/desktop/src/renderer/canvas/scale.ts) · [`apps/desktop/src/renderer/index.html`](../../../apps/desktop/src/renderer/index.html) · [`apps/desktop/src/renderer/lib/commands.ts`](../../../apps/desktop/src/renderer/lib/commands.ts) · [`apps/desktop/src/renderer/lib/livePatch.ts`](../../../apps/desktop/src/renderer/lib/livePatch.ts) · [`apps/desktop/src/renderer/lib/store.ts`](../../../apps/desktop/src/renderer/lib/store.ts) · [`apps/desktop/src/renderer/lib/thumbs.ts`](../../../apps/desktop/src/renderer/lib/thumbs.ts) · [`apps/desktop/src/renderer/main.tsx`](../../../apps/desktop/src/renderer/main.tsx) · [`apps/desktop/src/renderer/ui/AppMenu.tsx`](../../../apps/desktop/src/renderer/ui/AppMenu.tsx) · [`apps/desktop/src/renderer/ui/ArchaLogo.tsx`](../../../apps/desktop/src/renderer/ui/ArchaLogo.tsx) · [`apps/desktop/src/renderer/ui/AssetsPanel.tsx`](../../../apps/desktop/src/renderer/ui/AssetsPanel.tsx) · [`apps/desktop/src/renderer/ui/ChatPanel.tsx`](../../../apps/desktop/src/renderer/ui/ChatPanel.tsx) · [`apps/desktop/src/renderer/ui/ContextMenu.tsx`](../../../apps/desktop/src/renderer/ui/ContextMenu.tsx) · [`apps/desktop/src/renderer/ui/LayersPanel.tsx`](../../../apps/desktop/src/renderer/ui/LayersPanel.tsx) · [`apps/desktop/src/renderer/ui/LeftPanel.tsx`](../../../apps/desktop/src/renderer/ui/LeftPanel.tsx) · [`apps/desktop/src/renderer/ui/OrchestraView.tsx`](../../../apps/desktop/src/renderer/ui/OrchestraView.tsx) · [`apps/desktop/src/renderer/ui/ProjectMenu.tsx`](../../../apps/desktop/src/renderer/ui/ProjectMenu.tsx) · [`apps/desktop/src/renderer/ui/RailPanels.tsx`](../../../apps/desktop/src/renderer/ui/RailPanels.tsx) · [`apps/desktop/src/renderer/ui/SettingsDialog.tsx`](../../../apps/desktop/src/renderer/ui/SettingsDialog.tsx) · [`apps/desktop/src/renderer/ui/SlidesPanel.tsx`](../../../apps/desktop/src/renderer/ui/SlidesPanel.tsx) · [`apps/desktop/src/renderer/ui/TextEffectsPanel.tsx`](../../../apps/desktop/src/renderer/ui/TextEffectsPanel.tsx) · [`apps/desktop/src/renderer/ui/TextToolbar.tsx`](../../../apps/desktop/src/renderer/ui/TextToolbar.tsx) · [`apps/desktop/src/renderer/ui/TitleBar.tsx`](../../../apps/desktop/src/renderer/ui/TitleBar.tsx) · [`apps/desktop/src/renderer/ui/toolbars/common.tsx`](../../../apps/desktop/src/renderer/ui/toolbars/common.tsx) · [`apps/desktop/src/renderer/ui/toolbars/ContextToolbar.tsx`](../../../apps/desktop/src/renderer/ui/toolbars/ContextToolbar.tsx) · [`apps/desktop/src/renderer/ui/toolbars/EmbedToolbar.tsx`](../../../apps/desktop/src/renderer/ui/toolbars/EmbedToolbar.tsx) · [`apps/desktop/src/renderer/ui/toolbars/ImageToolbar.tsx`](../../../apps/desktop/src/renderer/ui/toolbars/ImageToolbar.tsx) · [`apps/desktop/src/renderer/ui/toolbars/LayerActions.tsx`](../../../apps/desktop/src/renderer/ui/toolbars/LayerActions.tsx) · [`apps/desktop/src/renderer/ui/toolbars/parts.tsx`](../../../apps/desktop/src/renderer/ui/toolbars/parts.tsx) · [`apps/desktop/src/renderer/ui/toolbars/ShapeToolbar.tsx`](../../../apps/desktop/src/renderer/ui/toolbars/ShapeToolbar.tsx) · [`apps/desktop/src/renderer/ui/ToolRail.tsx`](../../../apps/desktop/src/renderer/ui/ToolRail.tsx) · [`apps/desktop/src/renderer/ui/ZoomBar.tsx`](../../../apps/desktop/src/renderer/ui/ZoomBar.tsx)
 <!-- backlinks:end -->

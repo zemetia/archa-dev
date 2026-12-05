@@ -1,6 +1,6 @@
 import { createElement, useEffect, useRef, useState } from 'react';
 import { ArrowLeft, ArrowRight, Camera, Monitor, MousePointerClick, RotateCw, Smartphone, Tablet } from 'lucide-react';
-import type { EmbedNode } from '@archa/schema';
+import { colorToCss, type EmbedNode } from '@archa/schema';
 import { commit, toast, useStore } from '../lib/store';
 import { pageRoot, toScreen } from '../lib/geometry';
 import { cn } from '../ui/controls';
@@ -27,6 +27,14 @@ const HIDE_SCROLLBARS = 'html,body{scrollbar-width:none!important}::-webkit-scro
 
 const views = new Map<string, WebviewEl>();
 
+/** Reloads a live web page (the toolbar's Refresh); false when it is not live. */
+export function reloadEmbed(id: string): boolean {
+  const el = views.get(id);
+  if (!el || !el.isConnected) return false;
+  el.reload();
+  return true;
+}
+
 /**
  * Scrolls a live page without entering it: the canvas calls this for a wheel over the selected web page.
  * `x`, `y` are page CSS px. Returns false when the page is not live.
@@ -48,7 +56,9 @@ export function EmbedLayer() {
   const doc = useStore((s) => s.doc);
   useStore((s) => s.rev);
   if (!doc) return null;
-  const embeds = doc.children(pageRoot(doc)).filter((n): n is EmbedNode => n.type === 'embed' && n.visible);
+  // Every shown web page, also those placed inside frames (slides); a hidden ancestor hides it.
+  const shown = (id: string | null): boolean => { const n = id ? doc.get(id) : undefined; return !n || n.type === 'page' || (n.visible && shown(n.parentId)); };
+  const embeds = [...doc.walk(pageRoot(doc))].filter((n): n is EmbedNode => n.type === 'embed' && shown(n.id));
   return <>{embeds.map((n) => <Embed key={n.id} node={n} />)}</>;
 }
 
@@ -59,7 +69,11 @@ function Embed({ node: n }: { node: EmbedNode }) {
   const view = useRef<WebviewEl | null>(null);
   const [nav, setNav] = useState({ back: false, forward: false });
   const host = document.querySelector('[data-canvas-host]');
-  const p = toScreen(camera, n.x, n.y);
+  const doc = useStore((s) => s.doc);
+  const at = doc?.get(n.id) ? doc.worldBounds(n.id) : n;
+  const p = toScreen(camera, at.x, at.y);
+  const shadow = (n.effects ?? []).find((fx) => fx.visible && fx.type === 'drop-shadow');
+  const blur = (n.effects ?? []).find((fx) => fx.visible && fx.type === 'layer-blur');
   const w = n.width * camera.zoom, h = n.height * camera.zoom;
   const onScreen = p.x < (host?.clientWidth ?? 4000) && p.y < (host?.clientHeight ?? 4000) && p.x + w > 0 && p.y + h > 0;
   const hasUrl = /^https?:\/\//i.test(n.url);
@@ -99,6 +113,8 @@ function Embed({ node: n }: { node: EmbedNode }) {
           left: p.x, top: p.y, width: n.width, height: n.height, transform: `scale(${camera.zoom})`,
           borderRadius: n.cornerRadius, visibility: live ? 'visible' : 'hidden', pointerEvents: interacting ? 'auto' : 'none',
           opacity: n.opacity,
+          boxShadow: shadow && shadow.type === 'drop-shadow' ? `${shadow.x}px ${shadow.y}px ${shadow.blur}px ${colorToCss(shadow.color)}` : undefined,
+          filter: blur && blur.type === 'layer-blur' && blur.radius > 0 ? `blur(${blur.radius}px)` : undefined,
         }}
         onPointerDown={(e) => e.stopPropagation()}
         onWheel={(e) => { if (interacting) e.stopPropagation(); }}>

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { BookOpen, Brain, Camera, Check, ChevronRight, Circle, ClipboardList, Code2, Copy, Crosshair, Flag, Globe, Layers, ListChecks, Loader2, Network, ScanSearch, Shapes, Wrench, X } from 'lucide-react';
 import { formatElapsed, groupTurn, PHASE_LABEL, planState, toolOf, type ChatMessage, type PlanState, type StepItem, type TurnBlock } from '@archa/protocol';
 import { extractSvg, isSvgMarkup } from '@archa/formats';
+import { assetUrl } from '../lib/asset-urls';
 import { select, useStore } from '../lib/store';
 import { cn } from './controls';
 import { SvgBlock } from './SvgBlock';
@@ -71,7 +72,7 @@ const TOOL_ICON: Record<string, typeof Wrench> = {
  * One tool call. Collapsed: icon, what it did, the agent's one-line why, status and duration.
  * Expanded: the full input (the code an execute ran…) and what the tool returned.
  */
-export function StepRow({ m, pending }: { m: Pick<ChatMessage, 'text' | 'detail' | 'result' | 'failed' | 'why' | 'durationMs'> & { nodeIds?: string[] }; pending: boolean }) {
+export function StepRow({ m, pending }: { m: Pick<ChatMessage, 'text' | 'detail' | 'result' | 'failed' | 'why' | 'durationMs' | 'images' | 'docId'> & { nodeIds?: string[] }; pending: boolean }) {
   const [open, setOpen] = useState(false);
   const tool = toolOf(m.text);
   const Icon = TOOL_ICON[tool] ?? Wrench;
@@ -97,6 +98,14 @@ export function StepRow({ m, pending }: { m: Pick<ChatMessage, 'text' | 'detail'
           {!pending && !m.failed && m.durationMs !== undefined && <span>{dur(m.durationMs)}</span>}
         </span>
       </button>
+      {/* What the agent saw on a web page (browser / capture screenshots), shown without opening the step. */}
+      {!!m.images?.length && (
+        <div className="mb-1 ml-[18px] mt-0.5 flex gap-1.5 overflow-x-auto">
+          {m.images.map((src, i) => (
+            <img key={src} src={assetUrl(src, m.docId, 'data')} alt={`What the agent saw, ${i + 1}`} title="What the agent saw" className="h-20 max-w-[180px] shrink-0 rounded-md border border-line object-cover object-top" />
+          ))}
+        </div>
+      )}
       {open && (
         <div className="mb-1 ml-[18px] mt-0.5 space-y-1.5 rounded-lg border border-line bg-panel-2/60 p-1.5">
           {tool === 'place_svg' && m.detail && isSvgMarkup(m.detail) && extractSvg(m.detail) && <SvgBlock code={extractSvg(m.detail)!} />}

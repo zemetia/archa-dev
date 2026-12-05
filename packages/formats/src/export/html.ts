@@ -1,4 +1,4 @@
-import { colorToHex, hexToColor, isContainer, paintColor, type Color, type Node, type Paint, type TextNode } from '@archa/schema';
+import { colorToHex, hexToColor, imageFilterCss, isContainer, paintColor, type Color, type Node, type Paint, type TextNode } from '@archa/schema';
 import { baseStyle, styledParagraphs, type ArchaDocument, type RunStyle } from '@archa/core';
 import { exportSvg } from '../svg';
 import { tailwindClasses } from './tailwind';
@@ -21,10 +21,10 @@ export type HtmlExportOptions = {
 export type PdfSourcePage = { id: string; name: string; width: number; height: number };
 
 type Decl = [prop: string, value: string];
-type El = { tag: string; cls: string; attrs: string; style: Decl[]; children: El[]; text?: string; raw?: string; html?: string };
+export type El = { tag: string; cls: string; attrs: string; style: Decl[]; children: El[]; text?: string; raw?: string; html?: string };
 
 const SYSTEM_FONTS = new Set(['segoe ui', 'georgia', 'times new roman', 'arial', 'consolas', 'courier new', 'trebuchet ms', 'verdana', 'system-ui', 'helvetica']);
-const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+export const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 const px = (v: number) => `${Math.round(v * 100) / 100}px`;
 const hex = (c: Color) => colorToHex(c, true);
 
@@ -78,8 +78,20 @@ export function exportHtmlPages(doc: ArchaDocument, nodeIds: string[], opts: { r
   return { html: `<!doctype html>\n<html lang="en">\n<head>\n  ${head.join('\n  ')}\n</head>\n<body>\n${body}\n</body>\n</html>\n`, pages };
 }
 
-type State = { fonts: Map<string, Set<number>>; used: Map<string, number>; tokens: Map<string, string> };
+export type State = { fonts: Map<string, Set<number>>; used: Map<string, number>; tokens: Map<string, string> };
 const newState = (): State => ({ fonts: new Map(), used: new Map(), tokens: new Map() });
+
+/* Building blocks the website export shares (export/website.ts): one state per site, so class names stay unique across pages. */
+export const newExportState = newState;
+/** A node's element tree; `asset` maps each picture source (and gets the node that shows it). */
+export function buildTree(doc: ArchaDocument, st: State, n: Node, asset: (src: string, node: Node) => string): El | null {
+  const ctx = makeCtx(doc, st, (src) => asset(src, ctx.current ?? n));
+  return build(ctx, n, null);
+}
+export const printTree = (el: El, depth = 1) => print(el, depth, (e) => (e.style.length ? e.cls : ''));
+export const cssRulesOf = (st: State, trees: El[]) => cssRules(st, trees);
+/** Web fonts the trees used (system fonts left out), weights sorted. */
+export const fontsOf = (st: State) => [...st.fonts].filter(([f]) => !SYSTEM_FONTS.has(f.toLowerCase())).map(([family, w]) => ({ family, weights: [...w].sort((a, b) => a - b) }));
 
 function makeCtx(doc: ArchaDocument, st: State, asset: (src: string) => string): Ctx {
   return {
@@ -136,6 +148,8 @@ export function exportHtmlStandalone(doc: ArchaDocument, nodeId: string): string
 }
 
 type Ctx = {
+  /** The node being built (its pictures are being mapped). */
+  current?: Node;
   doc: ArchaDocument; className: (name: string) => string; asset: (src: string) => string; font: (family: string, weight: number) => void;
   /** `literal`, or `var(--token)` when the node binds `path` to a variable (the token keeps the literal as its value). */
   token: (n: Node, path: string, literal: string) => string;
@@ -143,6 +157,7 @@ type Ctx = {
 
 function build(ctx: Ctx, n: Node, parent: Node | null): El | null {
   if (!n.visible || n.type === 'page') return null;
+  ctx.current = n;
   const el: El = { tag: 'div', cls: ctx.className(n.name), attrs: '', style: [], children: [] };
   const s = el.style;
   const flexParent = parent?.type === 'frame' && parent.layout !== 'none' && !n.absolute ? parent : null;
@@ -179,11 +194,16 @@ function build(ctx: Ctx, n: Node, parent: Node | null): El | null {
   const radius = 'cornerRadius' in n ? n.cornerRadius : n.type === 'ellipse' ? -1 : 0;
   if (radius === -1) s.push(['border-radius', '50%']);
   else if (radius > 0) s.push(['border-radius', ctx.token(n, 'cornerRadius', px(radius))]);
-  if ('strokes' in n && 'effects' in n && n.type !== 'polygon' && n.type !== 'path' && n.type !== 'text') {
+  if ('effects' in n && n.type !== 'polygon' && n.type !== 'path' && n.type !== 'text') {
     const shadows: string[] = [];
-    for (const st of n.strokes) {
+    for (const st of 'strokes' in n ? n.strokes : []) {
       if (!st.visible || st.width <= 0) continue;
       const c = hex(st.color);
+      // Dashed and dotted borders have no box-shadow form: an outline drawn where the stroke sits.
+      if (st.dash === 'dashed' || st.dash === 'dotted') {
+        s.push(['outline', `${px(st.width)} ${st.dash} ${c}`], ['outline-offset', px(st.align === 'inside' ? -st.width : st.align === 'center' ? -st.width / 2 : 0)]);
+        continue;
+      }
       if (st.align === 'inside') shadows.push(`inset 0 0 0 ${px(st.width)} ${c}`);
       else if (st.align === 'outside') shadows.push(`0 0 0 ${px(st.width)} ${c}`);
       else shadows.push(`inset 0 0 0 ${px(st.width / 2)} ${c}`, `0 0 0 ${px(st.width / 2)} ${c}`);
@@ -242,6 +262,19 @@ function build(ctx: Ctx, n: Node, parent: Node | null): El | null {
       el.tag = 'img';
       el.attrs = ` src="${esc(ctx.asset(n.src))}" alt="${esc(n.name)}"`;
       s.push(['display', 'block'], ['object-fit', n.fit === 'fill' ? 'fill' : n.fit === 'fit' ? 'contain' : 'cover']);
+      if (n.crop) {
+        const pc = (v: number) => `${Math.round(v * 10000) / 100}%`;
+        s.push(['object-view-box', `inset(${pc(n.crop.y)} ${pc(1 - n.crop.x - n.crop.width)} ${pc(1 - n.crop.y - n.crop.height)} ${pc(n.crop.x)})`]);
+      }
+      {
+        const adjust = imageFilterCss(n.filters);
+        if (adjust) {
+          const blur = s.findIndex(([k]) => k === 'filter');
+          if (blur >= 0) s[blur] = ['filter', `${s[blur]![1]} ${adjust}`];
+          else s.push(['filter', adjust]);
+        }
+      }
+      if (n.flipX || n.flipY) s.push(['scale', `${n.flipX ? -1 : 1} ${n.flipY ? -1 : 1}`]);
       break;
     case 'embed':
       el.tag = 'iframe';
@@ -259,6 +292,9 @@ function build(ctx: Ctx, n: Node, parent: Node | null): El | null {
       break;
   }
   if (isContainer(n)) el.children = ctx.doc.children(n.id).map((c) => build(ctx, c, n)).filter((c): c is El => !!c);
+  // A layer that carries a link (meta.href, e.g. from an imported web page) is that link on the page.
+  const href = typeof n.meta?.href === 'string' ? n.meta.href : '';
+  if (href && (el.tag === 'div' || el.tag === 'p')) { el.attrs += ` href="${esc(href)}"`; el.tag = 'a'; if (!el.style.some(([prop]) => prop === 'display')) el.style.push(['display', 'block']); }
   return el;
 }
 

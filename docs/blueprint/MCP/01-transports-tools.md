@@ -38,7 +38,9 @@ Identity is the transaction `author` and appears on every activity entry and `ag
 | `inspect` | `{ node?, depth? }` | **Built 0.5:** compact outline (core `outline.ts`) of a node, else the selection, else the page: sizes, sizing, auto layout, paints, effects, text, context notes. RPC `agent.outline` |
 | `screenshot` | `{ node, scale?, slices?, doc? }` | Full-size PNG (no cap) + its temporary file path; tall nodes inline as labelled JPEG slices; or `unchanged` → [RENDERING/03](../RENDERING/03-export.md) |
 | `export_svg` | `{ node, doc? }` | **Built:** SVG of a node subtree (`agent.exportSvg`, `packages/formats/src/svg.ts`) |
-| `browser` | `{ action, … }` | **Built:** drive the in-app browser (incl. `search`, `images`, `download`) → [BROWSER](../BROWSER.md) |
+| `browser` | `{ action, … }` | **Built:** drive the in-app browser (incl. `search`, `images`, `download`, `source`); always allowed in launched runs → [BROWSER](../BROWSER.md) |
+| `capture` | `{ url, section?, part?, viewport?, offset?, refresh? }` | **Built 2026-12-04:** a whole web page into files (DOM, CSS, assets, copy, tokens, section screenshots at 1440 + 390), cached per URL → [BROWSER/05](../BROWSER/05-capture.md) |
+| `import_capture` | `{ url, section?, viewport?, x?, y?, name? }` | **Built 2026-12-04:** a captured page or section as exact canvas layers (`captureToNodes` + `AgentExecutor.insertTree`) → [BROWSER/05](../BROWSER/05-capture.md) |
 | `place_image` | `{ url \| ref \| selector, capture?, parent?, x?, y?, width?, height?, fit?, cornerRadius?, name?, path? }` | **Built 1.5:** a real picture onto the canvas. RPC `agent.placeImage` downloads it through the browser bridge, then `AgentExecutor.placeImage` inserts an image node (same reply contract) → [BROWSER](../BROWSER.md#images) |
 | `reference` | `{ path, page?, images?, doc? }` | **Built:** read a PDF page / image mockup into numbers → [05](./05-reference-compare.md) |
 | `compare` | `{ node, reference, page?, scale?, doc? }` | **Built:** visual diff + worst regions with the nodes under them → [05](./05-reference-compare.md) |

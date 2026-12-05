@@ -99,6 +99,9 @@ importers:
       '@modelcontextprotocol/sdk':
         specifier: ^1.32.2
         version: 1.32.2(zod@4.6.7)
+      fflate:
+        specifier: ^0.8.3
+        version: 0.8.3
       onnxruntime-node:
         specifier: 1.23.2
         version: 1.23.2

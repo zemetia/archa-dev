@@ -2,7 +2,7 @@ import { spawn, type ChildProcess } from 'node:child_process';
 import { cpSync, existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { newId } from '@archa/schema';
-import { classifyTask, formatElapsed, GUIDES, guidesFor, guideText, ORCHESTRATOR_PROMPT, RevisionGuard, TASK_PROFILES, threadOf, turnBrief, wantsResearch, workerBrief, type Phase, type TaskProfile, type ChatImage, type ChatMessage, type CoreEvents, type EventName, type ChatMode, type ChatQueued, type ChatRunEvent, type ModelOption, type OrchestraMeta, type OrchestraReport, type OrchestraTask, type OrchestraWorker } from '@archa/protocol';
+import { classifyTask, formatElapsed, GUIDES, guidesFor, guideText, ORCHESTRATOR_PROMPT, RevisionGuard, TASK_PROFILES, threadOf, turnBrief, referenceUrls, toolOf, wantsResearch, workerBrief, type Phase, type TaskProfile, type ChatImage, type ChatMessage, type CoreEvents, type EventName, type ChatMode, type ChatQueued, type ChatRunEvent, type ModelOption, type OrchestraMeta, type OrchestraReport, type OrchestraTask, type OrchestraWorker } from '@archa/protocol';
 import { paths, anyObject, readJson, writeJsonAtomic, dataDirFor } from '@archa/protocol/node';
 import type { DocumentSession } from '@archa/core';
 import { ADAPTERS, type Adapter, type AgentEvent, type Attachment, type McpCommand, type StreamParser } from './agent-adapters';
@@ -20,6 +20,9 @@ import { ChatStore } from './chat-store';
  */
 
 export { ADAPTERS, findBin, type McpCommand } from './agent-adapters';
+
+/** Steps whose screenshots the chat keeps (web pages the agent looked at); canvas shots are already on the canvas. */
+const WEB_TOOLS = new Set(['browser', 'capture']);
 
 /**
  * What a chat run needs from the core host. The host implements it; this package never
@@ -187,11 +190,13 @@ export class ChatRunner {
   }
 
   /** A tool call's result arrives after its row: fill it in (same id, so the chat and history replace the row). */
-  private attachResult(run: Run, callId: string, result: string, failed: boolean) {
+  private attachResult(run: Run, callId: string, result: string, failed: boolean, images?: Array<{ mime: string; data: string }>) {
     const list = this.list(run.docId);
     const i = list.findLastIndex((m) => m.runId === run.id && m.callId === callId);
     if (i < 0) return;
-    const m: ChatMessage = { ...list[i]!, result, ...(failed ? { failed } : {}), durationMs: Math.max(0, Date.now() - list[i]!.ts) };
+    // What the agent looked at (browser / capture screenshots) is kept with the step, so the person sees it too.
+    const shots = (WEB_TOOLS.has(toolOf(list[i]!.text)) ? images ?? [] : []).flatMap((im) => { const r = this.store.saveImage(run.docId, run.threadId, im.mime, im.data); return r ? [r.ref] : []; });
+    const m: ChatMessage = { ...list[i]!, result, ...(failed ? { failed } : {}), ...(shots.length ? { images: shots } : {}), durationMs: Math.max(0, Date.now() - list[i]!.ts) };
     this.store.append(run.docId, m);
     this.host.broadcast('chat.message', m);
   }
@@ -263,13 +268,17 @@ export class ChatRunner {
     // Memory (blueprint AGENT_BRIDGE/07): what earlier chats asked to keep rides on the first turn of a thread.
     const memory = firstTurn ? this.svc.memory.forPrompt(docId) : '';
     const memoryBlock = memory ? `\n\n---\n${memory}` : '';
-    // Reasoning scales with the request (blueprint AGENT_BRIDGE/08): a small edit thinks less and skips Plan;
-    // web/browser research is gated unless explicitly requested.
+    // Reasoning scales with the request (blueprint AGENT_BRIDGE/08): a small edit thinks less and skips Plan.
+    // A web page the thread named once stays its reference on every later turn (blueprint BROWSER/05): the
+    // browser and capture tools are always there, and the brief keeps pointing at the page.
     const root = session.doc.get(session.doc.pages[0]!.rootId) as { children?: string[] } | undefined;
-    const research = wantsResearch(asked);
+    const earlier = this.list(docId).filter((m) => threadOf(m) === threadId && m.role === 'user').map((m) => m.text);
+    const urls = referenceUrls([...earlier, asked]);
+    const research = wantsResearch(asked) || urls.length > 0;
     const profile = TASK_PROFILES[classifyTask(asked, { topLevel: root?.children?.length ?? 0 })];
     const brief = lead ? '' : `\n\n${turnBrief(profile, { research })}`;
-    const fullPrompt = `${lead ? `${ORCHESTRATOR_PROMPT}\n\n---\nRequest:\n` : ''}${request}${brief}${focusLine}${imageLine}${skillLine}${skillIndex}${memoryBlock}\n\n---\nCurrent canvas state (fresh, no need to call get_state first):\n${this.host.describe(session)}${guides ? `\n\n---\nGuides for this task:\n${guides}` : ''}`;
+    const refLine = urls.length ? `\nWeb references in this conversation: ${urls.join(', ')} — capture { url } has their HTML, CSS, exact copy and section screenshots (cached, instant after the first call).` : '';
+    const fullPrompt = `${lead ? `${ORCHESTRATOR_PROMPT}\n\n---\nRequest:\n` : ''}${request}${brief}${refLine}${focusLine}${imageLine}${skillLine}${skillIndex}${memoryBlock}\n\n---\nCurrent canvas state (fresh, no need to call get_state first):\n${this.host.describe(session)}${guides ? `\n\n---\nGuides for this task:\n${guides}` : ''}`;
     const run: Run = { id: runId, docId, threadId, agent: agentId, persona: this.personaFor(docId, threadId), prompt: request, child: null, stopped: false, replied: false, failed: false, startedAt: Date.now(), fromLead: !!q.fromLead, profile, guard: new RevisionGuard(profile.revisions) };
     this.runs.set(runId, run);
     if (!echoed) this.emit(run, 'user', prompt, q.images);
@@ -546,7 +555,7 @@ export class ChatRunner {
     const reply = msgs.filter((m) => m.role === 'agent' || m.role === 'error').at(-1)?.text ?? '';
     return {
       threadId: id, persona: this.personaFor(docId, id), title: role && 'parent' in role ? role.title : '', agent: msgs[0]?.agent ?? this.threadOpts.get(id)?.agent ?? '',
-      status: this.working(id) ? 'working' : this.lastStatus.get(id) ?? 'finished', reply: reply.length > 2400 ? `${reply.slice(0, 2400)}…` : reply,
+      status: this.working(id) ? 'working' : this.lastStatus.get(id) ?? 'finished', reply: reply.length > 12_000 ? `${reply.slice(0, 12_000)}…` : reply,
     };
   }
 
@@ -664,7 +673,7 @@ export class ChatRunner {
       run.thinkingAt = undefined;
       if (ev.text || ev.ms >= 1000) this.emit(run, 'thinking', ev.text, undefined, { elapsedMs: ev.ms });
     }
-    else if (ev.kind === 'result') this.attachResult(run, ev.callId, ev.text, ev.failed);
+    else if (ev.kind === 'result') this.attachResult(run, ev.callId, ev.text, ev.failed, ev.images);
     // An interrupted turn ends "with an error" by design; that is a stop, not a failure.
     else if (ev.kind === 'error') { if (!run.stopped) { run.failed = true; this.emit(run, 'error', ev.text); } }
     // The final answer repeats the last message; show it only when nothing was said along the way.

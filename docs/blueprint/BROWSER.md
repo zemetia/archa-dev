@@ -4,7 +4,7 @@
 
 **Phase:** 11 (pulled forward). Code: `apps/desktop/src/main/browser.ts` (engine), `main/browser-page.ts` (in-page library), `main/browser-image.ts` (images), `main/browser-url.ts`, `core-host/main-bridge.ts`, `renderer/ui/BrowserPanel.tsx`, `packages/protocol/src/browser.ts` (schema + agent doc).
 
-An in-app Chromium browser that agents drive and the person watches live, beside the canvas. Agents use it to study reference sites, check a running app (`localhost`), and compare a build with the design.
+An in-app Chromium browser that agents drive and the person watches live, beside the canvas. Agents use it to study reference sites, check a running app (`localhost`), and compare a build with the design. Reading a whole page into files and importing it as layers: [05 — Capture](./BROWSER/05-capture.md) (`capture`, `import_capture`, `source`, own tab per session).
 
 ---
 
@@ -51,6 +51,7 @@ One tool, `action` enum, flat input (`browserInputShape`). Doc text: `BROWSER_TO
 | `search` | Google (`kind: web`) → top 10 hits with refs; Google Images (`kind: images`, `udm=2`) → the `images` list |
 | `snapshot` | Text tree (landmarks, headings, text, interactive elements with `[ref=eN]`); scoped by target; `interactiveOnly`, `viewportOnly`; capped at 700 lines / 30k chars |
 | `screenshot` | Viewport, `fullPage` (≤ 8000 px tall), or one element; `labels` draws refs (set-of-marks) and lists them |
+| `source` | `what: dom` (rendered, paged in the page) · `raw` (server HTML) · `css` · `js` (list, or one by `url`) · `network` (requests since the page loaded, from `Network.*` events) |
 | `click` `hover` `drag` | CDP mouse at the target centre (scrolled into view); warns when another element covers the point |
 | `type` `press` | `Input.insertText` / `dispatchKeyEvent`; `clear`, `submit`; combos like `Control+a`, `Mod+k` |
 | `scroll` | Wheel at a point (`dx`/`dy`), `edge`, or target into view; reports scroll before → after |

@@ -59,6 +59,7 @@ export const strokeSchema = z.object({
   color: colorSchema,
   width: z.number().min(0).default(1),
   align: z.enum(['inside', 'center', 'outside']).default('inside'),
+  dash: z.enum(['solid', 'dashed', 'dotted']).default('solid').describe('Line style of the border'),
   visible: z.boolean().default(true),
 });
 export type Stroke = z.infer<typeof strokeSchema>;
@@ -204,12 +205,38 @@ export const pathNodeSchema = z.object({
   lineJoin: z.enum(['miter', 'round', 'bevel']).default('round'),
 });
 
+export const imageCropSchema = z.object({ x: z.number().min(0).max(1), y: z.number().min(0).max(1), width: z.number().min(0.01).max(1), height: z.number().min(0.01).max(1) });
+export const imageFiltersSchema = z.object({
+  brightness: z.number().min(0).max(2).default(1).describe('1 = as is'),
+  contrast: z.number().min(0).max(2).default(1).describe('1 = as is'),
+  saturation: z.number().min(0).max(2).default(1).describe('1 = as is, 0 = grey'),
+  grayscale: z.number().min(0).max(1).default(0),
+  blur: z.number().min(0).max(100).default(0).describe('px'),
+}).describe('Picture adjustments, like CSS filters');
+export type ImageFilters = z.infer<typeof imageFiltersSchema>;
+
+/** CSS / canvas filter string for a picture's adjustments; '' when they are all neutral. */
+export function imageFilterCss(f: ImageFilters | undefined): string {
+  if (!f) return '';
+  const out: string[] = [];
+  if (f.brightness !== 1) out.push(`brightness(${f.brightness})`);
+  if (f.contrast !== 1) out.push(`contrast(${f.contrast})`);
+  if (f.saturation !== 1) out.push(`saturate(${f.saturation})`);
+  if (f.grayscale > 0) out.push(`grayscale(${f.grayscale})`);
+  if (f.blur > 0) out.push(`blur(${f.blur}px)`);
+  return out.join(' ');
+}
+
 export const imageNodeSchema = z.object({
   ...base, ...visual,
   type: z.literal('image'),
   src: z.string().describe('asset:images/<file> in the document asset folder, an http(s) URL, or (legacy, written out on arrival) a data: URL'),
   fit: z.enum(['fill', 'fit', 'crop']).default('crop').describe('fill: stretch · fit: contain · crop: cover'),
   cornerRadius: z.number().min(0).default(0),
+  flipX: z.boolean().default(false).describe('Mirror the picture left to right inside its box'),
+  flipY: z.boolean().default(false).describe('Mirror the picture top to bottom inside its box'),
+  crop: imageCropSchema.nullable().default(null).describe('Part of the source picture shown, as fractions 0–1 of its size (null = all of it); `fit` then applies to that part'),
+  filters: imageFiltersSchema.default({ brightness: 1, contrast: 1, saturation: 1, grayscale: 0, blur: 0 }),
 });
 
 export const stickyNodeSchema = z.object({
@@ -224,6 +251,7 @@ export const embedNodeSchema = z.object({
   type: z.literal('embed'),
   url: z.string().default('').describe('Web page shown live on the canvas'),
   cornerRadius: z.number().min(0).default(12),
+  effects: z.array(effectSchema).default([]).describe('Drop shadow / blur around the page'),
 });
 
 const pointSchema = z.object({ x: z.number(), y: z.number() });

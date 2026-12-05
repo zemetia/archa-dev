@@ -96,7 +96,7 @@ export function PdfExportPanel({ ids: selection }: { ids: string[] }) {
       <div className="mt-3 space-y-2">
         <Segmented value={effective.pages} onChange={(v) => change({ pages: v })} options={[
           { value: 'selection', label: `Selected${selection.length ? ` · ${selection.length}` : ''}`, title: selection.length ? 'The selected frames, a page each' : 'Select one or more frames to export selection', disabled: !selection.length },
-          { value: 'all', label: `All · ${allPages(doc).length}`, title: 'Every frame on the canvas, in reading order' },
+          { value: 'all', label: `All · ${allPages(doc).length}`, title: 'Every frame on the canvas, in slide order' },
           { value: 'range', label: 'Range', title: 'Pages by number, e.g. 1-3, 5' },
         ]} />
         {effective.pages === 'range' && <TextInput value={effective.range} onChange={(v) => change({ range: v })} placeholder="Pages, e.g. 1-3, 5" ariaLabel="Page range" />}

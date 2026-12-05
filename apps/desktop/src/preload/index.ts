@@ -1,5 +1,5 @@
 import { contextBridge, ipcRenderer } from 'electron';
-import type { PdfSettings } from '@archa/protocol';
+import type { PdfSettings, WebsiteJob, WebsiteProgress, WebsiteResult } from '@archa/protocol';
 
 type PdfExportArgs = { jobId: string; html: string; pages: Array<{ name: string; width: number; height: number }>; path: string; title?: string; settings: PdfSettings };
 type PdfExportReply = { files: string[]; bytes: number; ms: number } | { cancelled: true } | { error: string };
@@ -23,6 +23,18 @@ contextBridge.exposeInMainWorld('archa', {
     ipcRenderer.on('export:pdf-progress', h);
     return () => { ipcRenderer.off('export:pdf-progress', h); };
   },
+  /** Writes a website export (pages, shrunk pictures, fonts, .zip) in the background (blueprint RENDERING/06). */
+  exportWebsite: (job: WebsiteJob): Promise<WebsiteResult | { cancelled: true } | { error: string }> => ipcRenderer.invoke('export:website', job),
+  /** Temp folder for a website preview of this site name. */
+  websitePreviewDir: (name: string): Promise<string> => ipcRenderer.invoke('export:website-preview-dir', name),
+  cancelWebsite: (jobId: string) => ipcRenderer.send('export:website-cancel', jobId),
+  onWebsiteProgress: (cb: (p: WebsiteProgress) => void) => {
+    const h = (_e: unknown, p: WebsiteProgress) => cb(p);
+    ipcRenderer.on('export:website-progress', h);
+    return () => { ipcRenderer.off('export:website-progress', h); };
+  },
+  /** Opens a .html file in the default browser (website preview). */
+  openHtml: (path: string): Promise<string> => ipcRenderer.invoke('shell:open-html', path),
   /** JPG of a canvas web page: `wide` at desktop width or the `object` as shown; asks where to save. */
   embedScreenshot: (webContentsId: number, mode: 'wide' | 'object'): Promise<{ path?: string | null; error?: string }> => ipcRenderer.invoke('embed:screenshot', { webContentsId, mode }),
   /** Foreground mask of a 1024×1024 RGB image (background removal); the model downloads on first use. */

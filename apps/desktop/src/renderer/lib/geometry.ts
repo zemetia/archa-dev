@@ -279,6 +279,25 @@ export function distanceToPolyline(pts: ReadonlyArray<{ x: number; y: number }>,
 }
 
 /**
+ * Pages of an export, PDF or website, in slide order (blueprint APP_UI/05): a top-level frame keeps
+ * its place among the page root's children — the order the slide view and its strip show and
+ * reorder — and anything nested follows the slide it sits on, in reading order within that slide.
+ */
+export function pageOrder(doc: ArchaDocument, ids: string[]): string[] {
+  const spatial = readingOrder(doc, ids);
+  const root = pageRoot(doc);
+  const kids = doc.children(root).map((n) => n.id);
+  const slideOf = (id: string) => {
+    let cur = doc.get(id);
+    while (cur?.parentId && cur.parentId !== root) cur = doc.get(cur.parentId);
+    const i = cur ? kids.indexOf(cur.id) : -1;
+    return i < 0 ? kids.length : i;
+  };
+  const rank = new Map(spatial.map((id, i) => [id, i]));
+  return [...spatial].sort((a, b) => slideOf(a) - slideOf(b) || rank.get(a)! - rank.get(b)!);
+}
+
+/**
  * Pages of a multi-layer export in canvas reading order: rows top to bottom (layers whose vertical
  * middles fall inside one another's height share a row), left to right within a row.
  */

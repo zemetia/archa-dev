@@ -114,6 +114,20 @@ export class AgentExecutor {
     }
   }
 
+  /**
+   * import_capture (blueprint BROWSER/05): a ready node tree (pictures as local file paths) onto the page, with the
+   * usual execute reply. Files are copied into the asset folder; the tree lands in an empty spot unless x/y are given.
+   */
+  async insertTree(session: DocumentSession, input: NodeInput, opts: { x?: number; y?: number; note?: string } = {}): Promise<ExecuteResult> {
+    const key = `archa-blob:${newId(10)}`;
+    this.blobs.set(key, JSON.stringify({ input, opts }));
+    try {
+      return await this.run(session, { code: `__call('tree', [${JSON.stringify(key)}])` });
+    } finally {
+      this.blobs.delete(key);
+    }
+  }
+
   async run(session: DocumentSession, params: { code?: string; editId?: string; edits?: Array<{ find: string; replace: string }> }): Promise<ExecuteResult> {
     let code = params.code;
     const editId = params.editId;
@@ -516,6 +530,26 @@ export class AgentExecutor {
         st.output.push(r.mode === 'vector'
           ? `svg: "${created[0]!.name}" placed as ${r.shapes} editable vector layer${r.shapes === 1 ? '' : 's'}`
           : `svg: "${created[0]!.name}" placed as an image${r.reason ? ` (vectors cannot keep ${r.reason})` : ''} — it looks exact but its shapes are not editable layers`);
+        step('create', rootId);
+        return rootId;
+      }
+      case 'tree': {
+        const raw = this.blobs.get(String(args[0]));
+        if (!raw) throw new Error('That import is no longer available — call import_capture again.');
+        const { input, opts } = JSON.parse(raw) as { input: NodeInput & { x?: number; y?: number; width?: number; height?: number }; opts: { x?: number; y?: number; note?: string } };
+        // Local picture files become asset: references (copied once into the document's asset folder).
+        const local = (src: unknown) => (typeof src === 'string' && !/^(asset:|https?:|data:)/i.test(src) ? externalizeSrc(st.assetDir, src) : src);
+        const walk = (n: Record<string, unknown>) => {
+          if (n.type === 'image') n.src = local(n.src);
+          if (Array.isArray(n.fills)) n.fills = (n.fills as Array<Record<string, unknown>>).map((f) => (f.type === 'image' ? { ...f, src: local(f.src) } : f));
+          (n.children as Array<Record<string, unknown>> | undefined)?.forEach(walk);
+        };
+        walk(input as unknown as Record<string, unknown>);
+        const placed = opts.x !== undefined || opts.y !== undefined ? { x: opts.x ?? 0, y: opts.y ?? 0 } : findEmptySpace(doc, st.pageRoot, input.width ?? 1440, input.height ?? 900);
+        const { ops, rootId, created } = insertOpsFor({ ...input, ...placed } as NodeInput, st.pageRoot);
+        commit(ops);
+        st.created.push(...created.slice(0, 1));
+        st.output.push(`import: "${created[0]!.name}" — ${created.length} layers${opts.note ? ` · ${opts.note}` : ''}`);
         step('create', rootId);
         return rootId;
       }
