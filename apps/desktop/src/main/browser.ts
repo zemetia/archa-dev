@@ -13,7 +13,7 @@ import { INLINE_BUDGET, INLINE_MAX_SIDE, saveShot } from '@archa/protocol/node';
  * through the Chrome DevTools Protocol, so input is trusted and screenshots are exact.
  */
 
-const PARTITION = 'persist:archa-browser';
+import { BROWSER_PARTITION as PARTITION } from './browser-partition';
 // Screenshots are not capped (the full PNG goes to a temporary file); only the inline copy shrinks past what vision models accept.
 const MAX_FULL_PAGE_HEIGHT = 32_000; // what Chromium can capture in one surface
 
@@ -40,6 +40,12 @@ function withTimeout<T>(p: Promise<T>, ms: number, message: string): Promise<T> 
     const t = setTimeout(() => reject(new Error(message)), ms);
     p.then((v) => { clearTimeout(t); resolve(v); }, (e: unknown) => { clearTimeout(t); reject(e as Error); });
   });
+}
+
+/** Writes cookies and web storage to disk now (app quit, window close): a sign-in must survive a restart. */
+export async function flushBrowserSession() {
+  const ses = session.fromPartition(PARTITION);
+  await Promise.allSettled([ses.cookies.flushStore(), ses.flushStorageData()]);
 }
 
 let sessionReady = false;

@@ -4,7 +4,7 @@ import { existsSync, statSync } from 'node:fs';
 import { app, BrowserWindow, dialog, ipcMain, MessageChannelMain, Notification, shell, utilityProcess, type UtilityProcess } from 'electron';
 import { z } from 'zod';
 import { browserCommandSchema, captureRequestSchema, formatBytes, websiteJobSchema, pdfSettingsSchema, type MainBridgeResponse } from '@archa/protocol';
-import { BrowserManager } from './browser';
+import { BrowserManager, flushBrowserSession } from './browser';
 import { BrowserHub, emptyBrowserState, windowForProject } from './browser-hub';
 import { capturePage } from './capture';
 import { exportWebsite, WebsiteCancelled } from './website';
@@ -210,6 +210,7 @@ function createWindow(intent: OpenIntent = { kind: 'none' }, project: string | n
     windows.delete(win);
     contexts.delete(contentsId);
     browsers.release(win); // its tabs close with it
+    void flushBrowserSession(); // sign-ins reach the disk
   });
   win.once('ready-to-show', () => win.show());
   // Every load (first load, reload, crash recovery) needs a fresh core port; the open intent is sent once.
@@ -397,6 +398,7 @@ if (!app.requestSingleInstanceLock()) {
   app.on('before-quit', (e) => {
     quitting = true;
     stopMlHost();
+    void flushBrowserSession();
     if (coreFlushed || !core) return;
     e.preventDefault();
     const proc = core;
