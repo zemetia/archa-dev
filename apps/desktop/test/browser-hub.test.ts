@@ -1,3 +1,5 @@
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 import type { BrowserCommand, Channel, Message } from '@archa/protocol';
 
@@ -68,14 +70,16 @@ describe('agent.browser routing in the host', () => {
     const ws = newHost({ browser: async (cmd: BrowserCommand, _agent: string, project: string | null) => { seen.push({ cmd, project }); return { text: 'ok' }; } });
     ws.attach({ send: (_m: Message) => {}, onMessage: () => {} } as Channel, { kind: 'renderer', name: 'window' });
     const agent = ws.attach({ send: () => {}, onMessage: () => {} }, { kind: 'mcp', name: 'claude', agentId: 'claude' });
-    const inA = ws.ctx.newDoc('A doc', 'D:/work/site-a');
-    const inB = ws.ctx.newDoc('B doc', 'D:/work/site-b');
+    const dirA = join(tmpdir(), 'archa-site-a'), dirB = join(tmpdir(), 'archa-site-b');
+    const inA = ws.ctx.newDoc('A doc', dirA);
+    const inB = ws.ctx.newDoc('B doc', dirB);
     const pub = ws.ctx.newDoc('Loose');
     await ws.handlers['agent.browser']({ action: 'open', url: 'localhost:3000', docId: inB }, agent);
     await ws.handlers['agent.browser']({ action: 'open', url: 'localhost:3000', docId: inA }, agent);
     await ws.handlers['agent.browser']({ action: 'tabs', op: 'list', docId: pub }, agent);
-    // The host normalises the folder for the platform (backslashes on Windows); the hub compares slash-insensitively.
-    expect(seen.map((s) => s.project?.replace(/\\/g, '/') ?? null)).toEqual(['D:/work/site-b', 'D:/work/site-a', null]);
+    // The host normalises the folder for the platform; the hub compares slash- and case-insensitively.
+    const norm = (p: string | null) => p?.replace(/\\/g, '/').toLowerCase() ?? null;
+    expect(seen.map((x) => norm(x.project))).toEqual([norm(dirB), norm(dirA), null]);
     expect(seen[0]!.cmd).not.toHaveProperty('docId');
   });
 });
