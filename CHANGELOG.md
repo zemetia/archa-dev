@@ -10,6 +10,9 @@ All notable changes to this project are documented in this file, following [Keep
 - **Open provider layer**: LLM, Image generator and Decision AI each have their own interface, registry and settings slot. Adding another aggregator is one adapter file plus one line in `builtinProviders()`; Settings, the RPC methods and the tools pick it up. Direct calls: RPC `ai.complete` and `ai.decide`. The Decision AI (a router / judge model) has its interface and slot ready; nothing in the app calls it yet.
 - OpenRouter moved out of "More providers — coming soon" on the AI providers page.
 
+### Fixed
+- **Every window has its own browser.** An agent working in one window no longer opens the browser in another: each window (project) keeps its own tabs, and the agent's `browser` tool goes to the window that holds its document. The Browser panel in a window only shows and drives that window's tabs, and closing a window closes its tabs. Sign-ins are shared between windows and kept on disk (cookies, local storage, IndexedDB, cache), and are written out when a window closes or the app quits.
+
 ## [1.9.1] - 2026-12-05
 
 ### Slide editor and toolbars

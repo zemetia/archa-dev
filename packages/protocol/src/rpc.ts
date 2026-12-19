@@ -112,7 +112,7 @@ export const RPC = {
   /** The agent finished its turn: its canvas cursor stops and fades (blueprint RENDERING/02, Agent presence). */
   'agent.done': m(z.object({ docId: optDoc, summary: z.string().optional() }), out<void>(), 'The agent finished its turn'),
   /** Drive the in-app browser (blueprint BROWSER). */
-  'agent.browser': m(browserCommandSchema, out<BrowserReply>(), 'Drive the in-app browser'),
+  'agent.browser': m(browserCommandSchema.extend({ docId: optDoc }), out<BrowserReply>(), 'Drive the in-app browser'),
   /** A web page read into files (blueprint BROWSER/05); text + inline screenshots for the agent. */
   'agent.capture': m(z.object({ docId: optDoc, ...captureInputShape }), out<{ text: string; images: Array<{ data: string; mime: 'image/png' | 'image/jpeg'; label: string }> }>(), 'Capture a web page: HTML, CSS, assets, copy, tokens, screenshots'),
   /** A captured page (or one section) as canvas layers, 1:1. */

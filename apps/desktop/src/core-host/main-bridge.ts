@@ -35,14 +35,14 @@ function listen() {
 }
 
 /** Longest action is `wait` (60 s) or a slow page load (30 s); allow headroom. */
-export function callBrowser(cmd: BrowserCommand, agent: string): Promise<BrowserReply> {
+export function callBrowser(cmd: BrowserCommand, agent: string, project: string | null): Promise<BrowserReply> {
   if (!process.parentPort) return Promise.reject(new Error('The browser needs the ArchaDev app (no main process in headless mode).'));
   listen();
   const id = ++seq;
   return new Promise((resolve, reject) => {
     const timer = setTimeout(() => { pending.delete(id); reject(new Error('Browser did not answer within 90 s.')); }, 90_000);
     pending.set(id, { resolve, reject, timer });
-    process.parentPort.postMessage({ type: 'browser', id, agent, cmd });
+    process.parentPort.postMessage({ type: 'browser', id, agent, project, cmd });
   });
 }
 
