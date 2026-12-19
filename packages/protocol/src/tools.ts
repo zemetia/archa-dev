@@ -239,13 +239,13 @@ ${GUIDE_INDEX}`,
   place_image: tool({
     description: PLACE_IMAGE_DOC,
     input: { ...placeImageInputShape, doc: docParam }, rpc: 'agent.placeImage',
-    agy: 'place_image { url | ref, parent? | fillOf?, x?, y?, width?, height?, fit? } (a real photo or logo onto the canvas; fillOf puts it into a frame\'s fills as a background)',
+    agy: 'place_image { url | ref, parent? | fillOf?, x?, y?, width?, height?, fit?, transparent?, keyColor? } (a real photo or logo onto the canvas; fillOf puts it into a frame\'s fills as a background)',
     summary: (i) => `place_image · ${s(i.name ?? (i.url ? s(i.url).slice(0, 120) : i.ref ?? i.selector ?? ''))}`,
   }),
   generate_image: tool({
     description: GENERATE_IMAGE_DOC,
     input: { ...generateImageInputShape, doc: docParam }, rpc: 'agent.generateImage',
-    agy: 'generate_image { prompt, aspectRatio?, parent? | fillOf?, x?, y?, width?, height? } (a new AI-generated picture onto the canvas, from the image model chosen in Settings)',
+    agy: 'generate_image { prompt, aspectRatio?, parent? | fillOf?, x?, y?, width?, height?, transparent?, keyColor? } (a new AI-generated picture onto the canvas, from the image model chosen in Settings)',
     summary: (i) => `generate_image · ${s(i.name ?? s(i.prompt).slice(0, 80))}`,
   }),
 };

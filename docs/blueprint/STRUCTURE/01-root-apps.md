@@ -13,7 +13,7 @@
 | `apps/` | dir | Runnable programs: desktop app, CLI |
 | `packages/` | dir | Libraries → [02-packages.md](./02-packages.md) |
 | `skills/archadev/` | dir | The local skill shipped with the app → [MCP/04](../MCP/04-local-skill.md) |
-| `skills/design-*/` | dir | **Built:** design skills (website, pdf, slides, social, svg, flows, images) for agents; bundled into the installer (`resources/skills`) and on for every chat run as built-in skills → [AGENT_BRIDGE/05](../AGENT_BRIDGE/05-skills-mcp.md) |
+| `skills/design-*/` | dir | **Built:** design skills (website, pdf, slides, social, svg, flows, images, transparent) for agents; bundled into the installer (`resources/skills`) and on for every chat run as built-in skills → [AGENT_BRIDGE/05](../AGENT_BRIDGE/05-skills-mcp.md) |
 | `docs/plan/` | dir | Intent, decisions, roadmap |
 | `docs/blueprint/` | dir | Build contract (this dir) |
 | `docs/knowledge/` | dir | `THIS.md`, `LEARN.md` → [KNOWLEDGE.md](../KNOWLEDGE.md) |
@@ -72,7 +72,7 @@ The CLI is bundled inside the desktop app and put on `PATH` by the installer.
 
 ## skills/design-*
 
-Seven skills (`design-website`, `design-pdf`, `design-slides`, `design-social`, `design-svg`, `design-flows`, `design-images`), each with `SKILL.md`, `examples/`,
+Eight skills (`design-website`, `design-pdf`, `design-slides`, `design-social`, `design-svg`, `design-flows`, `design-images`, `design-transparent`), each with `SKILL.md`, `examples/`,
 `references/archadev-tools.md` (which MCP tools to call, `execute` gotchas) and `scripts/` (Chrome/Edge renderers).
 `skills/README.md` lists them. The `examples/canvas-*.js` files are `execute` snippets split into `// ---- CALL n` blocks;
 they must run clean through `AgentExecutor` (temp `ARCHA_HOME`) whenever the `execute` API changes.

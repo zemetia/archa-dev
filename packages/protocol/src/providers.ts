@@ -86,6 +86,21 @@ export const decideParams = z.object({
 export type DecideParams = z.infer<typeof decideParams>;
 export type DecideResult = { choice: string; reason: string; confidence?: number; provider: string; model: string };
 
+/** Transparent-background options shared by generate_image and place_image (blueprint RENDERING/07). */
+export const transparentInputShape = {
+  transparent: z.boolean().optional().describe('Key the flat background colour out so the picture has a transparent background (prompt for a plain #00FF00 backdrop first; read_skill design-transparent). Falls back to the on-device Remove background model when the edge is not a flat colour'),
+  keyColor: z.string().max(20).optional().describe('transparent: the backdrop colour — green | magenta | blue | #rrggbb | auto (default: sampled from the picture edge)'),
+  keyTolerance: z.number().min(1).max(100).optional().describe('transparent: how far from the backdrop colour still counts as background (default 40)'),
+  keyFeather: z.number().min(0).max(8).optional().describe('transparent: pixels of edge softening and fringe removal (default 1)'),
+  keyDespill: z.boolean().optional().describe('transparent: remove the backdrop colour from the subject edges (default true)'),
+};
+export type KeyParams = { color?: string; tolerance?: number; feather?: number; despill?: boolean };
+/** The four key fields of a tool call as one options object. */
+export const keyParamsOf = (p: { keyColor?: string; keyTolerance?: number; keyFeather?: number; keyDespill?: boolean }): KeyParams => ({
+  ...(p.keyColor ? { color: p.keyColor } : {}), ...(p.keyTolerance !== undefined ? { tolerance: p.keyTolerance } : {}),
+  ...(p.keyFeather !== undefined ? { feather: p.keyFeather } : {}), ...(p.keyDespill !== undefined ? { despill: p.keyDespill } : {}),
+});
+
 export const ASPECT_RATIOS = ['1:1', '2:3', '3:2', '3:4', '4:3', '4:5', '5:4', '9:16', '16:9', '21:9'] as const;
 
 /** `generate_image`: a prompt → a picture on the canvas (same placement fields as place_image). */
@@ -102,8 +117,9 @@ export const generateImageInputShape = {
   fit: z.enum(['crop', 'fit', 'fill']).optional().describe('How the picture fills the box (default crop)'),
   cornerRadius: z.number().min(0).max(10_000).optional(),
   name: z.string().max(200).optional().describe('Layer name'),
+  ...transparentInputShape,
 };
 export const generateImageSchema = z.object({ docId: z.string().optional(), ...generateImageInputShape });
 export type GenerateImageParams = z.infer<typeof generateImageSchema>;
 
-export const GENERATE_IMAGE_DOC = 'Generate a new picture from a text prompt with the image model the person chose in Settings → Model APIs (OpenRouter and other aggregators), save it into the document\'s asset folder and place it on the canvas as an image layer. Replies like execute (id, screenshot, issues). Use it for illustrations, hero art, textures and product shots that do not exist on the web; use place_image for real photos and logos. Pass fillOf: <frame> to make it a frame background. Costs the person API credits: generate once per need, not variations unless asked.';
+export const GENERATE_IMAGE_DOC = 'Generate a new picture from a text prompt with the image model the person chose in Settings → Model APIs (OpenRouter and other aggregators), save it into the document\'s asset folder and place it on the canvas as an image layer. Replies like execute (id, screenshot, issues). Use it for illustrations, hero art, textures and product shots that do not exist on the web; use place_image for real photos and logos. Pass fillOf: <frame> to make it a frame background. For a cut-out with a transparent background (product, character, sticker) prompt for a flat solid #00FF00 backdrop and pass transparent: true (read_skill design-transparent). Costs the person API credits: generate once per need, not variations unless asked.';

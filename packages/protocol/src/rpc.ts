@@ -93,6 +93,7 @@ export const RPC = {
   'render.respond': m(z.object({
     requestId: z.string(), png: z.string().optional(), slices: z.array(z.string()).optional(), colors: z.array(z.string().nullable()).optional(),
     stats: z.custom<CompareStats>((v) => typeof v === 'object' && v !== null).optional(), error: z.string().optional(),
+    /** render.key: what happened (colour keyed, or why the model fallback ran) */ notes: z.array(z.string()).optional(),
   }), out<void>(), 'A window answers a render.request / render.reference / render.compare event'),
   'agents.list': m(none, out<AgentClient[]>(), 'Connected agent clients'),
   'activity.list': m(z.object({ docId: optDoc, limit: z.number().optional() }), out<ActivityEntry[]>(), 'Activity feed entries'),

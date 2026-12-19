@@ -13,6 +13,7 @@ skill: `SKILL.md` (frontmatter `name` + `description`, then instructions), plus 
 | [design-social](design-social/SKILL.md) | Instagram posts and carousels (4:5, 1:1, 9:16), LinkedIn/X images | 1080×1350 frames via `execute`, PNG export, HTML + `render-pdf.mjs --dpi 96` |
 | [design-svg](design-svg/SKILL.md) | Logo marks, spot illustrations, charts, patterns drawn as SVG and placed on the canvas | `place_svg`, `svg()` in `execute`, `screenshot` |
 | [design-images](design-images/SKILL.md) | Choosing and placing pictures: `generate_image` (Settings → Model APIs) or Antigravity's generator vs stock photos, icons and SVG; prompts, aspect ratio, references, cost | `generate_image`, `place_image`, `browser` |
+| [design-transparent](design-transparent/SKILL.md) | Pictures with a transparent background: cut-outs, stickers, characters via a greenscreen backdrop + one-step colour keying, model fallback | `generate_image` / `place_image` with `transparent: true`, Remove colour background |
 | [design-flows](design-flows/SKILL.md) | Page maps, user flows, swimlanes, state diagrams | Boxes + `connector` nodes via `execute`, Mermaid for docs |
 
 ## Shared rules

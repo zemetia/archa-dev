@@ -18,3 +18,4 @@ export * from './layers';
 export * from './transform';
 export * from './fit';
 export * from './groups';
+export * from './chromakey';

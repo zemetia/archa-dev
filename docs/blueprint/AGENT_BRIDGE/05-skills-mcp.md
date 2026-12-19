@@ -48,7 +48,7 @@ A skill is a folder with `SKILL.md` (frontmatter `name`, `description`, then Mar
 
 RPC: `skills.list | create | import | update | delete | read` (`list` and `read` take an optional `docId` for document skills); event `skills.changed`.
 
-Repo skills: `skills/design-*` (website, pdf, slides, social, svg, flows, images) ship with the app as the `builtin` source (electron-builder `extraResources`) → [STRUCTURE/01](../STRUCTURE/01-root-apps.md). Settings → Skills shows them first, under "Built into ArchaDev".
+Repo skills: `skills/design-*` (website, pdf, slides, social, svg, flows, images, transparent) ship with the app as the `builtin` source (electron-builder `extraResources`) → [STRUCTURE/01](../STRUCTURE/01-root-apps.md). Settings → Skills shows them first, under "Built into ArchaDev".
 
 ---
 

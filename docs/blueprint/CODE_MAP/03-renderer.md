@@ -49,6 +49,7 @@
 | [`lib/comments.ts`](../../../apps/desktop/src/renderer/lib/comments.ts) | Add / reply / resolve / delete comments, **Apply** to the chat agent, auto-resolve when the run ends | [AGENT_BRIDGE/04](../AGENT_BRIDGE/04-review-loop.md) |
 | [`lib/slides.ts`](../../../apps/desktop/src/renderer/lib/slides.ts) | Slide order, size presets, `newSlideOps`, `moveSlideOps`, `duplicateSlideOps`, `resizeSlideOps` (DOM-free) | [APP_UI/05](../APP_UI/05-slides-view.md) |
 | [`lib/thumbs.ts`](../../../apps/desktop/src/renderer/lib/thumbs.ts) | Node thumbnails keyed by subtree hash (Slides, Components) | [CACHE/01](../CACHE/01-layers-keys.md), [APP_UI/01](../APP_UI/01-shell-tools-panels.md) |
+| [`lib/chromaKey.ts`](../../../apps/desktop/src/renderer/lib/chromaKey.ts) | Colour (greenscreen) removal: `keySrc` (canvas decode → `chromaKey` → PNG, model fallback), context-menu / inspector action, `render.key` handler | [RENDERING/07](../RENDERING/07-chroma-key.md) |
 | [`lib/removeBackground.ts`](../../../apps/desktop/src/renderer/lib/removeBackground.ts) | Background removal: image → 1024² RGB, mask from main, alpha-composited PNG, one `update` op | [RENDERING/04](../RENDERING/04-background-removal.md) |
 | [`lib/chatImages.ts`](../../../apps/desktop/src/renderer/lib/chatImages.ts) | Images pasted into the composer: re-encoded, size-capped | [AGENT_BRIDGE/03](../AGENT_BRIDGE/03-runs-steering.md) |
 

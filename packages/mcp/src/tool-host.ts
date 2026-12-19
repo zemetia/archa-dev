@@ -22,7 +22,7 @@ export interface ToolHost {
   log(docId: string, author: Author, tool: string, text: string, nodeIds?: string[], runId?: string): void;
   trail(caller: Caller, docId: string, steps: TrailStep[]): void;
   screenshot(caller: Caller, docId: string, nodeId: string, scale?: number, opts?: { slices?: boolean }): Promise<Shot>;
-  askRenderer<E extends 'render.request' | 'render.reference' | 'render.compare'>(event: E, data: (requestId: string) => CoreEvents[E], timeoutMs?: number): Promise<RenderReply>;
+  askRenderer<E extends 'render.request' | 'render.reference' | 'render.compare' | 'render.key'>(event: E, data: (requestId: string) => CoreEvents[E], timeoutMs?: number): Promise<RenderReply>;
   readonly library: { read(library: string, id: string): LibraryComponent | null; list(): LibraryItem[] };
   readonly icons: { get(name: string): CustomIcon | undefined; list(): CustomIcon[] };
 }

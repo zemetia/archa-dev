@@ -17,6 +17,7 @@ A–Z keyword → the doc that owns the rules → the code that implements it to
 | `.archadev/` project folder | [FILE_FORMATS/02](./FILE_FORMATS/02-archadev-project.md), [STRUCTURE/03](./STRUCTURE/03-runtime-dirs.md) | Not built |
 | `ARCHA_HOME` / runtime dirs | [STRUCTURE/03](./STRUCTURE/03-runtime-dirs.md), [CODE_MAP/05](./CODE_MAP/05-interfaces.md) | `packages/protocol/src/node.ts` |
 | Auto layout (hug / fill / gap / padding) | [DOCUMENT_MODEL/03](./DOCUMENT_MODEL/03-layout.md) | `packages/core/src/layout.ts` |
+| Chroma key / transparent background / greenscreen | [RENDERING/07](./RENDERING/07-chroma-key.md) | `core/chromakey.ts`, `renderer/lib/chromaKey.ts`, `host/domains/providers.ts` |
 | Background removal (on-device) | [RENDERING/04](./RENDERING/04-background-removal.md) | `main/models.ts`, `main/ml-host.ts`, `renderer/lib/removeBackground.ts` |
 | Capture a web page / import it as layers | [BROWSER/05](./BROWSER/05-capture.md) | `main/capture.ts`, `main/capture-page.ts`, `host/src/domains/capture.ts`, `formats/src/import/capture.ts` |
 | Browser (agent-driven, in-app) | [BROWSER](./BROWSER.md) | `main/browser.ts`, `main/browser-page.ts`, `main/browser-image.ts`, `packages/protocol/src/browser.ts`, `renderer/ui/BrowserPanel.tsx` |

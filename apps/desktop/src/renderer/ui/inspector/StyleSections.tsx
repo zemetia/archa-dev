@@ -5,6 +5,7 @@ import { Check, ColorField, IconButton, MenuButton, NumberField, Section, Segmen
 import { EMBED_DEVICES } from '../../canvas/EmbedLayer';
 import { useStore } from '../../lib/store';
 import { removeBackground } from '../../lib/removeBackground';
+import { removeColorBackground } from '../../lib/chromaKey';
 import { FontPicker } from './FontPicker';
 
 /* Style sections of the design panel: appearance, text, fill, stroke, effects and per-type extras. */
@@ -337,6 +338,10 @@ function ImageSection({ n, set }: { n: Extract<Node, { type: 'image' }>; set: Se
         className="mt-2 flex h-8 w-full items-center justify-center gap-1.5 rounded-lg bg-panel-2 text-[12px] text-fg-muted hover:bg-panel-3 hover:text-fg disabled:cursor-not-allowed disabled:opacity-50">
         {busy ? <Loader2 size={13} className="animate-spin" /> : <Eraser size={13} />}
         {busy ? (job.phase === 'download' ? `Downloading model · ${Math.round(job.progress * 100)}%` : 'Removing background…') : 'Remove background'}
+      </button>
+      <button disabled={!!job} onClick={() => void removeColorBackground(n.id)} title="Key out a flat backdrop colour (greenscreen) from the picture's edge; falls back to the model when there is none"
+        className="mt-1.5 flex h-8 w-full items-center justify-center gap-1.5 rounded-lg bg-panel-2 text-[12px] text-fg-muted hover:bg-panel-3 hover:text-fg disabled:cursor-not-allowed disabled:opacity-50">
+        <Eraser size={13} /> Remove colour background
       </button>
     </Section>
   );

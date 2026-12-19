@@ -59,6 +59,36 @@ describe('Model APIs in the host', () => {
     await expect(gen({ prompt: 'x' }, conn)).rejects.toMatchObject({ code: 'PROVIDER_NOT_CONFIGURED', message: expect.stringContaining('Settings → Model APIs') });
   });
 
+  it('generate_image { transparent } places what the window keyed, with its notes', async () => {
+    const { ws } = hostWithImages();
+    await ws.handlers['providers.setKey']({ provider: 'openrouter', key: 'sk-or-v1-0123456789' }, conn as never);
+    await ws.handlers['providers.select']({ capability: 'image', provider: 'openrouter', model: null }, conn as never);
+    const asked: Array<{ event: string; options: unknown }> = [];
+    ws.ctx.askRenderer = (async (event: string, data: (id: string) => { options?: unknown }) => {
+      asked.push({ event, options: data('r1').options });
+      return { png: `data:image/png;base64,${PNG_1x1}`, notes: ['Transparent background: keyed #00ff00 (70% cleared)'] };
+    }) as never;
+    const gen = ws.handlers['agent.generateImage'] as unknown as (p: unknown, c: unknown) => Promise<ExecuteResult>;
+    const r = await gen({ prompt: 'a sticker of a fox on a flat green background', transparent: true, keyColor: 'green', keyTolerance: 50, width: 200, x: 0, y: 0 }, conn);
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    expect(asked.filter((a) => a.event === 'render.key')).toEqual([{ event: 'render.key', options: { color: 'green', tolerance: 50 } }]);
+    expect(r.output.join('\n')).toContain('keyed #00ff00');
+  });
+
+  it('generate_image { transparent } still places the picture when keying fails', async () => {
+    const { ws } = hostWithImages();
+    await ws.handlers['providers.setKey']({ provider: 'openrouter', key: 'sk-or-v1-0123456789' }, conn as never);
+    await ws.handlers['providers.select']({ capability: 'image', provider: 'openrouter', model: null }, conn as never);
+    ws.ctx.askRenderer = (async () => ({ error: 'No ArchaDev window is open to render' })) as never;
+    const gen = ws.handlers['agent.generateImage'] as unknown as (p: unknown, c: unknown) => Promise<ExecuteResult>;
+    const r = await gen({ prompt: 'a mug', transparent: true, width: 200, x: 0, y: 0 }, conn);
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    expect(ws.ctx.session().doc.require(r.created[0]!.id)).toMatchObject({ type: 'image' });
+    expect(r.output.join('\n')).toContain('Transparent background not applied: No ArchaDev window is open');
+  });
+
   it('picks the nearest supported aspect ratio', () => {
     expect(closestRatio(1920 / 1080)).toBe('16:9');
     expect(closestRatio(1)).toBe('1:1');

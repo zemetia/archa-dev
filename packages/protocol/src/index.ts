@@ -203,6 +203,8 @@ export interface CoreEvents {
   'render.reference': { requestId: string; url: string; page: number; scale: number; boxes: Array<{ x: number; y: number; w: number; h: number }> };
   /** Diff a node against a reference image or PDF page: stats + a heat-map PNG (sliced when tall). */
   'render.compare': { requestId: string; docId: string; nodeId: string; url: string; page: number; scale: number; slice: number };
+  /** Key the backdrop colour out of a picture (data: URL); the window answers with the PNG. */
+  'render.key': { requestId: string; src: string; options: { color?: string; tolerance?: number; feather?: number; despill?: boolean } };
   'chat.message': ChatMessage;
   /** Text the agent is still writing (whole text so far); '' clears it. */
   'chat.delta': { docId: string; runId: string; threadId: string; agent: string; text: string };

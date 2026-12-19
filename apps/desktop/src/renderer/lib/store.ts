@@ -321,6 +321,17 @@ export async function init() {
     }
   });
 
+  // generate_image / place_image { transparent: true }: key the backdrop colour out (model fallback when it is not flat).
+  client.on('render.key', async ({ requestId, src, options }) => {
+    try {
+      const { keySrc } = await import('./chromaKey');
+      const r = await keySrc(src, options, true);
+      await client.call('render.respond', { requestId, png: r.png, notes: r.notes });
+    } catch (e) {
+      await client.call('render.respond', { requestId, error: (e as Error).message });
+    }
+  });
+
   // Reference tools (pdf.js) load on first use — they are heavy and most sessions never need them.
   client.on('render.reference', async ({ requestId, url, page, scale, boxes }) => {
     try {
