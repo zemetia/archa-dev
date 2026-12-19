@@ -4,6 +4,12 @@ All notable changes to this project are documented in this file, following [Keep
 
 ## [Unreleased]
 
+### Model APIs (OpenRouter)
+- **Settings → Model APIs**: add an OpenRouter API key (kept in the OS keychain — Windows Credential Manager, macOS Keychain or libsecret — never in a project, a settings file or a log), test it without spending credits, and choose a provider and model for each job: **LLM**, **Image generator** and **Decision AI**. The model lists come live from the provider, with prices. `OPENROUTER_API_KEY` works too when no key is saved.
+- **Agents can generate images**: a new `generate_image` MCP tool draws a picture with the chosen image model (for example Gemini 2.5 Flash Image on OpenRouter) and puts it on the canvas as an image layer, or as a frame background with `fillOf`. It can follow up to four reference pictures, picks the aspect ratio from the box size, and replies like `execute` with a screenshot.
+- **Open provider layer**: LLM, Image generator and Decision AI each have their own interface, registry and settings slot. Adding another aggregator is one adapter file plus one line in `builtinProviders()`; Settings, the RPC methods and the tools pick it up. Direct calls: RPC `ai.complete` and `ai.decide`. The Decision AI (a router / judge model) has its interface and slot ready; nothing in the app calls it yet.
+- OpenRouter moved out of "More providers — coming soon" on the AI providers page.
+
 ## [1.9.1] - 2026-12-05
 
 ### Slide editor and toolbars

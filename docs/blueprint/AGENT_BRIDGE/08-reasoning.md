@@ -60,7 +60,7 @@ Settings → General → **Show thinking** (`archa.showThinking`, per machine, d
 
 ---
 
-**Linked from:** [MCP/01](../MCP/01-transports-tools.md)
+**Linked from:** [AI_PROVIDERS/04](../AI_PROVIDERS/04-decision-ai.md) · [MCP/01](../MCP/01-transports-tools.md)
 
 **Code:** [`apps/desktop/src/renderer/ui/ChatTimeline.tsx`](../../../apps/desktop/src/renderer/ui/ChatTimeline.tsx) · [`apps/desktop/test/chat-timeline.test.tsx`](../../../apps/desktop/test/chat-timeline.test.tsx) · [`packages/agents/src/agent-adapters.ts`](../../../packages/agents/src/agent-adapters.ts) · [`packages/agents/src/agents.ts`](../../../packages/agents/src/agents.ts) · [`packages/agents/test/thinking-stream.test.ts`](../../../packages/agents/test/thinking-stream.test.ts) · [`packages/host/src/domains/agent-tools.ts`](../../../packages/host/src/domains/agent-tools.ts) · [`packages/protocol/src/index.ts`](../../../packages/protocol/src/index.ts) · [`packages/protocol/src/reasoning.ts`](../../../packages/protocol/src/reasoning.ts) · [`packages/protocol/src/rpc.ts`](../../../packages/protocol/src/rpc.ts) · [`packages/protocol/src/tools.ts`](../../../packages/protocol/src/tools.ts) · [`packages/protocol/test/reasoning.test.ts`](../../../packages/protocol/test/reasoning.test.ts) · [`scripts/bench-chat.mjs`](../../../scripts/bench-chat.mjs)
 <!-- backlinks:end -->

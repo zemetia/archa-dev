@@ -412,7 +412,7 @@ const toml = (v: unknown) => JSON.stringify(v); // JSON strings/arrays are valid
  * which costs minutes of shell/file probing per run. Hand it the tools and the execute API up front.
  */
 export function agyToolsNote(): string {
-  const mediaHint = 'capture reads a whole web page you design from (HTML, CSS, exact copy, section screenshots), browser drives a live page (click, type, scroll, screenshot, source), place_image puts photos in — never a shell, Python or file tools.';
+  const mediaHint = 'capture reads a whole web page you design from (HTML, CSS, exact copy, section screenshots), browser drives a live page (click, type, scroll, screenshot, source), place_image puts photos in, generate_image makes a new picture from a prompt — never a shell, Python or file tools.';
   return `Tools: use ONLY the "archadev" MCP server (call_mcp_tool, ServerName "archadev"): ${agyToolList()}. Every document tool also takes doc (id, .archa path or name). The canvas state is at the end of this message, so start designing right away; ${mediaHint}
 
 execute tool documentation:

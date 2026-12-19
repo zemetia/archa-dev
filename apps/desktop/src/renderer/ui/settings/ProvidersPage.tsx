@@ -32,7 +32,6 @@ const AGENT_COPY: Record<AccountAgent, { blurb: string; tone: string; brand: Bra
 const UPCOMING: Array<{ brand: Brand; label: string; blurb: string }> = [
   { brand: 'gemini', label: 'Gemini CLI', blurb: 'Google\'s open-source agent CLI, with a Gemini API key or a Google login.' },
   { brand: 'ollama', label: 'Ollama', blurb: 'Local models on this computer — no account, nothing leaves the machine.' },
-  { brand: 'openrouter', label: 'OpenRouter', blurb: 'One API key for hundreds of hosted models.' },
 ];
 
 export function ProvidersPage() {
@@ -71,7 +70,7 @@ export function ProvidersPage() {
           ))}
           <div className="pt-2">
             <SectionTitle>More providers <SoonChip /></SectionTitle>
-            <div className="grid grid-cols-3 gap-2">
+            <div className="grid grid-cols-2 gap-2">
               {UPCOMING.map((u) => (
                 <div key={u.label} className="rounded-xl border border-line bg-panel-2/40 p-3.5">
                   <div className="flex items-center gap-2.5"><BrandTile brand={u.brand} size="sm" muted /><span className="text-[12.5px] font-medium">{u.label}</span></div>

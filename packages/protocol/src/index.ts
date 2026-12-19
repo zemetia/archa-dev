@@ -14,6 +14,7 @@ export * from './settings';
 export * from './fonts';
 export * from './gemini-schema';
 export * from './pdf-export';
+export * from './providers';
 export * from './rpc';
 export * from './tools';
 export * from './reasoning';
@@ -220,6 +221,8 @@ export interface CoreEvents {
   'skills.changed': Record<string, never>;
   'memory.changed': Record<string, never>;
   'mcp.changed': Record<string, never>;
+  /** A provider key or a capability's provider/model changed; clients re-read `providers.overview`. */
+  'providers.changed': Record<string, never>;
 }
 export type EventName = keyof CoreEvents;
 
