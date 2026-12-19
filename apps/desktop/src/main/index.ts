@@ -5,6 +5,7 @@ import { app, BrowserWindow, dialog, ipcMain, MessageChannelMain, Notification, 
 import { z } from 'zod';
 import { browserCommandSchema, captureRequestSchema, formatBytes, websiteJobSchema, pdfSettingsSchema, type MainBridgeResponse } from '@archa/protocol';
 import { BrowserManager } from './browser';
+import { BrowserHub, emptyBrowserState, windowForProject } from './browser-hub';
 import { capturePage } from './capture';
 import { exportWebsite, WebsiteCancelled } from './website';
 import { paths } from '@archa/protocol/node';
@@ -71,10 +72,11 @@ let restarts = 0;
 const windows = new Set<BrowserWindow>();
 /** The folder each window works in (a project), or null for the public window (blueprint ENTRY_POINTS/01). */
 const contexts = new Map<number, string | null>();
-const browser = new BrowserManager();
+/** One in-app browser per window: an agent's call goes to the window of its document's project, nowhere else. */
+const browsers = new BrowserHub<BrowserWindow, BrowserManager>((win) => new BrowserManager(win));
 
 /* The core host relays agent `browser` calls here; pages live in this process (blueprint BROWSER). */
-const bridgeRequest = z.object({ type: z.literal('browser'), id: z.number(), agent: z.string().max(200), cmd: browserCommandSchema });
+const bridgeRequest = z.object({ type: z.literal('browser'), id: z.number(), agent: z.string().max(200), project: z.string().max(4096).nullable(), cmd: browserCommandSchema });
 
 const captureMessage = z.object({ type: z.literal('capture'), id: z.number(), req: captureRequestSchema });
 
@@ -99,8 +101,13 @@ function onCoreMessage(msg: unknown) {
     if (typeof id === 'number') reply({ type: 'browser-result', id, ok: false, error: `Invalid browser command: ${parsed.error.issues[0]?.path.join('.')} ${parsed.error.issues[0]?.message}` });
     return;
   }
-  const { id, agent, cmd } = parsed.data;
-  browser.run(cmd, agent).then(
+  const { id, agent, cmd, project } = parsed.data;
+  const win = windowForProject(project, [...windows].map((w) => ({ win: w, project: contexts.get(w.webContents.id) ?? null })), BrowserWindow.getFocusedWindow());
+  if (!win) {
+    reply({ type: 'browser-result', id, ok: false, error: project ? `No ArchaDev window is open for the project ${basename(project) || project}; open it, then retry.` : 'No ArchaDev window is open for this document.' });
+    return;
+  }
+  browsers.manager(win).run(cmd, agent).then(
     (r) => reply({ type: 'browser-result', id, ok: true, reply: r }),
     (e: unknown) => reply({ type: 'browser-result', id, ok: false, error: (e as Error).message }),
   );
@@ -199,13 +206,10 @@ function createWindow(intent: OpenIntent = { kind: 'none' }, project: string | n
   const contentsId = win.webContents.id;
   contexts.set(contentsId, project);
   win.on('page-title-updated', (e) => e.preventDefault());
-  if (windows.size === 1) browser.setHost(win);
   win.on('closed', () => {
     windows.delete(win);
     contexts.delete(contentsId);
-    browser.hostClosed(win);
-    const next = [...windows][0];
-    if (next) browser.setHost(next);
+    browsers.release(win); // its tabs close with it
   });
   win.once('ready-to-show', () => win.show());
   // Every load (first load, reload, crash recovery) needs a fresh core port; the open intent is sent once.
@@ -368,15 +372,20 @@ if (!app.requestSingleInstanceLock()) {
       const parsed = rect.safeParse(r);
       const win = BrowserWindow.fromWebContents(e.sender);
       if (!parsed.success || !win) return;
-      browser.setHost(win);
-      browser.setBounds(parsed.data);
+      if (parsed.data) browsers.manager(win).setBounds(parsed.data);
+      else browsers.existing(win)?.setBounds(null);
     });
-    ipcMain.handle('browser:state', () => browser.state());
+    ipcMain.handle('browser:state', (e) => {
+      const win = BrowserWindow.fromWebContents(e.sender);
+      return (win && browsers.existing(win)?.state()) || emptyBrowserState();
+    });
     const uiAction = z.enum(['navigate', 'back', 'forward', 'reload', 'stop', 'devtools', 'new', 'switch', 'close']);
-    ipcMain.handle('browser:ui', async (_e, action: unknown, arg: unknown) => {
+    ipcMain.handle('browser:ui', async (e, action: unknown, arg: unknown) => {
+      const win = BrowserWindow.fromWebContents(e.sender);
       const a = uiAction.safeParse(action);
+      if (!win) return 'No window';
       if (!a.success || (arg !== undefined && typeof arg !== 'string')) return 'Invalid browser action';
-      try { await browser.ui(a.data, arg as string | undefined); return null; } catch (err) { return (err as Error).message; }
+      try { await browsers.manager(win).ui(a.data, arg as string | undefined); return null; } catch (err) { return (err as Error).message; }
     });
     const first = parseArgv(process.argv, process.cwd());
     if (first.kind === 'project') openProject(first.path);

@@ -42,33 +42,44 @@ function withTimeout<T>(p: Promise<T>, ms: number, message: string): Promise<T> 
   });
 }
 
+let sessionReady = false;
+/** The browser session is shared by every window's browser, so a sign-in made in one holds in all (isolation is per tab list, not per cookie jar). */
+function setupSession() {
+  if (sessionReady) return;
+  sessionReady = true;
+  const ses = session.fromPartition(PARTITION);
+  // Sites see a normal Chrome, not "Electron/x ArchaDev/x" (some block unknown browsers).
+  ses.setUserAgent(ses.getUserAgent().split(' ').filter((t) => !/^(Electron|@?archa)/i.test(t)).join(' '));
+  ses.setPermissionRequestHandler((_wc, permission, cb) => cb(permission === 'clipboard-sanitized-write' || permission === 'fullscreen'));
+}
+
+/** One per app window (blueprint BROWSER → Sessions): its tabs, bounds and agent state belong to that window alone. */
 export class BrowserManager {
+  constructor(private readonly host: BrowserWindow) {}
+
   private tabs = new Map<string, Tab>();
   private activeId: string | null = null;
-  private host: BrowserWindow | null = null;
   private bounds: Rectangle | null = null;
   private boundsWaiters: Array<() => void> = [];
   private seq = 0;
   private logSeq = 0;
   private agent: BrowserState['agent'] = null;
   private emulated: BrowserState['emulated'] = null;
-  private sessionReady = false;
 
   /* ------------------------------- host + UI ------------------------------- */
 
-  setHost(win: BrowserWindow) {
-    if (this.host === win) return;
-    for (const t of this.tabs.values()) {
-      if (this.host && !this.host.isDestroyed()) this.host.contentView.removeChildView(t.view);
-      win.contentView.addChildView(t.view);
-    }
-    this.host = win;
+  /** The window closed (or the app quits): close every page it owned. */
+  dispose() {
     this.bounds = null;
-    this.layout();
-  }
-
-  hostClosed(win: BrowserWindow) {
-    if (this.host === win) { this.host = null; this.bounds = null; }
+    for (const w of this.boundsWaiters.splice(0)) w();
+    for (const t of this.tabs.values()) {
+      try { if (!this.host.isDestroyed()) this.host.contentView.removeChildView(t.view); } catch { /* window already gone */ }
+      try { if (!t.view.webContents.isDestroyed()) t.view.webContents.close(); } catch { /* page already gone */ }
+    }
+    this.tabs.clear();
+    this.activeId = null;
+    this.agent = null;
+    this.emulated = null;
   }
 
   /** The renderer reports where the browser pane is (null = pane hidden). */
@@ -91,7 +102,7 @@ export class BrowserManager {
   }
 
   private pushState() {
-    if (this.host && !this.host.isDestroyed()) this.host.webContents.send('browser:state', this.state());
+    if (!this.host.isDestroyed()) this.host.webContents.send('browser:state', this.state());
   }
 
   private layout() {
@@ -105,7 +116,7 @@ export class BrowserManager {
   /** Opens the pane in the window (as the person would) and waits until it has a size, so pages paint. */
   private async reveal() {
     if (this.bounds) return;
-    if (!this.host || this.host.isDestroyed()) throw new Error('No ArchaDev window is open to show the browser in.');
+    if (this.host.isDestroyed()) throw new Error('The window this browser belongs to is closed.');
     if (this.host.isMinimized()) this.host.restore();
     this.host.webContents.send('browser:reveal');
     await withTimeout(new Promise<void>((r) => this.boundsWaiters.push(r)), 4000, 'The browser panel did not open — is the ArchaDev window visible?');
@@ -135,18 +146,9 @@ export class BrowserManager {
 
   /* --------------------------------- tabs ---------------------------------- */
 
-  private setupSession() {
-    if (this.sessionReady) return;
-    this.sessionReady = true;
-    const ses = session.fromPartition(PARTITION);
-    // Sites see a normal Chrome, not "Electron/x ArchaDev/x" (some block unknown browsers).
-    ses.setUserAgent(ses.getUserAgent().split(' ').filter((t) => !/^(Electron|@?archa)/i.test(t)).join(' '));
-    ses.setPermissionRequestHandler((_wc, permission, cb) => cb(permission === 'clipboard-sanitized-write' || permission === 'fullscreen'));
-  }
-
   private createTab(url?: string): Tab {
-    if (!this.host || this.host.isDestroyed()) throw new Error('No ArchaDev window is open to show the browser in.');
-    this.setupSession();
+    if (this.host.isDestroyed()) throw new Error('The window this browser belongs to is closed.');
+    setupSession();
     const view = new WebContentsView({ webPreferences: { partition: PARTITION, sandbox: true, contextIsolation: true, nodeIntegration: false, backgroundThrottling: false } });
     view.setBackgroundColor('#ffffff');
     view.setVisible(false);
@@ -168,7 +170,7 @@ export class BrowserManager {
     wc.on('before-input-event', (e, input) => {
       if (input.type === 'keyDown' && (input.control || input.meta) && input.shift && input.key.toLowerCase() === 'b') {
         e.preventDefault();
-        this.host?.webContents.send('browser:toggle');
+        if (!this.host.isDestroyed()) this.host.webContents.send('browser:toggle');
       }
     });
     this.attachDebugger(tab);
@@ -231,7 +233,7 @@ export class BrowserManager {
     const tab = this.tabs.get(id);
     if (!tab) return;
     this.tabs.delete(id);
-    if (this.host && !this.host.isDestroyed()) this.host.contentView.removeChildView(tab.view);
+    if (!this.host.isDestroyed()) this.host.contentView.removeChildView(tab.view);
     tab.view.webContents.close();
     if (this.activeId === id) this.activeId = [...this.tabs.keys()].at(-1) ?? null;
     if (!this.activeId) this.emulated = null;
@@ -750,7 +752,7 @@ export class BrowserManager {
         if (!r.src) throw new Error(`${r.desc} has no image file (drawn with CSS or canvas?). Use download {ref, capture: true} to save what it shows.`);
         src = r.src;
       }
-      this.setupSession();
+      setupSession();
       f = await fetchImage(src, session.fromPartition(PARTITION), tab?.view.webContents.getURL());
     }
     const path = await saveImage(f, cmd.path);
