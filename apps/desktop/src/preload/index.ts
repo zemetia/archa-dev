@@ -49,6 +49,17 @@ contextBridge.exposeInMainWorld('archa', {
   showInFolder: (path: string): Promise<void> => ipcRenderer.invoke('shell:show-item', path),
   pickFolder: (title: string): Promise<string | null> => ipcRenderer.invoke('dialog:folder', title),
   openFolder: (path: string): Promise<string> => ipcRenderer.invoke('shell:open-path', path),
+  /** App updates (blueprint APP_UI/ updates doc): state is pushed by main; check is the manual button. */
+  update: {
+    getState: (): Promise<unknown> => ipcRenderer.invoke('update:state'),
+    check: (): Promise<unknown> => ipcRenderer.invoke('update:check'),
+    install: (): Promise<boolean> => ipcRenderer.invoke('update:install'),
+    onState: (cb: (state: unknown) => void) => {
+      const h = (_e: unknown, s: unknown) => cb(s);
+      ipcRenderer.on('update:state', h);
+      return () => { ipcRenderer.off('update:state', h); };
+    },
+  },
   /** The folder this window works in (project), or null for the public window. */
   windowContext: (): Promise<{ project: string | null }> => ipcRenderer.invoke('window:context'),
   /** Opens a folder as a project in its own window (asks for one without a path); resolves to its root. */

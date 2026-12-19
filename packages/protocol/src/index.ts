@@ -293,3 +293,4 @@ export function jsonLines(write: (s: string) => void, onData: (cb: (chunk: strin
   });
   return { send: (m) => write(`${JSON.stringify(m)}\n`), onMessage: (cb) => subs.push(cb) };
 }
+export * from './update';

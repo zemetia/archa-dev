@@ -1,7 +1,8 @@
 import { basename, dirname, isAbsolute, join, normalize, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { existsSync, statSync } from 'node:fs';
+import { appendFileSync, existsSync, statSync } from 'node:fs';
 import { app, BrowserWindow, dialog, ipcMain, MessageChannelMain, Notification, shell, utilityProcess, type UtilityProcess } from 'electron';
+import { autoUpdater } from 'electron-updater';
 import { z } from 'zod';
 import { browserCommandSchema, captureRequestSchema, formatBytes, websiteJobSchema, pdfSettingsSchema, type MainBridgeResponse } from '@archa/protocol';
 import { BrowserManager } from './browser';
@@ -13,6 +14,7 @@ import { exportPdf, PdfCancelled } from './pdf';
 import { embedShotArgs, saveEmbedShot } from './embed-shot';
 import { segment, segmentArgs, stopMlHost } from './models';
 import { handleAssetProtocol, registerAssetScheme } from './assets-protocol';
+import { createUpdater } from './updater';
 
 registerAssetScheme();
 
@@ -32,6 +34,24 @@ function notify(title: string, body: string, onClick: () => void) {
   n.on('click', onClick);
   n.show();
 }
+
+/** Auto-update (blueprint APP_UI/ updates doc): GitHub Releases feed, quiet background checks, off in dev builds. */
+const updateLog = () => join(app.getPath('logs'), 'updater.log');
+const updater = createUpdater({
+  updater: autoUpdater,
+  currentVersion: app.getVersion(),
+  disabledReason: !app.isPackaged ? 'Updates are off in development builds.' : process.env.ARCHA_DISABLE_UPDATES === '1' ? 'Updates are turned off by ARCHA_DISABLE_UPDATES.' : undefined,
+  log: (message) => {
+    console.warn(`[updater] ${message}`);
+    try { appendFileSync(updateLog(), `${new Date().toISOString()} ${message}
+`); } catch { /* the log is best effort */ }
+  },
+  onReady: (version) => notify(`ArchaDev ${version} is ready`, 'Restart to update. It also installs when you quit.', () => {
+    const win = BrowserWindow.getFocusedWindow() ?? [...windows][0];
+    if (win) { if (win.isMinimized()) win.restore(); win.focus(); }
+  }),
+});
+updater.subscribe((s) => { for (const w of windows) if (!w.isDestroyed()) w.webContents.send('update:state', s); });
 
 function parseArgv(argv: string[], cwd: string): OpenIntent {
   const args = argv.slice(1);
@@ -252,6 +272,10 @@ if (!app.requestSingleInstanceLock()) {
   app.whenReady().then(() => {
     handleAssetProtocol();
     startCore();
+    ipcMain.handle('update:state', () => updater.state());
+    ipcMain.handle('update:check', async () => { await updater.check(true); return updater.state(); });
+    ipcMain.handle('update:install', () => updater.install());
+    updater.start();
     ipcMain.handle('window:context', (e) => ({ project: contexts.get(e.sender.id) ?? null }));
     ipcMain.handle('window:open-project', async (e, path: unknown) => {
       let folder = typeof path === 'string' && isAbsolute(path) ? path : null;

@@ -11,6 +11,7 @@ Each row: file → what it does → the blueprint docs that govern it. Links are
 | File | Does | Governed by |
 |---|---|---|
 | [`main/index.ts`](../../../apps/desktop/src/main/index.ts) | Windows (one per context: a project folder or public, `window:context`), argv → open intent (tolerates Chromium's reordered second-instance argv), single-instance lock, quit waits for the core host's flush, spawns the core host `utilityProcess` with a clean env (strips `CLAUDE_CONFIG_DIR`, `CODEX_HOME`, `ORCA_*`), relays core ↔ browser bridge, guards `<webview>` (embed nodes), dialogs | [ARCHITECTURE/01](../ARCHITECTURE/01-processes.md), [ARCHITECTURE/03](../ARCHITECTURE/03-startup-lifecycle.md), [ENTRY_POINTS/01](../ENTRY_POINTS/01-cli-single-instance.md), [BROWSER](../BROWSER.md) |
+| [`main/updater.ts`](../../../apps/desktop/src/main/updater.ts) | Auto-update state machine around `electron-updater` (injected): launch check after 30 s + every 4 h, quiet background errors, manual-check errors, install only when ready; wired in `main/index.ts` (`update:*` IPC, OS notification, `<logs>/updater.log`) | [APP_UI/06](../APP_UI/06-updates.md) |
 | [`main/browser.ts`](../../../apps/desktop/src/main/browser.ts) | `BrowserManager`: agent-driven browser tabs as `WebContentsView`s in their own session, driven over CDP; one tab per agent session; `source` (DOM, raw HTML, CSS, JS, network log) | [BROWSER](../BROWSER.md) |
 | [`main/capture.ts`](../../../apps/desktop/src/main/capture.ts), [`main/capture-page.ts`](../../../apps/desktop/src/main/capture-page.ts) | `capturePage`: hidden desktop + mobile windows in parallel, in-page measurement (sections, copy, tokens, layout tree), tiles → section PNGs, assets, cache per URL | [BROWSER/05](../BROWSER/05-capture.md) |
 | [`main/website.ts`](../../../apps/desktop/src/main/website.ts) | Website export writer: pictures shrunk / re-encoded, Google Fonts saved locally, files + .zip | [RENDERING/06](../RENDERING/06-website-export.md) |
@@ -34,6 +35,7 @@ Each row: file → what it does → the blueprint docs that govern it. Links are
 | File | Does | Governed by |
 |---|---|---|
 | [`preload/index.ts`](../../../apps/desktop/src/preload/index.ts) | Forwards the core `MessagePort` via `window.postMessage` (ports cannot cross `contextBridge`); browser-pane bounds + tab state bridge | [ARCHITECTURE/02](../ARCHITECTURE/02-protocol-ipc.md), [BROWSER](../BROWSER.md) |
+| [`desktop/electron-builder.yml`](../../../apps/desktop/electron-builder.yml) `publish`, [`scripts/publish-release.mjs`](../../../scripts/publish-release.mjs) | GitHub provider feed (`latest.yml`); `pnpm release:publish` uploads exe + blockmap + `latest.yml` | [APP_UI/06](../APP_UI/06-updates.md), [BEST_PRACTICE/03](../BEST_PRACTICE/03-git-changelog-release.md) |
 
 ---
 

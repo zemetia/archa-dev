@@ -16,6 +16,7 @@ import { ZoomBar } from './ui/ZoomBar';
 import { ContextToolbar } from './ui/toolbars/ContextToolbar';
 import { TextEffectsPanel } from './ui/TextEffectsPanel';
 import { cn } from './ui/controls';
+import { initUpdates } from './lib/updates';
 import { PdfJobsStack } from './ui/PdfJobsStack';
 import { SettingsDialog } from './ui/SettingsDialog';
 import { OrchestraView } from './ui/OrchestraView';
@@ -32,7 +33,7 @@ export function App() {
   const slidesView = useStore((s) => s.slidesView);
   useBrowserSync();
 
-  useEffect(() => { void init(); }, []);
+  useEffect(() => { void init(); initUpdates(); }, []);
   useEffect(() => {
     window.addEventListener('keydown', onKey);
     window.addEventListener('paste', onPaste);
