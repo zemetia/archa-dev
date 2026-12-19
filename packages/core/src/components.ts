@@ -278,7 +278,9 @@ export function syncInstanceOps(doc: ArchaDocument, instanceId: string, opts: Sy
 export function setPropsOps(doc: ArchaDocument, instanceId: string, values: Record<string, PropValue>): Op[] {
   const inst = doc.require(instanceId);
   const linked = instanceOf(inst);
-  if (!linked) throw new DocumentError('VALIDATION', `"${inst.name}" is not an instance`);
+  // On a main the values become its defaults: its own prop layers change, as on any instance placed after.
+  if (!linked && componentMeta(inst)) return mainPropOps(inst, values);
+  if (!linked) throw new DocumentError('VALIDATION', `"${inst.name}" is not an instance — set a layer directly with update(layer, { text } or { visible })`);
   const main = doc.require(linked);
   const m = componentMeta(main);
   if (!m) throw new DocumentError('VALIDATION', `"${main.name}" is no longer a component`);
@@ -300,6 +302,14 @@ export function setPropsOps(doc: ArchaDocument, instanceId: string, values: Reco
     target = hit;
   }
   return syncInstanceOps(doc, instanceId, { mainId: target.id, props });
+}
+
+function mainPropOps(main: Node, values: Record<string, PropValue>): Op[] {
+  const props = componentMeta(main)!.props;
+  for (const k of Object.keys(values)) {
+    if (!(k in props)) throw new DocumentError('VALIDATION', `"${main.name}" has no prop "${k}"${Object.keys(props).length ? ` — props: ${Object.keys(props).join(', ')}` : ' — give it props with makeComponent(frame, description, { props })'}`);
+  }
+  return [...propPatches(main, values)].map(([id, patch]) => ({ op: 'update', id, patch }) as Op);
 }
 
 export function detachOps(doc: ArchaDocument, instanceId: string): Op[] {

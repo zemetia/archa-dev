@@ -1,7 +1,7 @@
 import { spawn } from 'node:child_process';
 import { existsSync, } from 'node:fs';
 import { delimiter, dirname, join } from 'node:path';
-import { agyToolList, CORE_GUIDES, DESIGNER_PROMPT, EXECUTE_API_DOC, GUIDE_INDEX, PHASES, TOOL_NAMES, toolSummary, type Effort, type ModelOption, type Phase } from '@archa/protocol';
+import { agyToolList, CORE_GUIDES, DESIGNER_PROMPT, EXECUTE_API_DOC, GUIDE_INDEX, phaseLabel, planSteps, TOOL_NAMES, toolSummary, type Effort, type ModelOption, type Phase } from '@archa/protocol';
 import { agyErrorHint } from './agy-tool-schemas';
 import { hostToolPaths, anyObject, readJson as readJsonFile } from '@archa/protocol/node';
 
@@ -364,12 +364,13 @@ function toolEvent(name: string, input: unknown, callId?: string): AgentEvent {
 export function stepMeta(i: Record<string, unknown>): StepMeta | undefined {
   const m: StepMeta = {};
   if (typeof i.why === 'string' && i.why.trim()) m.why = i.why.replace(/\s+/g, ' ').trim().slice(0, 160);
-  if (typeof i.phase === 'string' && (PHASES as readonly string[]).includes(i.phase)) m.phase = i.phase as Phase;
-  if (typeof i.step === 'number' && Number.isInteger(i.step) && i.step >= 1 && i.step <= 8) m.step = i.step;
-  // Some models send the array as a JSON string.
-  let steps = i.steps;
-  if (typeof steps === 'string') { try { steps = JSON.parse(steps); } catch { steps = undefined; } }
-  if (Array.isArray(steps) && steps.length && steps.every((x) => typeof x === 'string')) m.plan = (steps as string[]).slice(0, 8).map((x) => x.slice(0, 120));
+  const phase = phaseLabel(i.phase);
+  if (phase) m.phase = phase;
+  const step = typeof i.step === 'string' ? Number(i.step.trim()) : i.step;
+  if (typeof step === 'number' && Number.isInteger(step) && step >= 1 && step <= 8) m.step = step;
+  // Some models send the array as a JSON string, or items as { title, status }.
+  const plan = planSteps(i.steps);
+  if (plan.length) m.plan = plan;
   return Object.keys(m).length ? m : undefined;
 }
 
@@ -403,6 +404,18 @@ export function resultImages(content: unknown): Array<{ mime: string; data: stri
     .slice(0, 4).map((c) => ({ mime: c.source!.media_type!, data: c.source!.data! }));
 }
 
+/**
+ * The environment of a design run: ours, minus the variables of a host IDE that launched the app
+ * (Orca's ORCA_*). agy runs every hook in the person's global hooks.json; with those variables set,
+ * the IDE's status hooks report each tool call to the IDE's pane — seconds per call, and a failing
+ * hook blocks the call itself. A design run is not that pane's agent.
+ */
+export function runEnv(env: NodeJS.ProcessEnv = process.env): NodeJS.ProcessEnv {
+  const out: NodeJS.ProcessEnv = {};
+  for (const [k, v] of Object.entries(env)) if (!/^ORCA_/i.test(k)) out[k] = v;
+  return out;
+}
+
 /* -------------------------------- adapters -------------------------------- */
 
 const toml = (v: unknown) => JSON.stringify(v); // JSON strings/arrays are valid TOML values
@@ -411,8 +424,10 @@ const toml = (v: unknown) => JSON.stringify(v); // JSON strings/arrays are valid
  * agy does not put MCP tool descriptions in the model's context: it reads them from schema files,
  * which costs minutes of shell/file probing per run. Hand it the tools and the execute API up front.
  */
-export function agyToolsNote(): string {
-  const mediaHint = 'capture reads a whole web page you design from (HTML, CSS, exact copy, section screenshots), browser drives a live page (click, type, scroll, screenshot, source), place_image puts photos in, generate_image makes a new picture from a prompt — never a shell, Python or file tools.';
+export function agyToolsNote(research = true): string {
+  const mediaHint = research
+    ? 'capture reads a whole web page you design from (HTML, CSS, exact copy, section screenshots), browser drives a live page (click, type, scroll, screenshot, source), place_image puts photos in, generate_image makes a new picture from a prompt — never a shell, Python or file tools (read_file only to view a screenshot PNG a reply names): every tool and its parameters are listed here.'
+    : 'stock photos go into the build call with execute image(url, parent, { width, height }) (or place_image) — never a shell, Python, web browser, or file tools (read_file only to view a screenshot PNG a reply names): every tool and its parameters are listed here.';
   return `Tools: use ONLY the "archadev" MCP server (call_mcp_tool, ServerName "archadev"): ${agyToolList()}. Every document tool also takes doc (id, .archa path or name). The canvas state is at the end of this message, so start designing right away; ${mediaHint}
 
 execute tool documentation:
@@ -490,8 +505,8 @@ export const ADAPTERS: Adapter[] = [
       if (r.code !== 0) throw new Error(`Could not register the ArchaDev MCP server with agy: ${r.out.trim().slice(0, 300)}`);
       agyRegistered = key;
     },
-    build: ({ prompt, model, sessionId }) => {
-      const note = agyToolsNote();
+    build: ({ prompt, model, sessionId, research }) => {
+      const note = agyToolsNote(!!research);
       return {
         args: [
           '--dangerously-skip-permissions', '--disable-slash-commands', '--output-format', 'stream-json', '--print-timeout', '30m',
@@ -509,12 +524,13 @@ export const ADAPTERS: Adapter[] = [
         ...(sessionId ? ['--conversation', sessionId] : []),
         '-p=',
       ],
-      message: (text, { first, resumed }) => {
+      message: (text, { first, resumed, research }) => {
         if (first) {
-          const note = agyToolsNote();
+          const note = agyToolsNote(!!research);
           return JSON.stringify({ event: 'user', message: { content: `${resumed ? note : `${DESIGNER_PROMPT}\n\n${CORE_GUIDES}\n\n${note}`}\n\n---\n${text}` } });
         }
-        return JSON.stringify({ event: 'user', message: { content: text } });
+        const researchNote = research ? 'Research requested — you may also use browser { action, … } (search, open, screenshot, images, download) for this request.\n\n' : '';
+        return JSON.stringify({ event: 'user', message: { content: `${researchNote}${text}` } });
       },
     },
     parser: agyParser,

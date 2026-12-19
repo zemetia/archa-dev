@@ -4,6 +4,10 @@ All notable changes to this project are documented in this file, following [Keep
 
 ## [Unreleased]
 
+### Agents
+- **Faster agent turns (especially Antigravity):** skips redundant pre-build skill reads when a pre-loaded design guide covers the rules, accepts flexible `step`/`phase`/`steps` inputs without rejecting calls, strips host IDE hook env vars (`ORCA_*`) from design runs, enforces the non-research browser gate in the core for all agents, keeps Check to a single look at the auto-screenshot with any fix sent alongside `done`, and opens Antigravity turns with a standalone `say` line.
+- **Immediate turn status:** the chat panel shows `Starting · <task size>…` with a live timer as soon as a turn begins, before the first model event arrives.
+- **Better clipping & icon fallbacks:** `lint()` now catches floating `frame` layers clipped by a stage backdrop (even with `absolute: true`), `setProps` works on component mains, and `icon()` without a set prefix falls back cleanly to brand sets.
 ### App
 - **Automatic updates.** ArchaDev checks GitHub Releases a short while after launch and every few hours, and downloads a new version in the background (only the changed parts). A card in the bottom-right corner shows "ArchaDev 1.10.0 available · Downloading 42%", then "Ready to install" with **Restart & update** or **Later**; Later installs it when you quit. You also get a system notification when it is ready. It never restarts on its own: every open window is checked first: unsaved documents are saved and running agents are waited for, with the windows named, a window that stops responding counts as blocked unless you choose Restart anyway (an update is also not installed on quit over unsaved work or a running agent). Settings → About shows the version, a **Check for updates** button with clear states and the release notes. Off in development builds; network and rate-limit errors stay quiet unless you press the button. Versions before this one do not update themselves, so install the first updating release by hand once.
 

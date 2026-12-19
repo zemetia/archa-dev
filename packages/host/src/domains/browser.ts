@@ -16,10 +16,15 @@ const fileName = (p: string) => p.split(/[\\/]/).pop() ?? p;
 
 const noBrowser: BrowserBridge = () => Promise.reject(new Error('The browser needs the ArchaDev app (no main process in headless mode).'));
 
-export function browserRoutes(ctx: HostContext, executor: (conn: Connection) => AgentExecutor, bridge: BrowserBridge = noBrowser): Routes {
+/** Whether a chat run may use the browser this turn (no run = a terminal agent: always). */
+export type BrowserGate = (runId: string) => boolean;
+
+export function browserRoutes(ctx: HostContext, executor: (conn: Connection) => AgentExecutor, bridge: BrowserBridge = noBrowser, allowed: BrowserGate = () => true): Routes {
   const projectOf = (docId?: string) => ctx.projectOf(ctx.findSession(docId)?.id ?? null);
   return {
     'agent.browser': async ({ docId, ...cmd }, conn) => {
+      // Plan REASONING_AGENT → Speed: no web research before Build unless the person asked for it.
+      if (conn.client.runId && !allowed(conn.client.runId)) throw new DocumentError('VALIDATION', 'The browser is off for this request: the person did not ask for research or name a site. Design from the request and the canvas; photos go in with image() or place_image.');
       // The window that holds the agent's document owns the browser it drives (never another window's).
       const { text, png } = await bridge(cmd, conn.author.name ?? conn.author.id, projectOf(docId));
       const detail = (cmd.url ?? cmd.query ?? cmd.ref ?? cmd.selector ?? cmd.key ?? (cmd.text !== undefined ? `"${cmd.text.slice(0, 40)}"` : '')).slice(0, 120);

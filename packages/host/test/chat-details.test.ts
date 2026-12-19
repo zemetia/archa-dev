@@ -100,7 +100,7 @@ describe('chat tool rows', () => {
     expect(lastPrompt).not.toContain('## /path');
     // A CLI without a Skill tool is told which skills are on and to read them with read_skill.
     expect(lastPrompt).toContain('Skills you can use');
-    expect(lastPrompt).toContain('call read_skill { name } first');
+    expect(lastPrompt).toContain('read it with read_skill { name }');
     expect(lastPrompt).toContain('- brand-voice: Our tone of voice\n');
     // The message itself is shown as typed.
     expect(ws.chat.list(docId).find((m) => m.role === 'user')!.text).toBe('a hero for a bakery /brand-voice, see /landing. Not a skill: /nope or a/path');

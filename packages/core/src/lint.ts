@@ -34,10 +34,17 @@ function check(doc: ArchaDocument, n: Node, issues: Issue[]) {
     push(issues, n, 'layout/fill-no-parent', 'fill sizing has no effect: parent has no auto-layout', 'set parent layout to row/column or use fixed sizing');
   }
 
-  if (parent?.type === 'frame' && parent.clip && !n.absolute) {
-    const overflowX = n.x < -0.5 || n.x + n.width > parent.width + 0.5;
-    const overflowY = n.y < -0.5 || n.y + n.height > parent.height + 0.5;
-    if (overflowX || overflowY) push(issues, n, 'layout/clipped', `clipped by "${parent.name}" (${overflowX ? 'horizontally' : 'vertically'})`, 'resize the parent, use hug sizing, or move the node inside; if the crop is intended (a bleed off the edge), set absolute: true');
+  // Intentional bleeds (text, shapes, images, SVG groups) set absolute: true; a floating UI frame is never meant to be sliced by a clipping backdrop.
+  if (!(n.absolute && n.type !== 'frame')) {
+    const clipper = clippingAncestor(doc, n, parent);
+    if (clipper) {
+      const { overflowX, overflowY } = clipper;
+      const axis = overflowX && overflowY ? 'horizontally and vertically' : overflowX ? 'horizontally' : 'vertically';
+      const remedy = n.absolute && n.type === 'frame'
+        ? `move "${n.name}" inside "${clipper.frame.name}", or set clip: false on "${clipper.frame.name}" so the floating frame is not cropped`
+        : 'resize the parent, use hug sizing, or move the node inside; if the crop is intended (a bleed off the edge), set absolute: true';
+      push(issues, n, 'layout/clipped', `clipped by "${clipper.frame.name}" (${axis})`, remedy);
+    }
   }
 
   const ink = n.type === 'text' && n.fills[0] ? paintColor(n.fills[0]) : null;
@@ -96,4 +103,27 @@ function backdrop(doc: ArchaDocument, n: Node, parent: Node): { color: Color; na
   }
   const f = solid(parent);
   return f ? { color: f.color, name: parent.name } : null;
+}
+
+/** First ancestor frame with `clip: true` that cuts `n`, walking through unclipped containers. */
+function clippingAncestor(doc: ArchaDocument, n: Node, parent: Node | undefined): { frame: Node; overflowX: boolean; overflowY: boolean } | null {
+  if (!parent || parent.type === 'page') return null;
+  // Fast exact check against immediate parent when it clips directly.
+  if (parent.type === 'frame' && parent.clip) {
+    const overflowX = n.x < -0.5 || n.x + n.width > parent.width + 0.5;
+    const overflowY = n.y < -0.5 || n.y + n.height > parent.height + 0.5;
+    return overflowX || overflowY ? { frame: parent, overflowX, overflowY } : null;
+  }
+  if (n.rotation !== 0) return null;
+  const nb = doc.worldBounds(n.id);
+  for (let anc: Node | undefined = parent; anc && anc.type !== 'page'; anc = anc.parentId ? doc.get(anc.parentId) : undefined) {
+    if (anc.rotation !== 0 || (anc.absolute && anc.type !== 'frame')) return null;
+    if (anc.type === 'frame' && anc.clip) {
+      const ab = doc.worldBounds(anc.id);
+      const overflowX = nb.x < ab.x - 0.5 || nb.x + nb.width > ab.x + ab.width + 0.5;
+      const overflowY = nb.y < ab.y - 0.5 || nb.y + nb.height > ab.y + ab.height + 0.5;
+      return overflowX || overflowY ? { frame: anc, overflowX, overflowY } : null;
+    }
+  }
+  return null;
 }
