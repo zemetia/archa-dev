@@ -1,6 +1,6 @@
 # ArchaDev (Tauri)
 
-Foundation for migrating **ArchaDev**, a local-first, agent-first design tool, from Electron to **Tauri 2 + Rust**.
+Foundation for **ArchaDev v2** (starts at version `2.0.0`): the migration of ArchaDev, a local-first, agent-first design tool, from Electron (v1.x) to **Tauri 2 + Rust**.
 This is a scaffold: the workspace, crate stubs, shell, UI skeleton, docs and CI are in place; features are ported
 module by module (see the plan below). The Electron app in [`zemetia/archa-dev`](https://github.com/zemetia/archa-dev) stays primary until parity.
 

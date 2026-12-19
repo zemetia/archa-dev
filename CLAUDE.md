@@ -1,6 +1,6 @@
 # ArchaDev (Tauri / Rust)
 
-Local-first, agent-first design tool. This repo is the **Tauri 2 + Rust migration** of the Electron app in
+Local-first, agent-first design tool. This repo is **ArchaDev v2** (version starts at `2.0.0`; the Electron app is v1.x), the **Tauri 2 + Rust migration** of the Electron app in
 `zemetia/archa-dev` (this is the orphan branch `feat/tauri-migration`). Scaffolding stage: crates are small compiling
 stubs; no feature is ported yet. Read [docs/blueprint/03-migration-phases.md](docs/blueprint/03-migration-phases.md) first.
 
@@ -78,3 +78,8 @@ TypeScript
 | The existing Electron app (source of truth for current behaviour)        | repo `zemetia/archa-dev` (`docs/blueprint`, `docs/knowledge`) |
 
 Owner preferences: concise answers, plans with checkable "done when", production-grade structure, no features nobody asked for (propose instead). Writes in Indonesian or English; answer in the language of the request.
+
+## Versioning
+
+ArchaDev v2 starts at **2.0.0**. Single source of truth: `[workspace.package] version` in the root `Cargo.toml`
+(`tauri.conf.json` has no `version`, so Tauri uses the shell crate's). The `package.json` files mirror it; bump them together.

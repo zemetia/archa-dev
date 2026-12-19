@@ -3,7 +3,7 @@
 Tool-neutral entry point for coding agents. Details and rationale: [CLAUDE.md](CLAUDE.md) (Claude Code) and
 [GEMINI.md](GEMINI.md) (Gemini / Antigravity). Keep all three consistent.
 
-- **What:** ArchaDev, local-first agent-first design tool; this repo is the Tauri 2 + Rust migration (`feat/tauri-migration`).
+- **What:** ArchaDev v2 (starts at `2.0.0`; Electron app is v1.x), local-first agent-first design tool; this repo is the Tauri 2 + Rust migration (`feat/tauri-migration`).
 - **No `src-tauri`:** shell = `apps/desktop/`, UI = `apps/desktop/ui/` (deliberate).
 - **Layers:** UI (React, features) -> `@archa/platform` adapter -> Tauri shell (thin commands) -> `archa-api` -> `crates/common/*`.
 - **Rules:** only `apps/desktop` and `crates/tauri/*` use `tauri`; desktop/CLI/MCP go through `archa-api`; UI uses `getPlatform()` only; TS types come from `packages/bindings`; every ported module needs parity tests.

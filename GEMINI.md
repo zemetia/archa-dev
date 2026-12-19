@@ -4,7 +4,7 @@ Same project rules as `CLAUDE.md` and `AGENTS.md`; keep the three files consiste
 
 ## Project
 
-Local-first, agent-first design tool. This repo is the **Tauri 2 + Rust migration** of the Electron app in
+Local-first, agent-first design tool. This repo is **ArchaDev v2** (version starts at `2.0.0`; the Electron app is v1.x), the **Tauri 2 + Rust migration** of the Electron app in
 `zemetia/archa-dev` (orphan branch `feat/tauri-migration`). Scaffold stage: crates are compiling stubs, nothing is ported yet.
 Start with [docs/blueprint/03-migration-phases.md](docs/blueprint/03-migration-phases.md).
 
@@ -61,3 +61,8 @@ outside the repo through an environment variable only (never commit a path). Use
 - Do not edit generated files, `deny.toml` or the boundary script to make a check pass; fix the code.
 - Conventions: Rust edition 2024, rustfmt, clippy pedantic `-D warnings`, `thiserror` errors. TypeScript strict, Biome (single quotes, semicolons), no `any`, Tailwind tokens from `@archa/config`.
 - Docs live in `docs/` (knowledge = what/why, blueprint = how, adr = decisions). Change a rule only through an ADR.
+
+## Versioning
+
+ArchaDev v2 starts at **2.0.0**. Single source of truth: `[workspace.package] version` in the root `Cargo.toml`
+(`tauri.conf.json` has no `version`, so Tauri uses the shell crate's). The `package.json` files mirror it; bump them together.

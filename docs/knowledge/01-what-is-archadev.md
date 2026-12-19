@@ -5,7 +5,7 @@ ArchaDev is a **local-first design tool** in the spirit of pen.dev and Figma, bu
 person watches the canvas change live.
 
 - Owner: Zemetia (GitHub `zemetia`). The current app lives in `zemetia/archa-dev` (Electron, TypeScript, pnpm monorepo).
-- This repo (`feat/tauri-migration`, an orphan branch of `zemetia/archa-dev`) is the **Tauri 2 + Rust rewrite foundation**.
+- This repo (`feat/tauri-migration`, an orphan branch of `zemetia/archa-dev`) is the **Tauri 2 + Rust rewrite foundation**, i.e. **ArchaDev v2**: it starts at version `2.0.0` (the Electron app is v1.x, currently 1.9.0).
   It is a fresh codebase with its own history; nothing is ported yet.
 - Why migrate: smaller installer and memory, Rust for the heavy modules (PDF, imaging, AI), no bundled Chromium.
   See [ADR-0001](../adr/0001-adopt-tauri-2-gradual-migration.md).
