@@ -101,6 +101,7 @@ Plane 1 is calm; only the one plane-2 element is clearly lifted.
 
 The hero visual is the thing itself: a small, believable product screen with real numbers, a real
 photo, or a diagram of the actual service. Never an icon, a blob or an empty grey rectangle.
+Need a generated picture (hero art, texture, product shot)? `generate_image` with `fillOf`, once, after the layout is built; see the `design-images` skill, no need to read it before building.
 Compose it as a stage:
 
 ```html

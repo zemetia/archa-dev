@@ -38,6 +38,7 @@ Eight packages exist today; dependency direction `schema ← protocol ← core �
 | [`website.ts`](../../../packages/protocol/src/website.ts) | Website export settings, source, job + progress types | [RENDERING/06](../RENDERING/06-website-export.md) |
 | [`update.ts`](../../../packages/protocol/src/update.ts) | `updateStateSchema` / `UpdateState` pushed main → renderer | [APP_UI/06](../APP_UI/06-updates.md) |
 | [`gemini-schema.ts`](../../../packages/protocol/src/gemini-schema.ts) | `sanitizeGeminiSchema` (JSON Schema → Gemini's function-declaration subset) and `geminiSchemaIssues` (what Gemini would refuse, in Gemini's path spelling) | [AGENT_BRIDGE/02](../AGENT_BRIDGE/02-roster-profiles.md), [MCP/01](../MCP/01-transports-tools.md) |
+| [`providers.ts`](../../../packages/protocol/src/providers.ts) | Model API types: capabilities, `ProvidersOverview`, `ModelInfo`, zod params for `providers.*` / `ai.*`, `generate_image` input + tool doc (keys never cross) | [AI_PROVIDERS/02](../AI_PROVIDERS/02-settings-keys.md) |
 | [`settings.ts`](../../../packages/protocol/src/settings.ts) | Skills and MCP-server types (secrets never cross — only keys) | [AGENT_BRIDGE/05](../AGENT_BRIDGE/05-skills-mcp.md) |
 
 ## `@archa/core` — `packages/core/src/` (no Electron, React or DOM)
@@ -54,6 +55,7 @@ Eight packages exist today; dependency direction `schema ← protocol ← core �
 | [`text.ts`](../../../packages/core/src/text.ts) | `displayParagraphs` (case + list markers; curve = one line), `applyCase`, `curveAngle`, `curveBox`, rich text `styledParagraphs` / `remapSpans` — shared by layout, renderer and exporters |
 | [`bindings.ts`](../../../packages/core/src/bindings.ts) | Token bindings: `resolveBindings`, `brokenBindings`, `boundTo`, `bindTokens` (`"$name"` values → bindings), `findVariable`; used by `apply.ts` | [DESIGN_SYSTEM/01](../DESIGN_SYSTEM/01-variables-themes.md) | [DOCUMENT_MODEL/01](../DOCUMENT_MODEL/01-nodes-properties.md) |
 | [`layers.ts`](../../../packages/core/src/layers.ts) | Layers panel order (paint order vs flow order) and drag & drop → `move` ops | [RENDERING/02](../RENDERING/02-layers-hit-testing.md) |
+| [`chromakey.ts`](../../../packages/core/src/chromakey.ts) | Chroma key on RGBA bytes: border-sampled / named key colour, Cb/Cr alpha, feather, despill, stats + issues | [RENDERING/07](../RENDERING/07-chroma-key.md) |
 | [`groups.ts`](../../../packages/core/src/groups.ts) | Group / ungroup ops (top-most parent rule, z-slot, folding transform / opacity / lock), `canUngroup`, `emptiedGroups` | [DOCUMENT_MODEL/01](../DOCUMENT_MODEL/01-nodes-properties.md) |
 | [`fit.ts`](../../../packages/core/src/fit.ts) | Group bounds = union of children, run by `applyOps` with recorded inverses | [DOCUMENT_MODEL/01](../DOCUMENT_MODEL/01-nodes-properties.md), [DOCUMENT_MODEL/02](../DOCUMENT_MODEL/02-ops-transactions-undo.md) |
 | [`transform.ts`](../../../packages/core/src/transform.ts) | Page matrices (rotation + translation), `placementIn` to reparent without moving | [DOCUMENT_MODEL/01](../DOCUMENT_MODEL/01-nodes-properties.md) |

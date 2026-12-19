@@ -1,9 +1,10 @@
 import { useEffect, type ReactNode } from 'react';
-import { Blocks, Bot, Brain, Info, Lock, Plug, Settings2, Sparkles, TerminalSquare, X } from 'lucide-react';
-import { loadAccounts, loadMcpServers, loadSkills, useStore, type SettingsPage } from '../lib/store';
+import { Blocks, Bot, Brain, Cpu, Info, Lock, Plug, Settings2, Sparkles, TerminalSquare, X } from 'lucide-react';
+import { loadAccounts, loadMcpServers, loadProviders, loadSkills, useStore, type SettingsPage } from '../lib/store';
 import { cn } from './controls';
 import { BrandMark } from './settings/Logo';
 import { ProvidersPage } from './settings/ProvidersPage';
+import { ModelsPage } from './settings/ModelsPage';
 import { SkillsPage } from './settings/SkillsPage';
 import { McpPage } from './settings/McpPage';
 import { MemoryPage } from './settings/MemoryPage';
@@ -15,7 +16,7 @@ import { GeneralPage } from './settings/GeneralPage';
  * Pages live in ./settings; each reads its own slice of the store and talks to the core host itself.
  */
 
-type Badges = Pick<ReturnType<typeof useStore.getState>, 'accounts' | 'skills' | 'mcpServers'>;
+type Badges = Pick<ReturnType<typeof useStore.getState>, 'accounts' | 'skills' | 'mcpServers' | 'providers'>;
 type NavItem = { id: SettingsPage; label: string; icon: ReactNode; soon?: boolean; badge?: (s: Badges) => ReactNode };
 
 const NAV: Array<{ group: string; items: NavItem[] }> = [
@@ -29,6 +30,10 @@ const NAV: Array<{ group: string; items: NavItem[] }> = [
           const ready = s.accounts.clis.filter((c) => c.bin && (c.host.signedIn || s.accounts!.accounts.some((a) => a.agent === c.id && a.signedIn && a.enabled))).length;
           return <Count tone={ready ? 'ok' : 'warn'}>{ready}/{s.accounts.clis.length}</Count>;
         },
+      },
+      {
+        id: 'models', label: 'Model APIs', icon: <Cpu size={15} />,
+        badge: (s) => (s.providers ? <Count tone={Object.values(s.providers.settings).some((c) => c.provider && c.model) ? 'ok' : undefined}>{Object.values(s.providers.settings).filter((c) => c.provider && c.model).length || null}</Count> : null),
       },
       { id: 'skills', label: 'Skills', icon: <Sparkles size={15} />, badge: (s) => (s.skills ? <Count>{s.skills.skills.filter((k) => k.source === 'archadev' && k.enabled).length || null}</Count> : null) },
       { id: 'memory', label: 'Memory', icon: <Brain size={15} /> },
@@ -52,13 +57,15 @@ export function SettingsDialog() {
   const accounts = useStore((s) => s.accounts);
   const skills = useStore((s) => s.skills);
   const mcpServers = useStore((s) => s.mcpServers);
-  const state: Badges = { accounts, skills, mcpServers };
+  const providers = useStore((s) => s.providers);
+  const state: Badges = { accounts, skills, mcpServers, providers };
 
   useEffect(() => {
     if (!open) return;
     void loadAccounts();
     void loadSkills();
     void loadMcpServers();
+    void loadProviders();
     const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') close(); };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
@@ -90,7 +97,7 @@ export function SettingsDialog() {
           <div className="flex-1" />
           <div className="flex gap-2 rounded-lg bg-panel-2/60 p-2.5 text-[11px] leading-relaxed text-fg-subtle">
             <Lock size={12} className="mt-0.5 shrink-0" />
-            <span>Logins, skills and MCP secrets stay on this computer and are never written to a project or a log.</span>
+            <span>Logins, API keys, skills and MCP secrets stay on this computer and are never written to a project or a log.</span>
           </div>
         </nav>
 
@@ -98,6 +105,7 @@ export function SettingsDialog() {
           <button onClick={close} title="Close (Esc)" className="absolute right-4 top-4 z-10 flex h-8 w-8 items-center justify-center rounded-lg text-fg-muted hover:bg-panel-3 hover:text-fg"><X size={16} /></button>
           <div key={page} className="min-h-0 flex-1 overflow-y-auto px-8 pb-8 pt-6 pr-14">
             {page === 'providers' && <ProvidersPage />}
+            {page === 'models' && <ModelsPage />}
             {page === 'skills' && <SkillsPage />}
             {page === 'memory' && <MemoryPage />}
             {page === 'mcp' && <McpPage />}

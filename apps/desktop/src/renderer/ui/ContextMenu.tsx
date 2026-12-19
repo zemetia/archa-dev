@@ -7,6 +7,7 @@ import {
 import { canUngroup } from '@archa/core';
 import { cn } from './controls';
 import { canRemoveBackground, removeBackground } from '../lib/removeBackground';
+import { canKeyColor, removeColorBackground } from '../lib/chromaKey';
 
 /*
  * Canvas right-click menu (blueprint APP_UI/01 → Context menu). The canvas sets `contextMenu` after
@@ -87,7 +88,8 @@ function Menu({ x, y, world }: { x: number; y: number; world: { x: number; y: nu
       paste,
       { kind: 'item', label: 'Duplicate', keys: 'Ctrl+D', run: duplicate },
       ...(ids.length === 1 && doc.get(ids[0]!)?.type === 'image'
-        ? [SEP, { kind: 'item', label: 'Remove background', run: () => removeBackground(ids[0]!), disabled: !canRemoveBackground(ids[0]) } as const] : []),
+        ? [SEP, { kind: 'item', label: 'Remove background', run: () => removeBackground(ids[0]!), disabled: !canRemoveBackground(ids[0]) } as const,
+          { kind: 'item', label: 'Remove colour background', run: () => removeColorBackground(ids[0]!), disabled: !canKeyColor(ids[0]) } as const] : []),
       SEP,
       { kind: 'item', label: 'Bring to front', keys: 'Ctrl+]', run: () => arrange('front') },
       { kind: 'item', label: 'Send to back', keys: 'Ctrl+[', run: () => arrange('back') },

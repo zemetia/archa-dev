@@ -33,6 +33,7 @@ Local-first design tool in the spirit of pen.dev: a TypeScript **Electron app**,
 | CLI open, Explorer menu, file association | [docs/blueprint/ENTRY_POINTS.md](docs/blueprint/ENTRY_POINTS.md) |
 | **MCP server, `execute`, reply contract, skill** | [docs/blueprint/MCP.md](docs/blueprint/MCP.md) |
 | **Agent adapters, runs, review loop** | [docs/blueprint/AGENT_BRIDGE.md](docs/blueprint/AGENT_BRIDGE.md) |
+| **Model APIs (OpenRouter…): LLM, image generation, Decision AI** | [docs/blueprint/AI_PROVIDERS.md](docs/blueprint/AI_PROVIDERS.md) |
 | Variables, components, style profiles, code export | [docs/blueprint/DESIGN_SYSTEM.md](docs/blueprint/DESIGN_SYSTEM.md) |
 | App shell, UI components, state | [docs/blueprint/APP_UI.md](docs/blueprint/APP_UI.md) |
 | Plugins | [docs/blueprint/PLUGINS.md](docs/blueprint/PLUGINS.md) |

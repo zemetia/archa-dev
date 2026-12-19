@@ -31,6 +31,7 @@ Backlinks are generated: `node scripts/gen-backlinks.mjs` (run after any doc or 
 | [ENTRY_POINTS.md](./ENTRY_POINTS.md) | CLI open, Explorer/Finder menu, file association, single instance | How the app gets opened |
 | [MCP.md](./MCP.md) | MCP transports, tools, `execute` API, response contract, lint | Agent-facing tools |
 | [AGENT_BRIDGE.md](./AGENT_BRIDGE.md) | Agent adapters, roster, profiles, runs, steering, review loop | Launching or talking to agents |
+| [AI_PROVIDERS.md](./AI_PROVIDERS.md) | Model APIs: LLM / Image generator / Decision AI interfaces, registries, OpenRouter, keys, `generate_image` | Calling a model API directly; adding an aggregator |
 | [DESIGN_SYSTEM.md](./DESIGN_SYSTEM.md) | Variables, themes, components, libraries, style profiles, code export | Design-system features |
 | [APP_UI.md](./APP_UI.md) | App shell, panels, CVA components, Zustand, UI tokens | Renderer UI work |
 | [PLUGINS.md](./PLUGINS.md) | Manifest, capabilities, sandbox, permissions, distribution | Extensibility |

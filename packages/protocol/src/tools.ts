@@ -4,6 +4,7 @@ import { BROWSER_TOOL_DOC, browserInputShape, PLACE_IMAGE_DOC, placeImageInputSh
 import { GUIDE_INDEX } from './design-guides';
 import { CAPTURE_TOOL_DOC, captureInputShape, IMPORT_CAPTURE_DOC, importCaptureInputShape } from './capture';
 import type { MethodName } from './rpc';
+import { GENERATE_IMAGE_DOC, generateImageInputShape } from './providers';
 import { PHASES } from './reasoning';
 
 /* ----------------------------------------------------------------------------
@@ -231,15 +232,21 @@ ${GUIDE_INDEX}`,
   }),
   browser: tool({
     description: BROWSER_TOOL_DOC,
-    input: browserInputShape, rpc: 'agent.browser',
+    input: { ...browserInputShape, doc: docParam }, rpc: 'agent.browser',
     agy: 'browser { action, … } (the built-in web browser: search, open, screenshot, images, download)',
     summary: (i) => `browser · ${s(i.action)}${i.query ? ` "${s(i.query)}"` : i.url ? ` ${s(i.url).slice(0, 120)}` : i.ref ? ` ${s(i.ref)}` : ''}`,
   }),
   place_image: tool({
     description: PLACE_IMAGE_DOC,
     input: { ...placeImageInputShape, doc: docParam }, rpc: 'agent.placeImage',
-    agy: 'place_image { url | ref, parent? | fillOf?, x?, y?, width?, height?, fit? } (a real photo or logo onto the canvas; fillOf puts it into a frame\'s fills as a background)',
+    agy: 'place_image { url | ref, parent? | fillOf?, x?, y?, width?, height?, fit?, transparent?, keyColor? } (a real photo or logo onto the canvas; fillOf puts it into a frame\'s fills as a background)',
     summary: (i) => `place_image · ${s(i.name ?? (i.url ? s(i.url).slice(0, 120) : i.ref ?? i.selector ?? ''))}`,
+  }),
+  generate_image: tool({
+    description: GENERATE_IMAGE_DOC,
+    input: { ...generateImageInputShape, doc: docParam }, rpc: 'agent.generateImage',
+    agy: 'generate_image { prompt, aspectRatio?, parent? | fillOf?, x?, y?, width?, height?, transparent?, keyColor? } (a new AI-generated picture onto the canvas, from the image model chosen in Settings)',
+    summary: (i) => `generate_image · ${s(i.name ?? s(i.prompt).slice(0, 80))}`,
   }),
 };
 

@@ -146,11 +146,13 @@ const REPLIES: { [N in ToolName]?: Reply<N> } = {
     const r = await call('orchestra.tell', args);
     return text(r.queued ? 'Queued — it runs when the worker finishes its current turn.' : 'Sent.');
   },
-  browser: async (args, { call }) => {
-    const r = await call('agent.browser', args);
+  // `doc` decides whose browser it is: the window that holds that document (blueprint BROWSER → Sessions).
+  browser: async ({ doc, ...args }, { call, pick }) => {
+    const r = await call('agent.browser', { docId: pick(doc), ...args });
     return r.png ? [{ type: 'image', data: r.png, mimeType: 'image/png' }, { type: 'text', text: r.text }] : text(r.text);
   },
   place_image: async ({ doc, ...args }, { call, pick }) => formatExecute(await call('agent.placeImage', { docId: pick(doc), ...args })),
+  generate_image: async ({ doc, ...args }, { call, pick }) => formatExecute(await call('agent.generateImage', { docId: pick(doc), ...args })),
   // A web page read into files: the text, then each screenshot with its label.
   capture: async ({ doc, ...args }, { call, pick }) => {
     const r = await call('agent.capture', { docId: pick(doc), ...args });

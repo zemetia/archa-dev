@@ -106,7 +106,7 @@ Opened from the title bar gear, `Ctrl+,`, or "Accounts" under the chat composer.
 
 ---
 
-**Linked from:** [AGENT_BRIDGE/05](./05-skills-mcp.md) · [AGENT_BRIDGE/07](./07-memory.md) · [APP_UI/03](../APP_UI/03-state.md) · [MCP/01](../MCP/01-transports-tools.md)
+**Linked from:** [AGENT_BRIDGE/05](./05-skills-mcp.md) · [AGENT_BRIDGE/07](./07-memory.md) · [AI_PROVIDERS/02](../AI_PROVIDERS/02-settings-keys.md) · [APP_UI/03](../APP_UI/03-state.md) · [MCP/01](../MCP/01-transports-tools.md)
 
 **Code:** [`apps/desktop/src/renderer/ui/settings/ProvidersPage.tsx`](../../../apps/desktop/src/renderer/ui/settings/ProvidersPage.tsx) · [`packages/agents/src/accounts.ts`](../../../packages/agents/src/accounts.ts) · [`packages/agents/src/agent-adapters.ts`](../../../packages/agents/src/agent-adapters.ts) · [`packages/agents/src/agents.ts`](../../../packages/agents/src/agents.ts) · [`packages/agents/src/agy-tool-schemas.ts`](../../../packages/agents/src/agy-tool-schemas.ts) · [`packages/agents/src/keyring.ts`](../../../packages/agents/src/keyring.ts) · [`packages/agents/test/accounts.test.ts`](../../../packages/agents/test/accounts.test.ts) · [`packages/agents/test/agent-adapters.test.ts`](../../../packages/agents/test/agent-adapters.test.ts) · [`packages/agents/test/agy-tool-schemas.test.ts`](../../../packages/agents/test/agy-tool-schemas.test.ts) · [`packages/host/src/domains/settings.ts`](../../../packages/host/src/domains/settings.ts) · [`packages/protocol/src/gemini-schema.ts`](../../../packages/protocol/src/gemini-schema.ts) · [`packages/protocol/src/rpc.ts`](../../../packages/protocol/src/rpc.ts) · [`packages/protocol/test/gemini-schema.test.ts`](../../../packages/protocol/test/gemini-schema.test.ts)
 <!-- backlinks:end -->

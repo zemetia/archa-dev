@@ -4,6 +4,7 @@ import { browserCommandSchema, placeImageSchema, type BrowserReply } from './bro
 import { PHASES } from './reasoning';
 import { captureInputShape, importCaptureInputShape } from './capture';
 import type { WebsiteSource } from './website';
+import { decideParams, generateImageSchema, llmCompleteParams, providerParams, type DecideResult, type LlmCompleteResult, type ModelInfo, type ProviderTestResult, type ProvidersOverview } from './providers';
 import type { EstimateInput } from './pdf-export';
 import type { McpImportCandidate, McpServer, McpTestResult, MemoryEntry, Skill, SkillsOverview } from './settings';
 import type {
@@ -92,6 +93,7 @@ export const RPC = {
   'render.respond': m(z.object({
     requestId: z.string(), png: z.string().optional(), slices: z.array(z.string()).optional(), colors: z.array(z.string().nullable()).optional(),
     stats: z.custom<CompareStats>((v) => typeof v === 'object' && v !== null).optional(), error: z.string().optional(),
+    /** render.key: what happened (colour keyed, or why the model fallback ran) */ notes: z.array(z.string()).optional(),
   }), out<void>(), 'A window answers a render.request / render.reference / render.compare event'),
   'agents.list': m(none, out<AgentClient[]>(), 'Connected agent clients'),
   'activity.list': m(z.object({ docId: optDoc, limit: z.number().optional() }), out<ActivityEntry[]>(), 'Activity feed entries'),
@@ -111,13 +113,15 @@ export const RPC = {
   /** The agent finished its turn: its canvas cursor stops and fades (blueprint RENDERING/02, Agent presence). */
   'agent.done': m(z.object({ docId: optDoc, summary: z.string().optional() }), out<void>(), 'The agent finished its turn'),
   /** Drive the in-app browser (blueprint BROWSER). */
-  'agent.browser': m(browserCommandSchema, out<BrowserReply>(), 'Drive the in-app browser'),
+  'agent.browser': m(browserCommandSchema.extend({ docId: optDoc }), out<BrowserReply>(), 'Drive the in-app browser'),
   /** A web page read into files (blueprint BROWSER/05); text + inline screenshots for the agent. */
   'agent.capture': m(z.object({ docId: optDoc, ...captureInputShape }), out<{ text: string; images: Array<{ data: string; mime: 'image/png' | 'image/jpeg'; label: string }> }>(), 'Capture a web page: HTML, CSS, assets, copy, tokens, screenshots'),
   /** A captured page (or one section) as canvas layers, 1:1. */
   'agent.importCapture': m(z.object({ docId: optDoc, ...importCaptureInputShape }), out<ExecuteResult>(), 'Import a captured web page as canvas layers'),
   /** A picture from a URL, file or the browser page onto the canvas (blueprint BROWSER, "Images"). */
   'agent.placeImage': m(placeImageSchema, out<ExecuteResult>(), 'Place a picture on the canvas'),
+  /** A prompt → a picture from the Image generator chosen in Settings, placed like place_image (blueprint AI_PROVIDERS/03). */
+  'agent.generateImage': m(generateImageSchema, out<ExecuteResult>(), 'Generate a picture and place it on the canvas'),
   /** Orchestrate mode (blueprint AGENT_BRIDGE/06): a lead thread starts worker threads and collects their reports. */
   'orchestra.delegate': m(z.object({
     tasks: z.array(z.object({
@@ -215,6 +219,14 @@ export const RPC = {
   'mcp.delete': m(z.object({ id: z.string().min(1).max(64) }), out<void>(), 'Remove an external MCP server'),
   'mcp.test': m(z.object({ id: z.string().min(1).max(64) }), out<McpTestResult>(), 'Connect to a server and list its tools'),
   'mcp.importCandidates': m(none, out<McpImportCandidate[]>(), 'Servers found in other agents\' configs'),
+  // Model APIs: aggregators called directly, one slot per capability (blueprint AI_PROVIDERS)
+  'providers.overview': m(none, out<ProvidersOverview>(), 'Providers, whether each has a key, and the provider + model per capability'),
+  'providers.models': m(providerParams.models, out<{ models: ModelInfo[]; cached: boolean }>(), 'Models a provider offers for one capability'),
+  'providers.setKey': m(providerParams.setKey, out<ProvidersOverview>(), 'Store (or remove, key: null) a provider API key in the OS keychain'),
+  'providers.select': m(providerParams.select, out<ProvidersOverview>(), 'Choose the provider + model for a capability'),
+  'providers.test': m(providerParams.test, out<ProviderTestResult>(), 'Check a key (and a model) without spending credits'),
+  'ai.complete': m(llmCompleteParams, out<LlmCompleteResult>(), 'One completion from the LLM chosen in Settings'),
+  'ai.decide': m(decideParams, out<DecideResult>(), 'Pick one option with the Decision AI chosen in Settings'),
   'mcp.import': m(z.object({ source: z.enum(['claude', 'antigravity', 'cursor']), names: z.array(z.string().min(1).max(200)).min(1).max(100) }), out<McpServer[]>(), 'Import servers from another agent\'s config'),
 };
 

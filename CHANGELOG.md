@@ -10,6 +10,18 @@ All notable changes to this project are documented in this file, following [Keep
 ### Development
 - `pnpm dist` now writes `latest.yml` for the updater; `pnpm release:publish` uploads the installer, its `.blockmap` and `latest.yml` to the GitHub release.
 
+### Model APIs (OpenRouter)
+- **Settings → Model APIs**: add an OpenRouter API key (kept in the OS keychain — Windows Credential Manager, macOS Keychain or libsecret — never in a project, a settings file or a log), test it without spending credits, and choose a provider and model for each job: **LLM**, **Image generator** and **Decision AI**. The model lists come live from the provider, with prices. `OPENROUTER_API_KEY` works too when no key is saved.
+- **Agents can generate images**: a new `generate_image` MCP tool draws a picture with the chosen image model (for example Gemini 2.5 Flash Image on OpenRouter) and puts it on the canvas as an image layer, or as a frame background with `fillOf`. It can follow up to four reference pictures, picks the aspect ratio from the box size, and replies like `execute` with a screenshot.
+- **Open provider layer**: LLM, Image generator and Decision AI each have their own interface, registry and settings slot. Adding another aggregator is one adapter file plus one line in `builtinProviders()`; Settings, the RPC methods and the tools pick it up. Direct calls: RPC `ai.complete` and `ai.decide`. The Decision AI (a router / judge model) has its interface and slot ready; nothing in the app calls it yet.
+- **Built-in skill `design-images`**: teaches agents (Claude Code, Antigravity, Codex) when to generate a picture and when to place a real photo, icon or SVG, how to write an image prompt from the design's palette, which aspect ratio to use, how to edit with reference pictures, how to place the result, to generate once, and what to do when no key is set. Antigravity can use its own generator and place the file; the website, social and slides skills point to it.
+- **Transparent backgrounds (greenscreen)**: `generate_image` and `place_image` take `transparent: true` (plus `keyColor` green / magenta / blue / hex / auto, `keyTolerance`, `keyFeather`, `keyDespill`). The flat backdrop colour is keyed out with soft edges and despill before the picture lands on the canvas; when the edge is not a flat colour or the key leaves artefacts, the on-device Remove background model takes over. Antigravity's own generated files work through `place_image`. New right-click / Design panel action **Remove colour background** on image layers.
+- **Built-in skill `design-transparent`**: teaches agents when a picture needs transparency, which key colour to use (green by default, magenta or blue when the subject has green), the prompt wording for a clean backdrop (flat `#00FF00`, no shadows, gradients or spill, subject inside the frame), the one-step removal, the model fallback and how to check the result.
+- OpenRouter moved out of "More providers — coming soon" on the AI providers page.
+
+### Fixed
+- **Every window has its own browser.** An agent working in one window no longer opens the browser in another: each window (project) keeps its own tabs, and the agent's `browser` tool goes to the window that holds its document. The Browser panel in a window only shows and drives that window's tabs, and closing a window closes its tabs. Sign-ins are shared between windows and kept on disk (cookies, local storage, IndexedDB, cache), and are written out when a window closes or the app quits.
+
 ## [1.9.1] - 2026-12-05
 
 ### Slide editor and toolbars

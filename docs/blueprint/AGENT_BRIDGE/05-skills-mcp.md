@@ -13,6 +13,7 @@
 | Group | Page | File | Status |
 |---|---|---|---|
 | AI | AI providers | `ProvidersPage.tsx` — see [02](./02-roster-profiles.md) | Built |
+| AI | Model APIs | `ModelsPage.tsx` — provider keys, provider + model per capability → [AI_PROVIDERS/02](../AI_PROVIDERS/02-settings-keys.md) | Built |
 | AI | Skills | `SkillsPage.tsx` | Built |
 | AI | MCP servers | `McpPage.tsx` | Built |
 | Connections | Connect an agent | `OtherPages.tsx` — Listen-mode commands for Claude Code, Codex, agy / any MCP client | Built |
@@ -47,7 +48,7 @@ A skill is a folder with `SKILL.md` (frontmatter `name`, `description`, then Mar
 
 RPC: `skills.list | create | import | update | delete | read` (`list` and `read` take an optional `docId` for document skills); event `skills.changed`.
 
-Repo skills: `skills/design-*` (website, pdf, slides, flows) ship with the app as the `builtin` source (electron-builder `extraResources`) → [STRUCTURE/01](../STRUCTURE/01-root-apps.md). Settings → Skills shows them first, under "Built into ArchaDev".
+Repo skills: `skills/design-*` (website, pdf, slides, social, svg, flows, images, transparent) ship with the app as the `builtin` source (electron-builder `extraResources`) → [STRUCTURE/01](../STRUCTURE/01-root-apps.md). Settings → Skills shows them first, under "Built into ArchaDev".
 
 ---
 

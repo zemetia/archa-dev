@@ -75,7 +75,7 @@ Long calls: Claude runs get `MCP_TOOL_TIMEOUT` = 11 min; codex gets `mcp_servers
 
 ---
 
-**Linked from:** [APP_UI/01](../APP_UI/01-shell-tools-panels.md) · [MCP/01](../MCP/01-transports-tools.md)
+**Linked from:** [AI_PROVIDERS/04](../AI_PROVIDERS/04-decision-ai.md) · [APP_UI/01](../APP_UI/01-shell-tools-panels.md) · [MCP/01](../MCP/01-transports-tools.md)
 
 **Code:** [`apps/desktop/src/renderer/ui/ChatPanel.tsx`](../../../apps/desktop/src/renderer/ui/ChatPanel.tsx) · [`apps/desktop/src/renderer/ui/OrchestraView.tsx`](../../../apps/desktop/src/renderer/ui/OrchestraView.tsx) · [`packages/agents/src/agents.ts`](../../../packages/agents/src/agents.ts) · [`packages/host/src/domains/chat.ts`](../../../packages/host/src/domains/chat.ts) · [`packages/host/test/orchestra.test.ts`](../../../packages/host/test/orchestra.test.ts) · [`packages/mcp/src/server.ts`](../../../packages/mcp/src/server.ts) · [`packages/protocol/src/agent-docs.ts`](../../../packages/protocol/src/agent-docs.ts) · [`packages/protocol/src/rpc.ts`](../../../packages/protocol/src/rpc.ts) · [`packages/protocol/src/tools.ts`](../../../packages/protocol/src/tools.ts)
 <!-- backlinks:end -->
