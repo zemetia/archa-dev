@@ -1,0 +1,7 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "default",
+  "description": "Permissions for the main window. App commands (src/commands) are allowed by default; add plugin permissions here as plugins are added.",
+  "windows": ["main"],
+  "permissions": ["core:default"]
+}

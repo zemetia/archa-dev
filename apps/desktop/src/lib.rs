@@ -1,0 +1,33 @@
+//! ArchaDev desktop shell. Thin by rule: wires `archa-api` to windows, commands and events.
+
+// `#[tauri::command]` arguments (State, AppHandle, deserialised ids) must be taken by value.
+#![allow(clippy::needless_pass_by_value)]
+
+mod commands;
+mod events;
+mod setup;
+mod state;
+mod updater;
+mod windows;
+
+/// Starts the app.
+///
+/// # Panics
+/// Panics if Tauri fails to start (no recovery is possible).
+pub fn run() {
+    tracing_subscriber::fmt().init();
+    tauri::Builder::default()
+        .setup(setup::init)
+        .invoke_handler(tauri::generate_handler![
+            commands::documents::list_documents,
+            commands::documents::create_document,
+            commands::documents::get_document,
+            commands::documents::delete_document,
+            commands::export::export_document,
+            commands::agent::run_agent,
+            commands::browser::browser_status,
+            updater::check_for_updates,
+        ])
+        .run(tauri::generate_context!())
+        .expect("error while running ArchaDev");
+}
