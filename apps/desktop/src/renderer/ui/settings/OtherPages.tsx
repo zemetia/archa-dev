@@ -2,6 +2,8 @@ import type { ReactNode } from 'react';
 import { ArrowRight, FolderOpen, GitBranch, GitPullRequest, MessageSquare, Palette } from 'lucide-react';
 import { useStore } from '../../lib/store';
 import { Button } from '../controls';
+import { Markdown } from '../Markdown';
+import { checkForUpdates, requestInstall, useUpdates } from '../../lib/updates';
 import { BrandMark, BrandTile, type Brand } from './Logo';
 import { CodeLine, Notice, openFolder, PageHeader, SectionTitle, SoonChip } from './kit';
 
@@ -128,7 +130,8 @@ export function AboutPage() {
   return (
     <>
       <PageHeader title="About ArchaDev" description="A local-first design tool your coding agents can work in. Everything — documents, logins, skills, MCP servers — stays on this computer." />
-      <div className="divide-y divide-line rounded-xl border border-line bg-panel-2/30">
+      <UpdatesCard />
+      <div className="mt-4 divide-y divide-line rounded-xl border border-line bg-panel-2/30">
         {rows.map((r) => (
           <div key={r.label} className="flex items-center gap-4 px-4 py-3">
             <span className="w-32 shrink-0 text-[12px] text-fg-muted">{r.label}</span>
@@ -138,5 +141,42 @@ export function AboutPage() {
         ))}
       </div>
     </>
+  );
+}
+
+/** Settings → About → Updates: the state of the GitHub Releases updater and its release notes. */
+function UpdatesCard() {
+  const u = useUpdates((x) => x.state);
+  if (!u) return null;
+  const busy = u.status === 'checking' || u.status === 'downloading';
+  const checked = u.checkedAt ? ` · checked ${new Date(u.checkedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}` : '';
+  const line = {
+    disabled: u.reason ?? 'Updates are off.',
+    idle: 'Updates are checked automatically every few hours.',
+    checking: 'Checking for updates…',
+    'up-to-date': `You are on the latest version${checked}.`,
+    downloading: `ArchaDev ${u.version} found · Downloading ${u.percent ?? 0}%`,
+    ready: `ArchaDev ${u.version} is ready to install. It also installs when you quit.`,
+    error: u.error ?? 'Could not check for updates.',
+  }[u.status];
+  return (
+    <div className="rounded-xl border border-line bg-panel-2/30 p-4">
+      <div className="flex items-center gap-4">
+        <div className="min-w-0 flex-1">
+          <div className="text-[12.5px] font-medium">Version {u.currentVersion}</div>
+          <div role="status" className={u.status === 'error' ? 'mt-0.5 text-[11.5px] text-danger' : 'mt-0.5 text-[11.5px] text-fg-muted'}>{line}</div>
+        </div>
+        {u.status === 'ready'
+          ? <Button variant="primary" onClick={() => void requestInstall()}>Restart &amp; update</Button>
+          : <Button disabled={busy || u.status === 'disabled'} onClick={() => void checkForUpdates()}>{u.status === 'checking' ? 'Checking…' : 'Check for updates'}</Button>}
+      </div>
+      {u.status === 'downloading' && <div className="mt-3 h-1 overflow-hidden rounded-full bg-panel-3"><div className="h-full rounded-full bg-accent transition-[width]" style={{ width: `${u.percent ?? 0}%` }} /></div>}
+      {u.notes && (u.status === 'downloading' || u.status === 'ready') && (
+        <div className="mt-3 border-t border-line pt-3">
+          <div className="mb-1 text-[12px] font-medium text-fg-muted">What’s new in {u.version}</div>
+          <div className="max-h-56 select-text overflow-y-auto text-[12px]"><Markdown text={u.notes} /></div>
+        </div>
+      )}
+    </div>
   );
 }

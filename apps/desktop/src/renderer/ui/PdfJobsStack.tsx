@@ -7,6 +7,7 @@ import { websiteJobs } from '../lib/website-export';
 import { useStore } from '../lib/store';
 import { cn } from './controls';
 import { RIGHT_WIDTH } from './RightPanel';
+import { UpdateCard, useUpdateCardVisible } from './UpdateCard';
 
 /*
  * Background PDF and website exports, bottom-right (blueprint RENDERING/05, 06): one card per job
@@ -30,7 +31,8 @@ export function PdfJobsStack() {
     ...pdf.map((job): StackItem => ({ kind: 'pdf', job })),
     ...website.map((job): StackItem => ({ kind: 'website', job })),
   ];
-  if (!items.length) return null;
+  const updateVisible = useUpdateCardVisible();
+  if (!items.length && !updateVisible) return null;
   const collapsed = items.length > 3 && !expanded;
   const running = items.filter((i) => i.job.state === 'running').length;
   const queued = items.filter((i) => i.job.state === 'queued').length;
@@ -39,6 +41,7 @@ export function PdfJobsStack() {
   return (
     // Bottom-right of the canvas: left of the Design panel, so its Export button stays reachable.
     <div className="no-drag fixed bottom-4 z-50 flex w-[320px] flex-col gap-2 transition-[right]" style={{ right: rightOpen ? RIGHT_WIDTH + 24 : 16 }} aria-live="polite">
+      <UpdateCard />
       {items.length > 3 && (
         <button onClick={() => setExpanded(!expanded)} className="flex h-9 items-center gap-2 rounded-xl border border-line bg-panel px-3 text-left text-[12px] text-fg shadow-2xl shadow-black/30 hover:bg-panel-2">
           <FileText size={14} className="text-fg-muted" />

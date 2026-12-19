@@ -4,6 +4,12 @@ All notable changes to this project are documented in this file, following [Keep
 
 ## [Unreleased]
 
+### App
+- **Automatic updates.** ArchaDev checks GitHub Releases a short while after launch and every few hours, and downloads a new version in the background (only the changed parts). A card in the bottom-right corner shows "ArchaDev 1.10.0 available · Downloading 42%", then "Ready to install" with **Restart & update** or **Later**; Later installs it when you quit. You also get a system notification when it is ready. It never restarts on its own: every open window is checked first: unsaved documents are saved and running agents are waited for, with the windows named, a window that stops responding counts as blocked unless you choose Restart anyway (an update is also not installed on quit over unsaved work or a running agent). Settings → About shows the version, a **Check for updates** button with clear states and the release notes. Off in development builds; network and rate-limit errors stay quiet unless you press the button. Versions before this one do not update themselves, so install the first updating release by hand once.
+
+### Development
+- `pnpm dist` now writes `latest.yml` for the updater; `pnpm release:publish` uploads the installer, its `.blockmap` and `latest.yml` to the GitHub release.
+
 ### Model APIs (OpenRouter)
 - **Settings → Model APIs**: add an OpenRouter API key (kept in the OS keychain — Windows Credential Manager, macOS Keychain or libsecret — never in a project, a settings file or a log), test it without spending credits, and choose a provider and model for each job: **LLM**, **Image generator** and **Decision AI**. The model lists come live from the provider, with prices. `OPENROUTER_API_KEY` works too when no key is saved.
 - **Agents can generate images**: a new `generate_image` MCP tool draws a picture with the chosen image model (for example Gemini 2.5 Flash Image on OpenRouter) and puts it on the canvas as an image layer, or as a frame background with `fillOf`. It can follow up to four reference pictures, picks the aspect ratio from the box size, and replies like `execute` with a screenshot.

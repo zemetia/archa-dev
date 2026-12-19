@@ -22,6 +22,13 @@ declare global {
       embedScreenshot(webContentsId: number, mode: 'wide' | 'object'): Promise<{ path?: string | null; error?: string }>;
       segment(rgb: Uint8Array): Promise<{ mask?: Uint8Array; error?: string }>;
       onModelProgress(cb: (p: { received: number; total: number }) => void): () => void;
+      update: {
+        getState(): Promise<unknown>;
+        check(): Promise<unknown>;
+        install(force?: boolean): Promise<unknown>;
+        onProbe(answer: () => unknown): () => void;
+        onState(cb: (state: unknown) => void): () => void;
+      };
       pickFolder(title: string): Promise<string | null>;
       openFolder(path: string): Promise<string>;
       windowContext(): Promise<{ project: string | null }>;

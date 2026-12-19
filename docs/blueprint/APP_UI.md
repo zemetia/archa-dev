@@ -10,6 +10,7 @@ The Electron renderer: shell, panels, tools, and the conventions for its React c
 | [02 — Components and tokens](./APP_UI/02-components-tokens.md) | `@archa/ui`, four-file rule, CVA, Tailwind v4 `@theme`, light/dark |
 | [03 — State](./APP_UI/03-state.md) | Core-driven document state, Zustand view stores, decision tree |
 | [04 — Design panel](./APP_UI/04-design-panel.md) | Right sidebar: sections per selection, arrange / style / output rules |
+| [06 — Updates](./APP_UI/06-updates.md) | Auto-update from GitHub Releases: state machine, toast, About, restart gate, release feed |
 | [05 — Slide view](./APP_UI/05-slides-view.md) | Canva-like slide editor over the real canvas, strip + Slides tab reorder/duplicate/delete, Presenter |
 
 Code: `apps/desktop/src/renderer/`, `packages/ui/` (target). Today there is no `packages/ui`; shared controls are `renderer/ui/controls.tsx` → [CODE_MAP/03](./CODE_MAP/03-renderer.md).
@@ -20,5 +21,5 @@ Code: `apps/desktop/src/renderer/`, `packages/ui/` (target). Today there is no `
 
 **Linked from:** [CLAUDE.md](../../CLAUDE.md) · [DESIGN_SYSTEM](./DESIGN_SYSTEM.md) · [REFERENCE](./REFERENCE.md) · [STRUCTURE/01](./STRUCTURE/01-root-apps.md)
 
-**Code:** — see its parts
+**Code:** [`apps/desktop/src/main/index.ts`](../../apps/desktop/src/main/index.ts) · [`apps/desktop/src/main/updater.ts`](../../apps/desktop/src/main/updater.ts) · [`apps/desktop/src/preload/index.ts`](../../apps/desktop/src/preload/index.ts) · [`apps/desktop/src/renderer/lib/updates.ts`](../../apps/desktop/src/renderer/lib/updates.ts) · [`packages/protocol/src/update.ts`](../../packages/protocol/src/update.ts)
 <!-- backlinks:end -->
