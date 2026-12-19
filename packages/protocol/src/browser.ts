@@ -116,7 +116,8 @@ export type BrowserState = {
 };
 
 /** core host ↔ main messages over parentPort (blueprint BROWSER, "Process path"). */
-export type MainBridgeRequest = { type: 'browser'; id: number; agent: string; cmd: BrowserCommand };
+/** `project`: the project folder of the document the agent works on (null = the public window); main routes to that window's browser. */
+export type MainBridgeRequest = { type: 'browser'; id: number; agent: string; project: string | null; cmd: BrowserCommand };
 export type MainBridgeResponse =
   | { type: 'browser-result'; id: number; ok: true; reply: BrowserReply } | { type: 'browser-result'; id: number; ok: false; error: string }
   | { type: 'capture-result'; id: number; ok: true; manifest: CaptureManifest; dir: string } | { type: 'capture-result'; id: number; ok: false; error: string };
