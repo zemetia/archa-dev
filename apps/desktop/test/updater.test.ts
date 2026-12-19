@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { CHECK_EVERY_MS, createUpdater, FIRST_CHECK_MS, friendly, notesToText, type UpdaterLike } from '../src/main/updater';
+import { probeWindows } from '../src/main/update-gate';
 import { installBlockers, updateCardVisible } from '../src/renderer/lib/updates';
 
 /** A fake electron-updater: tests emit its events the way the real one does. */
@@ -165,12 +166,46 @@ describe('restart gate (renderer)', () => {
   });
 
   it('shows the card while downloading or ready, until dismissed for that stage', () => {
-    const base = { ask: null, waiting: false } as const;
+    const base = { ask: null, blocked: [], waiting: false } as const;
     const ready = { status: 'ready', currentVersion: '1.9.1', version: '1.10.0' } as const;
     expect(updateCardVisible({ ...base, state: { ...ready, status: 'downloading' }, hidden: null })).toBe(true);
     expect(updateCardVisible({ ...base, state: ready, hidden: null })).toBe(true);
     expect(updateCardVisible({ ...base, state: ready, hidden: '1.10.0:ready' })).toBe(false);
     expect(updateCardVisible({ ...base, state: { ...ready, status: 'up-to-date' }, hidden: null })).toBe(false);
     expect(updateCardVisible({ ...base, state: null, hidden: null })).toBe(false);
+  });
+});
+
+describe('restart gate across windows (main)', () => {
+  const win = (title: string, reply: unknown) => ({ title, ask: async () => reply });
+
+  it('names every window that has unsaved documents or a running agent', async () => {
+    const blocked = await probeWindows([
+      win('Site — ArchaDev', { unsaved: ['Home'], running: 0 }),
+      win('Docs — ArchaDev', { unsaved: [], running: 2 }),
+      win('Clean — ArchaDev', { unsaved: [], running: 0 }),
+    ]);
+    expect(blocked).toEqual([
+      { window: 'Site — ArchaDev', unsaved: ['Home'], running: 0 },
+      { window: 'Docs — ArchaDev', unsaved: [], running: 2 },
+    ]);
+  });
+
+  it('numbers windows that share a title and ignores bad or missing answers', async () => {
+    const blocked = await probeWindows([
+      win('ArchaDev', { unsaved: ['A'], running: 0 }),
+      win('ArchaDev', { unsaved: ['B'], running: 0 }),
+      win('ArchaDev', 'garbage'),
+      { title: 'Broken', ask: async () => { throw new Error('gone'); } },
+    ]);
+    expect(blocked.map((b) => b.window)).toEqual(['ArchaDev (1)', 'ArchaDev (2)']);
+  });
+
+  it('does not wait for a window that never answers', async () => {
+    vi.useFakeTimers();
+    const p = probeWindows([{ title: 'Hung', ask: () => new Promise(() => {}) }, win('Busy', { unsaved: [], running: 1 })], 1500);
+    await vi.advanceTimersByTimeAsync(1500);
+    expect((await p).map((b) => b.window)).toEqual(['Busy']);
+    vi.useRealTimers();
   });
 });

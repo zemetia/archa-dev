@@ -53,7 +53,13 @@ contextBridge.exposeInMainWorld('archa', {
   update: {
     getState: (): Promise<unknown> => ipcRenderer.invoke('update:state'),
     check: (): Promise<unknown> => ipcRenderer.invoke('update:check'),
-    install: (): Promise<boolean> => ipcRenderer.invoke('update:install'),
+    install: (): Promise<unknown> => ipcRenderer.invoke('update:install'),
+    /** Main asks what a restart would lose in this window; `answer` returns it. */
+    onProbe: (answer: () => unknown) => {
+      const h = (_e: unknown, id: number) => { ipcRenderer.send('update:probe-reply', id, answer()); };
+      ipcRenderer.on('update:probe', h);
+      return () => { ipcRenderer.off('update:probe', h); };
+    },
     onState: (cb: (state: unknown) => void) => {
       const h = (_e: unknown, s: unknown) => cb(s);
       ipcRenderer.on('update:state', h);

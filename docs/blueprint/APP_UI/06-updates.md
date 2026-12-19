@@ -28,7 +28,7 @@ Installed apps update themselves from GitHub Releases (`zemetia/archa-dev`, publ
 ## UX
 
 - **Toast** (`ui/UpdateCard.tsx`, bottom-right, in the export-card stack): *ArchaDev 1.10.0 available · Downloading 42%* → *is ready · Ready to install* with **Restart & update** / **Later**. Later (or ×) hides it for that version and stage; the update still installs on quit.
-- **Never forced.** Restart & update (`renderer/lib/updates.ts`) first asks: unsaved documents → **Save all & restart**; a running agent → **Wait for the agent** (asks again when the last run ends). Nothing restarts without a click.
+- **Never forced, across every window.** Restart & update makes main ask all open windows (`update:probe`, `main/update-gate.ts`, 1.5 s per window) what they would lose. If any window has unsaved documents or a running agent, nothing restarts and the card lists the windows by name: **Wait for agents** (re-checks every 3 s; asks about unsaved work afterwards), **Save all here & restart** (this window only; other windows save their own), **Check again**. Install-on-quit runs the same probe in `before-quit`: when a window is blocked the update is not installed on that quit (the core still backs up unsaved work) and is offered again next time.
 - **Settings → About → Updates**: version, **Check for updates** (states: checking, up to date, downloading with bar, ready with Restart & update, error) and *What's new* from the release notes.
 
 ## Feed and release
@@ -41,5 +41,5 @@ Installed apps update themselves from GitHub Releases (`zemetia/archa-dev`, publ
 
 **Linked from:** [BEST_PRACTICE/03](../BEST_PRACTICE/03-git-changelog-release.md)
 
-**Code:** [`apps/desktop/electron-builder.yml`](../../../apps/desktop/electron-builder.yml) · [`apps/desktop/src/main/updater.ts`](../../../apps/desktop/src/main/updater.ts) · [`apps/desktop/src/renderer/lib/updates.ts`](../../../apps/desktop/src/renderer/lib/updates.ts) · [`apps/desktop/src/renderer/ui/UpdateCard.tsx`](../../../apps/desktop/src/renderer/ui/UpdateCard.tsx) · [`apps/desktop/test/updater.test.ts`](../../../apps/desktop/test/updater.test.ts) · [`packages/protocol/src/update.ts`](../../../packages/protocol/src/update.ts) · [`scripts/publish-release.mjs`](../../../scripts/publish-release.mjs)
+**Code:** [`apps/desktop/electron-builder.yml`](../../../apps/desktop/electron-builder.yml) · [`apps/desktop/src/main/update-gate.ts`](../../../apps/desktop/src/main/update-gate.ts) · [`apps/desktop/src/main/updater.ts`](../../../apps/desktop/src/main/updater.ts) · [`apps/desktop/src/renderer/lib/updates.ts`](../../../apps/desktop/src/renderer/lib/updates.ts) · [`apps/desktop/src/renderer/ui/UpdateCard.tsx`](../../../apps/desktop/src/renderer/ui/UpdateCard.tsx) · [`apps/desktop/test/updater.test.ts`](../../../apps/desktop/test/updater.test.ts) · [`packages/protocol/src/update.ts`](../../../packages/protocol/src/update.ts) · [`scripts/publish-release.mjs`](../../../scripts/publish-release.mjs)
 <!-- backlinks:end -->

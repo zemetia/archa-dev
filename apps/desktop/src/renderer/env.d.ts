@@ -25,7 +25,8 @@ declare global {
       update: {
         getState(): Promise<unknown>;
         check(): Promise<unknown>;
-        install(): Promise<boolean>;
+        install(): Promise<unknown>;
+        onProbe(answer: () => unknown): () => void;
         onState(cb: (state: unknown) => void): () => void;
       };
       pickFolder(title: string): Promise<string | null>;

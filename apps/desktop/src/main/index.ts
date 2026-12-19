@@ -15,6 +15,7 @@ import { embedShotArgs, saveEmbedShot } from './embed-shot';
 import { segment, segmentArgs, stopMlHost } from './models';
 import { handleAssetProtocol, registerAssetScheme } from './assets-protocol';
 import { createUpdater } from './updater';
+import { probeWindows } from './update-gate';
 
 registerAssetScheme();
 
@@ -51,6 +52,19 @@ const updater = createUpdater({
     if (win) { if (win.isMinimized()) win.restore(); win.focus(); }
   }),
 });
+/** Asks every open window what a restart would lose (unsaved documents, running agents). */
+let probeSeq = 0;
+function probeAll() {
+  return probeWindows([...windows].filter((w) => !w.isDestroyed()).map((w) => ({
+    title: w.getTitle(),
+    ask: () => new Promise<unknown>((resolve) => {
+      const id = ++probeSeq;
+      const onReply = (_e: unknown, replyId: unknown, data: unknown) => { if (replyId === id) { ipcMain.off('update:probe-reply', onReply); resolve(data); } };
+      ipcMain.on('update:probe-reply', onReply);
+      w.webContents.send('update:probe', id);
+    }),
+  })));
+}
 updater.subscribe((s) => { for (const w of windows) if (!w.isDestroyed()) w.webContents.send('update:state', s); });
 
 function parseArgv(argv: string[], cwd: string): OpenIntent {
@@ -274,7 +288,12 @@ if (!app.requestSingleInstanceLock()) {
     startCore();
     ipcMain.handle('update:state', () => updater.state());
     ipcMain.handle('update:check', async () => { await updater.check(true); return updater.state(); });
-    ipcMain.handle('update:install', () => updater.install());
+    ipcMain.handle('update:install', async () => {
+      if (updater.state().status !== 'ready') return { installed: false, blocked: [] };
+      const blocked = await probeAll();
+      if (blocked.length) return { installed: false, blocked };
+      return { installed: updater.install(), blocked: [] };
+    });
     updater.start();
     ipcMain.handle('window:context', (e) => ({ project: contexts.get(e.sender.id) ?? null }));
     ipcMain.handle('window:open-project', async (e, path: unknown) => {
@@ -409,7 +428,17 @@ if (!app.requestSingleInstanceLock()) {
 
   // The core host saves or backs up unsaved work before it exits; quitting waits for it (at most 5 s).
   let coreFlushed = false;
+  let quitProbed = false;
   app.on('before-quit', (e) => {
+    // A ready update installs on quit; not over a running agent or unsaved work in any window (they are backed up, not installed over).
+    if (!quitProbed && updater.state().status === 'ready') {
+      quitProbed = true;
+      e.preventDefault();
+      void probeAll().then((blocked) => {
+        if (blocked.length) { autoUpdater.autoInstallOnAppQuit = false; console.warn(`[updater] install on quit skipped: ${blocked.map((b) => b.window).join(', ')}`); }
+      }).finally(() => app.quit());
+      return;
+    }
     quitting = true;
     stopMlHost();
     if (coreFlushed || !core) return;

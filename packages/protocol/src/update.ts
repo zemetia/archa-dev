@@ -23,3 +23,15 @@ export const updateStateSchema = z.object({
   reason: z.string().optional(),
 });
 export type UpdateState = z.infer<typeof updateStateSchema>;
+
+/** What stops a restart in one window: documents with unsaved changes, chat runs still working. */
+export const windowBlockersSchema = z.object({
+  window: z.string(),
+  unsaved: z.array(z.string()),
+  running: z.number().int().min(0),
+});
+export type WindowBlockers = z.infer<typeof windowBlockersSchema>;
+export const windowBlockersReplySchema = windowBlockersSchema.omit({ window: true });
+
+/** Reply of `update:install`: it went ahead, or these windows must save / wait first. */
+export type InstallReply = { installed: boolean; blocked: WindowBlockers[] };
