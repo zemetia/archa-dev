@@ -3,7 +3,8 @@ import { spawn } from 'node:child_process';
 /*
  * The agy CLI keeps its single Google login in the OS keyring (service "gemini", account
  * "antigravity"). An agy profile is a saved copy of that entry (blueprint AGENT_BRIDGE/02).
- * Ported from Gungnir's remediate/keyring_*.go. Secrets travel through env/stdin, never argv.
+ * Ported from Gungnir's remediate/keyring_*.go. Secrets travel through env/stdin, never argv (macOS
+ * `security` excepted). The generic `secret*` functions also hold Model API keys (blueprint AI_PROVIDERS/02).
  */
 
 const SERVICE = 'gemini';
@@ -58,47 +59,60 @@ function run(bin: string, args: string[], env: Record<string, string>, stdin?: s
   });
 }
 
-async function windows(op: 'read' | 'write' | 'delete', blob?: Buffer): Promise<string> {
+async function windows(op: 'read' | 'write' | 'delete', service: string, account: string, blob?: Buffer): Promise<string> {
   const encoded = Buffer.from(WIN_SCRIPT, 'utf16le').toString('base64');
   const r = await run('powershell.exe', ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-EncodedCommand', encoded], {
-    ARCHA_CRED_OP: op, ARCHA_CRED_TARGET: `${SERVICE}:${ACCOUNT}`, ARCHA_CRED_USER: ACCOUNT, ARCHA_CRED_B64: blob?.toString('base64') ?? '',
+    ARCHA_CRED_OP: op, ARCHA_CRED_TARGET: `${service}:${account}`, ARCHA_CRED_USER: account, ARCHA_CRED_B64: blob?.toString('base64') ?? '',
   });
   if (r.code !== 0) throw new Error(lastLine(r.err) || `Credential Manager ${op} failed`);
   return r.out.trim();
 }
 
-/** The host's agy login, or null when agy is not signed in. */
-export async function keyringRead(): Promise<Buffer | null> {
+/** Where `secretRead` / `secretWrite` keep things on this OS (shown in Settings). */
+export const KEYCHAIN_NAME = process.platform === 'win32' ? 'Windows Credential Manager' : process.platform === 'darwin' ? 'macOS Keychain' : 'Secret Service (libsecret)';
+
+/** A generic secret from the OS keychain (service + account), or null when there is none. */
+export async function secretRead(service: string, account: string): Promise<Buffer | null> {
   if (process.platform === 'win32') {
-    const out = await windows('read');
+    const out = await windows('read', service, account);
     return out === 'NONE' || !out ? null : Buffer.from(out, 'base64');
   }
   if (process.platform === 'darwin') {
-    const r = await run('security', ['find-generic-password', '-s', SERVICE, '-a', ACCOUNT, '-w'], {});
+    const r = await run('security', ['find-generic-password', '-s', service, '-a', account, '-w'], {});
     return r.code === 0 && r.out.trim() ? Buffer.from(r.out.trim(), 'utf8') : null;
   }
-  const r = await run('secret-tool', ['lookup', 'service', SERVICE, 'account', ACCOUNT], {});
+  const r = await run('secret-tool', ['lookup', 'service', service, 'account', account], {});
   return r.code === 0 && r.out ? Buffer.from(r.out, 'utf8') : null;
 }
 
-export async function keyringWrite(blob: Buffer): Promise<void> {
-  if (!blob.length) throw new Error('Empty agy credential');
-  if (process.platform === 'win32') { await windows('write', blob); return; }
+export async function secretWrite(service: string, account: string, blob: Buffer): Promise<void> {
+  if (!blob.length) throw new Error('Empty credential');
+  if (process.platform === 'win32') { await windows('write', service, account, blob); return; }
   if (process.platform === 'darwin') {
     // `security` has no stdin mode for the secret; it is visible to this user's process list briefly.
-    const r = await run('security', ['add-generic-password', '-U', '-s', SERVICE, '-a', ACCOUNT, '-w', blob.toString('utf8')], {});
+    const r = await run('security', ['add-generic-password', '-U', '-s', service, '-a', account, '-w', blob.toString('utf8')], {});
     if (r.code !== 0) throw new Error(lastLine(r.err) || 'Keychain write failed');
     return;
   }
-  const r = await run('secret-tool', ['store', '--label=antigravity', 'service', SERVICE, 'account', ACCOUNT], {}, blob.toString('utf8'));
+  const r = await run('secret-tool', ['store', `--label=${account}`, 'service', service, 'account', account], {}, blob.toString('utf8'));
   if (r.code !== 0) throw new Error(lastLine(r.err) || 'secret-tool store failed');
 }
 
-export async function keyringDelete(): Promise<void> {
-  if (process.platform === 'win32') { await windows('delete'); return; }
-  if (process.platform === 'darwin') { await run('security', ['delete-generic-password', '-s', SERVICE, '-a', ACCOUNT], {}); return; }
-  await run('secret-tool', ['clear', 'service', SERVICE, 'account', ACCOUNT], {});
+export async function secretDelete(service: string, account: string): Promise<void> {
+  if (process.platform === 'win32') { await windows('delete', service, account); return; }
+  if (process.platform === 'darwin') { await run('security', ['delete-generic-password', '-s', service, '-a', account], {}); return; }
+  await run('secret-tool', ['clear', 'service', service, 'account', account], {});
 }
+
+/** The host's agy login, or null when agy is not signed in. */
+export const keyringRead = (): Promise<Buffer | null> => secretRead(SERVICE, ACCOUNT);
+
+export async function keyringWrite(blob: Buffer): Promise<void> {
+  if (!blob.length) throw new Error('Empty agy credential');
+  await secretWrite(SERVICE, ACCOUNT, blob);
+}
+
+export const keyringDelete = (): Promise<void> => secretDelete(SERVICE, ACCOUNT);
 
 function lastLine(text: string): string {
   return text.trim().split(/\r?\n/).map((l) => l.trim()).filter(Boolean).at(-1) ?? '';

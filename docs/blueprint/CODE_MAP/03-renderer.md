@@ -91,7 +91,7 @@
 | [`ui/BrowserPanel.tsx`](../../../apps/desktop/src/renderer/ui/BrowserPanel.tsx) | Browser pane placeholder + tab bar; page is a main-process view | [BROWSER](../BROWSER.md) |
 | [`ui/inspector/WebsiteExportPanel.tsx`](../../../apps/desktop/src/renderer/ui/inspector/WebsiteExportPanel.tsx), [`lib/website-export.ts`](../../../apps/desktop/src/renderer/lib/website-export.ts) | Website export inline in Design → Export (pages, images, fonts, zip, open after), Preview, background job | [RENDERING/06](../RENDERING/06-website-export.md) |
 | [`ui/inspector/PdfExportPanel.tsx`](../../../apps/desktop/src/renderer/ui/inspector/PdfExportPanel.tsx), [`ui/PdfJobsStack.tsx`](../../../apps/desktop/src/renderer/ui/PdfJobsStack.tsx) | PDF quality slider + Advanced + estimate inline in Design → Export; bottom-right progress cards | [RENDERING/05](../RENDERING/05-pdf-export.md) |
-| [`ui/controls.tsx`](../../../apps/desktop/src/renderer/ui/controls.tsx), [`ui/Dropdown.tsx`](../../../apps/desktop/src/renderer/ui/Dropdown.tsx), [`ui/persona.ts`](../../../apps/desktop/src/renderer/ui/persona.ts) | Field kit, themed dropdown, persona colour classes | [APP_UI/02](../APP_UI/02-components-tokens.md) |
+| [`ui/controls.tsx`](../../../apps/desktop/src/renderer/ui/controls.tsx), [`ui/Dropdown.tsx`](../../../apps/desktop/src/renderer/ui/Dropdown.tsx), [`ui/Combobox.tsx`](../../../apps/desktop/src/renderer/ui/Combobox.tsx), [`ui/persona.ts`](../../../apps/desktop/src/renderer/ui/persona.ts) | Field kit, themed dropdown, searchable combobox (type to filter, ↓/↑ + Enter, portalled menu), persona colour classes | [APP_UI/02](../APP_UI/02-components-tokens.md) |
 
 ## Settings — `ui/settings/`
 
@@ -99,6 +99,7 @@
 |---|---|---|
 | [`ui/SettingsDialog.tsx`](../../../apps/desktop/src/renderer/ui/SettingsDialog.tsx) | Grouped dialog (Ctrl+,), page routing | [AGENT_BRIDGE/05](../AGENT_BRIDGE/05-skills-mcp.md) |
 | [`ui/settings/ProvidersPage.tsx`](../../../apps/desktop/src/renderer/ui/settings/ProvidersPage.tsx) | AI providers: accounts, sign in, default, enable | [AGENT_BRIDGE/02](../AGENT_BRIDGE/02-roster-profiles.md) |
+| [`ui/settings/ModelsPage.tsx`](../../../apps/desktop/src/renderer/ui/settings/ModelsPage.tsx) | Model APIs: provider keys (save, test, remove), provider + model per capability (LLM, Image generator, Decision AI), test | [AI_PROVIDERS/02](../AI_PROVIDERS/02-settings-keys.md) |
 | [`ui/settings/SkillsPage.tsx`](../../../apps/desktop/src/renderer/ui/settings/SkillsPage.tsx), [`McpPage.tsx`](../../../apps/desktop/src/renderer/ui/settings/McpPage.tsx) | Skills; external MCP servers (add, test, import) | [AGENT_BRIDGE/05](../AGENT_BRIDGE/05-skills-mcp.md) |
 | [`ui/settings/GeneralPage.tsx`](../../../apps/desktop/src/renderer/ui/settings/GeneralPage.tsx) | Settings → General: auto-save on/off + seconds, projects | [FILE_FORMATS/05](../FILE_FORMATS/05-design-folder-projects.md) |
 | [`ui/settings/MemoryPage.tsx`](../../../apps/desktop/src/renderer/ui/settings/MemoryPage.tsx) | Settings → Memory: global and this document's facts, add, forget, open folder | [AGENT_BRIDGE/07](../AGENT_BRIDGE/07-memory.md) |

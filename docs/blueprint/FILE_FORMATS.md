@@ -28,7 +28,7 @@ Code: `packages/formats/`. Schemas: `packages/schema/src/files/` (target); today
 
 ---
 
-**Linked from:** [CLAUDE.md](../../CLAUDE.md)
+**Linked from:** [AI_PROVIDERS/03](./AI_PROVIDERS/03-openrouter-images.md) · [CLAUDE.md](../../CLAUDE.md)
 
 **Code:** — see its parts
 <!-- backlinks:end -->

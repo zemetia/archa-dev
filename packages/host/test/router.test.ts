@@ -29,6 +29,8 @@ const ALL: Record<MethodName, true> = {
   'memory.remember': true, 'memory.forget': true, 'skills.list': true, 'skills.create': true, 'skills.import': true,
   'skills.update': true, 'skills.delete': true, 'skills.read': true, 'mcp.list': true, 'mcp.save': true,
   'mcp.delete': true, 'mcp.test': true, 'mcp.importCandidates': true, 'mcp.import': true,
+  'providers.overview': true, 'providers.models': true, 'providers.setKey': true, 'providers.select': true, 'providers.test': true,
+  'ai.complete': true, 'ai.decide': true, 'agent.generateImage': true,
 };
 
 let home: string;

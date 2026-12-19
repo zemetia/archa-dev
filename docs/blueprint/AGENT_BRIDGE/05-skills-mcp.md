@@ -13,6 +13,7 @@
 | Group | Page | File | Status |
 |---|---|---|---|
 | AI | AI providers | `ProvidersPage.tsx` — see [02](./02-roster-profiles.md) | Built |
+| AI | Model APIs | `ModelsPage.tsx` — provider keys, provider + model per capability → [AI_PROVIDERS/02](../AI_PROVIDERS/02-settings-keys.md) | Built |
 | AI | Skills | `SkillsPage.tsx` | Built |
 | AI | MCP servers | `McpPage.tsx` | Built |
 | Connections | Connect an agent | `OtherPages.tsx` — Listen-mode commands for Claude Code, Codex, agy / any MCP client | Built |
