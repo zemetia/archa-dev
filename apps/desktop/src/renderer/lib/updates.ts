@@ -52,8 +52,8 @@ let poll: ReturnType<typeof setInterval> | null = null;
 const stopPoll = () => { if (poll) clearInterval(poll); poll = null; };
 
 /** Restart & update: main asks every open window first; blocked windows are named in the card. */
-export async function requestInstall(quiet = false) {
-  const reply = (await window.archa.update.install()) as { installed?: boolean; blocked?: unknown } | null;
+export async function requestInstall(quiet = false, force = false) {
+  const reply = (await window.archa.update.install(force)) as { installed?: boolean; blocked?: unknown } | null;
   const parsed = z.array(windowBlockersSchema).safeParse(reply?.blocked ?? []);
   const blocked = parsed.success ? parsed.data : [];
   if (reply?.installed || !blocked.length) { stopPoll(); set({ ask: null, blocked: [], waiting: false }); return; }

@@ -25,7 +25,7 @@ declare global {
       update: {
         getState(): Promise<unknown>;
         check(): Promise<unknown>;
-        install(): Promise<unknown>;
+        install(force?: boolean): Promise<unknown>;
         onProbe(answer: () => unknown): () => void;
         onState(cb: (state: unknown) => void): () => void;
       };

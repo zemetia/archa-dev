@@ -2,7 +2,7 @@ import { windowBlockersReplySchema, type WindowBlockers } from '@archa/protocol'
 
 /*
  * Restart gate across windows (blueprint APP_UI/06): every open window is asked what it would lose;
- * the answers are merged. A window that does not answer in time (hung / loading) counts as clear.
+ * the answers are merged. A window that does not answer in time (hung / loading) counts as blocked (`unresponsive`).
  */
 
 export type ProbeTarget = { title: string; ask: () => Promise<unknown> };
@@ -19,10 +19,13 @@ export async function probeWindows(targets: ProbeTarget[], timeoutMs = 1500): Pr
       t.ask().catch(() => null),
       new Promise<null>((r) => setTimeout(() => r(null), timeoutMs)),
     ]);
-    const parsed = windowBlockersReplySchema.safeParse(reply);
-    if (!parsed.success || (!parsed.data.unsaved.length && !parsed.data.running)) return null;
     const dupes = (seen.get(t.title) ?? 0) > 1;
-    return { window: dupes ? `${t.title} (${t.n})` : t.title, ...parsed.data };
+    const window = dupes ? `${t.title} (${t.n})` : t.title;
+    const parsed = windowBlockersReplySchema.safeParse(reply);
+    // No usable answer = the window may be hung with unsaved work: it blocks, it never counts as clear.
+    if (!parsed.success) return { window, unsaved: [], running: 0, unresponsive: true };
+    if (!parsed.data.unsaved.length && !parsed.data.running) return null;
+    return { window, ...parsed.data };
   }));
   return out.filter((x): x is WindowBlockers => x !== null);
 }

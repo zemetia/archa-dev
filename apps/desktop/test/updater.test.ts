@@ -191,21 +191,33 @@ describe('restart gate across windows (main)', () => {
     ]);
   });
 
-  it('numbers windows that share a title and ignores bad or missing answers', async () => {
+  it('numbers windows that share a title', async () => {
     const blocked = await probeWindows([
       win('ArchaDev', { unsaved: ['A'], running: 0 }),
       win('ArchaDev', { unsaved: ['B'], running: 0 }),
-      win('ArchaDev', 'garbage'),
-      { title: 'Broken', ask: async () => { throw new Error('gone'); } },
     ]);
     expect(blocked.map((b) => b.window)).toEqual(['ArchaDev (1)', 'ArchaDev (2)']);
   });
 
-  it('does not wait for a window that never answers', async () => {
+  it('treats a bad answer or a throw as not responding, never as clear', async () => {
+    const blocked = await probeWindows([
+      win('Garbled', 'garbage'),
+      { title: 'Gone', ask: async () => { throw new Error('gone'); } },
+    ]);
+    expect(blocked).toEqual([
+      { window: 'Garbled', unsaved: [], running: 0, unresponsive: true },
+      { window: 'Gone', unsaved: [], running: 0, unresponsive: true },
+    ]);
+  });
+
+  it('blocks on a window that never answers within the limit, by its title', async () => {
     vi.useFakeTimers();
-    const p = probeWindows([{ title: 'Hung', ask: () => new Promise(() => {}) }, win('Busy', { unsaved: [], running: 1 })], 1500);
+    const p = probeWindows([{ title: 'Hung — ArchaDev', ask: () => new Promise(() => {}) }, win('Busy', { unsaved: [], running: 1 }), win('Clean', { unsaved: [], running: 0 })], 1500);
     await vi.advanceTimersByTimeAsync(1500);
-    expect((await p).map((b) => b.window)).toEqual(['Busy']);
+    expect(await p).toEqual([
+      { window: 'Hung — ArchaDev', unsaved: [], running: 0, unresponsive: true },
+      { window: 'Busy', unsaved: [], running: 1 },
+    ]);
     vi.useRealTimers();
   });
 });

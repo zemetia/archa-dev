@@ -14,6 +14,7 @@ export function UpdateCard() {
   if (!s || !updateCardVisible(ui)) return null;
   const ready = s.status === 'ready';
   const running = ui.blocked.some((w) => w.running > 0);
+  const hung = ui.blocked.some((w) => w.unresponsive);
   const unsaved = ui.blocked.some((w) => w.unsaved.length > 0);
   return (
     <div className="rounded-xl border border-line bg-panel p-3 shadow-2xl shadow-black/30" role="status">
@@ -33,6 +34,7 @@ export function UpdateCard() {
           {ui.blocked.map((w) => (
             <li key={w.window}>
               <span className="text-fg">{w.window}</span>
+              {w.unresponsive && <> · not responding, may hold unsaved work</>}
               {w.unsaved.length > 0 && <> · unsaved: {w.unsaved.join(', ')}</>}
               {w.running > 0 && <> · {w.running === 1 ? 'an agent is' : `${w.running} agents are`} still working</>}
             </li>
@@ -46,6 +48,7 @@ export function UpdateCard() {
               {running && <Button variant="primary" onClick={waitForAgents}>Wait for agents</Button>}
               {unsaved && <Button variant={running ? 'secondary' : 'primary'} onClick={() => void saveAllAndInstall()}>Save all here &amp; restart</Button>}
               <Button variant="secondary" onClick={() => void requestInstall()}>Check again</Button>
+              {hung && <Button variant="danger" onClick={() => void requestInstall(false, true)}>Restart anyway</Button>}
             </>
           ) : <Button variant="primary" disabled={ui.waiting} onClick={() => void requestInstall()}>Restart &amp; update</Button>}
           <Button variant="ghost" onClick={dismissUpdate}>Later</Button>

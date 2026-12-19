@@ -29,9 +29,11 @@ export const windowBlockersSchema = z.object({
   window: z.string(),
   unsaved: z.array(z.string()),
   running: z.number().int().min(0),
+  /** The window did not answer in time (hung): it may hold unsaved work main cannot see. */
+  unresponsive: z.boolean().optional(),
 });
 export type WindowBlockers = z.infer<typeof windowBlockersSchema>;
-export const windowBlockersReplySchema = windowBlockersSchema.omit({ window: true });
+export const windowBlockersReplySchema = windowBlockersSchema.omit({ window: true, unresponsive: true });
 
 /** Reply of `update:install`: it went ahead, or these windows must save / wait first. */
 export type InstallReply = { installed: boolean; blocked: WindowBlockers[] };

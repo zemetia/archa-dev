@@ -288,9 +288,9 @@ if (!app.requestSingleInstanceLock()) {
     startCore();
     ipcMain.handle('update:state', () => updater.state());
     ipcMain.handle('update:check', async () => { await updater.check(true); return updater.state(); });
-    ipcMain.handle('update:install', async () => {
+    ipcMain.handle('update:install', async (_e, force: unknown) => {
       if (updater.state().status !== 'ready') return { installed: false, blocked: [] };
-      const blocked = await probeAll();
+      const blocked = force === true ? [] : await probeAll();
       if (blocked.length) return { installed: false, blocked };
       return { installed: updater.install(), blocked: [] };
     });
