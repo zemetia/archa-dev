@@ -1,0 +1,27 @@
+{
+  "name": "archa-dev-tauri",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "packageManager": "pnpm@9.15.0",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "dev": "pnpm --dir apps/desktop exec cargo tauri dev",
+    "build": "pnpm --dir apps/desktop exec cargo tauri build",
+    "ui:dev": "pnpm --filter @archa/desktop-ui dev",
+    "typecheck": "pnpm -r typecheck",
+    "lint": "biome lint --error-on-warnings .",
+    "format:check": "biome format .",
+    "test": "pnpm -r --if-present test",
+    "bindings": "node scripts/gen-bindings.mjs",
+    "check:boundaries": "node scripts/check-boundaries.mjs"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "2.6.11",
+    "@types/node": "^26.6.12",
+    "typescript": "^7.1.2",
+    "vitest": "^5.1.2"
+  }
+}
