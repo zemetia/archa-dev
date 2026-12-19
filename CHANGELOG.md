@@ -11,6 +11,9 @@ All notable changes to this project are documented in this file, following [Keep
 - **Built-in skill `design-images`**: teaches agents (Claude Code, Antigravity, Codex) when to generate a picture and when to place a real photo, icon or SVG, how to write an image prompt from the design's palette, which aspect ratio to use, how to edit with reference pictures, how to place the result, to generate once, and what to do when no key is set. Antigravity can use its own generator and place the file; the website, social and slides skills point to it.
 - OpenRouter moved out of "More providers — coming soon" on the AI providers page.
 
+### Fixed
+- **Every window has its own browser.** An agent working in one window no longer opens the browser in another: each window (project) keeps its own tabs, and the agent's `browser` tool goes to the window that holds its document. The Browser panel in a window only shows and drives that window's tabs, and closing a window closes its tabs. Sign-ins are shared between windows and kept on disk (cookies, local storage, IndexedDB, cache), and are written out when a window closes or the app quits.
+
 ## [1.9.1] - 2026-12-05
 
 ### Slide editor and toolbars
