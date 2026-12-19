@@ -1,0 +1,23 @@
+{
+  "name": "@archa/platform",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Platform adapter: every system call the UI makes goes through this interface (Electron now, Tauri later).",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@archa/bindings": "workspace:*",
+    "@tauri-apps/api": "^2.13.0"
+  },
+  "devDependencies": {
+    "@archa/config": "workspace:*",
+    "typescript": "^7.1.2",
+    "vitest": "^5.1.2"
+  }
+}

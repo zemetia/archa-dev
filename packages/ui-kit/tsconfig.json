@@ -1,0 +1,4 @@
+{
+  "extends": "@archa/config/tsconfig.react.json",
+  "include": ["src"]
+}

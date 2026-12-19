@@ -1,0 +1,97 @@
+import type {
+  AgentRunRequest,
+  BrowserStatus,
+  Document,
+  DocumentSummary,
+  ExportFormat,
+  Id,
+  QualityPreset,
+  UpdateStatus,
+} from '@archa/bindings';
+
+export type Unsubscribe = () => void;
+export type PlatformKind = 'electron' | 'tauri' | 'web';
+
+export interface Rect {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
+/** Document CRUD. Electron: core RPC over MessagePort. Tauri: `archa-api` commands. */
+export interface DocumentsApi {
+  list(): Promise<DocumentSummary[]>;
+  create(title: string): Promise<Document>;
+  get(id: Id): Promise<Document>;
+  delete(id: Id): Promise<boolean>;
+}
+
+/** Dialogs and OS shell actions. */
+export interface FilesApi {
+  openDialog(): Promise<string | null>;
+  saveDialog(suggestedName: string): Promise<string | null>;
+  pickFolder(title: string): Promise<string | null>;
+  openPath(path: string): Promise<string>;
+  showInFolder(path: string): Promise<void>;
+}
+
+export interface PdfExportArgs {
+  jobId: string;
+  html: string;
+  pages: Array<{ name: string; width: number; height: number }>;
+  path: string;
+  title?: string;
+}
+
+export type PdfExportResult =
+  { files: string[]; bytes: number; ms: number } | { cancelled: true } | { error: string };
+
+export interface PdfProgress {
+  jobId: string;
+  phase: 'load' | 'images' | 'page' | 'finish';
+  done: number;
+  total: number;
+}
+
+export interface ExportApi {
+  /** Transition API: Electron prints HTML through Chromium. Removed when `document` is real on both. */
+  pdf(args: PdfExportArgs): Promise<PdfExportResult>;
+  cancelPdf(jobId: string): void;
+  onPdfProgress(cb: (p: PdfProgress) => void): Unsubscribe;
+  /** Rust export pipeline (`archa-export`). */
+  document(id: Id, format: ExportFormat, quality: QualityPreset): Promise<Uint8Array>;
+}
+
+export interface BrowserApi {
+  /** Where the native browser view should sit; `null` hides it. */
+  setBounds(rect: Rect | null): void;
+  /** Shape differs per platform until the browser port (phase 6). */
+  getState(): Promise<BrowserStatus | unknown>;
+  ui(action: string, arg?: string): Promise<string | null>;
+  onState(cb: (state: unknown) => void): Unsubscribe;
+}
+
+export interface NotificationsApi {
+  notify(title: string, body: string): Promise<void>;
+}
+
+export interface UpdaterApi {
+  check(): Promise<UpdateStatus>;
+}
+
+export interface AgentApi {
+  run(request: AgentRunRequest): Promise<string>;
+}
+
+/** The only door from UI code to the system. Features import this, never `window.archa` or `@tauri-apps/*`. */
+export interface PlatformAdapter {
+  readonly kind: PlatformKind;
+  documents: DocumentsApi;
+  files: FilesApi;
+  export: ExportApi;
+  browser: BrowserApi;
+  notifications: NotificationsApi;
+  updater: UpdaterApi;
+  agent: AgentApi;
+}

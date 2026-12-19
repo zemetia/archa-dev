@@ -1,0 +1,22 @@
+{
+  "name": "@archa/ui-kit",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Small shared React components styled with the @archa/config tokens.",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "peerDependencies": {
+    "react": "^19.3.1"
+  },
+  "devDependencies": {
+    "@archa/config": "workspace:*",
+    "@types/react": "^19.3.4",
+    "react": "^19.3.1",
+    "typescript": "^7.1.2"
+  }
+}
