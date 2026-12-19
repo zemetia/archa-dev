@@ -44,7 +44,7 @@ readable at thumbnail size, and look like it belongs to this brand and no other.
 - **The job** of the post: launch, event, proof (review/number), teach (carousel), or remind.
 - **The one sentence** a viewer should remember, and **the one action** (DM a keyword, save,
   visit, tap the link in bio).
-- **Brand assets**: logo, colours, fonts, product photos. Without photos, draw the product as
+- **Brand assets**: logo, colours, fonts, product photos. Generated art (`generate_image`, skill `design-images`) only when the brief wants a picture, one per post. Without photos, draw the product as
   simple layered shapes (see the glass in `posts-kopi.html`), never a stock photo.
 
 ## 2. Post recipes
