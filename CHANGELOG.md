@@ -4,6 +4,9 @@ All notable changes to this project are documented in this file, following [Keep
 
 ## [Unreleased]
 
+### Fixed
+- **Every window has its own browser.** An agent working in one window no longer opens the browser in another: each window (project) keeps its own tabs, and the agent's `browser` tool goes to the window that holds its document. The Browser panel in a window only shows and drives that window's tabs, and closing a window closes its tabs. Sign-ins are shared between windows and kept on disk (cookies, local storage, IndexedDB, cache), and are written out when a window closes or the app quits.
+
 ## [1.9.1] - 2026-12-05
 
 ### Slide editor and toolbars

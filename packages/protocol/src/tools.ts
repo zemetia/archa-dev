@@ -231,7 +231,7 @@ ${GUIDE_INDEX}`,
   }),
   browser: tool({
     description: BROWSER_TOOL_DOC,
-    input: browserInputShape, rpc: 'agent.browser',
+    input: { ...browserInputShape, doc: docParam }, rpc: 'agent.browser',
     agy: 'browser { action, … } (the built-in web browser: search, open, screenshot, images, download)',
     summary: (i) => `browser · ${s(i.action)}${i.query ? ` "${s(i.query)}"` : i.url ? ` ${s(i.url).slice(0, 120)}` : i.ref ? ` ${s(i.ref)}` : ''}`,
   }),
