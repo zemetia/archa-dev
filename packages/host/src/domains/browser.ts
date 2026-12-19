@@ -1,8 +1,9 @@
 import { DocumentError } from '@archa/core';
-import type { BrowserCommand, BrowserReply } from '@archa/protocol';
+import { keyParamsOf, type BrowserCommand, type BrowserReply } from '@archa/protocol';
 import type { AgentExecutor } from '@archa/mcp';
 import type { Connection, HostContext } from '../context';
 import type { Routes } from '../router';
+import { keyPicture } from './providers';
 
 /**
  * The agent browser's pages live in the app's main process; the host reaches them through this
@@ -26,12 +27,14 @@ export function browserRoutes(ctx: HostContext, executor: (conn: Connection) => 
       // The canvas-ready copy of a download stays here; the agent gets the text and the preview.
       return { text, png };
     },
-    'agent.placeImage': async ({ docId, url, ref, selector, capture, path, ...place }, conn) => {
+    'agent.placeImage': async ({ docId, url, ref, selector, capture, path, transparent, keyColor, keyTolerance, keyFeather, keyDespill, ...place }, conn) => {
       if (!url && !ref && !selector) throw new DocumentError('VALIDATION', 'place_image needs url (web address, data: URL or file path), or ref/selector of an image on the open browser page.');
       const s = ctx.session(docId);
       const { image } = await bridge({ action: 'download', url, ref, selector, capture, path }, conn.author.name ?? conn.author.id, ctx.projectOf(s.id));
       if (!image?.embed) throw new DocumentError('VALIDATION', `ArchaDev cannot show ${image?.mime ?? 'that file'} on the canvas. Saved to ${image?.path ?? '?'} — use capture: true with the element on the browser page for a PNG.`);
-      const r = await executor(conn).placeImage(s, image.embed, { ...place, name: place.name ?? fileName(image.path).replace(/(-\d+)?\.[^.]+$/, ''), naturalWidth: image.width || undefined, naturalHeight: image.height || undefined });
+      const keyed = transparent ? await keyPicture(ctx, image.embed, keyParamsOf({ keyColor, keyTolerance, keyFeather, keyDespill })) : null;
+      const r = await executor(conn).placeImage(s, keyed?.src ?? image.embed, { ...place, name: place.name ?? fileName(image.path).replace(/(-\d+)?\.[^.]+$/, ''), naturalWidth: image.width || undefined, naturalHeight: image.height || undefined });
+      if (r.ok && keyed) r.output.push(...keyed.notes);
       if (r.ok) r.output.push(`Saved file: ${image.path} (${image.mime}, from ${image.source.slice(0, 200)})`);
       return r;
     },

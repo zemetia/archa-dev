@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import type { CaptureManifest } from './capture';
+import { transparentInputShape } from './providers';
 
 /* ----------------------------------------------------------------------------
  * In-app browser the agent drives (blueprint BROWSER). One MCP tool, `browser`,
@@ -81,11 +82,12 @@ export const placeImageInputShape = {
   cornerRadius: z.number().min(0).max(10_000).optional(),
   name: z.string().max(200).optional().describe('Layer name'),
   path: z.string().max(4096).optional().describe('Also save the file here (absolute file or folder; default ARCHA_HOME/downloads)'),
+  ...transparentInputShape,
 };
 export const placeImageSchema = z.object({ docId: z.string().optional(), ...placeImageInputShape });
 export type PlaceImageParams = z.infer<typeof placeImageSchema>;
 
-export const PLACE_IMAGE_DOC = 'Put a real picture (photo, logo, screenshot) on the canvas as an image layer: from an http(s) URL, a data: URL, a local file, or an image on the open browser page (ref/selector; capture:true for a screenshot of the element). ArchaDev downloads it with the browser\'s session, saves the file, and replies like execute (id, screenshot, issues). Use the original, large file — not a search thumbnail. For a background photo (hero, card cover) pass fillOf: <frame> — the picture becomes the fill of that frame, under its gradients, so text and a scrim can sit on it.';
+export const PLACE_IMAGE_DOC = 'Put a real picture (photo, logo, screenshot) on the canvas as an image layer: from an http(s) URL, a data: URL, a local file, or an image on the open browser page (ref/selector; capture:true for a screenshot of the element). ArchaDev downloads it with the browser\'s session, saves the file, and replies like execute (id, screenshot, issues). Use the original, large file — not a search thumbnail. For a background photo (hero, card cover) pass fillOf: <frame> — the picture becomes the fill of that frame, under its gradients, so text and a scrim can sit on it. A picture on a flat green/magenta/blue backdrop (Antigravity own generated file, a studio shot) can be cut out with transparent: true (read_skill design-transparent).';
 
 /** A downloaded image (blueprint BROWSER, "Images"): where it was saved, and a canvas-ready copy. */
 export type BrowserImage = {

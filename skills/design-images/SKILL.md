@@ -33,6 +33,9 @@ to say "something like…", generate it. Not sure and no key? Place a placeholde
   `reference` pictures, a model the person chose); prefer agy's generator when it is already
   there, free for the person, and you will place the file anyway. Never run both for one picture.
 
+Need **no background** (cut-out, sticker, character, product over a coloured section)? Read skill
+`design-transparent`: prompt for a flat #00FF00 backdrop and pass `transparent: true`.
+
 ## 3. Write the prompt like a photo brief
 
 One paragraph, in English even for an Indonesian design, in this order:

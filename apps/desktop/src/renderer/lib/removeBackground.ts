@@ -23,15 +23,7 @@ export async function removeBackground(nodeId: string) {
     useStore.setState({ bgJob: { nodeId, phase: received < total ? 'download' : 'working', progress: total ? received / total : 0 } });
   });
   try {
-    const img = new Image();
-    img.src = src;
-    await img.decode();
-    const { mask, error } = await window.archa.segment(rgbOf(img));
-    if (!mask) throw new Error(error ?? 'Background removal failed');
-    let sum = 0;
-    for (let i = 0; i < mask.length; i++) sum += mask[i]!;
-    if (sum / mask.length < 2) throw new Error('No clear subject found in this image');
-    const png = applyMask(img, mask);
+    const png = await segmentSrc(src);
     // The image may have changed (or gone) while the model ran.
     const now = useStore.getState().doc?.get(nodeId);
     if (now?.type !== 'image' || now.src !== src) throw new Error('The image changed while removing its background — try again');
@@ -42,6 +34,19 @@ export async function removeBackground(nodeId: string) {
     off();
     useStore.setState({ bgJob: null });
   }
+}
+
+/** The on-device model's cut-out of a picture (any src the page can load) as a PNG data URL. Throws a readable error. */
+export async function segmentSrc(src: string): Promise<string> {
+  const img = new Image();
+  img.src = src;
+  await img.decode();
+  const { mask, error } = await window.archa.segment(rgbOf(img));
+  if (!mask) throw new Error(error ?? 'Background removal failed');
+  let sum = 0;
+  for (let i = 0; i < mask.length; i++) sum += mask[i]!;
+  if (sum / mask.length < 2) throw new Error('No clear subject found in this image');
+  return applyMask(img, mask);
 }
 
 /** The image stretched to 1024×1024, as packed RGB bytes. */
