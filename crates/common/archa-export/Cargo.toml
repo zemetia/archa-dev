@@ -1,0 +1,18 @@
+[package]
+name = "archa-export"
+description = "Document export: PDF, SVG, PNG, plus the shared quality presets."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish = false
+
+[lints]
+workspace = true
+
+[dependencies]
+archa-core = { workspace = true }
+archa-models = { workspace = true }
+serde = { workspace = true }
+thiserror = { workspace = true }
+ts-rs = { workspace = true }

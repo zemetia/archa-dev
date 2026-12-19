@@ -1,0 +1,11 @@
+use thiserror::Error;
+
+#[derive(Debug, Error, PartialEq, Eq)]
+pub enum ExportError {
+    #[error("{0} export is not implemented yet")]
+    NotImplemented(&'static str),
+    #[error("document is empty: nothing to export")]
+    EmptyDocument,
+}
+
+pub type Result<T, E = ExportError> = std::result::Result<T, E>;

@@ -1,0 +1,24 @@
+[package]
+name = "archa-api"
+description = "The ONE command layer. Desktop shell, CLI and MCP server all call this and nothing deeper."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish = false
+
+[lints]
+workspace = true
+
+[dependencies]
+archa-core = { workspace = true }
+archa-models = { workspace = true }
+archa-storage = { workspace = true }
+archa-export = { workspace = true }
+archa-imaging = { workspace = true }
+archa-ai = { workspace = true }
+archa-tools = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+thiserror = { workspace = true }
+ts-rs = { workspace = true }

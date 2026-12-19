@@ -1,0 +1,48 @@
+use std::sync::Arc;
+
+use archa_api::Api;
+use archa_mcp::McpServer;
+use serde_json::{Value, json};
+
+fn server() -> McpServer {
+    McpServer::new(Arc::new(Api::in_memory().unwrap()))
+}
+
+#[test]
+fn lists_tools() {
+    let r = server()
+        .handle(&json!({"jsonrpc":"2.0","id":1,"method":"tools/list"}))
+        .unwrap();
+    assert_eq!(r["result"]["tools"][0]["name"], "list_frames");
+}
+
+#[test]
+fn notifications_get_no_reply() {
+    assert!(
+        server()
+            .handle(&json!({"jsonrpc":"2.0","method":"notifications/initialized"}))
+            .is_none()
+    );
+}
+
+#[test]
+fn unknown_method_is_a_jsonrpc_error() {
+    let r = server()
+        .handle(&json!({"jsonrpc":"2.0","id":2,"method":"nope"}))
+        .unwrap();
+    assert_eq!(r["error"]["code"], -32601);
+}
+
+#[test]
+fn stdio_loop_answers_line_by_line() {
+    let input = b"{\"jsonrpc\":\"2.0\",\"id\":7,\"method\":\"ping\"}\nnot json\n";
+    let mut out = Vec::new();
+    server().serve(&input[..], &mut out).unwrap();
+    let lines: Vec<Value> = String::from_utf8(out)
+        .unwrap()
+        .lines()
+        .map(|l| serde_json::from_str(l).unwrap())
+        .collect();
+    assert_eq!(lines[0]["id"], 7);
+    assert_eq!(lines[1]["error"]["code"], -32700);
+}

@@ -1,0 +1,20 @@
+[package]
+name = "archa-models"
+description = "Document schema: document, frame, node, HTML node, slide. Source of the generated TS types."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish = false
+
+[lints]
+workspace = true
+
+[dependencies]
+archa-core = { workspace = true }
+serde = { workspace = true }
+thiserror = { workspace = true }
+ts-rs = { workspace = true }
+
+[dev-dependencies]
+serde_json = { workspace = true }

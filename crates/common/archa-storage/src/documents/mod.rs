@@ -1,0 +1,77 @@
+use archa_core::Id;
+use archa_models::{Document, DocumentSummary};
+use rusqlite::OptionalExtension;
+
+use crate::{Result, Storage};
+
+mod clock;
+
+/// Repository for documents.
+pub struct Documents<'a> {
+    store: &'a Storage,
+}
+
+impl<'a> Documents<'a> {
+    pub(crate) fn new(store: &'a Storage) -> Self {
+        Self { store }
+    }
+
+    /// Inserts or replaces the document (keeps `created_at`).
+    pub fn save(&self, doc: &Document) -> Result<()> {
+        let body = serde_json::to_string(doc)?;
+        let now = clock::now();
+        self.store.conn()?.execute(
+            "INSERT INTO documents (id, title, format_version, body, created_at, updated_at)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?5)
+             ON CONFLICT(id) DO UPDATE SET title = ?2, format_version = ?3, body = ?4, updated_at = ?5",
+            rusqlite::params![doc.id.as_str(), doc.title, doc.format_version, body, now],
+        )?;
+        Ok(())
+    }
+
+    pub fn get(&self, id: &Id) -> Result<Option<Document>> {
+        let body: Option<String> = self
+            .store
+            .conn()?
+            .query_row(
+                "SELECT body FROM documents WHERE id = ?1",
+                [id.as_str()],
+                |r| r.get(0),
+            )
+            .optional()?;
+        Ok(body.map(|b| serde_json::from_str(&b)).transpose()?)
+    }
+
+    /// Newest first.
+    pub fn list(&self) -> Result<Vec<DocumentSummary>> {
+        let conn = self.store.conn()?;
+        let mut stmt = conn
+            .prepare("SELECT id, title, updated_at FROM documents ORDER BY updated_at DESC, id")?;
+        let rows = stmt.query_map([], |r| {
+            Ok((
+                r.get::<_, String>(0)?,
+                r.get::<_, String>(1)?,
+                r.get::<_, i64>(2)?,
+            ))
+        })?;
+        let mut out = Vec::new();
+        for row in rows {
+            let (id, title, updated_at) = row?;
+            out.push(DocumentSummary {
+                id: Id::parse(&id)?,
+                title,
+                updated_at,
+            });
+        }
+        Ok(out)
+    }
+
+    /// Returns whether a row was removed.
+    pub fn delete(&self, id: &Id) -> Result<bool> {
+        let n = self
+            .store
+            .conn()?
+            .execute("DELETE FROM documents WHERE id = ?1", [id.as_str()])?;
+        Ok(n > 0)
+    }
+}

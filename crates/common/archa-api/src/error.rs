@@ -1,0 +1,45 @@
+use thiserror::Error;
+
+/// One error for every front end. `code()` is stable and safe to show to scripts.
+#[derive(Debug, Error)]
+pub enum ApiError {
+    #[error(transparent)]
+    Core(#[from] archa_core::Error),
+    #[error(transparent)]
+    Model(#[from] archa_models::ModelError),
+    #[error(transparent)]
+    Storage(#[from] archa_storage::StorageError),
+    #[error(transparent)]
+    Export(#[from] archa_export::ExportError),
+    #[error(transparent)]
+    Tool(#[from] archa_tools::ToolError),
+    #[error(transparent)]
+    Imaging(#[from] archa_imaging::ImagingError),
+    #[error(transparent)]
+    Ai(#[from] archa_ai::AiError),
+    #[error("invalid JSON: {0}")]
+    Json(#[from] serde_json::Error),
+    #[error("document not found: {0}")]
+    NotFound(String),
+}
+
+impl ApiError {
+    #[must_use]
+    pub fn code(&self) -> &'static str {
+        match self {
+            Self::Core(_) => "core",
+            Self::Model(_) => "model",
+            Self::Storage(_) => "storage",
+            Self::Export(archa_export::ExportError::NotImplemented(_))
+            | Self::Ai(archa_ai::AiError::NotImplemented) => "not_implemented",
+            Self::Export(_) => "export",
+            Self::Tool(_) => "tool",
+            Self::Imaging(_) => "imaging",
+            Self::Ai(_) => "ai",
+            Self::Json(_) => "json",
+            Self::NotFound(_) => "not_found",
+        }
+    }
+}
+
+pub type Result<T, E = ApiError> = std::result::Result<T, E>;

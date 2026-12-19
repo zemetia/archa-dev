@@ -1,0 +1,17 @@
+[package]
+name = "archa-database"
+description = "SQLite foundation: connection pool, versioned migrations, transactions, entity trait (Yaak yaak-database pattern)."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish = false
+
+[lints]
+workspace = true
+
+[dependencies]
+rusqlite = { workspace = true }
+r2d2 = { workspace = true }
+r2d2_sqlite = { workspace = true }
+thiserror = { workspace = true }

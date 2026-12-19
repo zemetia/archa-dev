@@ -1,0 +1,14 @@
+[package]
+name = "archa-imaging"
+description = "Pure image processing on raw RGBA buffers: chroma key, resize planning, encode-format choice."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish = false
+
+[lints]
+workspace = true
+
+[dependencies]
+thiserror = { workspace = true }
