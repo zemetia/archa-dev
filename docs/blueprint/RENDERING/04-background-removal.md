@@ -4,6 +4,8 @@
 
 **Phase:** MVP. Code: `apps/desktop/src/main/models.ts`, `main/ml-host.ts`, `renderer/lib/removeBackground.ts`. Entry points: canvas right-click **Remove background**, Design panel → Image → **Remove background**.
 
+Colour backdrops (greenscreen) are keyed out without the model → [07 — Chroma key](./07-chroma-key.md), which also falls back to this model.
+
 ---
 
 ## What It Does
@@ -48,7 +50,7 @@ Not built: background removal for agents (`execute`), batch removal, refine-edge
 
 ---
 
-**Linked from:** — (only its hub and the indexes)
+**Linked from:** [RENDERING/07](./07-chroma-key.md)
 
 **Code:** [`apps/desktop/src/main/ml-host.ts`](../../../apps/desktop/src/main/ml-host.ts) · [`apps/desktop/src/main/models.ts`](../../../apps/desktop/src/main/models.ts) · [`apps/desktop/src/renderer/lib/removeBackground.ts`](../../../apps/desktop/src/renderer/lib/removeBackground.ts)
 <!-- backlinks:end -->

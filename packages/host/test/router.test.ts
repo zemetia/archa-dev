@@ -17,9 +17,9 @@ const ALL: Record<MethodName, true> = {
   'doc.snapshot': true, 'doc.apply': true, 'doc.undo': true, 'doc.redo': true, 'selection.set': true,
   'render.respond': true, 'agents.list': true, 'activity.list': true, 'agent.state': true, 'agent.execute': true,
   'agent.screenshot': true, 'agent.exportSvg': true, 'agent.reference': true, 'agent.compare': true,
-  'agent.outline': true, 'agent.say': true, 'agent.readSkill': true, 'agent.done': true, 'agent.browser': true,
+  'agent.outline': true, 'agent.say': true, 'agent.readSkill': true, 'agent.done': true, 'agent.browser': true, 'agent.capture': true, 'agent.importCapture': true,
   'agent.placeImage': true, 'orchestra.delegate': true, 'orchestra.wait': true, 'orchestra.tell': true,
-  'app.info': true, 'settings.get': true, 'settings.set': true, 'export.save': true, 'export.page': true, 'export.pdfSource': true, 'export.pdfEstimate': true, 'export.code': true, 'chat.send': true,
+  'app.info': true, 'settings.get': true, 'settings.set': true, 'export.save': true, 'export.page': true, 'export.pdfSource': true, 'export.pdfEstimate': true, 'export.code': true, 'export.websiteSource': true, 'chat.send': true,
   'chat.warm': true, 'chat.stop': true, 'chat.queued': true, 'chat.sendQueued': true, 'chat.unqueue': true,
   'chat.runs': true, 'chat.list': true, 'chat.deleteThread': true, 'agents.models': true, 'library.list': true,
   'library.publish': true, 'library.remove': true, 'library.insert': true, 'icons.custom.list': true,
@@ -29,6 +29,8 @@ const ALL: Record<MethodName, true> = {
   'memory.remember': true, 'memory.forget': true, 'skills.list': true, 'skills.create': true, 'skills.import': true,
   'skills.update': true, 'skills.delete': true, 'skills.read': true, 'mcp.list': true, 'mcp.save': true,
   'mcp.delete': true, 'mcp.test': true, 'mcp.importCandidates': true, 'mcp.import': true,
+  'providers.overview': true, 'providers.models': true, 'providers.setKey': true, 'providers.select': true, 'providers.test': true,
+  'ai.complete': true, 'ai.decide': true, 'agent.generateImage': true,
 };
 
 let home: string;

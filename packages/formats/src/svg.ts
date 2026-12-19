@@ -1,4 +1,4 @@
-import { colorToCss, isContainer, paintColor, type Node, type Paint } from '@archa/schema';
+import { colorToCss, imageFilterCss, isContainer, paintColor, type Node, type Paint } from '@archa/schema';
 import { baseStyle, connectorGeometry, connectorStroke, curveAngle, displayParagraphs, linearGradientLine, polygonPoints, styledParagraphs, viewBoxMatrix, type ArchaDocument } from '@archa/core';
 
 const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
@@ -55,7 +55,8 @@ function shape(doc: ArchaDocument, n: Node, isRoot: boolean, defs: string[]): st
   const stroke = 'strokes' in n ? n.strokes.find((s) => s.visible) : undefined;
   // Pictures are placed on the node box: frames draw at their own origin, plain shapes at (tx, ty).
   const at = n.type === 'rect' || n.type === 'ellipse' || n.type === 'text' ? [tx, ty] as const : [0, 0] as const;
-  const paint = `fill="${svgPaint(fill, `p-${n.id}`, defs, n.width, n.height, at[0], at[1])}"${stroke ? ` stroke="${colorToCss(stroke.color)}" stroke-width="${stroke.width}"` : ''}`;
+  const dash = stroke?.dash === 'dashed' ? ` stroke-dasharray="${stroke.width * 3} ${stroke.width * 2}"` : stroke?.dash === 'dotted' ? ` stroke-dasharray="0 ${stroke.width * 2}" stroke-linecap="round"` : '';
+  const paint = `fill="${svgPaint(fill, `p-${n.id}`, defs, n.width, n.height, at[0], at[1])}"${stroke ? ` stroke="${colorToCss(stroke.color)}" stroke-width="${stroke.width}"${dash}` : ''}`;
   const inner = isContainer(n) ? n.children.map((c) => doc.get(c)).filter((c): c is Node => !!c).map((c) => draw(doc, c, false, defs)).join('') : '';
   switch (n.type) {
     case 'frame': {
@@ -126,7 +127,11 @@ function shape(doc: ArchaDocument, n: Node, isRoot: boolean, defs: string[]): st
     case 'image': {
       const ratio = n.fit === 'fill' ? 'none' : n.fit === 'fit' ? 'xMidYMid meet' : 'xMidYMid slice';
       defs.push(`<clipPath id="c-${n.id}"><rect width="${n.width}" height="${n.height}" rx="${n.cornerRadius}"/></clipPath>`);
-      return `<g transform="translate(${tx} ${ty})"${attrs}><image href="${esc(n.src)}" width="${n.width}" height="${n.height}" preserveAspectRatio="${ratio}" clip-path="url(#c-${n.id})"/></g>`;
+      // Flips mirror the picture inside its box; adjustments ride along as a CSS filter (crop has no plain SVG form without the picture's size).
+      const flip = n.flipX || n.flipY ? ` transform="translate(${n.flipX ? n.width : 0} ${n.flipY ? n.height : 0}) scale(${n.flipX ? -1 : 1} ${n.flipY ? -1 : 1})"` : '';
+      const adjust = imageFilterCss(n.filters);
+      const style = adjust ? ` style="filter:${adjust}"` : '';
+      return `<g transform="translate(${tx} ${ty})"${attrs}><g clip-path="url(#c-${n.id})"><image href="${esc(n.src)}" width="${n.width}" height="${n.height}" preserveAspectRatio="${ratio}"${flip}${style}/></g></g>`;
     }
     case 'sticky': {
       const lh = n.fontSize * 1.35;

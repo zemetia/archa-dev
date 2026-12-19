@@ -1,6 +1,6 @@
 import { DEFAULT_PDF_SETTINGS, parsePageRange, pdfSettingsSchema, type PdfSettings } from '@archa/protocol';
 import type { ArchaDocument } from '@archa/core';
-import { pageRoot, readingOrder } from './geometry';
+import { pageOrder, pageRoot } from './geometry';
 import { CANCELLED, JobQueue } from './job-queue';
 import { toast, useStore } from './store';
 
@@ -28,14 +28,14 @@ export function savePdfSettings(doc: ArchaDocument, s: PdfSettings) {
   try { localStorage.setItem(key(doc), JSON.stringify(s)); } catch { /* storage off: settings are just not remembered */ }
 }
 
-/** Every visible top-level frame of the canvas, in reading order — what "All pages" means. */
+/** Every visible top-level frame of the canvas, in slide order — what "All pages" means. */
 export function allPages(doc: ArchaDocument): string[] {
-  return readingOrder(doc, doc.children(pageRoot(doc)).filter((n) => n.visible && n.type === 'frame').map((n) => n.id));
+  return pageOrder(doc, doc.children(pageRoot(doc)).filter((n) => n.visible && n.type === 'frame').map((n) => n.id));
 }
 
 /** The node ids to print for these settings, or a message saying why there are none. */
 export function pagesFor(doc: ArchaDocument, s: PdfSettings, selection: string[]): string[] | string {
-  if (s.pages === 'selection') return selection.length ? readingOrder(doc, selection) : 'Select the frames to export, or pick All';
+  if (s.pages === 'selection') return selection.length ? pageOrder(doc, selection) : 'Select the frames to export, or pick All';
   const all = allPages(doc);
   if (!all.length) return 'No frames on the canvas';
   if (s.pages === 'all') return all;
@@ -86,7 +86,7 @@ export async function startPdfExport(ids: string[], s: PdfSettings): Promise<voi
 export function quickPdfExport(nodeIds: string[]) {
   const { doc } = useStore.getState();
   if (!doc) return;
-  const ids = nodeIds.length ? readingOrder(doc, nodeIds) : allPages(doc);
+  const ids = nodeIds.length ? pageOrder(doc, nodeIds) : allPages(doc);
   if (!ids.length) { toast('No frames to export', 'error'); return; }
   void startPdfExport(ids, loadPdfSettings(doc));
 }

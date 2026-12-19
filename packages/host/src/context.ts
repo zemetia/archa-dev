@@ -170,7 +170,7 @@ export class HostContext implements ToolHost, ChatHost {
   }
 
   /** Sends a request event to a window (the renderer owns canvas, pdf.js and pixels) and waits for `render.respond`. */
-  askRenderer<E extends 'render.request' | 'render.reference' | 'render.compare'>(event: E, data: (requestId: string) => CoreEvents[E], timeoutMs = 120_000): Promise<RenderReply> {
+  askRenderer<E extends 'render.request' | 'render.reference' | 'render.compare' | 'render.key'>(event: E, data: (requestId: string) => CoreEvents[E], timeoutMs = 120_000): Promise<RenderReply> {
     const renderer = [...this.connections.values()].find((c) => c.client.kind === 'renderer');
     if (!renderer) return Promise.resolve({ error: 'No ArchaDev window is open to render' });
     const requestId = newId();

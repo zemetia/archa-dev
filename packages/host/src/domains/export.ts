@@ -2,7 +2,7 @@ import { mkdir, writeFile } from 'node:fs/promises';
 import { pathToFileURL } from 'node:url';
 import { basename, dirname, extname, isAbsolute, join } from 'node:path';
 import { ArchaDocument, DocumentError } from '@archa/core';
-import { exportHtml, exportHtmlPages, exportHtmlStandalone, exportSvg } from '@archa/formats';
+import { exportHtml, exportHtmlPages, exportHtmlStandalone, exportSvg, exportWebsite } from '@archa/formats';
 import { assetFile, inlineData } from '@archa/protocol/node';
 import { pdfEstimate } from '../pdf-estimate';
 import type { HostContext } from '../context';
@@ -55,6 +55,33 @@ export function exportRoutes(ctx: HostContext): Routes {
     'export.pdfEstimate': ({ docId, nodeIds }) => {
       const s = ctx.session(docId);
       return pdfEstimate(s.doc, nodeIds, ctx.assetDir(s));
+    },
+    // Website: pages and stylesheet as text; pictures are listed (source file → site path) for main to copy and shrink.
+    'export.websiteSource': ({ docId, nodeIds, siteName }) => {
+      const s = ctx.session(docId);
+      const dir = ctx.assetDir(s);
+      const from = new Map<string, string>();
+      const used = new Set<string>();
+      const site = exportWebsite(s.doc, nodeIds, {
+        siteName: siteName ?? s.doc.meta.name,
+        assetPath: (src) => {
+          const file = assetFile(dir, src) ?? (src.startsWith('data:') ? src : null);
+          if (!file) return null; // http(s) pictures stay links
+          const known = [...from].find(([, f]) => f === file)?.[0];
+          if (known) return known;
+          const stem = (file.startsWith('data:') ? `image.${/^data:image\/(\w+)/.exec(file)?.[1] ?? 'png'}` : basename(file)).replace(/[^A-Za-z0-9._-]+/g, '-');
+          let path = `assets/images/${stem}`;
+          for (let k = 2; used.has(path); k++) path = `assets/images/${stem.replace(/(\.[^.]+)?$/, `-${k}$1`)}`;
+          used.add(path);
+          from.set(path, file);
+          return path;
+        },
+      });
+      return {
+        files: site.files.map((f) => ({ path: f.path, data: String(f.data) })),
+        assets: site.assets.map((a) => ({ from: from.get(a.path) ?? a.src, path: a.path, maxWidth: a.maxWidth, maxHeight: a.maxHeight })),
+        fonts: site.fonts, googleCss: site.googleCss, pages: site.pages,
+      };
     },
     'export.code': ({ docId, nodeId, style }) => {
       const s = ctx.session(docId);

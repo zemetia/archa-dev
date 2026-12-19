@@ -45,7 +45,7 @@ Long calls: Claude runs get `MCP_TOOL_TIMEOUT` = 11 min; codex gets `mcp_servers
 | Brief | When |
 |---|---|
 | `ORCHESTRATOR_PROMPT` | Prepended to the lead's request on its first turn as lead (works for every CLI: it rides on the message). Teaches: split, build the shared foundation first (variables + one empty named section frame per worker), self-contained prompts, research before design, 2-6 workers, wait, check seams, summarise |
-| `workerBrief()` | First message of a worker: its name, its lead, its area (frame) or "do not touch others' nodes", research = no canvas changes, reply with a short report + node ids |
+| `workerBrief()` | First message of a worker: its name, its lead, its area (frame) or "do not touch others' nodes", research = no canvas changes + capture the site and hand over raw data (URL, sections, quoted copy, values — not a paraphrase), reply with a report + node ids. Reports reach the lead up to 12,000 chars; a named site is captured by the lead itself (cached, shared) → [BROWSER/05](../BROWSER/05-capture.md) |
 
 ---
 
@@ -75,7 +75,7 @@ Long calls: Claude runs get `MCP_TOOL_TIMEOUT` = 11 min; codex gets `mcp_servers
 
 ---
 
-**Linked from:** [APP_UI/01](../APP_UI/01-shell-tools-panels.md) · [MCP/01](../MCP/01-transports-tools.md)
+**Linked from:** [AI_PROVIDERS/04](../AI_PROVIDERS/04-decision-ai.md) · [APP_UI/01](../APP_UI/01-shell-tools-panels.md) · [MCP/01](../MCP/01-transports-tools.md)
 
 **Code:** [`apps/desktop/src/renderer/ui/ChatPanel.tsx`](../../../apps/desktop/src/renderer/ui/ChatPanel.tsx) · [`apps/desktop/src/renderer/ui/OrchestraView.tsx`](../../../apps/desktop/src/renderer/ui/OrchestraView.tsx) · [`packages/agents/src/agents.ts`](../../../packages/agents/src/agents.ts) · [`packages/host/src/domains/chat.ts`](../../../packages/host/src/domains/chat.ts) · [`packages/host/test/orchestra.test.ts`](../../../packages/host/test/orchestra.test.ts) · [`packages/mcp/src/server.ts`](../../../packages/mcp/src/server.ts) · [`packages/protocol/src/agent-docs.ts`](../../../packages/protocol/src/agent-docs.ts) · [`packages/protocol/src/rpc.ts`](../../../packages/protocol/src/rpc.ts) · [`packages/protocol/src/tools.ts`](../../../packages/protocol/src/tools.ts)
 <!-- backlinks:end -->

@@ -9,6 +9,7 @@ A–Z keyword → the doc that owns the rules → the code that implements it to
 | Accounts / login profiles (Claude, Codex, agy) | [AGENT_BRIDGE/02](./AGENT_BRIDGE/02-roster-profiles.md) | `agents/src/accounts.ts`, `agents/src/keyring.ts`, `renderer/ui/settings/ProvidersPage.tsx` |
 | Activity log | [AGENT_BRIDGE/04](./AGENT_BRIDGE/04-review-loop.md) | `host/src/context.ts` (`log`), `host/src/domains/app.ts` (`activity.list`) |
 | Adapters (agent CLIs, argv, stream parsers) | [AGENT_BRIDGE/01](./AGENT_BRIDGE/01-adapter-interface.md) | `agents/src/agent-adapters.ts` |
+| AI providers / Model APIs (OpenRouter, LLM, image generation, Decision AI) | [AI_PROVIDERS](./AI_PROVIDERS.md) | `agents/src/providers/`, `host/src/domains/providers.ts`, `renderer/ui/settings/ModelsPage.tsx` |
 | Agent cursors / presence | [RENDERING/02](./RENDERING/02-layers-hit-testing.md) | `renderer/canvas/cursors.ts`, `agent.trail` event |
 | Align / distribute / wrap | [DOCUMENT_MODEL/03](./DOCUMENT_MODEL/03-layout.md), [APP_UI/04](./APP_UI/04-design-panel.md) | `packages/core/src/arrange.ts` |
 | Animations (canvas changes) | [RENDERING/02](./RENDERING/02-layers-hit-testing.md) | `renderer/canvas/changes.ts`, `packages/render/src/scene.ts` |
@@ -16,10 +17,13 @@ A–Z keyword → the doc that owns the rules → the code that implements it to
 | `.archadev/` project folder | [FILE_FORMATS/02](./FILE_FORMATS/02-archadev-project.md), [STRUCTURE/03](./STRUCTURE/03-runtime-dirs.md) | Not built |
 | `ARCHA_HOME` / runtime dirs | [STRUCTURE/03](./STRUCTURE/03-runtime-dirs.md), [CODE_MAP/05](./CODE_MAP/05-interfaces.md) | `packages/protocol/src/node.ts` |
 | Auto layout (hug / fill / gap / padding) | [DOCUMENT_MODEL/03](./DOCUMENT_MODEL/03-layout.md) | `packages/core/src/layout.ts` |
+| Chroma key / transparent background / greenscreen | [RENDERING/07](./RENDERING/07-chroma-key.md) | `core/chromakey.ts`, `renderer/lib/chromaKey.ts`, `host/domains/providers.ts` |
 | Background removal (on-device) | [RENDERING/04](./RENDERING/04-background-removal.md) | `main/models.ts`, `main/ml-host.ts`, `renderer/lib/removeBackground.ts` |
+| Capture a web page / import it as layers | [BROWSER/05](./BROWSER/05-capture.md) | `main/capture.ts`, `main/capture-page.ts`, `host/src/domains/capture.ts`, `formats/src/import/capture.ts` |
 | Browser (agent-driven, in-app) | [BROWSER](./BROWSER.md) | `main/browser.ts`, `main/browser-page.ts`, `main/browser-image.ts`, `packages/protocol/src/browser.ts`, `renderer/ui/BrowserPanel.tsx` |
 | Headless core (`archa mcp` without the app) | [ARCHITECTURE/03](./ARCHITECTURE/03-startup-lifecycle.md), [CLI](./CLI.md) | `cli/src/headless.ts`, `host/src/create.ts`, `host/src/in-process.ts`, `host/src/socket.ts` |
 | Images from the web (search, download, place_image) | [BROWSER](./BROWSER.md#images) | `main/browser-image.ts`, `host/src/domains/browser.ts` `agent.placeImage` |
+| Image generation (`generate_image`) | [AI_PROVIDERS/03](./AI_PROVIDERS/03-openrouter-images.md) | `agents/src/providers/openrouter.ts`, `host/src/domains/providers.ts` |
 | Cache (bitmap, thumbnails, hashing) | [CACHE](./CACHE.md), [DOCUMENT_MODEL/04](./DOCUMENT_MODEL/04-hashing.md) | `packages/render/src/cache.ts`, `renderer/lib/thumbs.ts`, `packages/core/src/hash.ts` |
 | Canvas drawing | [RENDERING/01](./RENDERING/01-canvaskit-pipeline.md) | `packages/render/src/draw.ts`, `scene.ts`, `renderer/canvas/Canvas.tsx` |
 | Changelog / release / branches | [BEST_PRACTICE/03](./BEST_PRACTICE/03-git-changelog-release.md) | `CHANGELOG.md`, `apps/desktop/electron-builder.yml` |
@@ -39,8 +43,10 @@ A–Z keyword → the doc that owns the rules → the code that implements it to
 | Embed / web page node | [DOCUMENT_MODEL/01](./DOCUMENT_MODEL/01-nodes-properties.md) | `renderer/canvas/EmbedLayer.tsx`, `main/index.ts` (`guardWebviews`), `main/embed-shot.ts` |
 | Entry points (open, file association) | [ENTRY_POINTS](./ENTRY_POINTS.md) | `main/index.ts` (`parseArgv`), `apps/desktop/electron-builder.yml` |
 | `execute` sandbox (QuickJS) | [MCP/02](./MCP/02-execute-api.md) | `mcp/src/execute.ts`, `packages/protocol/src/agent-docs.ts` |
+| Website export (static site, breakpoints, .zip) | [RENDERING/06](./RENDERING/06-website-export.md) | `formats/src/export/website.ts`, `main/website.ts`, `host/src/domains/export.ts` |
 | Export (PNG / JPG / SVG / PDF) | [RENDERING/03](./RENDERING/03-export.md) | `packages/render/src/scene.ts`, `packages/formats/src/svg.ts`, `main/pdf/` |
 | PDF quality, size, presets, background export jobs | [RENDERING/05](./RENDERING/05-pdf-export.md) | `main/pdf/`, `protocol/src/pdf-export.ts`, `renderer/lib/pdf-export.ts` |
+| Auto-update, updater, release feed, `latest.yml`, Check for updates | [APP_UI/06](./APP_UI/06-updates.md) | `main/updater.ts`, `renderer/lib/updates.ts`, `renderer/ui/UpdateCard.tsx`, `scripts/publish-release.mjs` |
 | Format version / migrations | [FILE_FORMATS/03](./FILE_FORMATS/03-migrations-validation.md) | `packages/formats/src/migrations/archa/`, fixtures in `packages/formats/test/fixtures/` |
 | Multi-selection scale / rotate (shared box, pivot) | [RENDERING/02](./RENDERING/02-layers-hit-testing.md) | `renderer/lib/groupTransform.ts`, `renderer/canvas/Canvas.tsx` (`group` gesture), `renderer/canvas/overlay.ts` |
 | Hit testing / selection | [RENDERING/02](./RENDERING/02-layers-hit-testing.md) | `renderer/lib/geometry.ts`, `renderer/canvas/overlay.ts` |

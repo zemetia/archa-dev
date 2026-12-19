@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { ArchaDocument, DocumentSession, insertOpsFor } from '@archa/core';
 import {
-  DEFAULT_SLIDE_SIZE, SLIDE_PRESETS, defaultSizeAt, newSlideOps, parseSize, placeSlide, presetFor, resizeSlideOps, sizeLabel, slideFrames,
+  DEFAULT_SLIDE_SIZE, SLIDE_PRESETS, defaultSizeAt, duplicateSlideOps, moveSlideOps, newSlideOps, parseSize, placeSlide, presetFor, resizeSlideOps, sizeLabel, slideFrames,
 } from '../src/renderer/lib/slides';
 
 const user = { kind: 'user' as const, id: 'u1' };
@@ -117,5 +117,47 @@ describe('slide order and creation', () => {
     apply(s, resizeSlideOps(node, { width: 1080, height: 1920 }));
     expect(s.doc.require(a)).toMatchObject({ width: 1080, height: 1920, sizing: { horizontal: 'fixed', vertical: 'fixed' } });
     expect(resizeSlideOps(s.doc.require(a), { width: 1080, height: 1920 })).toEqual([]);
+  });
+});
+
+describe('reordering and duplicating slides', () => {
+  it('moves a slide with one op, leaving loose layers where they are', () => {
+    const { s, root, a, b, note } = setup();
+    const c = newSlideOps(s.doc, root, 2, DEFAULT_SLIDE_SIZE);
+    apply(s, c.ops);
+    expect(slideFrames(s.doc, root).map((n) => n.id)).toEqual([a, b, c.rootId]);
+    const last = moveSlideOps(s.doc, root, a, 2);
+    expect(last).toHaveLength(1);
+    apply(s, last);
+    expect(slideFrames(s.doc, root).map((n) => n.id)).toEqual([b, c.rootId, a]);
+    apply(s, moveSlideOps(s.doc, root, a, 0));
+    expect(slideFrames(s.doc, root).map((n) => n.id)).toEqual([a, b, c.rootId]);
+    apply(s, moveSlideOps(s.doc, root, c.rootId, 1));
+    expect(slideFrames(s.doc, root).map((n) => n.id)).toEqual([a, c.rootId, b]);
+    expect(s.doc.children(root).map((n) => n.id)).toContain(note);
+  });
+
+  it('does nothing for the same position or an unknown slide', () => {
+    const { s, root, a, note } = setup();
+    expect(moveSlideOps(s.doc, root, a, 0)).toEqual([]);
+    expect(moveSlideOps(s.doc, root, note, 1)).toEqual([]);
+    expect(moveSlideOps(s.doc, root, 'missing', 1)).toEqual([]);
+  });
+
+  it('duplicates a slide right after it, beside it on the canvas, with its layers', () => {
+    const { s, root, a, b } = setup();
+    const inner = insertOpsFor({ type: 'text', name: 'Title', text: 'Hi' } as never, a);
+    apply(s, inner.ops);
+    const r = duplicateSlideOps(s.doc, root, a)!;
+    apply(s, r.ops);
+    expect(slideFrames(s.doc, root).map((n) => n.id)).toEqual([a, r.rootId, b]);
+    const copy = s.doc.require(r.rootId);
+    expect(copy.name).toBe('Cover copy');
+    expect(s.doc.children(r.rootId).map((n) => n.name)).toEqual(['Title']);
+    for (const other of [a, b]) {
+      const o = s.doc.require(other);
+      const overlap = copy.x < o.x + o.width && copy.x + copy.width > o.x && copy.y < o.y + o.height && copy.y + copy.height > o.y;
+      expect(overlap).toBe(false);
+    }
   });
 });

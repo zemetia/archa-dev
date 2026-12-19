@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { applyOps, ArchaDocument, insertOpsFor } from '@archa/core';
-import { readingOrder } from '../src/renderer/lib/geometry';
+import { pageOrder, readingOrder } from '../src/renderer/lib/geometry';
 
 /* Multi-page PDF export (blueprint RENDERING/03): which layers become pages, and in what order. */
 
@@ -26,5 +26,23 @@ describe('PDF page order', () => {
     const inner = page(doc, 'Logo', 20, 20, 100, 40, a4);
     expect(readingOrder(doc, [inner, slide, a4, 'missing'])).toEqual([a4, slide]);
     expect(readingOrder(doc, [inner])).toEqual([inner]);
+  });
+});
+
+describe('export order follows slide order', () => {
+  it('orders top-level frames by their place in the slide list, not where they sit', () => {
+    const doc = ArchaDocument.create('Deck');
+    const a = page(doc, 'A', 0, 0), b = page(doc, 'B', 700, 0), c = page(doc, 'C', 1400, 0);
+    expect(pageOrder(doc, [c, a, b])).toEqual([a, b, c]);
+    applyOps(doc, [{ op: 'move', id: c, parentId: doc.pages[0]!.rootId, index: 0 }]);
+    expect(pageOrder(doc, [a, b, c])).toEqual([c, a, b]);
+  });
+
+  it('keeps layers inside a slide with that slide, in reading order', () => {
+    const doc = ArchaDocument.create('Deck');
+    const a = page(doc, 'A', 0, 0), b = page(doc, 'B', 700, 0);
+    const right = page(doc, 'R', 300, 20, 100, 40, b), left = page(doc, 'L', 20, 20, 100, 40, b);
+    applyOps(doc, [{ op: 'move', id: b, parentId: doc.pages[0]!.rootId, index: 0 }]);
+    expect(pageOrder(doc, [a, right, left])).toEqual([left, right, a]);
   });
 });

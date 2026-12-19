@@ -2,7 +2,7 @@ import { resolve } from 'node:path';
 import type { MessagePortMain } from 'electron';
 import type { Channel, Message } from '@archa/protocol';
 import { createHost, nodeMcpCommand } from '@archa/host';
-import { callBrowser } from './main-bridge';
+import { callBrowser, callCapture } from './main-bridge';
 
 /*
  * Core host: the utilityProcess that owns every document (blueprint ARCHITECTURE/01). The host
@@ -13,7 +13,7 @@ import { callBrowser } from './main-bridge';
 /** The `archa` CLI bundle: ARCHA_CLI override, else the monorepo build next to the desktop app (dev). */
 const cliPath = process.env.ARCHA_CLI ?? resolve(__dirname, '../../../cli/dist/archa.cjs');
 // Each window restores its own files (workspace.restore), so the app starts with no document.
-const core = createHost({ browser: callBrowser, cliPath, mcpCommand: nodeMcpCommand(cliPath), windows: true });
+const core = createHost({ browser: callBrowser, capture: callCapture, cliPath, mcpCommand: nodeMcpCommand(cliPath), windows: true });
 
 function portChannel(port: MessagePortMain): Channel {
   const subs: Array<(m: Message) => void> = [];

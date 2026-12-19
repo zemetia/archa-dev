@@ -1,4 +1,4 @@
-import { insertOpsFor, type ArchaDocument, type Rect } from '@archa/core';
+import { insertOpsFor, subtreeInput, type ArchaDocument, type Rect } from '@archa/core';
 import type { Node, NodeInput, Op } from '@archa/schema';
 
 /*
@@ -85,6 +85,37 @@ export function newSlideOps(doc: ArchaDocument, rootId: string, at: number, size
 export function resizeSlideOps(node: Node, size: SlideSize): Op[] {
   if (Math.round(node.width) === size.width && Math.round(node.height) === size.height) return [];
   return [{ op: 'update', id: node.id, patch: { width: size.width, height: size.height, sizing: { horizontal: 'fixed', vertical: 'fixed' } } } as Op];
+}
+
+/**
+ * Move slide `id` to slide position `to` (0-based, counted in the order after the move). One move op
+ * in the page root, so the strip, the exports (geometry.pageOrder) and undo all see the same order.
+ */
+export function moveSlideOps(doc: ArchaDocument, rootId: string, id: string, to: number): Op[] {
+  const slides = slideFrames(doc, rootId);
+  const from = slides.findIndex((n) => n.id === id);
+  if (from < 0) return [];
+  const pos = Math.max(0, Math.min(to, slides.length - 1));
+  if (pos === from) return [];
+  const rest = slides.filter((n) => n.id !== id);
+  const kids = doc.children(rootId).filter((n) => n.id !== id);
+  const next = rest[pos];
+  const index = next ? kids.findIndex((n) => n.id === next.id) : kids.findIndex((n) => n.id === rest[rest.length - 1]!.id) + 1;
+  return [{ op: 'move', id, parentId: rootId, index } as Op];
+}
+
+/** A copy of slide `id` right after it in slide order, placed beside it on the canvas without overlapping. */
+export function duplicateSlideOps(doc: ArchaDocument, rootId: string, id: string): { ops: Op[]; rootId: string } | null {
+  const n = doc.get(id);
+  if (!n || n.parentId !== rootId) return null;
+  const children = doc.children(rootId);
+  const rects = children.filter((c) => c.visible).map((c) => ({ x: c.x, y: c.y, width: c.width, height: c.height }));
+  const input = subtreeInput(doc, id) as NodeInput & { x: number; y: number; name: string };
+  const at = placeSlide(rects, { x: n.x, y: n.y, width: n.width, height: n.height }, { width: n.width, height: n.height });
+  input.x = at.x; input.y = at.y;
+  input.name = `${n.name} copy`;
+  const r = insertOpsFor(input, rootId, children.findIndex((c) => c.id === id) + 1);
+  return { ops: r.ops, rootId: r.rootId };
 }
 
 function uniqueName(taken: Set<string>): string {

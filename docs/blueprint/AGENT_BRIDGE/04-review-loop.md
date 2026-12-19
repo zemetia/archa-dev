@@ -65,7 +65,7 @@ Changing a past answer: if the nodes the first choice touched are unchanged → 
 
 ---
 
-**Linked from:** [APP_UI/01](../APP_UI/01-shell-tools-panels.md) · [APP_UI/04](../APP_UI/04-design-panel.md) · [MCP/01](../MCP/01-transports-tools.md)
+**Linked from:** [AI_PROVIDERS/04](../AI_PROVIDERS/04-decision-ai.md) · [APP_UI/01](../APP_UI/01-shell-tools-panels.md) · [APP_UI/04](../APP_UI/04-design-panel.md) · [MCP/01](../MCP/01-transports-tools.md)
 
 **Code:** [`apps/desktop/src/renderer/canvas/CommentsLayer.tsx`](../../../apps/desktop/src/renderer/canvas/CommentsLayer.tsx) · [`apps/desktop/src/renderer/lib/comments.ts`](../../../apps/desktop/src/renderer/lib/comments.ts) · [`apps/desktop/src/renderer/ui/CommentsPanel.tsx`](../../../apps/desktop/src/renderer/ui/CommentsPanel.tsx) · [`packages/schema/src/variables.ts`](../../../packages/schema/src/variables.ts)
 <!-- backlinks:end -->

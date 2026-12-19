@@ -49,5 +49,11 @@ nsis:
   shortcutName: ArchaDev
   # Explorer "Open this folder with Archa" on folders, folder backgrounds and drives.
   include: build/installer.nsh
-publish: null
+# Updates come from GitHub Releases (public repo, no token needed to check). Builds write latest.yml next to the
+# installer and embed app-update.yml; `pnpm release:publish` uploads the three files (builder never uploads: --publish never).
+publish:
+  provider: github
+  owner: zemetia
+  repo: archa-dev
+  releaseType: release
 electronVersion: 45.3.4

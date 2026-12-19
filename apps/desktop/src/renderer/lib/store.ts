@@ -1,12 +1,12 @@
 import { create } from 'zustand';
 import { applyOps, ArchaDocument } from '@archa/core';
-import { RpcClient, threadOf, type AccountsOverview, type AppSettings, type ChatMode, type CustomIconInfo, type LibraryItem, type McpServer, type SkillsOverview, type BrowserState, type ExportFormat, type ActivityEntry, type AgentClient, type AppInfo, type ChatMessage, type ChatQueued, type ChatRunEvent, type DocSummary, type Message } from '@archa/protocol';
+import { RpcClient, threadOf, type AccountsOverview, type AppSettings, type ChatMode, type CustomIconInfo, type LibraryItem, type McpServer, type ProvidersOverview, type SkillsOverview, type BrowserState, type ExportFormat, type ActivityEntry, type AgentClient, type AppInfo, type ChatMessage, type ChatQueued, type ChatRunEvent, type DocSummary, type Message, type WebsiteResult } from '@archa/protocol';
 import type { Op } from '@archa/schema';
 import { renderNodeImage, renderNodePng, renderNodeSlices } from '@archa/render';
 import { onChatRun } from './comments';
 import { markDone, pushTrail, type AgentCursor } from '../canvas/cursors';
 import * as changes from '../canvas/changes';
-import { readingOrder } from './geometry';
+import { pageOrder, readingOrder } from './geometry';
 import type { Job } from './job-queue';
 
 export type LeftTab = 'chat' | 'history' | 'layers' | 'components' | 'slides' | 'library';
@@ -76,6 +76,8 @@ type State = {
   accounts: AccountsOverview | null;
   skills: SkillsOverview | null;
   mcpServers: McpServer[] | null;
+  /** Model APIs (Settings → Model APIs): providers, key status and the provider + model per capability. */
+  providers: ProvidersOverview | null;
   /** In-app browser pane (blueprint BROWSER). Pages live in main; this mirrors their state. */
   browserOpen: boolean;
   browserWidth: number;
@@ -99,6 +101,8 @@ type State = {
   bgJob: { nodeId: string; phase: 'download' | 'working'; progress: number } | null;
   /** Background PDF exports, newest last (blueprint RENDERING/05; queue in lib/pdf-export.ts). */
   pdfJobs: Array<Job<{ files: string[]; bytes: number; ms: number }>>;
+  /** Background website exports, newest last (blueprint RENDERING/06; queue in lib/website-export.ts). */
+  websiteJobs: Array<Job<WebsiteResult>>;
   /** Inspector Export section collapsed/expanded state; remembered per session. */
   exportExpanded: boolean;
   /** True when File > Export / Ctrl+Shift+E opens Export in the empty-selection inspector. */
@@ -119,10 +123,10 @@ export const useStore = create<State>(() => ({
   selection: [], hover: null, tool: 'select', camera: { x: 0, y: 0, zoom: 1 }, leftTab: 'layers', chatThread: null, slidesView: false, orchestraView: null, chatMode: readMode(), library: null,
   leftOpen: readFlag('archa.leftOpen'), rightOpen: readFlag('archa.rightOpen'), chatDraft: '',
   agents: [], activity: [], chat: [], runs: {}, chatQueue: {}, chatLive: {}, chatThinking: {}, showThinking: readFlag('archa.showThinking'), cursors: {}, editingText: null, textEffectsOpen: false, toasts: [], fitRequest: 0,
-  settingsOpen: false, settingsPage: 'providers', accounts: null, skills: null, mcpServers: null,
+  settingsOpen: false, settingsPage: 'providers', accounts: null, skills: null, mcpServers: null, providers: null,
   browserOpen: false, browserWidth: BROWSER_MIN_WIDTH, browser: { tabs: [], activeId: null, agent: null, emulated: null },
   railPanel: null, showComments: true, openComment: null, commentDraft: null, interactEmbed: null,
-  contextMenu: null, customIcons: null, pixelGrid: readFlag('archa.pixelGrid'), bgJob: null, pdfJobs: [],
+  contextMenu: null, customIcons: null, pixelGrid: readFlag('archa.pixelGrid'), bgJob: null, pdfJobs: [], websiteJobs: [],
   exportExpanded: false, documentExportOpen: false, lastExportedFormat: null, exportKindOverride: null, exportScopeOverride: null, exportRequestSeq: 0,
 }));
 
@@ -295,6 +299,8 @@ export async function init() {
   client.on('skills.changed', () => { clearTimeout(skillsTimer); skillsTimer = setTimeout(() => void loadSkills(), 120); });
   let mcpTimer: ReturnType<typeof setTimeout> | undefined;
   client.on('mcp.changed', () => { clearTimeout(mcpTimer); mcpTimer = setTimeout(() => void loadMcpServers(), 120); });
+  let providersTimer: ReturnType<typeof setTimeout> | undefined;
+  client.on('providers.changed', () => { clearTimeout(providersTimer); providersTimer = setTimeout(() => void loadProviders(), 120); });
   client.on('render.request', async ({ requestId, docId, nodeId, scale, slice }) => {
     try {
       let doc = get().doc;
@@ -310,6 +316,17 @@ export async function init() {
         const png = await renderNodePng(doc, nodeId, scale);
         await client.call('render.respond', { requestId, png });
       }
+    } catch (e) {
+      await client.call('render.respond', { requestId, error: (e as Error).message });
+    }
+  });
+
+  // generate_image / place_image { transparent: true }: key the backdrop colour out (model fallback when it is not flat).
+  client.on('render.key', async ({ requestId, src, options }) => {
+    try {
+      const { keySrc } = await import('./chromaKey');
+      const r = await keySrc(src, options, true);
+      await client.call('render.respond', { requestId, png: r.png, notes: r.notes });
     } catch (e) {
       await client.call('render.respond', { requestId, error: (e as Error).message });
     }
@@ -368,7 +385,7 @@ export async function openProject(path?: string) {
   await window.archa.openProject(path);
 }
 
-export type SettingsPage = 'general' | 'providers' | 'skills' | 'memory' | 'mcp' | 'connect' | 'github' | 'integrations' | 'about';
+export type SettingsPage = 'general' | 'providers' | 'models' | 'skills' | 'memory' | 'mcp' | 'connect' | 'github' | 'integrations' | 'about';
 
 export function openSettings(page?: SettingsPage) {
   set({ settingsOpen: true, ...(page ? { settingsPage: page } : {}) });
@@ -389,6 +406,16 @@ export async function loadMcpServers() {
   if (!client) return;
   try {
     set({ mcpServers: await client.call('mcp.list') });
+  } catch (e) {
+    toast((e as Error).message, 'error');
+  }
+}
+
+export async function loadProviders() {
+  const { client } = get();
+  if (!client) return;
+  try {
+    set({ providers: await client.call('providers.overview') });
   } catch (e) {
     toast((e as Error).message, 'error');
   }
@@ -529,12 +556,13 @@ export async function closeDoc(docId: string) {
   await client?.call('doc.close', { docId });
 }
 
-export type ExportKind = ExportFormat | 'pdf';
+export type ExportKind = ExportFormat | 'pdf' | 'website';
 export const EXPORT_KINDS: Array<{ value: ExportKind; label: string; ext: string }> = [
   { value: 'png', label: 'PNG', ext: 'png' },
   { value: 'jpg', label: 'JPG', ext: 'jpg' },
   { value: 'svg', label: 'SVG', ext: 'svg' },
   { value: 'pdf', label: 'PDF', ext: 'pdf' },
+  { value: 'website', label: 'Website', ext: 'html' },
   { value: 'html', label: 'HTML + CSS', ext: 'html' },
   { value: 'tailwind', label: 'HTML + Tailwind', ext: 'html' },
 ];
@@ -547,6 +575,13 @@ export function exportPdf(nodeIds: string[]) {
   void import('./pdf-export').then((m) => m.quickPdfExport(nodeIds));
 }
 
+/** Export a website in the background, with this document's last website settings. */
+export function exportWebsite(nodeIds: string[]) {
+  const { doc } = get();
+  if (!doc) return;
+  void import('./website-export').then((m) => m.startWebsiteExport(nodeIds, m.loadWebsiteSettings(doc)));
+}
+
 /** Export a node (blueprint RENDERING/03): rasters render here, PDF prints in main, the rest is written by the core. */
 export async function exportNode(nodeId: string, kind: ExportKind, scale = 2) {
   const { doc } = get();
@@ -554,6 +589,7 @@ export async function exportNode(nodeId: string, kind: ExportKind, scale = 2) {
   const spec = EXPORT_KINDS.find((k) => k.value === kind);
   if (!node || !spec) return;
   if (kind === 'pdf') return exportPdf([nodeId]);
+  if (kind === 'website') return exportWebsite([nodeId]);
   const path = await window.archa.showExportDialog(`${node.name}${scaleSuffix(kind, scale)}.${spec.ext}`, spec.ext);
   if (!path) return;
   if (kind === 'png' || kind === 'jpg' || kind === 'svg') set({ lastExportedFormat: kind });
@@ -567,7 +603,7 @@ export async function exportNode(nodeId: string, kind: ExportKind, scale = 2) {
 
 const scaleSuffix = (kind: ExportKind, scale: number) => ((kind === 'png' || kind === 'jpg') && scale !== 1 ? `@${scale}x` : '');
 
-async function saveExport(nodeId: string, kind: Exclude<ExportKind, 'pdf'>, scale: number, path: string): Promise<number> {
+async function saveExport(nodeId: string, kind: ExportFormat, scale: number, path: string): Promise<number> {
   const { client, doc, activeDocId } = get();
   if (!client || !doc || !activeDocId) return 0;
   const image = kind === 'png' || kind === 'jpg' ? await renderNodeImage(doc, nodeId, scale, kind === 'png' ? 'png' : 'jpeg') : undefined;
@@ -580,7 +616,8 @@ export async function exportEach(nodeIds: string[], kind: Exclude<ExportKind, 'p
   const { doc } = get();
   const spec = EXPORT_KINDS.find((k) => k.value === kind);
   if (!doc || !spec) return;
-  const ids = readingOrder(doc, nodeIds);
+  const ids = pageOrder(doc, nodeIds);
+  if (kind === 'website') return exportWebsite(ids);
   const folder = ids.length ? await window.archa.pickFolder(`Export ${ids.length} layers as ${spec.label}`) : null;
   if (!folder) return;
   if (kind === 'png' || kind === 'jpg' || kind === 'svg') set({ lastExportedFormat: kind });

@@ -7,6 +7,7 @@ import { revealNode } from '../../lib/thumbs';
 import { cn, Section } from '../controls';
 import { Dropdown } from '../Dropdown';
 import { PdfExportPanel } from './PdfExportPanel';
+import { WebsiteExportPanel } from './WebsiteExportPanel';
 import { patchNodes } from './shared';
 
 /* Design panel: component status, context for agents, code and export (blueprint APP_UI/04). */
@@ -108,7 +109,7 @@ export function CodeSection({ nodeId }: { nodeId: string }) {
 }
 
 const IMAGE_KINDS = EXPORT_KINDS.filter((k) => k.value !== 'html' && k.value !== 'tailwind');
-const FORMAT_HINTS: Partial<Record<ExportKind, string>> = { png: 'Lossless, transparency', jpg: 'Smallest, photos', svg: 'Vector, editable', pdf: 'Multi-page, print' };
+const FORMAT_HINTS: Partial<Record<ExportKind, string>> = { png: 'Lossless, transparency', jpg: 'Smallest, photos', svg: 'Vector, editable', pdf: 'Multi-page, print', website: 'Pages, CSS, assets' };
 
 /** One layer: one file. PDF: its own panel (quality, pages, background export). Other formats with several layers write one file per layer. */
 export function ExportSection({ ids, hasFrame = false, isDocumentExport = false }: { ids: string[]; hasFrame?: boolean; isDocumentExport?: boolean }) {
@@ -140,7 +141,7 @@ export function ExportSection({ ids, hasFrame = false, isDocumentExport = false 
   const run = () => {
     if (!ids.length) return;
     if (!many) return exportNode(ids[0]!, kind, Number(scale));
-    if (kind !== 'html' && kind !== 'tailwind' && kind !== 'pdf') return exportEach(ids, kind, Number(scale));
+    if (kind !== 'html' && kind !== 'tailwind' && kind !== 'pdf' && kind !== 'website') return exportEach(ids, kind, Number(scale));
   };
   return (
     <div ref={rootRef} className="border-b border-line px-4 py-3">
@@ -166,9 +167,10 @@ export function ExportSection({ ids, hasFrame = false, isDocumentExport = false 
               options={IMAGE_KINDS.map(({ value, label }) => ({ value, label, hint: FORMAT_HINTS[value] }))} />
           </div>
           {kind === 'pdf' && <PdfExportPanel ids={ids} />}
-          {kind !== 'pdf' && !ids.length && <p className="mt-1.5 text-[11px] text-fg-subtle">Select layers on the canvas to export as {IMAGE_KINDS.find((k) => k.value === kind)?.label}.</p>}
-          {kind !== 'pdf' && many && <p className="mt-1.5 text-[11px] text-fg-subtle">{pages} files, one per layer, into a folder you pick.</p>}
-          {kind !== 'pdf' && (
+          {kind === 'website' && <WebsiteExportPanel ids={ids} />}
+          {kind !== 'pdf' && kind !== 'website' && !ids.length && <p className="mt-1.5 text-[11px] text-fg-subtle">Select layers on the canvas to export as {IMAGE_KINDS.find((k) => k.value === kind)?.label}.</p>}
+          {kind !== 'pdf' && kind !== 'website' && many && <p className="mt-1.5 text-[11px] text-fg-subtle">{pages} files, one per layer, into a folder you pick.</p>}
+          {kind !== 'pdf' && kind !== 'website' && (
             <button onClick={() => void run()} disabled={!ids.length} className={cn(smallBtn, 'mt-2 w-full')}>
               <Download size={13} />Export {IMAGE_KINDS.find((k) => k.value === kind)?.label}
             </button>

@@ -1,13 +1,22 @@
 import { basename, dirname, isAbsolute, join, normalize, resolve } from 'node:path';
-import { existsSync, statSync } from 'node:fs';
+import { pathToFileURL } from 'node:url';
+import { appendFileSync, existsSync, statSync } from 'node:fs';
 import { app, BrowserWindow, dialog, ipcMain, MessageChannelMain, Notification, shell, utilityProcess, type UtilityProcess } from 'electron';
+import { autoUpdater } from 'electron-updater';
 import { z } from 'zod';
-import { browserCommandSchema, formatBytes, pdfSettingsSchema, type MainBridgeResponse } from '@archa/protocol';
-import { BrowserManager } from './browser';
+import { browserCommandSchema, captureRequestSchema, formatBytes, websiteJobSchema, pdfSettingsSchema, type MainBridgeResponse } from '@archa/protocol';
+import { BrowserManager, flushBrowserSession } from './browser';
+import { BrowserHub, emptyBrowserState, windowForProject } from './browser-hub';
+import { capturePage } from './capture';
+import { exportWebsite, WebsiteCancelled } from './website';
+import { paths } from '@archa/protocol/node';
+import { captureKey } from '@archa/protocol';
 import { exportPdf, PdfCancelled } from './pdf';
 import { embedShotArgs, saveEmbedShot } from './embed-shot';
 import { segment, segmentArgs, stopMlHost } from './models';
 import { handleAssetProtocol, registerAssetScheme } from './assets-protocol';
+import { createUpdater } from './updater';
+import { probeWindows } from './update-gate';
 
 registerAssetScheme();
 
@@ -27,6 +36,37 @@ function notify(title: string, body: string, onClick: () => void) {
   n.on('click', onClick);
   n.show();
 }
+
+/** Auto-update (blueprint APP_UI/ updates doc): GitHub Releases feed, quiet background checks, off in dev builds. */
+const updateLog = () => join(app.getPath('logs'), 'updater.log');
+const updater = createUpdater({
+  updater: autoUpdater,
+  currentVersion: app.getVersion(),
+  disabledReason: !app.isPackaged ? 'Updates are off in development builds.' : process.env.ARCHA_DISABLE_UPDATES === '1' ? 'Updates are turned off by ARCHA_DISABLE_UPDATES.' : undefined,
+  log: (message) => {
+    console.warn(`[updater] ${message}`);
+    try { appendFileSync(updateLog(), `${new Date().toISOString()} ${message}
+`); } catch { /* the log is best effort */ }
+  },
+  onReady: (version) => notify(`ArchaDev ${version} is ready`, 'Restart to update. It also installs when you quit.', () => {
+    const win = BrowserWindow.getFocusedWindow() ?? [...windows][0];
+    if (win) { if (win.isMinimized()) win.restore(); win.focus(); }
+  }),
+});
+/** Asks every open window what a restart would lose (unsaved documents, running agents). */
+let probeSeq = 0;
+function probeAll() {
+  return probeWindows([...windows].filter((w) => !w.isDestroyed()).map((w) => ({
+    title: w.getTitle(),
+    ask: () => new Promise<unknown>((resolve) => {
+      const id = ++probeSeq;
+      const onReply = (_e: unknown, replyId: unknown, data: unknown) => { if (replyId === id) { ipcMain.off('update:probe-reply', onReply); resolve(data); } };
+      ipcMain.on('update:probe-reply', onReply);
+      w.webContents.send('update:probe', id);
+    }),
+  })));
+}
+updater.subscribe((s) => { for (const w of windows) if (!w.isDestroyed()) w.webContents.send('update:state', s); });
 
 function parseArgv(argv: string[], cwd: string): OpenIntent {
   const args = argv.slice(1);
@@ -66,12 +106,27 @@ let restarts = 0;
 const windows = new Set<BrowserWindow>();
 /** The folder each window works in (a project), or null for the public window (blueprint ENTRY_POINTS/01). */
 const contexts = new Map<number, string | null>();
-const browser = new BrowserManager();
+/** One in-app browser per window: an agent's call goes to the window of its document's project, nowhere else. */
+const browsers = new BrowserHub<BrowserWindow, BrowserManager>((win) => new BrowserManager(win));
 
 /* The core host relays agent `browser` calls here; pages live in this process (blueprint BROWSER). */
-const bridgeRequest = z.object({ type: z.literal('browser'), id: z.number(), agent: z.string().max(200), cmd: browserCommandSchema });
+const bridgeRequest = z.object({ type: z.literal('browser'), id: z.number(), agent: z.string().max(200), project: z.string().max(4096).nullable(), cmd: browserCommandSchema });
+
+const captureMessage = z.object({ type: z.literal('capture'), id: z.number(), req: captureRequestSchema });
 
 function onCoreMessage(msg: unknown) {
+  // `capture` (blueprint BROWSER/05): hidden windows of their own, never the browser pane.
+  if ((msg as { type?: string })?.type === 'capture') {
+    const parsed = captureMessage.safeParse(msg);
+    const id = (msg as { id?: unknown }).id;
+    if (!parsed.success) { if (typeof id === 'number') core?.postMessage({ type: 'capture-result', id, ok: false, error: 'Invalid capture request' } satisfies MainBridgeResponse); return; }
+    const { req } = parsed.data;
+    capturePage(req.url, { refresh: req.refresh }).then(
+      (manifest) => core?.postMessage({ type: 'capture-result', id: parsed.data.id, ok: true, manifest, dir: paths.capture(captureKey(req.url)) } satisfies MainBridgeResponse),
+      (e: unknown) => core?.postMessage({ type: 'capture-result', id: parsed.data.id, ok: false, error: (e as Error).message } satisfies MainBridgeResponse),
+    );
+    return;
+  }
   if ((msg as { type?: string })?.type !== 'browser') return;
   const parsed = bridgeRequest.safeParse(msg);
   const reply = (r: MainBridgeResponse) => core?.postMessage(r);
@@ -80,8 +135,13 @@ function onCoreMessage(msg: unknown) {
     if (typeof id === 'number') reply({ type: 'browser-result', id, ok: false, error: `Invalid browser command: ${parsed.error.issues[0]?.path.join('.')} ${parsed.error.issues[0]?.message}` });
     return;
   }
-  const { id, agent, cmd } = parsed.data;
-  browser.run(cmd, agent).then(
+  const { id, agent, cmd, project } = parsed.data;
+  const win = windowForProject(project, [...windows].map((w) => ({ win: w, project: contexts.get(w.webContents.id) ?? null })), BrowserWindow.getFocusedWindow());
+  if (!win) {
+    reply({ type: 'browser-result', id, ok: false, error: project ? `No ArchaDev window is open for the project ${basename(project) || project}; open it, then retry.` : 'No ArchaDev window is open for this document.' });
+    return;
+  }
+  browsers.manager(win).run(cmd, agent).then(
     (r) => reply({ type: 'browser-result', id, ok: true, reply: r }),
     (e: unknown) => reply({ type: 'browser-result', id, ok: false, error: (e as Error).message }),
   );
@@ -180,13 +240,11 @@ function createWindow(intent: OpenIntent = { kind: 'none' }, project: string | n
   const contentsId = win.webContents.id;
   contexts.set(contentsId, project);
   win.on('page-title-updated', (e) => e.preventDefault());
-  if (windows.size === 1) browser.setHost(win);
   win.on('closed', () => {
     windows.delete(win);
     contexts.delete(contentsId);
-    browser.hostClosed(win);
-    const next = [...windows][0];
-    if (next) browser.setHost(next);
+    browsers.release(win); // its tabs close with it
+    void flushBrowserSession(); // sign-ins reach the disk
   });
   win.once('ready-to-show', () => win.show());
   // Every load (first load, reload, crash recovery) needs a fresh core port; the open intent is sent once.
@@ -233,6 +291,15 @@ if (!app.requestSingleInstanceLock()) {
   app.whenReady().then(() => {
     handleAssetProtocol();
     startCore();
+    ipcMain.handle('update:state', () => updater.state());
+    ipcMain.handle('update:check', async () => { await updater.check(true); return updater.state(); });
+    ipcMain.handle('update:install', async (_e, force: unknown) => {
+      if (updater.state().status !== 'ready') return { installed: false, blocked: [] };
+      const blocked = force === true ? [] : await probeAll();
+      if (blocked.length) return { installed: false, blocked };
+      return { installed: updater.install(), blocked: [] };
+    });
+    updater.start();
     ipcMain.handle('window:context', (e) => ({ project: contexts.get(e.sender.id) ?? null }));
     ipcMain.handle('window:open-project', async (e, path: unknown) => {
       let folder = typeof path === 'string' && isAbsolute(path) ? path : null;
@@ -287,6 +354,35 @@ if (!app.requestSingleInstanceLock()) {
         pdfCancel.delete(jobId);
       }
     });
+    // Website (blueprint RENDERING/06): the core's pages + the pictures and fonts to copy; written in the background.
+    const siteCancel = new Set<string>();
+    ipcMain.handle('export:website', async (e, args: unknown) => {
+      const a = websiteJobSchema.safeParse(args);
+      if (!a.success || !isAbsolute(a.data.dir)) return { error: 'Invalid website export request' };
+      const { jobId, ...job } = a.data;
+      const name = basename(job.dir);
+      try {
+        const r = await exportWebsite(job, (p) => { if (!e.sender.isDestroyed()) e.sender.send('export:website-progress', { jobId, ...p }); }, () => siteCancel.has(jobId));
+        notify(`Website exported: ${name}`, `${r.files} files · ${formatBytes(r.bytes)}${r.savedBytes > 0 ? ` (pictures ${formatBytes(r.savedBytes)} smaller)` : ''} · ${(r.ms / 1000).toFixed(1)} s`, () => { void shell.openExternal(pathToFileURL(r.index).href); });
+        if (job.settings.openAfter) void shell.openExternal(pathToFileURL(r.index).href);
+        return r;
+      } catch (err) {
+        if (err instanceof WebsiteCancelled) return { cancelled: true };
+        notify(`Website export failed: ${name}`, (err as Error).message, () => BrowserWindow.fromWebContents(e.sender)?.focus());
+        return { error: (err as Error).message };
+      } finally {
+        siteCancel.delete(jobId);
+      }
+    });
+    // Preview builds go to a temp folder per site (replaced each time), never somewhere the person picked.
+    ipcMain.handle('export:website-preview-dir', (_e, name: unknown) => join(app.getPath('temp'), 'archadev-preview', String(name ?? 'site').replace(/[^A-Za-z0-9_-]+/g, '-').slice(0, 60) || 'site'));
+    ipcMain.on('export:website-cancel', (_e, jobId: unknown) => { if (typeof jobId === 'string') siteCancel.add(jobId); });
+    // Preview: an exported (or temporary) index.html in the person's default browser.
+    ipcMain.handle('shell:open-html', async (_e, path: unknown) => {
+      if (typeof path !== 'string' || !isAbsolute(path) || !existsSync(path) || !/\.html?$/i.test(path)) return 'File not found';
+      await shell.openExternal(pathToFileURL(path).href);
+      return '';
+    });
     ipcMain.handle('shell:open-file', async (_e, path: unknown) => {
       if (typeof path !== 'string' || !isAbsolute(path) || !existsSync(path) || !statSync(path).isFile()) return 'File not found';
       return shell.openPath(path);
@@ -320,15 +416,20 @@ if (!app.requestSingleInstanceLock()) {
       const parsed = rect.safeParse(r);
       const win = BrowserWindow.fromWebContents(e.sender);
       if (!parsed.success || !win) return;
-      browser.setHost(win);
-      browser.setBounds(parsed.data);
+      if (parsed.data) browsers.manager(win).setBounds(parsed.data);
+      else browsers.existing(win)?.setBounds(null);
     });
-    ipcMain.handle('browser:state', () => browser.state());
+    ipcMain.handle('browser:state', (e) => {
+      const win = BrowserWindow.fromWebContents(e.sender);
+      return (win && browsers.existing(win)?.state()) || emptyBrowserState();
+    });
     const uiAction = z.enum(['navigate', 'back', 'forward', 'reload', 'stop', 'devtools', 'new', 'switch', 'close']);
-    ipcMain.handle('browser:ui', async (_e, action: unknown, arg: unknown) => {
+    ipcMain.handle('browser:ui', async (e, action: unknown, arg: unknown) => {
+      const win = BrowserWindow.fromWebContents(e.sender);
       const a = uiAction.safeParse(action);
+      if (!win) return 'No window';
       if (!a.success || (arg !== undefined && typeof arg !== 'string')) return 'Invalid browser action';
-      try { await browser.ui(a.data, arg as string | undefined); return null; } catch (err) { return (err as Error).message; }
+      try { await browsers.manager(win).ui(a.data, arg as string | undefined); return null; } catch (err) { return (err as Error).message; }
     });
     const first = parseArgv(process.argv, process.cwd());
     if (first.kind === 'project') openProject(first.path);
@@ -337,9 +438,20 @@ if (!app.requestSingleInstanceLock()) {
 
   // The core host saves or backs up unsaved work before it exits; quitting waits for it (at most 5 s).
   let coreFlushed = false;
+  let quitProbed = false;
   app.on('before-quit', (e) => {
+    // A ready update installs on quit; not over a running agent or unsaved work in any window (they are backed up, not installed over).
+    if (!quitProbed && updater.state().status === 'ready') {
+      quitProbed = true;
+      e.preventDefault();
+      void probeAll().then((blocked) => {
+        if (blocked.length) { autoUpdater.autoInstallOnAppQuit = false; console.warn(`[updater] install on quit skipped: ${blocked.map((b) => b.window).join(', ')}`); }
+      }).finally(() => app.quit());
+      return;
+    }
     quitting = true;
     stopMlHost();
+    void flushBrowserSession();
     if (coreFlushed || !core) return;
     e.preventDefault();
     const proc = core;

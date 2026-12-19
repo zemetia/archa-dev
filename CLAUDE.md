@@ -33,6 +33,7 @@ Local-first design tool in the spirit of pen.dev: a TypeScript **Electron app**,
 | CLI open, Explorer menu, file association | [docs/blueprint/ENTRY_POINTS.md](docs/blueprint/ENTRY_POINTS.md) |
 | **MCP server, `execute`, reply contract, skill** | [docs/blueprint/MCP.md](docs/blueprint/MCP.md) |
 | **Agent adapters, runs, review loop** | [docs/blueprint/AGENT_BRIDGE.md](docs/blueprint/AGENT_BRIDGE.md) |
+| **Model APIs (OpenRouter…): LLM, image generation, Decision AI** | [docs/blueprint/AI_PROVIDERS.md](docs/blueprint/AI_PROVIDERS.md) |
 | Variables, components, style profiles, code export | [docs/blueprint/DESIGN_SYSTEM.md](docs/blueprint/DESIGN_SYSTEM.md) |
 | App shell, UI components, state | [docs/blueprint/APP_UI.md](docs/blueprint/APP_UI.md) |
 | Plugins | [docs/blueprint/PLUGINS.md](docs/blueprint/PLUGINS.md) |
@@ -66,6 +67,8 @@ pnpm cli            # build the archa CLI bundle
 pnpm dist           # CLI + installer
 pnpm docs:check     # blueprint backlinks, code-map coverage, broken links, 150-line limit
 ```
+
+Antigravity delegation: always name the model, `agy-delegate -m "Gemini 4 Hydrogen (High)"` for heavier subtasks, `-m "Gemini 4 Hydrogen (Medium)"` for simple ones (boilerplate, styling, tests); never `--tier pro` (maps to Gemini 3.1, not on this plan).
 
 CI (`.github/workflows/ci.yml`) runs typecheck, lint, test and docs:check on every push and PR. Planned, not wired yet: `pnpm bench`, `pnpm gen:api-docs`.
 

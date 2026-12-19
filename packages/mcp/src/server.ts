@@ -16,7 +16,7 @@ export type McpServerOptions = {
  * watches the agent work live (blueprint MCP/01). `archa mcp` serves it over stdio.
  */
 export function createMcpServer({ getCore, defaultDoc }: McpServerOptions): McpServer {
-  const server = new McpServer({ name: 'archadev', version: '1.9.0' });
+  const server = new McpServer({ name: 'archadev', version: '1.9.1' });
   // Every document tool also takes `doc`, which wins over the default (blueprint MCP/01 → Tool List).
   registerTools(server, getCore, (doc) => doc || defaultDoc);
   return server;
@@ -147,11 +147,19 @@ const REPLIES: { [N in ToolName]?: Reply<N> } = {
     const r = await call('orchestra.tell', args);
     return text(r.queued ? 'Queued — it runs when the worker finishes its current turn.' : 'Sent.');
   },
-  browser: async (args, { call }) => {
-    const r = await call('agent.browser', args);
+  // `doc` decides whose browser it is: the window that holds that document (blueprint BROWSER → Sessions).
+  browser: async ({ doc, ...args }, { call, pick }) => {
+    const r = await call('agent.browser', { docId: pick(doc), ...args });
     return r.png ? [{ type: 'image', data: r.png, mimeType: 'image/png' }, { type: 'text', text: r.text }] : text(r.text);
   },
   place_image: async ({ doc, ...args }, { call, pick }) => formatExecute(await call('agent.placeImage', { docId: pick(doc), ...args })),
+  generate_image: async ({ doc, ...args }, { call, pick }) => formatExecute(await call('agent.generateImage', { docId: pick(doc), ...args })),
+  // A web page read into files: the text, then each screenshot with its label.
+  capture: async ({ doc, ...args }, { call, pick }) => {
+    const r = await call('agent.capture', { docId: pick(doc), ...args });
+    return [{ type: 'text', text: r.text }, ...r.images.flatMap((im): Content[] => [{ type: 'text', text: im.label }, { type: 'image', data: im.data, mimeType: im.mime }])];
+  },
+  import_capture: async ({ doc, ...args }, { call, pick }) => formatExecute(await call('agent.importCapture', { docId: pick(doc), ...args })),
 };
 
 const verifyLine = 'Checklist (concrete layout faults only — no stylistic polish): no overlap, no overflow/clipping, no misalignment, readable contrast.';

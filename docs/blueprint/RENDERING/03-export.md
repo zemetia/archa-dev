@@ -28,7 +28,16 @@ exportPdf(doc, { nodeIds }): Promise<Uint8Array>
 Same API from the app (via RPC `export.*`), CLI (`archa export`) and MCP (`export`, `screenshot`).
 
 **App flow now:** PNG/JPEG render in the renderer (`renderNodeImage`, JPEG drawn on white) and go to `export.save` as base64; SVG and HTML/Tailwind are written by the core from `export.save`; PDF takes `export.pdfSource` (one HTML for all pages) and main prints it over `export:pdf` with quality settings ([05](./05-pdf-export.md)).
-**Multi-page PDF:** select several layers → Design panel Export (PDF) or right-click **Export as PDF · N pages**. Pages follow canvas reading order (`readingOrder` in `lib/geometry.ts`: rows top → bottom, left → right; a layer inside another selected layer is skipped). Each page is printed at its own size from one loaded document, then joined and optimized with `pdf-lib` (MIT) — see [05](./05-pdf-export.md). Other formats with several layers write one file per layer into a picked folder (`exportEach`). Formats: `ExportFormat` in `@archa/protocol`.
+**Multi-page PDF & Website order:** select several layers → Design panel Export or right-click **Export as PDF · N pages**. Both PDF and Website exports follow **slide order** (`pageOrder` in `lib/geometry.ts`): top-level frames keep their page-root child order (what the slide view strip and Slides tab show/reorder), while nested layers follow the slide they sit on in `readingOrder` (rows top → bottom, left → right; a layer inside another selected layer is skipped). Each PDF page is printed at its own size from one loaded document, then joined and optimized with `pdf-lib` (MIT) — see [05](./05-pdf-export.md). Other formats with several layers write one file per layer into a picked folder (`exportEach`). Formats: `ExportFormat` in `@archa/protocol`.
+
+## Image Adjustments and Dashed Borders per Renderer
+
+| Feature | Canvas2D (`render/src/draw.ts`) | HTML / PDF / Website (`formats/export/html.ts`) | SVG (`formats/svg.ts`) |
+|---|---|---|---|
+| `image.crop` | Source rect sliced before `fit` | CSS `object-view-box: inset(...)` | **Not supported** (no crop in SVG without source pixel size) |
+| `image.flipX` / `flipY` | Canvas `translate` + `scale(±1)` | CSS `scale: ±1 ±1` | SVG `transform="translate(...) scale(±1)"` |
+| `image.filters` | `imageFilterCss` (`blur` × `deviceScale`) | Merged into CSS `filter` via `imageFilterCss` | `style="filter:..."` via `imageFilterCss` |
+| `stroke.dash` | `setLineDash` (`solid` / `dashed` / `dotted`) | CSS `outline` + `outline-offset` (no `box-shadow` dash) | `stroke-dasharray` (+ `stroke-linecap="round"` for dotted) |
 
 ---
 
@@ -65,5 +74,5 @@ Key `exportKey = xxh64(nodeId.subtreeHash, format, options)` → `~/.archadev/ca
 
 **Linked from:** [MCP/01](../MCP/01-transports-tools.md)
 
-**Code:** [`apps/desktop/src/renderer/lib/store.ts`](../../../apps/desktop/src/renderer/lib/store.ts) · [`apps/desktop/test/export-pages.test.ts`](../../../apps/desktop/test/export-pages.test.ts) · [`packages/formats/src/svg.ts`](../../../packages/formats/src/svg.ts) · [`packages/host/src/domains/export.ts`](../../../packages/host/src/domains/export.ts) · [`packages/host/src/screenshot.ts`](../../../packages/host/src/screenshot.ts) · [`packages/protocol/src/shots.ts`](../../../packages/protocol/src/shots.ts) · [`packages/render/src/scene.ts`](../../../packages/render/src/scene.ts)
+**Code:** [`apps/desktop/src/renderer/lib/geometry.ts`](../../../apps/desktop/src/renderer/lib/geometry.ts) · [`apps/desktop/src/renderer/lib/store.ts`](../../../apps/desktop/src/renderer/lib/store.ts) · [`apps/desktop/test/export-pages.test.ts`](../../../apps/desktop/test/export-pages.test.ts) · [`packages/formats/src/svg.ts`](../../../packages/formats/src/svg.ts) · [`packages/formats/test/image-adjust.test.ts`](../../../packages/formats/test/image-adjust.test.ts) · [`packages/host/src/domains/export.ts`](../../../packages/host/src/domains/export.ts) · [`packages/host/src/screenshot.ts`](../../../packages/host/src/screenshot.ts) · [`packages/protocol/src/shots.ts`](../../../packages/protocol/src/shots.ts) · [`packages/render/src/scene.ts`](../../../packages/render/src/scene.ts)
 <!-- backlinks:end -->

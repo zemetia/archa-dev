@@ -5,6 +5,7 @@ import { Check, ColorField, IconButton, MenuButton, NumberField, Section, Segmen
 import { EMBED_DEVICES } from '../../canvas/EmbedLayer';
 import { useStore } from '../../lib/store';
 import { removeBackground } from '../../lib/removeBackground';
+import { removeColorBackground } from '../../lib/chromaKey';
 import { FontPicker } from './FontPicker';
 
 /* Style sections of the design panel: appearance, text, fill, stroke, effects and per-type extras. */
@@ -205,7 +206,7 @@ export function StrokeSection({ node: n, set }: { node: Extract<Node, { strokes:
   const onChange = (strokes: Stroke[]) => set({ strokes }, 'Stroke');
   return (
     <ListSection title="Stroke" items={n.strokes} onChange={onChange}
-      add={addButton('Add stroke', () => onChange([...n.strokes, { color: hexToColor('#18181b'), width: 1, align: 'inside', visible: true }]))}
+      add={addButton('Add stroke', () => onChange([...n.strokes, { color: hexToColor('#18181b'), width: 1, align: 'inside', dash: 'solid', visible: true }]))}
       render={(s, u, i) => (
         <div className="space-y-1.5">
           <div className="flex items-center gap-1">
@@ -217,6 +218,7 @@ export function StrokeSection({ node: n, set }: { node: Extract<Node, { strokes:
               ? <div className="flex h-8 items-center px-1 text-[11px] text-fg-subtle">Centred on the {n.type === 'path' ? 'path' : 'line'}</div>
               : <Select title="Stroke position" value={s.align} onChange={(align) => u({ align })} options={[{ value: 'inside', label: 'Inside' }, { value: 'center', label: 'Center' }, { value: 'outside', label: 'Outside' }]} />}
             <NumberField label={<span title="Weight">W</span>} value={s.width} min={0} step={0.5} onCommit={(width) => u({ width })} />
+            <Select title="Line style" value={s.dash ?? 'solid'} onChange={(dash) => u({ dash })} options={[{ value: 'solid', label: 'Solid' }, { value: 'dashed', label: 'Dashed' }, { value: 'dotted', label: 'Dotted' }]} />
           </div>
         </div>
       )} />
@@ -261,7 +263,7 @@ export function EffectsSection({ node: n, set }: { node: Extract<Node, { effects
           ) : (
             <NumberField label="Blur" value={fx.radius} min={0} suffix="px" onCommit={(radius) => u({ radius } as Partial<Effect>)} />
           )}
-          {fx.type === 'background-blur' && !n.fills.some((f) => f.visible && (paintColor(f)?.a ?? 1) < 1) && (
+          {fx.type === 'background-blur' && 'fills' in n && !n.fills.some((f) => f.visible && (paintColor(f)?.a ?? 1) < 1) && (
             <p className="text-[11px] text-fg-subtle">Shows through a fill below 100% opacity.</p>
           )}
         </div>
@@ -336,6 +338,10 @@ function ImageSection({ n, set }: { n: Extract<Node, { type: 'image' }>; set: Se
         className="mt-2 flex h-8 w-full items-center justify-center gap-1.5 rounded-lg bg-panel-2 text-[12px] text-fg-muted hover:bg-panel-3 hover:text-fg disabled:cursor-not-allowed disabled:opacity-50">
         {busy ? <Loader2 size={13} className="animate-spin" /> : <Eraser size={13} />}
         {busy ? (job.phase === 'download' ? `Downloading model · ${Math.round(job.progress * 100)}%` : 'Removing background…') : 'Remove background'}
+      </button>
+      <button disabled={!!job} onClick={() => void removeColorBackground(n.id)} title="Key out a flat backdrop colour (greenscreen) from the picture's edge; falls back to the model when there is none"
+        className="mt-1.5 flex h-8 w-full items-center justify-center gap-1.5 rounded-lg bg-panel-2 text-[12px] text-fg-muted hover:bg-panel-3 hover:text-fg disabled:cursor-not-allowed disabled:opacity-50">
+        <Eraser size={13} /> Remove colour background
       </button>
     </Section>
   );

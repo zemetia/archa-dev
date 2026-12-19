@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { ChatMessage } from '../src/index';
-import { classifyTask, groupTurn, phaseOf, planState, RevisionGuard, TASK_PROFILES, turnBrief, wantsResearch } from '../src/reasoning';
+import { classifyTask, groupTurn, phaseOf, planState, referenceUrls, RevisionGuard, TASK_PROFILES, turnBrief, wantsResearch } from '../src/reasoning';
 import { guidesFor, guideText, skillCoveredBy } from '../src/design-guides';
 
 let n = 0;
@@ -44,7 +44,14 @@ describe('classifyTask', () => {
     expect(turnBrief(TASK_PROFILES.page, { research: false })).toMatch(/in the build call itself with image\(/i);
     expect(turnBrief(TASK_PROFILES.edit)).toMatch(/^Task size: small edit .*Open with one short visible line/);
     expect(turnBrief(TASK_PROFILES.page)).toMatch(/Open with one short visible line \(what you will build\) before any tool call/);
-    expect(turnBrief(TASK_PROFILES.page, { research: true })).toMatch(/requested site\/url reference with browser/i);
+    expect(turnBrief(TASK_PROFILES.page, { research: false })).toMatch(/place_image \/ image\(\)/i);
+    expect(turnBrief(TASK_PROFILES.page, { research: true })).toMatch(/capture \{ url \} every web page the person named BEFORE Plan\+Build/i);
+    expect(turnBrief(TASK_PROFILES.page, { research: true })).toMatch(/compare\(node/i);
+  });
+
+  it('referenceUrls keeps every page a conversation named, first mention first', () => {
+    expect(referenceUrls(['tiru https://axen.software/en ya', 'buat lebih mirip', 'juga lihat www.stripe.com.'])).toEqual(['https://axen.software/en', 'https://www.stripe.com']);
+    expect(referenceUrls(['no links here'])).toEqual([]);
   });
 });
 

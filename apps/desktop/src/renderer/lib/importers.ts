@@ -136,3 +136,10 @@ const readDataUrl = (file: File) => new Promise<string>((res, rej) => {
 export function svgInput(svgText: string, name: string): NodeInput {
   return importSvg(svgText, { name }).node;
 }
+
+/** A picked file as an image `src` (downscaled like an import), for Replace image. */
+export async function imageSrcFromFile(file: File): Promise<string> {
+  if (!file.type.startsWith('image/') && !isSvg(file)) throw new Error(`${file.name} is not an image`);
+  const input = await imageInput(await readDataUrl(file), baseName(file));
+  return (input as unknown as { src: string }).src;
+}

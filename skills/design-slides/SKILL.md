@@ -60,6 +60,7 @@ grounds alternate · nothing collides or crosses a margin it shouldn't · every 
   (`delegate`) for long decks.
 - **PPTX**: pptxgenjs (`npm i pptxgenjs`), then `scripts/pptx-preview.ps1` (or LibreOffice) to look at it.
 - **PDF**: HTML slides plus `../design-pdf/scripts/render-pdf.mjs --preview`.
+- **Pictures**: a slide photo or background that does not exist on the web: `generate_image` (skill `design-images`), 16:9, `fillOf` the slide frame, once per slide at most.
 - **Icons**: `icon()` on the canvas; SVG images in PPTX (export them from the `svg-icons` kit if it is installed).
 
 ## 1. Story before slides

@@ -8,10 +8,13 @@ export type CustomIconInfo = { name: string; width: number; height: number; node
 export * from './agent-docs';
 export * from './design-guides';
 export * from './browser';
+export * from './capture';
+export * from './website';
 export * from './settings';
 export * from './fonts';
 export * from './gemini-schema';
 export * from './pdf-export';
+export * from './providers';
 export * from './rpc';
 export * from './tools';
 export * from './reasoning';
@@ -200,6 +203,8 @@ export interface CoreEvents {
   'render.reference': { requestId: string; url: string; page: number; scale: number; boxes: Array<{ x: number; y: number; w: number; h: number }> };
   /** Diff a node against a reference image or PDF page: stats + a heat-map PNG (sliced when tall). */
   'render.compare': { requestId: string; docId: string; nodeId: string; url: string; page: number; scale: number; slice: number };
+  /** Key the backdrop colour out of a picture (data: URL); the window answers with the PNG. */
+  'render.key': { requestId: string; src: string; options: { color?: string; tolerance?: number; feather?: number; despill?: boolean } };
   'chat.message': ChatMessage;
   /** Text the agent is still writing (whole text so far); '' clears it. */
   'chat.delta': { docId: string; runId: string; threadId: string; agent: string; text: string };
@@ -218,6 +223,8 @@ export interface CoreEvents {
   'skills.changed': Record<string, never>;
   'memory.changed': Record<string, never>;
   'mcp.changed': Record<string, never>;
+  /** A provider key or a capability's provider/model changed; clients re-read `providers.overview`. */
+  'providers.changed': Record<string, never>;
 }
 export type EventName = keyof CoreEvents;
 
@@ -291,3 +298,4 @@ export function jsonLines(write: (s: string) => void, onData: (cb: (chunk: strin
   });
   return { send: (m) => write(`${JSON.stringify(m)}\n`), onMessage: (cb) => subs.push(cb) };
 }
+export * from './update';

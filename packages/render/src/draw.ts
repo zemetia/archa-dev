@@ -1,4 +1,4 @@
-import { colorToCss, isContainer, type ConnectorNode, type EmbedNode, type ImageNode, type Node, type PathNode, type StickyNode, type VisualNode } from '@archa/schema';
+import { colorToCss, imageFilterCss, isContainer, type ConnectorNode, type EmbedNode, type ImageNode, type Node, type PathNode, type StickyNode, type VisualNode } from '@archa/schema';
 import { connectorGeometry, connectorStroke, polygonPoints, viewBoxMatrix, type ArchaDocument } from '@archa/core';
 import { imageFor, setDrawingDoc } from './images';
 import { canvasPaint, fillPaint } from './paint';
@@ -130,6 +130,9 @@ function shape(ctx: Ctx, node: VisualNode, path: () => Path2D | void, phase: 'al
     const p = path();
     ctx.strokeStyle = colorToCss(s.color);
     if (node.type === 'path') { ctx.lineCap = node.lineCap; ctx.lineJoin = node.lineJoin; }
+    // Dashes are measured along the visible line (inside / outside strokes draw at double width, half clipped).
+    if (s.dash === 'dashed') ctx.setLineDash([s.width * 3, s.width * 2]);
+    else if (s.dash === 'dotted') { ctx.setLineDash([0, s.width * 2]); ctx.lineCap = 'round'; }
     // Vector paths are often open and have no inside: their strokes are always centred.
     if (node.type === 'path' || s.align === 'center') {
       ctx.lineWidth = s.width;
@@ -254,12 +257,21 @@ function drawImageNode(ctx: Ctx, n: ImageNode) {
   ctx.clip();
   const img = imageFor(n.src);
   if (img && img.naturalWidth && img.naturalHeight) {
-    const iw = img.naturalWidth, ih = img.naturalHeight;
-    if (n.fit === 'fill') ctx.drawImage(img, 0, 0, n.width, n.height);
+    // Crop picks the part of the source; fit then places that part in the box.
+    const c = n.crop ?? { x: 0, y: 0, width: 1, height: 1 };
+    const sx = c.x * img.naturalWidth, sy = c.y * img.naturalHeight;
+    const iw = Math.max(1, c.width * img.naturalWidth), ih = Math.max(1, c.height * img.naturalHeight);
+    if (n.flipX || n.flipY) {
+      ctx.translate(n.flipX ? n.width : 0, n.flipY ? n.height : 0);
+      ctx.scale(n.flipX ? -1 : 1, n.flipY ? -1 : 1);
+    }
+    const filter = n.filters && imageFilterCss({ ...n.filters, blur: n.filters.blur * deviceScale(ctx) });
+    if (filter) ctx.filter = ctx.filter && ctx.filter !== 'none' ? `${ctx.filter} ${filter}` : filter;
+    if (n.fit === 'fill') ctx.drawImage(img, sx, sy, iw, ih, 0, 0, n.width, n.height);
     else {
       const s = n.fit === 'fit' ? Math.min(n.width / iw, n.height / ih) : Math.max(n.width / iw, n.height / ih);
       const w = iw * s, h = ih * s;
-      ctx.drawImage(img, (n.width - w) / 2, (n.height - h) / 2, w, h);
+      ctx.drawImage(img, sx, sy, iw, ih, (n.width - w) / 2, (n.height - h) / 2, w, h);
     }
   } else {
     ctx.fillStyle = '#e4e4e7';
@@ -291,9 +303,18 @@ function drawSticky(ctx: Ctx, n: StickyNode) {
 function drawEmbed(ctx: Ctx, n: EmbedNode) {
   const r = Math.min(n.cornerRadius, n.width / 2, n.height / 2);
   ctx.save();
+  const shadow = (n.effects ?? []).find((fx) => fx.visible && fx.type === 'drop-shadow');
+  if (shadow && shadow.type === 'drop-shadow') {
+    const k = deviceScale(ctx);
+    ctx.shadowColor = colorToCss(shadow.color);
+    ctx.shadowBlur = shadow.blur * k;
+    ctx.shadowOffsetX = shadow.x * k;
+    ctx.shadowOffsetY = shadow.y * k;
+  }
   roundRect(ctx, 0, 0, n.width, n.height, r);
   ctx.fillStyle = '#ffffff';
   ctx.fill();
+  ctx.shadowColor = 'transparent';
   ctx.clip();
   // The node is the page itself: no address strip, the URL stays out of the picture.
   ctx.font = '500 13px Inter, "Segoe UI", system-ui, sans-serif';

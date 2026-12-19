@@ -27,7 +27,7 @@ export type BuildInput = {
   images?: Attachment[];
   /** Reasoning depth for this run, scaled to the request's size (blueprint AGENT_BRIDGE/08). */
   effort?: Effort;
-  /** Whether the request asked for web/URL research (gates web/browser tools). */
+  /** Whether the thread works from a web page (the prompt says so; the browser tools are there either way). */
   research?: boolean;
 };
 /** A chat image saved in the thread folder; `data` is its base64 for CLIs that take images inline. */
@@ -60,7 +60,7 @@ export type AgentEvent =
   /** A tool call: a one-line summary, the full input (`detail`) and an id to pair its result with. */
   | { kind: 'tool'; text: string; detail?: string; callId?: string; meta?: StepMeta }
   /** What a tool call returned (text only, clipped), for the chat's expandable tool rows. */
-  | { kind: 'result'; callId: string; text: string; failed: boolean }
+  | { kind: 'result'; callId: string; text: string; failed: boolean; images?: Array<{ mime: string; data: string }> }
   | { kind: 'error'; text: string }
   | { kind: 'final'; text: string }
   /** End of one turn in a warm process; `costUsd` is the session total so far when the CLI reports it. */
@@ -241,7 +241,7 @@ function claudeParser(): StreamParser {
           const body = typeof c.content === 'string' ? c.content : Array.isArray(c.content) ? (c.content as Array<{ text?: string }>).map((x) => x.text ?? '').join('\n') : '';
           const r = resultEvent(body);
           if (r) out.push(r);
-          if (typeof c.tool_use_id === 'string') out.push(callResult(c.tool_use_id, body, c.is_error === true));
+          if (typeof c.tool_use_id === 'string') out.push(callResult(c.tool_use_id, body, c.is_error === true, resultImages(c.content)));
         }
       } else if (ev.type === 'result') {
         if (ev.is_error) {
@@ -390,10 +390,18 @@ export function toolDetail(input: unknown): string | undefined {
   return pretty(input);
 }
 
-function callResult(callId: string, text: string, failed: boolean): AgentEvent {
+function callResult(callId: string, text: string, failed: boolean, images?: Array<{ mime: string; data: string }>): AgentEvent {
   // Screenshots come back as image blocks or long base64: keep the text around them only.
   const clean = text.replace(/data:image\/[a-z]+;base64,[A-Za-z0-9+/=]{200,}/g, '[image]').replace(/[A-Za-z0-9+/=]{2000,}/g, '[binary]').trim();
-  return { kind: 'result', callId, text: clipDetail(clean || '(no text output)'), failed };
+  return { kind: 'result', callId, text: clipDetail(clean || '(no text output)'), failed, ...(images?.length ? { images } : {}) };
+}
+
+/** Image blocks of a tool result (a browser or capture screenshot), so the chat can show what the agent saw: at most 4. */
+export function resultImages(content: unknown): Array<{ mime: string; data: string }> {
+  if (!Array.isArray(content)) return [];
+  return (content as Array<{ type?: string; source?: { type?: string; media_type?: string; data?: string } }>)
+    .filter((c) => c.type === 'image' && c.source?.type === 'base64' && typeof c.source.data === 'string' && /^image\/(png|jpeg|webp)$/.test(c.source.media_type ?? ''))
+    .slice(0, 4).map((c) => ({ mime: c.source!.media_type!, data: c.source!.data! }));
 }
 
 /**
@@ -418,15 +426,15 @@ const toml = (v: unknown) => JSON.stringify(v); // JSON strings/arrays are valid
  */
 export function agyToolsNote(research = true): string {
   const mediaHint = research
-    ? 'use browser and place_image for web research and pictures — never a shell, Python or file tools (read_file only to view a screenshot PNG a reply names): every tool and its parameters are listed here.'
+    ? 'capture reads a whole web page you design from (HTML, CSS, exact copy, section screenshots), browser drives a live page (click, type, scroll, screenshot, source), place_image puts photos in, generate_image makes a new picture from a prompt — never a shell, Python or file tools (read_file only to view a screenshot PNG a reply names): every tool and its parameters are listed here.'
     : 'stock photos go into the build call with execute image(url, parent, { width, height }) (or place_image) — never a shell, Python, web browser, or file tools (read_file only to view a screenshot PNG a reply names): every tool and its parameters are listed here.';
-  return `Tools: use ONLY the "archadev" MCP server (call_mcp_tool, ServerName "archadev"): ${agyToolList({ research })}. Every document tool also takes doc (id, .archa path or name). The canvas state is at the end of this message, so start designing right away; ${mediaHint}
+  return `Tools: use ONLY the "archadev" MCP server (call_mcp_tool, ServerName "archadev"): ${agyToolList()}. Every document tool also takes doc (id, .archa path or name). The canvas state is at the end of this message, so start designing right away; ${mediaHint}
 
 execute tool documentation:
 ${EXECUTE_API_DOC}`;
 }
 
-export const AGY_TOOLS_NOTE = agyToolsNote(true);
+export const AGY_TOOLS_NOTE = agyToolsNote();
 
 /**
  * Claude design runs replace Claude Code's coding system prompt with ours and switch its built-in
@@ -445,12 +453,12 @@ ${GUIDE_INDEX}`;
  * Thinking: in -p mode Claude Code streams thinking blocks with empty text unless the display is
  * "summarized" (hidden CLI flags, checked on 2.1.332). Adaptive: the model decides how much to think.
  */
-const claudeArgs = ({ mcpConfigFile, model, sessionId, extraServers = [], skills, effort, research }: Omit<BuildInput, 'prompt'>) => [
+const claudeArgs = ({ mcpConfigFile, model, sessionId, extraServers = [], skills, effort }: Omit<BuildInput, 'prompt'>) => [
   '--thinking', 'adaptive', '--thinking-display', 'summarized',
   ...(effort ? ['--effort', effort] : []),
   '--setting-sources', 'project,local',
   '--mcp-config', mcpConfigFile, '--strict-mcp-config',
-  '--allowedTools', [...MCP_TOOLS.filter((t) => research !== false || t !== 'browser').map((t) => `mcp__archadev__${t}`), ...extraServers.map((n) => `mcp__${n}`), ...(skills ? ['Skill'] : [])].join(','),
+  '--allowedTools', [...MCP_TOOLS.map((t) => `mcp__archadev__${t}`), ...extraServers.map((n) => `mcp__${n}`), ...(skills ? ['Skill'] : [])].join(','),
   '--tools', skills ? 'Skill' : '',
   '--system-prompt', CLAUDE_DESIGN_SYSTEM,
   ...(model ? ['--model', model] : []),

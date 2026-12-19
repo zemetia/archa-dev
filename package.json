@@ -11,6 +11,7 @@
     "test": "vitest run",
     "cli": "node scripts/pnpm.mjs --filter @archa/cli build",
     "dist": "node scripts/pnpm.mjs --filter @archa/cli build && node scripts/pnpm.mjs --filter @archa/desktop dist",
+    "release:publish": "node scripts/publish-release.mjs",
     "docs:links": "node scripts/gen-backlinks.mjs",
     "docs:check": "node scripts/gen-backlinks.mjs --check"
   },

@@ -34,7 +34,11 @@ Eight packages exist today; dependency direction `schema ← protocol ← core �
 | [`design-guides.ts`](../../../packages/protocol/src/design-guides.ts) | Compiled-in design guides for `read_guide`; `guidesFor(request)` picks guides for a chat turn | [MCP/04](../MCP/04-local-skill.md), [MCP/01](../MCP/01-transports-tools.md) |
 | [`fonts.ts`](../../../packages/protocol/src/fonts.ts) | Generated `BUNDLED_FONTS` list (agent docs, font picker) | [RENDERING/01](../RENDERING/01-canvaskit-pipeline.md) |
 | [`browser.ts`](../../../packages/protocol/src/browser.ts) | `browser` tool: actions, zod command schema, replies, main ↔ core bridge messages, tool doc | [BROWSER](../BROWSER.md) |
+| [`capture.ts`](../../../packages/protocol/src/capture.ts) | `capture` / `import_capture` inputs and docs, viewports, `captureKey`, manifest types | [BROWSER/05](../BROWSER/05-capture.md) |
+| [`website.ts`](../../../packages/protocol/src/website.ts) | Website export settings, source, job + progress types | [RENDERING/06](../RENDERING/06-website-export.md) |
+| [`update.ts`](../../../packages/protocol/src/update.ts) | `updateStateSchema` / `UpdateState` pushed main → renderer | [APP_UI/06](../APP_UI/06-updates.md) |
 | [`gemini-schema.ts`](../../../packages/protocol/src/gemini-schema.ts) | `sanitizeGeminiSchema` (JSON Schema → Gemini's function-declaration subset) and `geminiSchemaIssues` (what Gemini would refuse, in Gemini's path spelling) | [AGENT_BRIDGE/02](../AGENT_BRIDGE/02-roster-profiles.md), [MCP/01](../MCP/01-transports-tools.md) |
+| [`providers.ts`](../../../packages/protocol/src/providers.ts) | Model API types: capabilities, `ProvidersOverview`, `ModelInfo`, zod params for `providers.*` / `ai.*`, `generate_image` input + tool doc (keys never cross) | [AI_PROVIDERS/02](../AI_PROVIDERS/02-settings-keys.md) |
 | [`settings.ts`](../../../packages/protocol/src/settings.ts) | Skills and MCP-server types (secrets never cross — only keys) | [AGENT_BRIDGE/05](../AGENT_BRIDGE/05-skills-mcp.md) |
 
 ## `@archa/core` — `packages/core/src/` (no Electron, React or DOM)
@@ -51,6 +55,7 @@ Eight packages exist today; dependency direction `schema ← protocol ← core �
 | [`text.ts`](../../../packages/core/src/text.ts) | `displayParagraphs` (case + list markers; curve = one line), `applyCase`, `curveAngle`, `curveBox`, rich text `styledParagraphs` / `remapSpans` — shared by layout, renderer and exporters |
 | [`bindings.ts`](../../../packages/core/src/bindings.ts) | Token bindings: `resolveBindings`, `brokenBindings`, `boundTo`, `bindTokens` (`"$name"` values → bindings), `findVariable`; used by `apply.ts` | [DESIGN_SYSTEM/01](../DESIGN_SYSTEM/01-variables-themes.md) | [DOCUMENT_MODEL/01](../DOCUMENT_MODEL/01-nodes-properties.md) |
 | [`layers.ts`](../../../packages/core/src/layers.ts) | Layers panel order (paint order vs flow order) and drag & drop → `move` ops | [RENDERING/02](../RENDERING/02-layers-hit-testing.md) |
+| [`chromakey.ts`](../../../packages/core/src/chromakey.ts) | Chroma key on RGBA bytes: border-sampled / named key colour, Cb/Cr alpha, feather, despill, stats + issues | [RENDERING/07](../RENDERING/07-chroma-key.md) |
 | [`groups.ts`](../../../packages/core/src/groups.ts) | Group / ungroup ops (top-most parent rule, z-slot, folding transform / opacity / lock), `canUngroup`, `emptiedGroups` | [DOCUMENT_MODEL/01](../DOCUMENT_MODEL/01-nodes-properties.md) |
 | [`fit.ts`](../../../packages/core/src/fit.ts) | Group bounds = union of children, run by `applyOps` with recorded inverses | [DOCUMENT_MODEL/01](../DOCUMENT_MODEL/01-nodes-properties.md), [DOCUMENT_MODEL/02](../DOCUMENT_MODEL/02-ops-transactions-undo.md) |
 | [`transform.ts`](../../../packages/core/src/transform.ts) | Page matrices (rotation + translation), `placementIn` to reparent without moving | [DOCUMENT_MODEL/01](../DOCUMENT_MODEL/01-nodes-properties.md) |
@@ -92,7 +97,9 @@ Eight packages exist today; dependency direction `schema ← protocol ← core �
 | [`migrations/archa/index.ts`](../../../packages/formats/src/migrations/archa/index.ts), [`v1-to-v2.ts`](../../../packages/formats/src/migrations/archa/v1-to-v2.ts), [`v2-to-v3.ts`](../../../packages/formats/src/migrations/archa/v2-to-v3.ts), [`v3-to-v4.ts`](../../../packages/formats/src/migrations/archa/v3-to-v4.ts), [`v4-to-v5.ts`](../../../packages/formats/src/migrations/archa/v4-to-v5.ts) | Pure JSON migrations per `formatVersion` step | [FILE_FORMATS/03](../FILE_FORMATS/03-migrations-validation.md) |
 | [`svg.ts`](../../../packages/formats/src/svg.ts) | `exportSvg` of a node subtree (text stays text) | [RENDERING/03](../RENDERING/03-export.md) |
 | [`import/svg.ts`](../../../packages/formats/src/import/svg.ts) | `importSvg` (SVG markup → vector frame or image node, DOM-free), `svgDataUrl`, `isSvgMarkup`, `extractSvg` | [FILE_FORMATS/04](../FILE_FORMATS/04-importers.md), [MCP/02](../MCP/02-execute-api.md) |
-| [`export/html.ts`](../../../packages/formats/src/export/html.ts) | Node → HTML + CSS or Tailwind; standalone page for PDF | [DESIGN_SYSTEM/04](../DESIGN_SYSTEM/04-code-export.md) |
+| [`export/html.ts`](../../../packages/formats/src/export/html.ts) | Node → HTML + CSS or Tailwind; standalone page for PDF; tree helpers the website export shares; `meta.href` → `<a>` | [DESIGN_SYSTEM/04](../DESIGN_SYSTEM/04-code-export.md) |
+| [`export/website.ts`](../../../packages/formats/src/export/website.ts) | Frames → static site: `pageBaseName`, `websitePages` (breakpoint variants), `exportWebsite` | [RENDERING/06](../RENDERING/06-website-export.md) |
+| [`import/capture.ts`](../../../packages/formats/src/import/capture.ts) | Captured page layout → canvas layers (`captureToNodes`), `matchFontFamily` | [BROWSER/05](../BROWSER/05-capture.md) |
 | [`export/tailwind.ts`](../../../packages/formats/src/export/tailwind.ts) | CSS declarations → Tailwind v4 classes | [DESIGN_SYSTEM/04](../DESIGN_SYSTEM/04-code-export.md) |
 | [`index.ts`](../../../packages/formats/src/index.ts) | Re-exports | [STRUCTURE/02](../STRUCTURE/02-packages.md) |
 

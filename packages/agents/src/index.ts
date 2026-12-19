@@ -8,3 +8,4 @@ export * from './mcp-servers';
 export * from './memory';
 export * from './personas';
 export * from './skills';
+export * from './providers';

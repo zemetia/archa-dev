@@ -1,9 +1,11 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useState } from 'react';
 import { ALargeSmall, Bold, Italic, List, ListOrdered, Minus, Plus, Strikethrough, TextAlignCenter, TextAlignEnd, TextAlignStart, Underline } from 'lucide-react';
 import { paintColor, colorToHex, hexToColor, type TextNode } from '@archa/schema';
 import { useStore } from '../lib/store';
 import { commitPatch, previewPatch } from '../lib/livePatch';
 import { cn, ColorField } from './controls';
+import { CheckerIcon, Divider, Pop, Toggle } from './toolbars/parts';
+import { LayerActions } from './toolbars/LayerActions';
 import { FontPicker } from './inspector/FontPicker';
 import { Slider } from './TextEffectsPanel';
 
@@ -75,18 +77,9 @@ export function TextToolbar() {
         className={cn('h-8 rounded-lg px-3 text-[13px] font-medium transition-colors', effectsOpen || n.textEffect || n.curve ? 'bg-accent-soft text-accent-fg' : 'text-fg hover:bg-panel-3')}>
         Effects
       </button>
+      <Divider />
+      <LayerActions />
     </div>
-  );
-}
-
-const Divider = () => <span className="mx-0.5 h-6 w-px bg-line" />;
-
-function Toggle({ title, active, onClick, children }: { title: string; active?: boolean; onClick: () => void; children: ReactNode }) {
-  return (
-    <button title={title} aria-label={title} aria-pressed={active} onClick={onClick}
-      className={cn('flex h-8 w-8 items-center justify-center rounded-lg transition-colors', active ? 'bg-accent-soft text-accent-fg' : 'text-fg hover:bg-panel-3')}>
-      {children}
-    </button>
   );
 }
 
@@ -106,40 +99,10 @@ function SizeField({ value, onCommit }: { value: number; onCommit: (v: number) =
   );
 }
 
-/** Toolbar button with a small panel below it; closes on an outside click or Escape. */
-function Pop({ title, trigger, children }: { title: string; trigger: ReactNode; children: ReactNode }) {
-  const [open, setOpen] = useState(false);
-  const root = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    if (!open) return;
-    const close = (e: PointerEvent) => { if (!root.current?.contains(e.target as globalThis.Node)) setOpen(false); };
-    const esc = (e: KeyboardEvent) => { if (e.key === 'Escape') setOpen(false); };
-    window.addEventListener('pointerdown', close, true);
-    window.addEventListener('keydown', esc);
-    return () => { window.removeEventListener('pointerdown', close, true); window.removeEventListener('keydown', esc); };
-  }, [open]);
-  return (
-    <div ref={root} className="relative">
-      <button title={title} aria-label={title} aria-expanded={open} onClick={() => setOpen((o) => !o)}
-        className={cn('flex h-8 w-8 items-center justify-center rounded-lg transition-colors', open ? 'bg-panel-3' : 'hover:bg-panel-3')}>{trigger}</button>
-      {open && <div className="absolute left-1/2 top-10 z-40 -translate-x-1/2 rounded-xl border border-line bg-panel p-3 shadow-xl shadow-black/40">{children}</div>}
-    </div>
-  );
-}
-
 function SpacingIcon() {
   return (
     <svg viewBox="0 0 24 24" className="h-[18px] w-[18px] fill-none stroke-fg stroke-[1.8]" aria-hidden>
       <path d="M7 4h10M12 4v10M4 19h16M4 19l2.5-2.5M4 19l2.5 2.5M20 19l-2.5-2.5M20 19l-2.5 2.5" strokeLinecap="round" strokeLinejoin="round" />
-    </svg>
-  );
-}
-
-function CheckerIcon() {
-  return (
-    <svg viewBox="0 0 16 16" className="h-4 w-4" aria-hidden>
-      <rect x="1" y="1" width="14" height="14" rx="2" className="fill-none stroke-fg" strokeWidth="1.2" />
-      {[0, 1, 2, 3].flatMap((r) => [0, 1, 2, 3].filter((c) => (r + c) % 2 === 0).map((c) => <rect key={`${r}${c}`} x={1.5 + c * 3.25} y={1.5 + r * 3.25} width="3.25" height="3.25" className="fill-fg" />))}
     </svg>
   );
 }

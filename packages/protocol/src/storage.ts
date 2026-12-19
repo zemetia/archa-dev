@@ -20,8 +20,11 @@ export const safeSegment = (id: string, fallback: string, max = 80) => id.replac
 /** `~/.archadev`, overridable with ARCHA_HOME (tests must override it). */
 export const archaHome = () => process.env.ARCHA_HOME ?? join(homedir(), '.archadev');
 
-/** A custom ARCHA_HOME (dev runs, tests) gets its own pipe, so it never collides with the installed app's core. */
-const homeTag = () => (process.env.ARCHA_HOME ? `-${createHash('sha1').update(process.env.ARCHA_HOME).digest('hex').slice(0, 8)}` : '');
+/**
+ * A custom ARCHA_HOME (dev runs, tests) gets its own pipe and keychain entries, so it never collides with the
+ * installed app's core or keys. '' for the default home.
+ */
+export const homeTag = () => (process.env.ARCHA_HOME ? `-${createHash('sha1').update(process.env.ARCHA_HOME).digest('hex').slice(0, 8)}` : '');
 
 const home = (...p: string[]) => join(archaHome(), ...p);
 
@@ -60,12 +63,17 @@ export const paths = {
   skills: () => home('skills'),
   skillsState: () => home('skills.json'),
   mcpServers: () => home('mcp.json'),
+  /** Model API choices per capability (blueprint AI_PROVIDERS/02); never a key — keys live in the OS keychain. */
+  providers: () => home('providers.json'),
   /** Agent CLI session ids, per machine. */
   chatSessions: () => home('chats', 'sessions.json'),
   /** Pre-0.4.1 chat history, one JSONL per document (migrated into the data folder). */
   legacyChatsDir: () => home('chats'),
   downloads: () => home('downloads'),
   models: () => home('cache', 'models'),
+  /** Web page captures, one folder per URL (blueprint BROWSER/05); a cache, safe to delete. */
+  captures: () => home('cache', 'captures'),
+  capture: (key: string) => home('cache', 'captures', safeSegment(key, 'page')),
 };
 
 /* ------------------------- a document's data folder ------------------------ */
