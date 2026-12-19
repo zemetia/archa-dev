@@ -1,0 +1,63 @@
+# ArchaDev (Tauri / Rust): instructions for Gemini / Antigravity agents
+
+Same project rules as `CLAUDE.md` and `AGENTS.md`; keep the three files consistent when you change one.
+
+## Project
+
+Local-first, agent-first design tool. This repo is the **Tauri 2 + Rust migration** of the Electron app in
+`zemetia/archa-dev` (orphan branch `feat/tauri-migration`). Scaffold stage: crates are compiling stubs, nothing is ported yet.
+Start with [docs/blueprint/03-migration-phases.md](docs/blueprint/03-migration-phases.md).
+
+## There is NO `src-tauri`
+
+**The shell is `apps/desktop/`** (Rust + `tauri.conf.json`). **The UI is `apps/desktop/ui/`** (React). The shell wraps the UI.
+This is deliberate (owner's choice). Never create `src-tauri/`; run `cargo tauri ...` from `apps/desktop`.
+
+## Structure
+
+```
+apps/desktop/        Tauri shell, thin (commands/, events.rs, windows.rs, setup.rs, updater.rs)
+apps/desktop/ui/     React + Vite + TS (app/, features/<name>/{components,hooks,api,state}, windows/)
+apps/cli/            `archa` binary (clap) over archa-api
+crates/common/       archa-core, -models, -database, -storage, -export, -imaging, -ai, -tools, -mcp, -api  (NO tauri)
+crates/tauri/        archa-tauri-browser (the only crate besides apps/desktop that may use tauri)
+packages/            ui-kit, platform (adapter), bindings (generated), config
+docs/                knowledge/, blueprint/, adr/
+scripts/             check-boundaries.mjs, gen-bindings.mjs
+```
+
+## Rules you must not break
+
+1. Only `apps/desktop` and `crates/tauri/*` depend on `tauri`.
+2. Desktop, CLI and MCP call `archa-api` only, never a domain crate.
+3. `apps/desktop/src/commands/*`: 3-5 lines, no logic.
+4. UI code reaches the system only through `getPlatform()` from `@archa/platform` (keep UI behind the platform adapter).
+5. Types shared with Rust come from `packages/bindings`; do not edit `generated/`.
+6. Every ported module needs parity tests against Electron fixtures.
+7. Each crate has `Cargo.toml`, `README.md`, `src/lib.rs` (exports only), `src/error.rs` (one error type), `tests/`.
+8. Not-implemented code returns a `NotImplemented` error; no `todo!()`, no `unsafe`.
+
+## Commands (verify with these, do not invent others)
+
+```bash
+pnpm install
+cd apps/desktop && cargo tauri dev
+cargo build --workspace && cargo test --workspace
+cargo clippy --workspace --all-targets -- -D warnings
+cargo fmt --all --check
+node scripts/check-boundaries.mjs
+pnpm typecheck && pnpm lint && pnpm test
+pnpm --filter @archa/desktop-ui build
+pnpm bindings
+```
+
+Windows notes: Rust lives in `%USERPROFILE%\.cargo\bin`; the drive may be small, so set `CARGO_TARGET_DIR` to a folder
+outside the repo through an environment variable only (never commit a path). Use PowerShell syntax unless in Git Bash.
+
+## Working agreement
+
+- Do only what the task asks. Do not refactor unrelated files, add features nobody requested, or add dependencies without saying why.
+- Never claim "tests pass" without running them; paste the command and the result. If you could not run something, say so.
+- Do not edit generated files, `deny.toml` or the boundary script to make a check pass; fix the code.
+- Conventions: Rust edition 2024, rustfmt, clippy pedantic `-D warnings`, `thiserror` errors. TypeScript strict, Biome (single quotes, semicolons), no `any`, Tailwind tokens from `@archa/config`.
+- Docs live in `docs/` (knowledge = what/why, blueprint = how, adr = decisions). Change a rule only through an ADR.
