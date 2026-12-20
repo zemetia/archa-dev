@@ -12,4 +12,4 @@ archa mcp serve                           # MCP over stdio, in-memory store for 
 ```
 
 Run from the repo: `cargo run -p archa-cli -- doc inspect path/to/doc.json`.
-The Electron app's `archa` CLI keeps shipping until phase 6 (docs/blueprint/03-migration-phases.md).
+The Electron app's `archa` CLI keeps shipping until the cutover, phase 5 (docs/blueprint/03-migration-phases.md).

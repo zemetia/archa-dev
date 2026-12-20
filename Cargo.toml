@@ -37,6 +37,9 @@ tracing-subscriber = "0.3"
 tauri = "2"
 tauri-build = "2"
 
+# dev only
+tempfile = "3"
+
 [workspace.lints.rust]
 unsafe_code = "forbid"
 missing_docs = "allow"

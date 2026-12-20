@@ -1,10 +1,9 @@
 //! Foundation types: [`Id`], the base [`Error`] and [`APP_NAME`].
 
+mod constants;
 mod error;
 mod id;
 
+pub use constants::APP_NAME;
 pub use error::{Error, Result};
 pub use id::Id;
-
-/// Product name shown in UIs and used for data directories.
-pub const APP_NAME: &str = "ArchaDev";

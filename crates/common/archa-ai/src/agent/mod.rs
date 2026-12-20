@@ -1,6 +1,5 @@
 //! The agent: a plan plus a loop that alternates model calls and tool calls.
 
-#[path = "loop.rs"]
 mod agent_loop;
 mod plan;
 
