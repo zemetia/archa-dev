@@ -1,7 +1,7 @@
 use std::path::Path;
 
 use archa_ai::agent::AgentLoop;
-use archa_export::{ExportFormat, QualityPreset};
+use archa_export::{ExportFormat, ExportProgress, QualityPreset};
 use archa_imaging::{ChromaKey, RgbaImage};
 use archa_models::{Document, DocumentSummary};
 use archa_storage::Storage;
@@ -86,10 +86,22 @@ impl Api {
         format: ExportFormat,
         preset: QualityPreset,
     ) -> Result<Vec<u8>> {
-        Ok(archa_export::export(
+        self.export_document_with_progress(id, format, preset, &mut |_| {})
+    }
+
+    /// Exports a stored document, reporting progress (the desktop shell forwards it as `export:progress`).
+    pub fn export_document_with_progress(
+        &self,
+        id: &Id,
+        format: ExportFormat,
+        preset: QualityPreset,
+        on_progress: &mut dyn FnMut(ExportProgress),
+    ) -> Result<Vec<u8>> {
+        Ok(archa_export::export_with_progress(
             &self.get_document(id)?,
             format,
             preset,
+            on_progress,
         )?)
     }
 

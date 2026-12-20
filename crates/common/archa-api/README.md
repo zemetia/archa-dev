@@ -4,7 +4,8 @@ The ONE command layer. Desktop shell, CLI and MCP server all call this and nothi
 
 ## Depends on
 
-Every domain crate under `crates/common/`. Re-exports `archa_core` / `archa_models` / export types so callers need only this crate.
+`archa-core`, `archa-models`, `archa-storage`, `archa-export`, `archa-imaging`, `archa-ai`, `archa-tools` (not `archa-database`: only
+`archa-storage` talks to it). Re-exports `Id`, the models and the export types so callers need only this crate.
 
 **No `tauri` dependency allowed** (enforced by `scripts/check-boundaries.mjs` and `deny.toml`).
 

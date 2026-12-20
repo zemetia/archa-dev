@@ -1,7 +1,38 @@
+import type {
+  AgentRunRequest,
+  BrowserStatus,
+  ExportProgress,
+  Id,
+  UpdateStatus,
+} from '@archa/bindings';
 import { invoke } from '@tauri-apps/api/core';
-import type { AgentRunRequest, BrowserStatus, UpdateStatus } from '@archa/bindings';
-import type { PlatformAdapter } from './adapter';
+import { listen } from '@tauri-apps/api/event';
+import type { PlatformAdapter, Unsubscribe } from './adapter';
+import { PlatformError } from './errors';
 import { unsupportedAdapter } from './unsupported';
+
+/** Event names emitted by `apps/desktop/src/events.rs`. Keep in sync. */
+const EVENT_DOCUMENT_CHANGED = 'document:changed';
+const EVENT_EXPORT_PROGRESS = 'export:progress';
+
+/** The shell rejects with `{ code, message }` (`CommandError`); surface it as a real `Error`. */
+async function call<T>(command: string, args?: Record<string, unknown>): Promise<T> {
+  try {
+    return await invoke<T>(command, args);
+  } catch (e) {
+    if (typeof e === 'object' && e !== null && 'code' in e && 'message' in e) {
+      throw new PlatformError(String(e.code), String(e.message));
+    }
+    throw e instanceof Error ? e : new Error(String(e));
+  }
+}
+
+function subscribe<T>(event: string, cb: (payload: T) => void): Unsubscribe {
+  const stop = listen<T>(event, (e) => cb(e.payload));
+  return () => {
+    void stop.then((unlisten) => unlisten());
+  };
+}
 
 /**
  * Adapter over the Rust shell's commands (`apps/desktop/src/commands`). Command names are the contract:
@@ -13,21 +44,23 @@ export function createTauriAdapter(): PlatformAdapter {
   return {
     ...base,
     documents: {
-      list: () => invoke('list_documents'),
-      create: (title) => invoke('create_document', { title }),
-      get: (id) => invoke('get_document', { id }),
-      delete: (id) => invoke('delete_document', { id }),
+      list: () => call('list_documents'),
+      create: (title) => call('create_document', { title }),
+      get: (id) => call('get_document', { id }),
+      delete: (id) => call('delete_document', { id }),
+      onChanged: (cb) => subscribe<Id>(EVENT_DOCUMENT_CHANGED, cb),
     },
     export: {
       ...base.export,
       document: async (id, format, quality) =>
-        new Uint8Array(await invoke<number[]>('export_document', { id, format, quality })),
+        new Uint8Array(await call<number[]>('export_document', { id, format, quality })),
+      onProgress: (cb) => subscribe<ExportProgress>(EVENT_EXPORT_PROGRESS, cb),
     },
     browser: {
       ...base.browser,
-      getState: () => invoke<BrowserStatus>('browser_status'),
+      getState: () => call<BrowserStatus>('browser_status'),
     },
-    updater: { check: () => invoke<UpdateStatus>('check_for_updates') },
-    agent: { run: (request: AgentRunRequest) => invoke<string>('run_agent', { request }) },
+    updater: { check: () => call<UpdateStatus>('check_for_updates') },
+    agent: { run: (request: AgentRunRequest) => call<string>('run_agent', { request }) },
   };
 }

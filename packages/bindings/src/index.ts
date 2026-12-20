@@ -5,6 +5,8 @@ export type { Document } from './generated/Document';
 export type { DocumentInspection } from './generated/DocumentInspection';
 export type { DocumentSummary } from './generated/DocumentSummary';
 export type { ExportFormat } from './generated/ExportFormat';
+export type { ExportPhase } from './generated/ExportPhase';
+export type { ExportProgress } from './generated/ExportProgress';
 export type { HtmlNode } from './generated/HtmlNode';
 export type { Id } from './generated/Id';
 export type { Node } from './generated/Node';

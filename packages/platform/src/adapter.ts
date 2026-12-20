@@ -4,6 +4,7 @@ import type {
   Document,
   DocumentSummary,
   ExportFormat,
+  ExportProgress,
   Id,
   QualityPreset,
   UpdateStatus,
@@ -25,6 +26,8 @@ export interface DocumentsApi {
   create(title: string): Promise<Document>;
   get(id: Id): Promise<Document>;
   delete(id: Id): Promise<boolean>;
+  /** Fires after any document was created or deleted (Tauri: the `document:changed` event). */
+  onChanged(cb: (id: Id) => void): Unsubscribe;
 }
 
 /** Dialogs and OS shell actions. */
@@ -61,12 +64,14 @@ export interface ExportApi {
   onPdfProgress(cb: (p: PdfProgress) => void): Unsubscribe;
   /** Rust export pipeline (`archa-export`). */
   document(id: Id, format: ExportFormat, quality: QualityPreset): Promise<Uint8Array>;
+  /** Progress of `document(...)` (Tauri: the `export:progress` event). */
+  onProgress(cb: (p: ExportProgress) => void): Unsubscribe;
 }
 
 export interface BrowserApi {
   /** Where the native browser view should sit; `null` hides it. */
   setBounds(rect: Rect | null): void;
-  /** Shape differs per platform until the browser port (phase 6). */
+  /** Shape differs per platform until the browser port (porting-order row 8). */
   getState(): Promise<BrowserStatus | unknown>;
   ui(action: string, arg?: string): Promise<string | null>;
   onState(cb: (state: unknown) => void): Unsubscribe;

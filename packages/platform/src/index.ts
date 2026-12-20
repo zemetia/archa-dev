@@ -6,7 +6,7 @@ import { unsupportedAdapter } from './unsupported';
 
 export * from './adapter';
 export { detectPlatform } from './detect';
-export { UnsupportedError } from './errors';
+export { PlatformError, UnsupportedError } from './errors';
 
 let current: PlatformAdapter | undefined;
 

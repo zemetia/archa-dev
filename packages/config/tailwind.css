@@ -7,6 +7,8 @@
   --color-ink: #16161d;
   --color-ink-muted: #5b5b6b;
   --color-line: #e3e3ec;
+  --color-danger: #dc2626;
+  --color-success: #15803d;
   --radius-card: 12px;
   --font-sans: "Inter", "Segoe UI", system-ui, sans-serif;
 }

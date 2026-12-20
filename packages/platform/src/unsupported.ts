@@ -1,4 +1,4 @@
-import type { PlatformAdapter, PlatformKind } from './adapter';
+import type { PlatformAdapter, PlatformKind, Unsubscribe } from './adapter';
 import { UnsupportedError } from './errors';
 
 /** Builds an adapter whose every capability throws `UnsupportedError`; real adapters override what they have. */
@@ -6,6 +6,8 @@ export function unsupportedAdapter(kind: PlatformKind): PlatformAdapter {
   const no = (capability: string) => (): never => {
     throw new UnsupportedError(capability, kind);
   };
+  // Event subscriptions are quiet: no capability means no events. The actions themselves still throw.
+  const quiet = () => (): Unsubscribe => () => {};
   const fail = (capability: string) => () => Promise.reject(new UnsupportedError(capability, kind));
   return {
     kind,
@@ -14,6 +16,7 @@ export function unsupportedAdapter(kind: PlatformKind): PlatformAdapter {
       create: fail('documents.create'),
       get: fail('documents.get'),
       delete: fail('documents.delete'),
+      onChanged: quiet(),
     },
     files: {
       openDialog: fail('files.openDialog'),
@@ -25,14 +28,15 @@ export function unsupportedAdapter(kind: PlatformKind): PlatformAdapter {
     export: {
       pdf: fail('export.pdf'),
       cancelPdf: no('export.cancelPdf'),
-      onPdfProgress: no('export.onPdfProgress'),
+      onPdfProgress: quiet(),
       document: fail('export.document'),
+      onProgress: quiet(),
     },
     browser: {
       setBounds: no('browser.setBounds'),
       getState: fail('browser.getState'),
       ui: fail('browser.ui'),
-      onState: no('browser.onState'),
+      onState: quiet(),
     },
     notifications: { notify: fail('notifications.notify') },
     updater: { check: fail('updater.check') },

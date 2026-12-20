@@ -11,10 +11,13 @@ pub fn list_documents(state: State<'_, AppState>) -> Result<Vec<DocumentSummary>
 
 #[tauri::command]
 pub fn create_document(
+    app: AppHandle,
     state: State<'_, AppState>,
     title: String,
 ) -> Result<Document, CommandError> {
-    Ok(state.api.create_document(&title)?)
+    let doc = state.api.create_document(&title)?;
+    events::emit_document_changed(&app, doc.id.as_str());
+    Ok(doc)
 }
 
 #[tauri::command]

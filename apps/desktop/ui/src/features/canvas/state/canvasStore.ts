@@ -1,14 +1,17 @@
+import type { DocumentSummary, Id } from '@archa/bindings';
 import { create } from 'zustand';
-import type { DocumentSummary } from '@archa/bindings';
 
 interface CanvasState {
   documents: DocumentSummary[];
   error: string | null;
-  set: (s: Partial<Pick<CanvasState, 'documents' | 'error'>>) => void;
+  /** The document other features (export, slides) act on. */
+  selectedId: Id | null;
+  set: (s: Partial<Pick<CanvasState, 'documents' | 'error' | 'selectedId'>>) => void;
 }
 
 export const useCanvasStore = create<CanvasState>((set) => ({
   documents: [],
   error: null,
+  selectedId: null,
   set: (s) => set(s),
 }));
