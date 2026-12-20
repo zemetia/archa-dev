@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Enforces the module boundaries from docs/blueprint/02-module-boundaries.md.
+// Enforces the module boundaries from docs/blueprint/02-module-boundaries.md (R1-R3, R5).
 // Needs only cargo (no extra tools). Exits 1 and lists every violation.
 import { execFileSync } from 'node:child_process';
 import { relative, resolve, sep } from 'node:path';
@@ -23,11 +23,32 @@ const byName = new Map(meta.packages.filter((p) => ws.has(p.id)).map((p) => [p.n
 const dirOf = (p) => relative(root, resolve(p.manifest_path, '..')).split(sep).join('/');
 const isTauri = (name) => name === 'tauri' || name.startsWith('tauri-plugin-');
 
-// Direct workspace dependencies each "front end" crate may have (rule 2: everything goes through archa-api).
-const FRONT_ENDS = {
+// The intended dependency graph (docs/blueprint/02-module-boundaries.md, rules R3 and R5): the workspace crates each
+// crate may depend on directly. Front ends (desktop, cli, mcp) reach domain code through archa-api only; domain crates
+// only along core <- models <- {export, tools, storage}, database <- storage. Adding an edge means editing this table
+// AND that document (an ADR if it changes a rule).
+const ALLOWED = {
+  'archa-core': [],
+  'archa-models': ['archa-core'],
+  'archa-database': [],
+  'archa-storage': ['archa-core', 'archa-models', 'archa-database'],
+  'archa-export': ['archa-core', 'archa-models'],
+  'archa-imaging': [],
+  'archa-ai': [],
+  'archa-tools': ['archa-core', 'archa-models'],
+  'archa-api': [
+    'archa-core',
+    'archa-models',
+    'archa-storage',
+    'archa-export',
+    'archa-imaging',
+    'archa-ai',
+    'archa-tools',
+  ],
+  'archa-mcp': ['archa-api'],
+  'archa-tauri-browser': [],
   'archa-desktop': ['archa-api', 'archa-tauri-browser'],
   'archa-cli': ['archa-api', 'archa-mcp'],
-  'archa-mcp': ['archa-api'],
 };
 
 const errors = [];
@@ -49,7 +70,7 @@ for (const p of meta.packages.filter((x) => ws.has(x.id))) {
   const dir = dirOf(p);
   const direct = p.dependencies.map((d) => d.name);
 
-  // Rule 1: tauri only in apps/desktop and crates/tauri/*.
+  // R1: tauri only in apps/desktop and crates/tauri/*.
   const mayUseTauri = dir === 'apps/desktop' || dir.startsWith('crates/tauri/');
   if (!mayUseTauri) {
     for (const d of direct.filter(isTauri))
@@ -66,14 +87,31 @@ for (const p of meta.packages.filter((x) => ws.has(x.id))) {
     }
   }
 
-  // Rule 2: front ends go through archa-api.
-  const allowed = FRONT_ENDS[p.name];
-  if (allowed) {
-    for (const d of direct.filter((n) => byName.has(n) && !allowed.includes(n))) {
-      errors.push(`${p.name} depends on ${d}; allowed workspace deps: ${allowed.join(', ')}`);
-    }
+  // Rules R3/R5: only the edges listed in ALLOWED (which also keeps front ends behind archa-api).
+  const allowed = ALLOWED[p.name];
+  if (!allowed) {
+    errors.push(`${p.name} (${dir}) is not in ALLOWED; add its permitted workspace dependencies`);
+    continue;
+  }
+  for (const d of direct.filter((n) => byName.has(n) && !allowed.includes(n))) {
+    errors.push(`${p.name} depends on ${d}; allowed workspace deps: ${allowed.join(', ') || 'none'}`);
   }
 }
+
+// A cycle among workspace crates would also show up above, but name it explicitly.
+const state = new Map();
+function visit(name, trail) {
+  if (state.get(name) === 'done') return;
+  if (state.get(name) === 'active') {
+    errors.push(`dependency cycle: ${[...trail, name].join(' -> ')}`);
+    return;
+  }
+  state.set(name, 'active');
+  for (const d of byName.get(name)?.dependencies.map((x) => x.name) ?? [])
+    if (byName.has(d)) visit(d, [...trail, name]);
+  state.set(name, 'done');
+}
+for (const name of byName.keys()) visit(name, []);
 
 if (errors.length) {
   console.error(`Boundary violations:\n  - ${errors.join('\n  - ')}`);
