@@ -1,4 +1,4 @@
-# archa-mcp
+# archa-mcp (apps/mcp)
 
 MCP server (JSON-RPC over stdio) exposing the archa-api tools to external agents.
 

@@ -11,8 +11,9 @@ apps/
   desktop/        Tauri shell (Rust, thin)   <- there is no src-tauri: this IS the shell
     ui/           React + Vite + TS UI        <- the shell wraps the UI
   cli/            `archa` binary (clap)
+  mcp/            archa-mcp, MCP server library (front end, over archa-api only)
 crates/
-  common/         archa-core, models, database, storage, export, imaging, ai, tools, mcp, api   (no tauri)
+  common/         archa-core, models, database, storage, export, imaging, ai, tools, api       (no tauri)
   tauri/          archa-tauri-browser                                                         (may use tauri)
 packages/         ui-kit, platform (adapter), bindings (TS from Rust), config
 docs/             knowledge/  blueprint/  adr/

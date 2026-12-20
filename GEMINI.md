@@ -19,7 +19,8 @@ This is deliberate (owner's choice). Never create `src-tauri/`; run `cargo tauri
 apps/desktop/        Tauri shell, thin (commands/, events.rs, windows.rs, setup.rs, updater.rs)
 apps/desktop/ui/     React + Vite + TS (app/, features/<name>/{components,hooks,api,state}, windows/)
 apps/cli/            `archa` binary (clap) over archa-api
-crates/common/       archa-core, -models, -database, -storage, -export, -imaging, -ai, -tools, -mcp, -api  (NO tauri)
+apps/mcp/            archa-mcp: MCP server library (front end like cli, over archa-api only)
+crates/common/       archa-core, -models, -database, -storage, -export, -imaging, -ai, -tools, -api  (NO tauri)
 crates/tauri/        archa-tauri-browser (the only crate besides apps/desktop that may use tauri)
 packages/            ui-kit, platform (adapter), bindings (generated), config
 docs/                knowledge/, blueprint/, adr/

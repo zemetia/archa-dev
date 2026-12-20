@@ -15,7 +15,8 @@ Deliberate owner choice: **the shell is `apps/desktop/`** (Rust, `tauri.conf.jso
 apps/desktop/        Tauri shell (thin): src/{commands,events,windows,setup,updater,state}
 apps/desktop/ui/     React + Vite + TS; src/{app,features/<name>/{components,hooks,api,state},windows}
 apps/cli/            `archa` binary (clap) over archa-api
-crates/common/       archa-core models database storage export imaging ai tools mcp api   (NO tauri)
+apps/mcp/            archa-mcp: MCP server library (front end like cli, over archa-api only)
+crates/common/       archa-core models database storage export imaging ai tools api   (NO tauri)
 crates/tauri/        archa-tauri-browser (only place besides apps/desktop allowed to use tauri)
 packages/            ui-kit, platform (adapter), bindings (generated TS), config
 docs/                knowledge/ (what/why), blueprint/ (how), adr/ (decisions)

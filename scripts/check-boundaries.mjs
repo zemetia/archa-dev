@@ -76,14 +76,15 @@ for (const p of meta.packages.filter((x) => ws.has(x.id))) {
     for (const d of direct.filter(isTauri))
       errors.push(`${p.name} (${dir}) depends on ${d}; only apps/desktop and crates/tauri/* may`);
   }
-  if (dir.startsWith('crates/common/')) {
+  // Everything except the shell and crates/tauri/* stays tauri-free, even transitively (R2).
+  if (!mayUseTauri) {
     const hit = reaches(p.id, (q) => isTauri(q.name));
     if (hit)
-      errors.push(`${p.name} reaches ${hit.name} transitively; crates/common must stay tauri-free`);
+      errors.push(`${p.name} (${dir}) reaches ${hit.name} transitively; it must stay tauri-free`);
     for (const d of direct) {
       const w = byName.get(d);
       if (w && dirOf(w).startsWith('crates/tauri/'))
-        errors.push(`${p.name} depends on ${d}; crates/common must not use crates/tauri`);
+        errors.push(`${p.name} depends on ${d}; only apps/desktop may use crates/tauri`);
     }
   }
 
