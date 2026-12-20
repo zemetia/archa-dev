@@ -1,12 +1,12 @@
 use std::path::Path;
 
 use archa_database::{
-    Conn, Pool,
+    Conn, Pool, lock,
     migrate::{self, Migration},
     pool,
 };
 
-use crate::{Result, documents::Documents, settings::Settings};
+use crate::{Result, data_dir, documents::Documents, settings::Settings};
 
 /// Every schema step, in order. Add a file in `migrations/` and a line here.
 pub const MIGRATIONS: &[Migration] = &[Migration {
@@ -22,9 +22,22 @@ pub struct Storage {
 }
 
 impl Storage {
-    /// Opens (and migrates) the database at `path`.
+    /// Opens (and migrates) the database at `path`. Migrations run under a file lock (`<path>.lock` with the extension
+    /// replaced), so several processes can start at once.
     pub fn open(path: &Path) -> Result<Self> {
+        let _migration_lock = lock::exclusive(&path.with_extension("lock"))?;
         Self::from_pool(pool::open(path)?)
+    }
+
+    /// Opens the database inside `dir`, creating the directory if needed.
+    pub fn open_in_dir(dir: &Path) -> Result<Self> {
+        std::fs::create_dir_all(dir)?;
+        Self::open(&data_dir::db_path(dir))
+    }
+
+    /// Opens the database in the shared data directory ([`data_dir::default_data_dir`]).
+    pub fn open_default() -> Result<Self> {
+        Self::open_in_dir(&data_dir::default_data_dir()?)
     }
 
     pub fn in_memory() -> Result<Self> {

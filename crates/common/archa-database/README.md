@@ -5,6 +5,7 @@ SQLite foundation: connection pool, versioned migrations, transactions, entity t
 ## Depends on
 
 `rusqlite` (bundled SQLite), `r2d2`, `r2d2_sqlite`. Knows nothing about ArchaDev's domain.
+File databases open in WAL mode with a 5 s busy timeout; `lock::exclusive` is the cross-process lock used around migrations.
 
 **No `tauri` dependency allowed** (enforced by `scripts/check-boundaries.mjs` and `deny.toml`).
 

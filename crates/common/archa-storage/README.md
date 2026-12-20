@@ -1,6 +1,9 @@
 # archa-storage
 
 Domain persistence: documents, settings and the Electron-era legacy reader, on top of archa-database.
+It also owns the shared data directory (`data_dir`): `$ARCHA_DATA_DIR`, else `%APPDATA%\ArchaDev` / the per-OS
+equivalent. Desktop, CLI and MCP all call `Storage::open_default()` and so share one SQLite file (WAL, busy timeout,
+migrations under a file lock).
 
 ## Depends on
 

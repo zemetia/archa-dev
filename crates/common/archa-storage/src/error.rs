@@ -10,6 +10,10 @@ pub enum StorageError {
     Corrupt(#[from] serde_json::Error),
     #[error(transparent)]
     Core(#[from] archa_core::Error),
+    #[error("io: {0}")]
+    Io(#[from] std::io::Error),
+    #[error("cannot locate the data directory: environment variable {0} is not set")]
+    NoDataDir(&'static str),
     #[error("not implemented yet: {0}")]
     NotImplemented(&'static str),
 }

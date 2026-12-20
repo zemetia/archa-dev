@@ -7,10 +7,14 @@ use crate::Result;
 pub type Pool = r2d2::Pool<SqliteConnectionManager>;
 pub type Conn = r2d2::PooledConnection<SqliteConnectionManager>;
 
-/// Opens (creating if needed) a file database in WAL mode with foreign keys on.
+/// Per-connection setup for file databases. The busy timeout comes first so that switching to WAL waits for another
+/// process (desktop, CLI and MCP share one file) instead of failing with `SQLITE_BUSY`.
+const FILE_INIT: &str =
+    "PRAGMA busy_timeout = 5000; PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON;";
+
+/// Opens (creating if needed) a file database in WAL mode with foreign keys on and a 5 s busy timeout.
 pub fn open(path: &Path) -> Result<Pool> {
-    let manager = SqliteConnectionManager::file(path)
-        .with_init(|c| c.execute_batch("PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON;"));
+    let manager = SqliteConnectionManager::file(path).with_init(|c| c.execute_batch(FILE_INIT));
     Ok(r2d2::Pool::builder().max_size(8).build(manager)?)
 }
 

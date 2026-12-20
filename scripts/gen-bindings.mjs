@@ -25,6 +25,8 @@ execFileSync(
     'archa-export',
     '-p',
     'archa-api',
+    '--features',
+    'archa-core/ts',
     'export_bindings',
   ],
   {

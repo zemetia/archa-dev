@@ -9,6 +9,7 @@ export type { ExportPhase } from './generated/ExportPhase';
 export type { ExportProgress } from './generated/ExportProgress';
 export type { HtmlNode } from './generated/HtmlNode';
 export type { Id } from './generated/Id';
+export type { JobId } from './generated/JobId';
 export type { Node } from './generated/Node';
 export type { NodeKind } from './generated/NodeKind';
 export type { QualityPreset } from './generated/QualityPreset';

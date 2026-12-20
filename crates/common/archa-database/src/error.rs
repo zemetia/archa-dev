@@ -6,6 +6,8 @@ pub enum DatabaseError {
     Sqlite(#[from] rusqlite::Error),
     #[error("connection pool: {0}")]
     Pool(#[from] r2d2::Error),
+    #[error("io: {0}")]
+    Io(#[from] std::io::Error),
     #[error("migration {version} ({name}) failed: {source}")]
     Migration {
         version: u32,

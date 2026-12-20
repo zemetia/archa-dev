@@ -1,10 +1,11 @@
 # archa-core
 
-Foundation types shared by every crate: IDs and the base error.
+Foundation types shared by every crate: ids (`Id`, `JobId`), the cancel token and the base error.
 
 ## Depends on
 
-`serde`, `thiserror`, `uuid`, `ts-rs` only. Nothing else in the workspace.
+`serde`, `thiserror`, `uuid`; `ts-rs` only with the optional `ts` feature (`features = ["ts"]`, used by `archa-models`,
+`archa-export`, `archa-api`, which put `Id` / `JobId` into the UI contract). Nothing else in the workspace.
 
 **No `tauri` dependency allowed** (enforced by `scripts/check-boundaries.mjs` and `deny.toml`).
 

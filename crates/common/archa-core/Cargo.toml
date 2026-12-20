@@ -1,6 +1,6 @@
 [package]
 name = "archa-core"
-description = "Foundation types shared by every crate: IDs and the base error."
+description = "Foundation types shared by every crate: ids (Id, JobId), the cancel token and the base error."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -10,11 +10,16 @@ publish = false
 [lints]
 workspace = true
 
+[features]
+# Derives ts-rs `TS` (and exports bindings) for Id and JobId. Off by default so crates that only need ids stay light;
+# crates that put these types in the UI contract (models, export, api) switch it on.
+ts = ["dep:ts-rs"]
+
 [dependencies]
 serde = { workspace = true }
 thiserror = { workspace = true }
 uuid = { workspace = true }
-ts-rs = { workspace = true }
+ts-rs = { workspace = true, optional = true }
 
 [dev-dependencies]
 serde_json = { workspace = true }
