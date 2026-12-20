@@ -1,6 +1,8 @@
-import type { Slide } from '@archa/bindings';
+import type { Id } from '@archa/bindings';
+import { getPlatform } from '@archa/platform';
 
-/** Slides come from the open document; document loading lives in the canvas feature. */
 export const slidesApi = {
-  fromDocument: (slides: Slide[]): Slide[] => slides,
+  /** Slides of one document: `documents.get` (platform -> `get_document` -> `archa-api`), keeping only the slides. */
+  load: async (id: Id) => (await getPlatform().documents.get(id)).slides,
+  onDocumentsChanged: (cb: () => void) => getPlatform().documents.onChanged(() => cb()),
 };

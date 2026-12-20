@@ -50,10 +50,14 @@ export function createTauriAdapter(): PlatformAdapter {
       delete: (id) => call('delete_document', { id }),
       onChanged: (cb) => subscribe<Id>(EVENT_DOCUMENT_CHANGED, cb),
     },
+    files: {
+      ...base.files,
+      saveDialog: (suggestedName) => call<string | null>('save_dialog', { suggestedName }),
+    },
     export: {
       ...base.export,
-      document: async (id, format, quality) =>
-        new Uint8Array(await call<number[]>('export_document', { id, format, quality })),
+      document: (request) => call('export_document', { request }),
+      cancel: (jobId) => call<boolean>('cancel_export', { jobId }),
       onProgress: (cb) => subscribe<ExportProgress>(EVENT_EXPORT_PROGRESS, cb),
     },
     browser: {

@@ -1,8 +1,11 @@
-import type { ExportFormat, ExportProgress, Id, QualityPreset } from '@archa/bindings';
-import { getPlatform } from '@archa/platform';
+import type { ExportDocumentRequest, ExportProgress, JobId } from '@archa/bindings';
+import { getPlatform, PlatformError } from '@archa/platform';
 
 export const exportApi = {
-  document: (id: Id, format: ExportFormat, quality: QualityPreset) =>
-    getPlatform().export.document(id, format, quality),
+  saveDialog: (suggestedName: string) => getPlatform().files.saveDialog(suggestedName),
+  document: (request: ExportDocumentRequest) => getPlatform().export.document(request),
+  cancel: (jobId: JobId) => getPlatform().export.cancel(jobId),
   onProgress: (cb: (p: ExportProgress) => void) => getPlatform().export.onProgress(cb),
+  /** True when the host rejected because the job was cancelled. */
+  isCancelled: (e: unknown) => e instanceof PlatformError && e.code === 'cancelled',
 };

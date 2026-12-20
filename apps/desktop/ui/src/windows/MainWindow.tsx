@@ -1,4 +1,5 @@
 import { routes, useRoute } from '../app/router';
+import { ExportToasts } from '../features/export';
 
 export function MainWindow() {
   const active = useRoute();
@@ -17,6 +18,7 @@ export function MainWindow() {
         ))}
       </nav>
       <main className="flex-1 overflow-auto p-6">{active.element()}</main>
+      <ExportToasts />
     </div>
   );
 }

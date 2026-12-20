@@ -41,8 +41,7 @@ pub struct AgentRunRequest {
     pub document: Option<Id>,
 }
 
-/// Everything the UI decides about an export. The UI picks `path` (save dialog) and `job_id` (so it can show progress
-/// and cancel); Rust writes the file.
+/// What the UI decides about an export: the file path and the job id; Rust writes the file.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[ts(export)]
 pub struct ExportDocumentRequest {

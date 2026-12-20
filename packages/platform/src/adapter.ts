@@ -3,10 +3,11 @@ import type {
   BrowserStatus,
   Document,
   DocumentSummary,
-  ExportFormat,
+  ExportDocumentRequest,
+  ExportOutcome,
   ExportProgress,
   Id,
-  QualityPreset,
+  JobId,
   UpdateStatus,
 } from '@archa/bindings';
 
@@ -62,9 +63,14 @@ export interface ExportApi {
   pdf(args: PdfExportArgs): Promise<PdfExportResult>;
   cancelPdf(jobId: string): void;
   onPdfProgress(cb: (p: PdfProgress) => void): Unsubscribe;
-  /** Rust export pipeline (`archa-export`). */
-  document(id: Id, format: ExportFormat, quality: QualityPreset): Promise<Uint8Array>;
-  /** Progress of `document(...)` (Tauri: the `export:progress` event). */
+  /**
+   * Rust export pipeline (`archa-export`). The caller picks `path` (`files.saveDialog`) and `job_id`; Rust writes the
+   * file and answers with its path and size. No file content crosses the IPC. Rejects with code `cancelled` after `cancel`.
+   */
+  document(request: ExportDocumentRequest): Promise<ExportOutcome>;
+  /** Stops a running `document(...)` job; resolves to whether it was running. */
+  cancel(jobId: JobId): Promise<boolean>;
+  /** Progress of every running `document(...)` job (Tauri: the `export:progress` event; each report has `job_id`). */
   onProgress(cb: (p: ExportProgress) => void): Unsubscribe;
 }
 

@@ -30,6 +30,7 @@ export function unsupportedAdapter(kind: PlatformKind): PlatformAdapter {
       cancelPdf: no('export.cancelPdf'),
       onPdfProgress: quiet(),
       document: fail('export.document'),
+      cancel: fail('export.cancel'),
       onProgress: quiet(),
     },
     browser: {
