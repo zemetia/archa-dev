@@ -73,9 +73,11 @@ TypeScript
 | Need                                                                     | Read                                                          |
 | ------------------------------------------------------------------------ | ------------------------------------------------------------- |
 | What ArchaDev is, feature list, Electron to Tauri map, glossary          | `docs/knowledge/`                                             |
-| Architecture, boundaries, phases, porting order, risks, tests, CDP spike | `docs/blueprint/`                                             |
+| Architecture, boundaries, phases, porting order, risks, tests, CDP spike | `docs/blueprint/` (end-to-end flows: `08-flows.md`)           |
 | Why decisions were made                                                  | `docs/adr/`                                                   |
 | The existing Electron app (source of truth for current behaviour)        | repo `zemetia/archa-dev` (`docs/blueprint`, `docs/knowledge`) |
+
+License: proprietary, all rights reserved (`LICENSE`); `license-file` in Cargo, `UNLICENSED` + `private` in every package.json. Never add an open-source license.
 
 Owner preferences: concise answers, plans with checkable "done when", production-grade structure, no features nobody asked for (propose instead). Writes in Indonesian or English; answer in the language of the request.
 

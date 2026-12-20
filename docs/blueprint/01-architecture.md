@@ -20,13 +20,16 @@
 └──────────────┬──────────────┘  └────────────────────────────┘
                │
 ┌──────────────▼───────────────────────────────────────────────┐
-│ crates/common (no tauri):                                     │
+│ domain crates in crates/common (no tauri):                    │
 │  archa-core  archa-models  archa-database  archa-storage      │
-│  archa-export  archa-imaging  archa-ai  archa-tools  archa-mcp│
+│  archa-export  archa-imaging  archa-ai  archa-tools           │
 └───────────────────────────────────────────────────────────────┘
 ```
 
-`apps/cli` (binary `archa`) and `archa-mcp` sit beside the shell and also call `archa-api`.
+`apps/cli` (binary `archa`) and `archa-mcp` sit beside the shell, at the same level: they call `archa-api` and nothing
+deeper. `archa-mcp` lives in `crates/common` (it has no tauri) but is a front end, not a domain crate; `archa-cli` uses it
+for `archa mcp serve`. The exact crate-to-crate edges are drawn in [structure-review.md](structure-review.md) and enforced by
+`scripts/check-boundaries.mjs` (`ALLOWED` table).
 
 ## Why this layout
 
@@ -55,16 +58,20 @@
 
 Every crate: `Cargo.toml`, `README.md`, `src/lib.rs` (exports only), `src/error.rs` (one error type), `tests/`.
 
-## Data flow example: "create document"
+## Data flow examples
+
+Every main flow, traced layer by layer with file names, is in [08-flows.md](08-flows.md): create document, export (with
+progress), agent run, MCP tool call, CLI export. Short form of "create document":
 
 UI `canvasApi.create` → `getPlatform().documents.create` → (Tauri adapter) `invoke('create_document')` →
 `commands::documents::create_document` → `Api::create_document` → `Document::validate` → `Storage::documents().save` →
-SQLite. The command then emits `document:changed`.
+SQLite. The command then emits `document:changed`, which the canvas hook turns into a list refresh.
 
 ## Errors
 
 Each crate has its own `thiserror` enum. `ApiError` wraps them all and exposes `code()` (`model`, `storage`, `export`,
-`not_implemented`, ...). The shell serialises it as `{ code, message }`; the CLI maps it to exit codes (1 failed, 2 not implemented).
+`not_implemented`, ...). The shell serialises it as `{ code, message }` (`CommandError`); the Tauri platform adapter turns
+that into a `PlatformError` (an `Error` with `.code`); the CLI maps it to exit codes (1 failed, 2 not implemented).
 
 ## Types across the boundary
 

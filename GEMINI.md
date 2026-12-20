@@ -62,6 +62,10 @@ outside the repo through an environment variable only (never commit a path). Use
 - Conventions: Rust edition 2024, rustfmt, clippy pedantic `-D warnings`, `thiserror` errors. TypeScript strict, Biome (single quotes, semicolons), no `any`, Tailwind tokens from `@archa/config`.
 - Docs live in `docs/` (knowledge = what/why, blueprint = how, adr = decisions). Change a rule only through an ADR.
 
+## License
+
+Proprietary, all rights reserved (`LICENSE`). Never add an open-source license.
+
 ## Versioning
 
 ArchaDev v2 starts at **2.0.0**. Single source of truth: `[workspace.package] version` in the root `Cargo.toml`

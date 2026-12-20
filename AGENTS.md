@@ -10,4 +10,5 @@ Tool-neutral entry point for coding agents. Details and rationale: [CLAUDE.md](C
 - **Verify before saying done:**
   `cargo test --workspace && cargo clippy --workspace --all-targets -- -D warnings && cargo fmt --all --check && node scripts/check-boundaries.mjs && pnpm typecheck && pnpm lint && pnpm --filter @archa/desktop-ui build`
 - **Run:** `pnpm install`, then `cd apps/desktop && cargo tauri dev`.
-- **Docs:** `docs/knowledge` (what/why), `docs/blueprint` (how), `docs/adr` (decisions). Start at `docs/blueprint/01-architecture.md`.
+- **License:** proprietary, all rights reserved (`LICENSE`); never add an open-source license.
+- **Docs:** `docs/knowledge` (what/why), `docs/blueprint` (how), `docs/adr` (decisions). Start at `docs/blueprint/01-architecture.md`; traced flows in `08-flows.md`.

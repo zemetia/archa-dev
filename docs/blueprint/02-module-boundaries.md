@@ -8,9 +8,9 @@ These rules are enforced, not advisory. CI runs `node scripts/check-boundaries.m
 | --- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------- |
 | R1  | Only `apps/desktop` and `crates/tauri/*` may depend on `tauri` or `tauri-plugin-*`.                                                                                                          | `check-boundaries.mjs` (direct + transitive), `deny.toml` `[[bans.deny]]` with `wrappers` |
 | R2  | `crates/common/*` must not depend on `crates/tauri/*`.                                                                                                                                       | `check-boundaries.mjs`                                                                    |
-| R3  | Desktop, CLI and MCP go through `archa-api`. `archa-desktop` may depend on `archa-api` + `archa-tauri-browser`; `archa-cli` on `archa-api` + `archa-mcp`; `archa-mcp` on `archa-api` only.   | `check-boundaries.mjs` (`FRONT_ENDS` table)                                               |
+| R3  | Desktop, CLI and MCP go through `archa-api`. `archa-desktop` may depend on `archa-api` + `archa-tauri-browser`; `archa-cli` on `archa-api` + `archa-mcp`; `archa-mcp` on `archa-api` only.   | `check-boundaries.mjs` (`ALLOWED` table)                                                  |
 | R4  | `apps/desktop/src/commands/*` stay thin: 3-5 lines, no loops over document data, no SQL, no file formats.                                                                                    | code review                                                                               |
-| R5  | Domain crates do not depend on each other sideways except along this DAG: `core ← models ← {export, tools, storage}`, `database ← storage`, `imaging`, `ai` standalone; `api` on top of all. | code review; extend the script when the graph grows                                       |
+| R5  | Domain crates do not depend on each other sideways except along this DAG: `core ← models ← {export, tools, storage}`, `database ← storage`, `imaging`, `ai` standalone; `api` on top of all. | `check-boundaries.mjs` (`ALLOWED` table, plus cycle check)                                |
 | R6  | Each crate has exactly one public error type in `src/error.rs`; `lib.rs` has exports only.                                                                                                   | review                                                                                    |
 | R7  | `unsafe` is forbidden (`[workspace.lints.rust] unsafe_code = "forbid"`); clippy pedantic is on, `-D warnings` in CI.                                                                         | CI                                                                                        |
 
@@ -40,8 +40,10 @@ apps/cli ──► archa-api, archa-mcp ──► archa-api
 ## Adding a module
 
 1. Rust crate: copy the skeleton (`Cargo.toml`, `README.md`, `src/{lib,error}.rs`, `tests/`), add it to `[workspace.dependencies]`
-   in the root `Cargo.toml`, wire it into `archa-api` only.
+   in the root `Cargo.toml`, wire it into `archa-api` only, and add its allowed edges to `ALLOWED` in
+   `scripts/check-boundaries.mjs` (the script fails on a crate it does not know).
 2. New command: a function in `apps/desktop/src/commands/<area>.rs`, register in `generate_handler!`, add the method on
-   `PlatformAdapter` and both adapters, add the feature `api/` call.
+   `PlatformAdapter` and both adapters (`unsupported.ts` is the default for every host), add the feature `api/` call.
+   Progress or change notifications are events: name in `apps/desktop/src/events.rs`, subscription on the adapter.
 3. New UI feature: `features/<name>/{components,hooks,api,state}/` + `index.ts`, add a route in `app/router.tsx`.
 4. Update this document if a rule changes. Rules change by ADR.
