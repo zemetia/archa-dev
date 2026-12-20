@@ -11,15 +11,23 @@ yanked = "warn"
 [licenses]
 version = 2
 confidence-threshold = 0.8
+# Third-party dependencies only. A crate under another license needs a line here AND a reason in the commit message;
+# the first CI run may report a transitive license that is missing (add it deliberately, do not widen blindly).
 allow = [
-  "MIT", "Apache-2.0", "Apache-2.0 WITH LLVM-exception", "BSD-2-Clause", "BSD-3-Clause",
-  "ISC", "Unicode-3.0", "Unicode-DFS-2016", "Zlib", "MPL-2.0", "CC0-1.0", "0BSD",
-  "BSL-1.0", "OpenSSL", "CDLA-Permissive-2.0",
+  "MIT",
+  "Apache-2.0",
+  "Apache-2.0 WITH LLVM-exception",
+  "BSD-2-Clause",
+  "BSD-3-Clause",
+  "ISC",
+  "Zlib",
+  "Unicode-3.0",
+  "MPL-2.0",
+  "CC0-1.0",
 ]
 
 # Our own crates are proprietary (`license-file = "LICENSE"`, `publish = false`, see ./LICENSE). cargo-deny skips
-# unpublished workspace crates with `private.ignore`, so no exception or SPDX id is needed for them.
-# `allow` above only judges third-party dependencies.
+# unpublished workspace crates with `private.ignore`, so they need no SPDX id and no exception.
 [licenses.private]
 ignore = true
 
@@ -28,10 +36,11 @@ multiple-versions = "warn"
 wildcards = "allow"
 
 # Only the desktop shell and crates/tauri/* may depend on tauri (or its plugins).
-# `wrappers` lists the workspace crates allowed to be a direct dependent.
+# `wrappers` lists the crates allowed to be a direct dependent: our two workspace crates plus the official plugins the
+# shell uses (dialog, notification). Every new plugin must be added here on purpose.
 [[bans.deny]]
 name = "tauri"
-wrappers = ["archa-desktop", "archa-tauri-browser"]
+wrappers = ["archa-desktop", "archa-tauri-browser", "tauri-plugin-dialog", "tauri-plugin-notification"]
 reason = "tauri is allowed only in apps/desktop and crates/tauri/* (docs/blueprint/02-module-boundaries.md)"
 
 [sources]

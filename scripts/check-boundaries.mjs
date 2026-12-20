@@ -1,27 +1,14 @@
 #!/usr/bin/env node
-// Enforces the module boundaries from docs/blueprint/02-module-boundaries.md (R1-R3, R5).
-// Needs only cargo (no extra tools). Exits 1 and lists every violation.
+// Enforces the module boundaries from docs/blueprint/02-module-boundaries.md (R1-R3, R5, T1-T3, T5).
+// Rust half needs only cargo; the TypeScript half needs only node (`--ts-only` / `--rust-only` run one half).
+// Exits 1 and lists every violation.
 import { execFileSync } from 'node:child_process';
-import { relative, resolve, sep } from 'node:path';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { dirname, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const root = resolve(fileURLToPath(new URL('..', import.meta.url)));
-const meta = JSON.parse(
-  execFileSync(
-    'cargo',
-    ['metadata', '--format-version', '1', '--manifest-path', resolve(root, 'Cargo.toml')],
-    {
-      cwd: root,
-      maxBuffer: 256 * 1024 * 1024,
-    },
-  ).toString(),
-);
-
-const ws = new Set(meta.workspace_members);
-const pkgs = new Map(meta.packages.map((p) => [p.id, p]));
-const byName = new Map(meta.packages.filter((p) => ws.has(p.id)).map((p) => [p.name, p]));
-const dirOf = (p) => relative(root, resolve(p.manifest_path, '..')).split(sep).join('/');
-const isTauri = (name) => name === 'tauri' || name.startsWith('tauri-plugin-');
+const errors = [];
 
 // The intended dependency graph (docs/blueprint/02-module-boundaries.md, rules R3 and R5): the workspace crates each
 // crate may depend on directly. Front ends (desktop, cli, mcp) reach domain code through archa-api only; domain crates
@@ -51,71 +38,154 @@ const ALLOWED = {
   'archa-cli': ['archa-api', 'archa-mcp'],
 };
 
-const errors = [];
+const isTauri = (name) => name === 'tauri' || name.startsWith('tauri-plugin-');
 
-// Transitive closure over the resolved graph.
-const edges = new Map(meta.resolve.nodes.map((n) => [n.id, n.deps.map((d) => d.pkg)]));
-function reaches(id, test, seen = new Set()) {
-  if (seen.has(id)) return null;
-  seen.add(id);
-  for (const next of edges.get(id) ?? []) {
-    if (test(pkgs.get(next))) return pkgs.get(next);
-    const hit = reaches(next, test, seen);
-    if (hit) return hit;
+function checkRust() {
+  const meta = JSON.parse(
+    execFileSync(
+      'cargo',
+      ['metadata', '--format-version', '1', '--manifest-path', resolve(root, 'Cargo.toml')],
+      {
+        cwd: root,
+        maxBuffer: 256 * 1024 * 1024,
+      },
+    ).toString(),
+  );
+
+  const ws = new Set(meta.workspace_members);
+  const pkgs = new Map(meta.packages.map((p) => [p.id, p]));
+  const byName = new Map(meta.packages.filter((p) => ws.has(p.id)).map((p) => [p.name, p]));
+  const dirOf = (p) => relative(root, resolve(p.manifest_path, '..')).split(sep).join('/');
+
+  // Transitive closure over the resolved graph.
+  const edges = new Map(meta.resolve.nodes.map((n) => [n.id, n.deps.map((d) => d.pkg)]));
+  function reaches(id, test, seen = new Set()) {
+    if (seen.has(id)) return null;
+    seen.add(id);
+    for (const next of edges.get(id) ?? []) {
+      if (test(pkgs.get(next))) return pkgs.get(next);
+      const hit = reaches(next, test, seen);
+      if (hit) return hit;
+    }
+    return null;
   }
-  return null;
-}
 
-for (const p of meta.packages.filter((x) => ws.has(x.id))) {
-  const dir = dirOf(p);
-  const direct = p.dependencies.map((d) => d.name);
+  for (const p of meta.packages.filter((x) => ws.has(x.id))) {
+    const dir = dirOf(p);
+    const direct = p.dependencies.map((d) => d.name);
 
-  // R1: tauri only in apps/desktop and crates/tauri/*.
-  const mayUseTauri = dir === 'apps/desktop' || dir.startsWith('crates/tauri/');
-  if (!mayUseTauri) {
-    for (const d of direct.filter(isTauri))
-      errors.push(`${p.name} (${dir}) depends on ${d}; only apps/desktop and crates/tauri/* may`);
-  }
-  // Everything except the shell and crates/tauri/* stays tauri-free, even transitively (R2).
-  if (!mayUseTauri) {
-    const hit = reaches(p.id, (q) => isTauri(q.name));
-    if (hit)
-      errors.push(`${p.name} (${dir}) reaches ${hit.name} transitively; it must stay tauri-free`);
-    for (const d of direct) {
-      const w = byName.get(d);
-      if (w && dirOf(w).startsWith('crates/tauri/'))
-        errors.push(`${p.name} depends on ${d}; only apps/desktop may use crates/tauri`);
+    // R1: tauri only in apps/desktop and crates/tauri/*.
+    const mayUseTauri = dir === 'apps/desktop' || dir.startsWith('crates/tauri/');
+    if (!mayUseTauri) {
+      for (const d of direct.filter(isTauri))
+        errors.push(`${p.name} (${dir}) depends on ${d}; only apps/desktop and crates/tauri/* may`);
+    }
+    // Everything except the shell and crates/tauri/* stays tauri-free, even transitively (R2).
+    if (!mayUseTauri) {
+      const hit = reaches(p.id, (q) => isTauri(q.name));
+      if (hit)
+        errors.push(`${p.name} (${dir}) reaches ${hit.name} transitively; it must stay tauri-free`);
+      for (const d of direct) {
+        const w = byName.get(d);
+        if (w && dirOf(w).startsWith('crates/tauri/'))
+          errors.push(`${p.name} depends on ${d}; only apps/desktop may use crates/tauri`);
+      }
+    }
+
+    // Rules R3/R5: only the edges listed in ALLOWED (which also keeps front ends behind archa-api).
+    const allowed = ALLOWED[p.name];
+    if (!allowed) {
+      errors.push(`${p.name} (${dir}) is not in ALLOWED; add its permitted workspace dependencies`);
+      continue;
+    }
+    for (const d of direct.filter((n) => byName.has(n) && !allowed.includes(n))) {
+      errors.push(`${p.name} depends on ${d}; allowed workspace deps: ${allowed.join(', ') || 'none'}`);
     }
   }
 
-  // Rules R3/R5: only the edges listed in ALLOWED (which also keeps front ends behind archa-api).
-  const allowed = ALLOWED[p.name];
-  if (!allowed) {
-    errors.push(`${p.name} (${dir}) is not in ALLOWED; add its permitted workspace dependencies`);
-    continue;
+  // A cycle among workspace crates would also show up above, but name it explicitly.
+  const state = new Map();
+  function visit(name, trail) {
+    if (state.get(name) === 'done') return;
+    if (state.get(name) === 'active') {
+      errors.push(`dependency cycle: ${[...trail, name].join(' -> ')}`);
+      return;
+    }
+    state.set(name, 'active');
+    for (const d of byName.get(name)?.dependencies.map((x) => x.name) ?? [])
+      if (byName.has(d)) visit(d, [...trail, name]);
+    state.set(name, 'done');
   }
-  for (const d of direct.filter((n) => byName.has(n) && !allowed.includes(n))) {
-    errors.push(`${p.name} depends on ${d}; allowed workspace deps: ${allowed.join(', ') || 'none'}`);
-  }
+  for (const name of byName.keys()) visit(name, []);
+
+  return byName.size;
 }
 
-// A cycle among workspace crates would also show up above, but name it explicitly.
-const state = new Map();
-function visit(name, trail) {
-  if (state.get(name) === 'done') return;
-  if (state.get(name) === 'active') {
-    errors.push(`dependency cycle: ${[...trail, name].join(' -> ')}`);
-    return;
+// ---------------------------------------------------------------------------------------------------------------
+// TypeScript boundaries (T1, T2, T3, T5): static text checks, no compiler needed. Biome's noRestrictedImports
+// (biome.json) catches the same imports in the editor; this step also covers `window.archa` and deep feature imports
+// resolved from relative paths, and fails CI without needing the Biome binary.
+// ---------------------------------------------------------------------------------------------------------------
+const UI_SRC = 'apps/desktop/ui/src';
+const KIT_SRC = 'packages/ui-kit/src';
+const IMPORT_RE =
+  /\bfrom\s*['"]([^'"]+)['"]|\bimport\s*\(\s*['"]([^'"]+)['"]\s*\)|\bimport\s+['"]([^'"]+)['"]/g;
+const GLOBAL_RE = /\bwindow\.(?:archa|__TAURI\w*)|\bglobalThis\.archa|__TAURI_INTERNALS__/;
+
+function listSources(dir) {
+  const out = [];
+  const abs = resolve(root, dir);
+  if (!existsSync(abs)) return out;
+  for (const entry of readdirSync(abs, { withFileTypes: true })) {
+    if (['node_modules', 'dist', 'generated'].includes(entry.name)) continue;
+    const rel = `${dir}/${entry.name}`;
+    if (entry.isDirectory()) out.push(...listSources(rel));
+    else if (/\.(ts|tsx)$/.test(entry.name)) out.push(rel);
   }
-  state.set(name, 'active');
-  for (const d of byName.get(name)?.dependencies.map((x) => x.name) ?? [])
-    if (byName.has(d)) visit(d, [...trail, name]);
-  state.set(name, 'done');
+  return out;
 }
-for (const name of byName.keys()) visit(name, []);
+
+function checkTypeScript() {
+  const files = [...listSources(UI_SRC), ...listSources(KIT_SRC)];
+  for (const file of files) {
+    const text = readFileSync(resolve(root, file), 'utf8');
+    const inKit = file.startsWith(`${KIT_SRC}/`);
+    const feature = file.match(/^apps\/desktop\/ui\/src\/features\/([^/]+)\//)?.[1] ?? null;
+    const isFeatureApi = /\/features\/[^/]+\/api\//.test(`/${file}`);
+
+    if (GLOBAL_RE.test(text))
+      errors.push(`${file}: uses window.archa / __TAURI*; go through getPlatform() (T1)`);
+
+    for (const m of text.matchAll(IMPORT_RE)) {
+      const spec = m[1] ?? m[2] ?? m[3];
+      if (spec.startsWith('@tauri-apps/') || spec === 'electron' || spec.startsWith('electron/'))
+        errors.push(`${file}: imports ${spec}; only packages/platform may (T1)`);
+      if (spec === '@archa/platform' && !isFeatureApi)
+        errors.push(`${file}: imports @archa/platform; only features/*/api/** may (T3)`);
+      if (inKit && spec === '@archa/platform')
+        errors.push(`${file}: ui-kit must not depend on the platform adapter (T5)`);
+      if (!spec.startsWith('.')) continue;
+
+      const target = relative(root, resolve(root, dirname(file), spec)).split(sep).join('/');
+      if (inKit && !target.startsWith(`${KIT_SRC}/`))
+        errors.push(`${file}: ui-kit imports ${spec}, which is outside packages/ui-kit/src (T5)`);
+      const hit = target.match(/^apps\/desktop\/ui\/src\/features\/([^/]+)(?:\/(.*))?$/);
+      if (hit && hit[1] !== feature && hit[2] && !/^index(\.tsx?)?$/.test(hit[2]))
+        errors.push(
+          `${file}: imports ${spec}, a deep path into feature "${hit[1]}"; use features/${hit[1]}/index.ts (T2)`,
+        );
+    }
+  }
+  return files.length;
+}
+
+const args = new Set(process.argv.slice(2));
+const parts = [];
+if (!args.has('--rust-only')) parts.push(`${checkTypeScript()} TS files`);
+if (!args.has('--ts-only')) parts.push(`${checkRust()} workspace crates`);
 
 if (errors.length) {
   console.error(`Boundary violations:\n  - ${errors.join('\n  - ')}`);
   process.exit(1);
 }
-console.log(`boundaries ok (${byName.size} workspace crates checked)`);
+console.log(`boundaries ok (${parts.join(', ')} checked)`);
