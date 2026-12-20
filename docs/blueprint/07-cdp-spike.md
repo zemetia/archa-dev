@@ -39,12 +39,15 @@ and keep a persistent login profile?
 `crates/tauri/archa-tauri-browser`:
 
 - `cdp/{input,screenshot,dom}.rs` build protocol messages (already testable without a window).
-- `webview.rs` implements `CdpTransport` over the webview (today returns `Unsupported`).
+- `webview.rs` implements `CdpTransport` over the webview (today returns `Unsupported`) and `TauriBrowser`, the
+  `archa_tools::BrowserControl` the shell injects (ADR-0005). `control.rs` (`CdpBrowser`) maps the agent actions
+  (navigate, click, type, screenshot, read source) onto CDP commands, so finishing the spike only means making
+  `WebviewCdp::send` real.
 - `profile.rs` owns the persistent profile location.
 
 ## Decision output
 
-Write `docs/adr/0004-browser-control-route.md` with: chosen route, what failed and why, macOS/Linux stance, and the list
+Write `docs/adr/0006-browser-control-route.md` with: chosen route, what failed and why, macOS/Linux stance, and the list
 of Electron browser actions that are supported on day one of the beta. If routes 1 and 2 both fail, the fallback is
 shipping the beta without agent browser control and keeping Electron for that feature until a sidecar exists.
 

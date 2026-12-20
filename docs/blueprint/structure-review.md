@@ -52,12 +52,12 @@ graph TD
   subgraph apps
     desktop["archa-desktop (apps/desktop)"]
     cli["archa-cli (apps/cli)"]
+    mcp["archa-mcp (apps/mcp)"]
   end
   subgraph crates/tauri
     browser["archa-tauri-browser"]
   end
   subgraph "crates/common"
-    mcp["archa-mcp (front end)"]
     api["archa-api"]
     storage["archa-storage"]
     export["archa-export"]
@@ -68,12 +68,13 @@ graph TD
     ai["archa-ai"]
     core["archa-core"]
   end
-  tauri(["tauri 2"])
+  tauri(["tauri 2 + plugins"])
 
   desktop --> api
   desktop --> browser
   desktop --> tauri
   browser --> tauri
+  browser --> tools
   cli --> api
   cli --> mcp
   mcp --> api
@@ -96,7 +97,9 @@ graph TD
 
 Comparison with the intended graph (02-module-boundaries.md): identical. `archa-imaging`, `archa-ai` and `archa-database`
 are leaves; `archa-core` is the root; only `archa-desktop` and `archa-tauri-browser` touch `tauri`; `archa-mcp` and the CLI
-reach domain code only through `archa-api`. No violations or cycles found, so no Cargo.toml edges were changed.
+reach domain code only through `archa-api`. No violations or cycles in the first review. After the owner decisions below
+the graph changed in two places: `archa-mcp` moved to `apps/mcp` (no edge change) and `archa-tauri-browser` now depends on
+`archa-tools` for the `BrowserControl` trait (the only edge from `crates/tauri` into `crates/common`; the reverse is forbidden).
 
 TypeScript:
 
@@ -113,32 +116,61 @@ graph TD
 ```
 
 Features inside `ui`: `app/router` imports each feature's `index.ts`; the only feature-to-feature edge is
-`export → canvas` (via `canvas/index.ts`). Runtime path: `UI → platform adapter → commands/* → archa-api → domain crates`.
+`export → canvas` and `slides → canvas` (both via `canvas/index.ts`, through `useSelectedDocumentId`). Runtime path: `UI → platform adapter → commands/* → archa-api → domain crates`.
 
-## For the owner to decide
+## Owner decisions (2026-12-21)
 
-1. **`archa-mcp` location.** It sits in `crates/common` but is a front end (depends on `archa-api`). Kept, because moving it
-   needs an ADR; the `ALLOWED` table already treats it as one. Alternative: `crates/front/archa-mcp` or `apps/mcp`.
-2. **`archa-core` depends on `ts-rs`** (because `Id` derives `TS`). Fine for now; a `ts` cargo feature would keep the
-   root crate lighter for napi-rs builds.
-3. **Bindings are partly hand-written.** `ExportPhase.ts`, `ExportProgress.ts` and two barrel lines were written by hand to
-   mirror ts-rs output (rule 5 normally forbids editing `generated/`). Run `pnpm bindings` once; CI's drift check fails
-   if they differ.
-4. **Export transport.** `export_document` returns `Vec<u8>` (a JSON number array over IPC): fine for stubs, not for real
-   PDFs. Before the PDF port: write to a path chosen with `files.saveDialog`, or return `tauri::ipc::Response`.
-5. **Export progress has no job id and no cancel** (Electron has `jobId` and `cancelPdf`). Needed once two exports can run
-   at once or a PDF takes long.
-6. **CLI uses `Api::in_memory()`** for `agent run` and `mcp serve`, so it never sees the desktop's documents. Needs a shared
-   "default data dir" decision (and a lock story for one SQLite file used by two processes).
-7. **Shell bypasses `archa-api` for updater and browser** (they need the Tauri handle). Documented in 08-flows.md; say if you
-   want even these behind `archa-api` traits.
-8. **TS boundary rules are not machine-checked** (T1 no `window.archa`/`@tauri-apps`, T2 feature imports). Proposal: a
-   small grep step in `check-boundaries.mjs` or Biome `noRestrictedImports`. Not added, since you asked for no extras.
-9. **cargo-deny** CI runs `bans sources` only, so third-party licenses are not checked although `deny.toml` has an allow
-   list. Add `licenses` when you want the check (it may need allow-list additions after the first run).
-10. **Flat crates.** `archa-models`, `archa-imaging` have flat files rather than subdomain folders; fine at this size, split
-    when a module passes roughly 300 lines.
-11. **Capabilities.** `capabilities/default.json` has only `core:default`, which should cover listening to the two app events;
-    not verified without running the app.
-12. **Slides feature** only reads slides from its own store and nothing sets them; it needs the canvas selection to load a
-    document (use `useSelectedDocumentId` the same way as export) when slides are ported.
+All twelve open points were decided and applied. Reasons live in [ADR-0004](../adr/0004-mcp-as-an-app.md) and
+[ADR-0005](../adr/0005-runtime-contracts.md); the traced flows are in [08-flows.md](08-flows.md).
+
+| #   | Point                                  | Decision                                                                                                  | Status                                                    |
+| --- | -------------------------------------- | --------------------------------------------------------------------------------------------------------- | --------------------------------------------------------- |
+| 1   | `archa-mcp` location                   | Move to `apps/mcp` (front end)                                                                            | done; ADR-0004                                            |
+| 2   | `archa-core` depends on `ts-rs`        | Optional `ts` feature, off by default                                                                     | done for core; `models`/`export`/`api` still use ts-rs unconditionally, see "left" |
+| 3   | Hand-written bindings                  | Keep, flag them, CI drift check stays                                                                     | done; list below                                          |
+| 4   | Export transport                       | Rust writes the file; UI passes the path from `saveDialog`; result is path + size                         | done                                                      |
+| 5   | Export job id / cancel                 | `JobId`, `CancelToken`, `cancel_export`, `job_id` on progress, bottom-right toast per job, OS notification | done                                                      |
+| 6   | Shared data dir                        | `archa-storage::data_dir`, one DB for desktop/CLI/MCP, WAL + busy timeout, migration file lock            | done                                                      |
+| 7   | Browser and updater                    | Updater stays in the shell; `BrowserControl` trait in `archa-tools`, implemented by `archa-tauri-browser`, injected by the shell | done; transport still `Unsupported` (spike) |
+| 8   | TS boundary rules                      | Biome `noRestrictedImports` + TS half of `check-boundaries.mjs`                                           | done; the node check was run, Biome config was not        |
+| 9   | cargo-deny licenses                    | `licenses` in CI with the owner's allow list                                                              | done; first CI run may list a missing transitive license  |
+| 10  | Flat crates                            | Keep flat; split at ~300 lines                                                                            | done (rule R8, CLAUDE/GEMINI/AGENTS)                      |
+| 11  | Capabilities                           | One file per webview, exact commands, no `core:default`                                                   | done (`main.json`, `browser.json`, `build.rs` manifest)   |
+| 12  | Slides                                 | Wired to `useSelectedDocumentId`, loads through `documents.get`                                           | done                                                      |
+
+## To regenerate with `pnpm bindings` on the first allowed build
+
+These files were written by hand to mirror ts-rs output because no build was allowed (rule 5 normally forbids editing
+`packages/bindings/src/generated/`). The first `pnpm bindings` will overwrite them; the CI drift check fails if they differ:
+
+`ExportPhase.ts`, `ExportProgress.ts` (now with `job_id`), `ExportOutcome.ts`, `ExportDocumentRequest.ts`, `JobId.ts`, and the
+matching lines in `src/index.ts`.
+
+## Not verified (nothing was compiled)
+
+The whole scaffold, including everything below, has never been built. Highest-risk spots, in the order a first build will probably hit them:
+
+- `Cargo.lock` was hand-edited for 2.0.0 and does not yet contain `base64`, `tempfile` in new crates, `tauri-plugin-dialog`,
+  `tauri-plugin-notification`; Cargo will rewrite it. `pnpm-lock.yaml` is unchanged (no npm dependency was added on purpose).
+- Rust: `File::lock` / `try_lock` (Rust 1.89, `rust-version` raised), the closure types in `export_document`
+  (`events::export_progress_sink`), `#[tauri::command(async)]` with `State`, `tauri_build::AppManifest`, the
+  `allow-<command>` permission names, `get_webview` on `AppHandle`, trait objects through `with_browser`.
+- Config: `capabilities/*.json` use `webviews` (not `windows`) on purpose; `biome.json` rule names/shape for Biome 2.6;
+  `deny.toml` license list (add what the first run reports, deliberately).
+- Behaviour: the OS notification appears even when the window is focused; Tauri-side `data_dir` is the shared folder,
+  not Tauri's `app_data_dir` (identifier `dev.archa.desktop.beta`), so the webview's own cache stays elsewhere.
+
+## Left for the owner
+
+1. **Electron `userData` folder is also `%APPDATA%\ArchaDev`.** Our files (`archa.db`, `archa.lock`) do not clash with
+   Electron's, but phase 3 says "separate data dir" for the beta. Say if you want `ArchaDev\v2` or `ArchaDev Beta`
+   (one constant, `DATA_DIR_NAME`).
+2. **Make `archa-models`, `archa-export`, `archa-api` ts-rs-optional too** (`ts` feature chain), so CLI/napi builds drop
+   ts-rs entirely; today only `archa-core` is optional and the three crates above force it on.
+3. **`tauri.conf.json` has `"csp": null`.** Least privilege suggests a real CSP once the UI is stable; needs a dev run to tune.
+4. **Notification policy**: always, or only when the window is not focused / the job ran longer than N seconds?
+5. **Finished export toasts** stay until dismissed; add an auto-dismiss timeout if you prefer.
+6. **Standalone `archa-mcp` binary** in `apps/mcp` (today it is a library hosted by `archa mcp serve`).
+7. **MCP tools are all document-bound** (`document` argument is required by `archa-mcp`); browser tools will need a path
+   around that if they are ever exposed over MCP.
+8. **Export progress granularity**: only `load` and `finish` are emitted today; `images`/`page` come with the real renderers.

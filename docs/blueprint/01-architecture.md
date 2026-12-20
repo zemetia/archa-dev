@@ -26,9 +26,8 @@
 └───────────────────────────────────────────────────────────────┘
 ```
 
-`apps/cli` (binary `archa`) and `archa-mcp` sit beside the shell, at the same level: they call `archa-api` and nothing
-deeper. `archa-mcp` lives in `crates/common` (it has no tauri) but is a front end, not a domain crate; `archa-cli` uses it
-for `archa mcp serve`. The exact crate-to-crate edges are drawn in [structure-review.md](structure-review.md) and enforced by
+`apps/cli` (binary `archa`) and `apps/mcp` (`archa-mcp`) sit beside the shell, at the same level: they call `archa-api` and nothing
+deeper. `archa-mcp` lives in `apps/mcp` ([ADR-0004](../adr/0004-mcp-as-an-app.md)); `archa-cli` uses it for `archa mcp serve`. The exact crate-to-crate edges are drawn in [structure-review.md](structure-review.md) and enforced by
 `scripts/check-boundaries.mjs` (`ALLOWED` table).
 
 ## Why this layout
@@ -42,19 +41,21 @@ for `archa mcp serve`. The exact crate-to-crate edges are drawn in [structure-re
 
 ## Crates
 
-| Crate                 | Responsibility                                                                                                                              |
-| --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
-| `archa-core`          | `Id`, base `Error`, app constants. Depends on nothing internal.                                                                             |
-| `archa-models`        | Document schema: `Document`, `Node`, `NodeKind` (frame, shapes, text, image, HTML node), `Slide`, validation. Source of generated TS types. |
-| `archa-database`      | Generic SQLite plumbing: r2d2 pool, forward-only migrations (`user_version`), transactions, `Entity` trait. No domain.                      |
-| `archa-storage`       | Domain persistence on top: documents, settings, `legacy/electron.rs`. Owns `migrations/*.sql`.                                              |
-| `archa-export`        | PDF, SVG, PNG renderers and quality presets.                                                                                                |
-| `archa-imaging`       | Pixel work on RGBA buffers: chroma key, resize planning, format choice. No IO.                                                              |
-| `archa-ai`            | Providers (OpenRouter first; builds requests, transport injected), agent loop policy and plan.                                              |
-| `archa-tools`         | Tool registry exposed to the agent and MCP.                                                                                                 |
-| `archa-mcp`           | JSON-RPC over stdio, forwards `tools/*` to `archa-api`.                                                                                     |
-| `archa-api`           | `Api` facade, `ApiError` with stable `code()`, DTOs.                                                                                        |
-| `archa-tauri-browser` | Webview with persistent profile, CDP command builders and transport.                                                                        |
+| Crate                 | Where              | Responsibility                                                                                                                                           |
+| --------------------- | ------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `archa-core`          | `crates/common`    | `Id`, `JobId`, `CancelToken`, base `Error`, app constants. Depends on nothing internal. ts-rs only with the `ts` feature.                                |
+| `archa-models`        | `crates/common`    | Document schema: `Document`, `Node`, `NodeKind` (frame, shapes, text, image, HTML node), `Slide`, validation. Source of generated TS types.              |
+| `archa-database`      | `crates/common`    | Generic SQLite plumbing: r2d2 pool (WAL, busy timeout), forward-only migrations (`user_version`), transactions, `Entity` trait, cross-process `FileLock`. |
+| `archa-storage`       | `crates/common`    | Domain persistence: documents, settings, `legacy/electron.rs`, and the shared data dir (`data_dir`). Owns `migrations/*.sql`.                            |
+| `archa-export`        | `crates/common`    | PDF, SVG, PNG renderers, quality presets, export jobs (progress, cancel) that write the file themselves.                                                 |
+| `archa-imaging`       | `crates/common`    | Pixel work on RGBA buffers: chroma key, resize planning, format choice. No IO.                                                                           |
+| `archa-ai`            | `crates/common`    | Providers (OpenRouter first; builds requests, transport injected), agent loop policy and plan.                                                           |
+| `archa-tools`         | `crates/common`    | Tool registry exposed to the agent and MCP; the `BrowserControl` trait and the opt-in `browser_*` tools.                                                 |
+| `archa-api`           | `crates/common`    | `Api` facade (opens the shared database, runs jobs, injects the browser), `ApiError` with stable `code()`, DTOs.                                         |
+| `archa-mcp`           | `apps/mcp`         | Front end: JSON-RPC over stdio, forwards `tools/*` to `archa-api` ([ADR-0004](../adr/0004-mcp-as-an-app.md)).                                            |
+| `archa-cli`           | `apps/cli`         | Front end: the `archa` binary.                                                                                                                           |
+| `archa-desktop`       | `apps/desktop`     | Front end: the Tauri shell (commands, events, dialogs, notifications, capabilities).                                                                     |
+| `archa-tauri-browser` | `crates/tauri`     | Webview with persistent profile, CDP builders and transport, and the `BrowserControl` implementation (`CdpBrowser`, `TauriBrowser`).                     |
 
 Every crate: `Cargo.toml`, `README.md`, `src/lib.rs` (exports only), `src/error.rs` (one error type), `tests/`.
 
@@ -82,3 +83,8 @@ files are committed; CI regenerates and fails on drift.
 
 SQLite via `rusqlite` (bundled), WAL, forward-only migrations. Documents are stored as JSON bodies with a `format_version`.
 Bumping `FORMAT_VERSION` requires a migration and a fixture in `archa-storage/tests/fixtures/`.
+
+One database for every front end: `archa-storage::data_dir` resolves the folder (`$ARCHA_DATA_DIR`, else `%APPDATA%\ArchaDev` or the
+per-OS equivalent; the CLI also takes `--data-dir`), and desktop, CLI and MCP open `archa.db` in it through
+`Api::open_default()`. WAL plus a 5 s busy timeout let them run at once; migrations run under a file lock
+(`archa-database::lock`). Tests use `Api::in_memory()` or a temp dir, never the real folder.

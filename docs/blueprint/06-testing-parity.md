@@ -4,9 +4,9 @@
 
 | Layer                 | Where                                             | Tool                                                                | Runs in CI               |
 | --------------------- | ------------------------------------------------- | ------------------------------------------------------------------- | ------------------------ |
-| Rust unit/integration | `crates/*/*/tests`, `apps/cli/tests`              | `cargo test --workspace`                                            | yes                      |
+| Rust unit/integration | `crates/*/*/tests`, `apps/{cli,mcp}/tests`         | `cargo test --workspace`                                            | yes                      |
 | Static                | whole workspace                                   | `cargo fmt --check`, `cargo clippy -D warnings`, `cargo deny check` | yes                      |
-| Boundary              | `scripts/check-boundaries.mjs`                    | node + `cargo metadata`                                             | yes                      |
+| Boundary              | `scripts/check-boundaries.mjs`                    | node (+ `cargo metadata` for the Rust half), Biome `noRestrictedImports` | yes                 |
 | TS unit               | `packages/platform` and features                  | vitest                                                              | yes                      |
 | TS static             | whole repo                                        | `tsc` per package, Biome lint/format                                | yes                      |
 | Bindings drift        | `packages/bindings/src/generated`                 | `pnpm bindings` then `git diff --exit-code`                         | yes                      |
@@ -29,7 +29,7 @@
 ## Conventions
 
 - Every crate's behaviour is tested through its public API in `tests/`; unit tests in `src/` only for private helpers.
-- Tests never touch the real user data dir: use `tempfile` and `Storage::in_memory()`.
+- Tests never touch the real user data dir: use `tempfile`, `Storage::in_memory()` / `Api::in_memory()`, or set `ARCHA_DATA_DIR` to a temp dir for a spawned binary (the CLI tests do).
 - Not-yet-implemented paths are tested too: they must return the `NotImplemented` error, not panic.
 - Unfinished or flaky tests are `#[ignore]` with a reason, never deleted silently.
 - UI features are tested at the hook/api level with `setPlatform(mockAdapter)`; no test imports Tauri or Electron.

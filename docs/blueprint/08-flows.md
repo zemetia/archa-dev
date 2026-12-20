@@ -20,24 +20,31 @@ Layer order: `features/<name>` → `@archa/platform` → `apps/desktop/src/comma
 
 Errors: `ApiError` → `CommandError { code, message }` → `PlatformError` (adapter `call()`) → `error` state in the canvas store.
 
-## 2. Export a document (command + progress events + toast)
+## 2. Export a document (save dialog, job id, file written by Rust, progress, cancel, notification)
 
-| #   | Layer             | Where                                                                                           |
-| --- | ----------------- | ----------------------------------------------------------------------------------------------- |
-| 1   | Button            | `features/export/components/ExportPanel.tsx` "Export" → `useExport().run`                       |
-| 2   | Hook              | `features/export/hooks/useExport.ts`: document id from `useSelectedDocumentId` (canvas `index.ts`), format/quality from `exportStore` |
-| 3   | Feature api       | `features/export/api/exportApi.ts` `document` → `getPlatform().export.document(id, format, quality)` |
-| 4   | Adapter           | `packages/platform/src/tauri.ts` `export.document` → `invoke('export_document', …)`             |
-| 5   | Command (thin)    | `apps/desktop/src/commands/export.rs` `export_document`                                         |
-| 6   | API               | `archa-api` `Api::export_document_with_progress` → loads the document from `archa-storage`      |
-| 7   | Domain            | `archa-export` `export_with_progress` → `pdf::render` / `svg::render` / `png::render`           |
-| 8   | Progress          | `ExportProgress { phase, done, total }` callback → `events::emit_export_progress` → event `export:progress` |
-| 9   | Back in the UI    | `platform.export.onProgress` → `exportStore.progress` (shown as "page 2/5")                     |
-| 10  | Result            | `invoke` resolves with bytes (or rejects with `PlatformError`) → `exportStore.finish` → `Toast` from `@archa/ui-kit` |
+| #   | Layer             | Where                                                                                                                         |
+| --- | ----------------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| 1   | Button            | `features/export/components/ExportPanel.tsx` "Export…" → `useExport().run`                                                    |
+| 2   | Document + path   | `useExport`: document id from `useSelectedDocumentId` (canvas `index.ts`); `exportApi.saveDialog` → `platform.files.saveDialog` → `invoke('save_dialog')` → `commands/files.rs` → `dialogs.rs` (native dialog; `null` = closed, nothing happens) |
+| 3   | Job id            | `useExport` makes `jobId = crypto.randomUUID()` and adds a running job to `exportStore` (one toast per job)                   |
+| 4   | Feature api       | `exportApi.document({ id, format, quality, path, job_id })` → `getPlatform().export.document(request)`                        |
+| 5   | Adapter           | `packages/platform/src/tauri.ts` `export.document` → `invoke('export_document', { request })`                                 |
+| 6   | Command (thin)    | `apps/desktop/src/commands/export.rs` `export_document` (`#[tauri::command(async)]`: off the main thread)                     |
+| 7   | API               | `archa-api` `Api::export_document_to_file(&request, &mut on_progress)`: loads the document, registers the job's `CancelToken`, ends the job when done |
+| 8   | Domain            | `archa-export` `export_to_file` → `pdf::render` / `svg::render` / `png::render` → writes `<path>.part`, renames to `<path>`  |
+| 9   | Progress          | each `ExportProgress { job_id, phase, done, total }` → `events::export_progress_sink` → event `export:progress`               |
+| 10  | Back in the UI    | `platform.export.onProgress` → `useExportJobs` (mounted by `ExportToasts` in `MainWindow`) → the job's progress bar           |
+| 11  | Result            | command returns `ExportOutcome { path, bytes }` (no file bytes over IPC) → `finishJob('done', …)`; the shell calls `notifications::export_finished` (OS notification) |
 
-Today the renderers are stubs: step 7 returns `ExportError::NotImplemented("pdf")` (code `not_implemented`) after the
-`load` progress event, so the toast shows that error (an empty document, which is what "New document" creates, returns `EmptyDocument`, code `export`). Saving the bytes to disk (`platform.files.saveDialog`) is the next
-step once a renderer exists; until then the toast reports only the byte count.
+**Cancel:** the toast's Cancel → `exportApi.cancel(jobId)` → `platform.export.cancel` → `invoke('cancel_export', { jobId })` →
+`Api::cancel_export` flips the job's `CancelToken`; `ExportJob::check` in the pipeline/renderers returns
+`ExportError::Cancelled` (code `cancelled`), no file is left behind, the toast shows "Cancelled".
+**Parallel jobs:** every event and toast is keyed by `job_id`; a second export with the same id while one runs is rejected
+(`job_running`).
+
+Today the renderers are stubs: step 8 returns `ExportError::NotImplemented("pdf")` (code `not_implemented`) after the
+`load` progress event, so the toast shows that error (an empty document, which is what "New document" creates, returns
+`EmptyDocument`, code `export`). No file is created in either case.
 
 Electron today uses the transition API instead (`platform.export.pdf` / `onPdfProgress`, Chromium printing).
 
@@ -47,23 +54,41 @@ Electron today uses the transition API instead (`platform.export.pdf` / `onPdfPr
 `invoke('run_agent')` → `commands/agent.rs` → `Api::run_agent` (policy: `archa-ai` `AgentLoop`) → today
 `AiError::NotImplemented` → code `not_implemented` → shown as a `system` line in the chat.
 Real flow later: `archa-ai` builds the provider request, `archa-api` executes it and the tool calls (`archa-tools`),
-saving the document after each tool call; steps arrive as events (name them in `events.rs` when the loop lands).
+saving the document after each tool call; steps arrive as events carrying a `JobId` (same pattern as export; name them in
+`events.rs` when the loop lands). Browser tool calls go through flow 6.
 
 ## 4. MCP tool call (external agent)
 
-External agent → `archa mcp serve` (`apps/cli/src/commands/mcp.rs`) → `archa-mcp` `McpServer::serve` → `handle`
-(`tools/call`) → `Api::call_tool(document, name, args)` → `archa-tools` `ToolRegistry::call` (e.g. `list_frames`) →
-`archa-storage` saves the document. `tools/list` is `Api::list_tools`. The in-app agent uses the same `Api::call_tool`.
+External agent → `archa mcp serve` (`apps/cli/src/commands/mcp.rs`, opens `Api::open_default()`: the same database as the
+desktop app) → `archa-mcp` (`apps/mcp`) `McpServer::serve` → `handle` (`tools/call`) → `Api::call_tool(document, name, args)` →
+`archa-tools` `ToolRegistry::call` (e.g. `list_frames`) → `archa-storage` saves the document. `tools/list` is
+`Api::list_tools`. The in-app agent uses the same `Api::call_tool`. The CLI and MCP have no browser (`NoBrowser`), so
+`browser_*` tools are not listed there.
 
 ## 5. CLI export
 
 `archa export doc.json --format pdf --out out.pdf` → `apps/cli/src/commands/export.rs` → `Api::parse_document` →
-`Api::export` → `archa_export::export`. Errors map to exit code 1 (failed) or 2 (`not_implemented`).
+`Api::export_to_path` → `archa_export::export_to_file` (detached job, nobody cancels). Prints `wrote <path> (<n> bytes)`.
+Errors map to exit code 1 (failed) or 2 (`not_implemented`). `archa --data-dir <dir> …` / `$ARCHA_DATA_DIR` choose the
+database folder for commands that open it (`agent run`, `mcp serve`).
 
-## 6. Smaller flows
+## 6. Agent drives the in-app browser (`BrowserControl`)
 
-- **Updater**: `features/settings` → `platform.updater.check` → `check_for_updates` → `apps/desktop/src/updater.rs` (shell only, no
-  `archa-api`: it needs the Tauri app handle and later `tauri-plugin-updater`).
-- **In-app browser status**: `features/browser` → `platform.browser.getState` → `browser_status` →
-  `archa-tauri-browser::BrowserProfile`. The shell may use `crates/tauri/*` directly (it is the shell's own platform layer);
-  results still use DTOs from `archa-api::dto`.
+| #   | Layer             | Where                                                                                                                 |
+| --- | ----------------- | --------------------------------------------------------------------------------------------------------------------- |
+| 1   | Injection (start) | `apps/desktop/src/setup.rs`: `Api::open_default()?.with_browser(Arc::new(TauriBrowser::new(app_handle)))` registers the `browser_*` tools |
+| 2   | Agent / tool call | `archa-ai` loop (later) or MCP → `Api::call_tool` → `ToolRegistry::call("browser_navigate", …)` (`archa-tools/src/builtin/browser.rs`) |
+| 3   | Trait             | the tool calls `ctx.browser.navigate(url)` on `dyn BrowserControl` (`archa-tools/src/browser.rs`); the agent side never sees Tauri |
+| 4   | Implementation    | `archa-tauri-browser` `TauriBrowser` finds the webview labelled `browser` (none yet → `BrowserUnavailable`) → `CdpBrowser`    |
+| 5   | CDP               | `CdpBrowser::click` = `Runtime.evaluate` (element centre) + `Input.dispatchMouseEvent` ×2; `screenshot` = `Page.captureScreenshot`; `read_source` = `outerHTML` |
+| 6   | Transport         | `WebviewCdp::send` → WebView2 `CallDevToolsProtocolMethod`: **spike pending**, returns `Unsupported` today                       |
+
+The browser webview has an empty capability (`capabilities/browser.json`): the page cannot call app commands.
+`features/browser` only shows status: `platform.browser.getState` → `browser_status`.
+
+## 7. Smaller flows
+
+- **Slides**: `features/slides` `useSlides` → `useSelectedDocumentId` (canvas) → `slidesApi.load` → `platform.documents.get` →
+  `get_document` → `archa-api` → `archa-storage`; reloads on `document:changed`.
+- **Updater**: `features/settings` → `platform.updater.check` → `check_for_updates` → `apps/desktop/src/updater.rs` (shell
+  only, by decision: it needs the Tauri app handle and later `tauri-plugin-updater`).

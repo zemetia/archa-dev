@@ -3,6 +3,7 @@
 - Status: accepted
 - Date: 2026-12-19
 - Deciders: owner (Zemetia)
+- Amended by [ADR-0004](0004-mcp-as-an-app.md): `archa-mcp` lives in `apps/mcp`, not `crates/common`.
 
 ## Context
 
@@ -16,6 +17,7 @@ Electron (napi-rs), the CLI and tests.
 apps/desktop/        Tauri shell (Rust). Thin. NO src-tauri folder.
 apps/desktop/ui/     React UI, one layer below the shell
 apps/cli/            `archa` binary (clap)
+apps/mcp/            `archa-mcp` MCP server library (front end; moved here by ADR-0004)
 crates/common/*      domain crates, never depend on tauri
 crates/tauri/*       the only place besides apps/desktop that may depend on tauri
 packages/*           shared TypeScript: ui-kit, platform, bindings, config

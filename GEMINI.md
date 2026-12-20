@@ -5,7 +5,7 @@ Same project rules as `CLAUDE.md` and `AGENTS.md`; keep the three files consiste
 ## Project
 
 Local-first, agent-first design tool. This repo is **ArchaDev v2** (version starts at `2.0.0`; the Electron app is v1.x), the **Tauri 2 + Rust migration** of the Electron app in
-`zemetia/archa-dev` (orphan branch `feat/tauri-migration`). Scaffold stage: crates are compiling stubs, nothing is ported yet.
+`zemetia/archa-dev` (orphan branch `feat/tauri-migration`). Scaffold stage: crates are stubs written without a build (run the first build before trusting them), nothing is ported yet.
 Start with [docs/blueprint/03-migration-phases.md](docs/blueprint/03-migration-phases.md).
 
 ## There is NO `src-tauri`
@@ -37,6 +37,12 @@ scripts/             check-boundaries.mjs, gen-bindings.mjs
 6. Every ported module needs parity tests against Electron fixtures.
 7. Each crate has `Cargo.toml`, `README.md`, `src/lib.rs` (exports only), `src/error.rs` (one error type), `tests/`.
 8. Not-implemented code returns a `NotImplemented` error; no `todo!()`, no `unsafe`.
+9. A feature imports another feature only via its `index.ts`; only `features/*/api/**` import `@archa/platform` (Biome + `check-boundaries.mjs`).
+10. Crates stay **flat**; when a module passes ~300 lines, split it into a subdomain folder (`foo/mod.rs` + parts).
+11. One database for every front end: `Api::open_default()` (`ARCHA_DATA_DIR` / `--data-dir` override); `Api::in_memory()` only in tests.
+12. Exports are written by Rust (`export_to_file`, caller-chosen `JobId`, cancel, `export:progress` carries `job_id`); no big byte arrays over IPC.
+13. The AI agent reaches the in-app browser only through the `BrowserControl` trait (`archa-tools`); the shell injects `archa-tauri-browser`.
+14. Least privilege: new commands go into `apps/desktop/build.rs` `COMMANDS` and the right `capabilities/*.json`; no `core:default`.
 
 ## Commands (verify with these, do not invent others)
 
@@ -46,7 +52,7 @@ cd apps/desktop && cargo tauri dev
 cargo build --workspace && cargo test --workspace
 cargo clippy --workspace --all-targets -- -D warnings
 cargo fmt --all --check
-node scripts/check-boundaries.mjs
+node scripts/check-boundaries.mjs        # Rust DAG + TS import rules (--ts-only / --rust-only)
 pnpm typecheck && pnpm lint && pnpm test
 pnpm --filter @archa/desktop-ui build
 pnpm bindings
