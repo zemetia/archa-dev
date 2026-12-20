@@ -4,7 +4,7 @@ description = "The `archa` command line: export, agent run, MCP server, document
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
-license.workspace = true
+license-file.workspace = true
 publish = false
 
 [[bin]]

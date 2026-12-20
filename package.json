@@ -1,6 +1,7 @@
 {
   "name": "archa-dev-tauri",
   "private": true,
+  "license": "UNLICENSED",
   "version": "2.0.0",
   "type": "module",
   "packageManager": "pnpm@9.15.0",

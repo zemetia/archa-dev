@@ -4,7 +4,7 @@ description = "Foundation types shared by every crate: IDs and the base error."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
-license.workspace = true
+license-file.workspace = true
 publish = false
 
 [lints]

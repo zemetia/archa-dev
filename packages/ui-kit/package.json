@@ -2,6 +2,7 @@
   "name": "@archa/ui-kit",
   "version": "2.0.0",
   "private": true,
+  "license": "UNLICENSED",
   "description": "Small shared React components styled with the @archa/config tokens.",
   "type": "module",
   "exports": {

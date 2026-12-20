@@ -2,6 +2,7 @@
   "name": "@archa/config",
   "version": "2.0.0",
   "private": true,
+  "license": "UNLICENSED",
   "description": "Shared tsconfig bases and Tailwind theme tokens.",
   "exports": {
     "./tsconfig.base.json": "./tsconfig.base.json",

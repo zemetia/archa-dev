@@ -64,3 +64,7 @@ pnpm bindings                       # regenerate TS types after changing Rust ty
 Read next: [blueprint/03-migration-phases.md](docs/blueprint/03-migration-phases.md),
 [blueprint/02-module-boundaries.md](docs/blueprint/02-module-boundaries.md), [knowledge/](docs/knowledge/).
 Agent instructions: [CLAUDE.md](CLAUDE.md), [GEMINI.md](GEMINI.md), [AGENTS.md](AGENTS.md).
+
+## License
+
+Proprietary. Copyright (c) 2026 Zemetia. All rights reserved. The code is visible for reference only; see [LICENSE](LICENSE).

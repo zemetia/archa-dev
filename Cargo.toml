@@ -6,7 +6,7 @@ members = ["apps/desktop", "apps/cli", "crates/*/*"]
 version = "2.0.0"
 edition = "2024"
 rust-version = "1.85"
-license = "UNLICENSED"
+license-file = "LICENSE"
 
 [workspace.dependencies]
 # internal crates (path deps; keep versions in one place)

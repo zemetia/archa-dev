@@ -16,8 +16,10 @@ allow = [
   "ISC", "Unicode-3.0", "Unicode-DFS-2016", "Zlib", "MPL-2.0", "CC0-1.0", "0BSD",
   "BSL-1.0", "OpenSSL", "CDLA-Permissive-2.0",
 ]
-exceptions = [{ allow = ["UNLICENSED"], crate = "archa-*" }]
 
+# Our own crates are proprietary (`license-file = "LICENSE"`, `publish = false`, see ./LICENSE). cargo-deny skips
+# unpublished workspace crates with `private.ignore`, so no exception or SPDX id is needed for them.
+# `allow` above only judges third-party dependencies.
 [licenses.private]
 ignore = true
 
