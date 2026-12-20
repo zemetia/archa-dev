@@ -3,9 +3,8 @@ use archa_api::{Api, dto::AgentRunRequest};
 use super::Result;
 use crate::cli::AgentCommand;
 
-pub fn run(cmd: AgentCommand) -> Result {
+pub fn run(cmd: AgentCommand, api: &Api) -> Result {
     let AgentCommand::Run { prompt, model } = cmd;
-    let api = Api::in_memory()?;
     println!(
         "{}",
         api.run_agent(&AgentRunRequest {

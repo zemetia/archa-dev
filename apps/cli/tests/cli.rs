@@ -1,7 +1,10 @@
 use std::process::Command;
 
-fn archa() -> Command {
-    Command::new(env!("CARGO_BIN_EXE_archa"))
+/// Every run gets a private data dir: tests never touch the real one.
+fn archa(data_dir: &std::path::Path) -> Command {
+    let mut cmd = Command::new(env!("CARGO_BIN_EXE_archa"));
+    cmd.env("ARCHA_DATA_DIR", data_dir);
+    cmd
 }
 
 #[test]
@@ -11,13 +14,13 @@ fn doc_validate_and_inspect_work_on_a_file() {
     let json = serde_json::to_string(&archa_api::Document::new("Deck")).unwrap();
     std::fs::write(&file, json).unwrap();
 
-    let ok = archa()
+    let ok = archa(dir.path())
         .args(["doc", "validate"])
         .arg(&file)
         .output()
         .unwrap();
     assert!(ok.status.success());
-    let out = archa()
+    let out = archa(dir.path())
         .args(["doc", "inspect"])
         .arg(&file)
         .output()
@@ -27,7 +30,11 @@ fn doc_validate_and_inspect_work_on_a_file() {
 
 #[test]
 fn unported_commands_exit_with_code_2() {
-    let out = archa().args(["agent", "run", "hello"]).output().unwrap();
+    let dir = tempfile::tempdir().unwrap();
+    let out = archa(dir.path())
+        .args(["agent", "run", "hello"])
+        .output()
+        .unwrap();
     assert_eq!(out.status.code(), Some(2));
 }
 
@@ -37,7 +44,7 @@ fn invalid_document_exits_with_code_1() {
     let file = dir.path().join("bad.json");
     std::fs::write(&file, "{").unwrap();
     assert_eq!(
-        archa()
+        archa(dir.path())
             .args(["doc", "validate"])
             .arg(&file)
             .output()
@@ -46,4 +53,18 @@ fn invalid_document_exits_with_code_1() {
             .code(),
         Some(1)
     );
+}
+
+#[test]
+fn data_dir_flag_creates_the_shared_database() {
+    let dir = tempfile::tempdir().unwrap();
+    let data = dir.path().join("data");
+    let out = archa(dir.path())
+        .arg("--data-dir")
+        .arg(&data)
+        .args(["agent", "run", "hello"])
+        .output()
+        .unwrap();
+    assert_eq!(out.status.code(), Some(2));
+    assert!(data.join("archa.db").exists());
 }

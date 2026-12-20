@@ -11,6 +11,8 @@ publish = false
 workspace = true
 
 [dependencies]
+archa-tools = { workspace = true }
+base64 = { workspace = true }
 tauri = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }

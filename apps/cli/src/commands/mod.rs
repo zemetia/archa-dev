@@ -5,6 +5,10 @@ mod doc;
 mod export;
 mod mcp;
 
+use std::path::Path;
+
+use archa_api::Api;
+
 use crate::cli::{Cli, Command};
 
 /// CLI failure with a process exit code: 1 = failed, 2 = not implemented yet.
@@ -65,11 +69,20 @@ impl From<serde_json::Error> for CliError {
 
 pub type Result<T = ()> = std::result::Result<T, CliError>;
 
+/// Opens the database the desktop app uses (same file, same data dir rules), or the one in `--data-dir`.
+fn open_api(data_dir: Option<&Path>) -> Result<Api> {
+    Ok(match data_dir {
+        Some(dir) => Api::open_in_dir(dir)?,
+        None => Api::open_default()?,
+    })
+}
+
 pub fn run(cli: Cli) -> Result {
+    let dir = cli.data_dir.as_deref();
     match cli.command {
         Command::Export(args) => export::run(&args),
-        Command::Agent(cmd) => agent::run(cmd),
-        Command::Mcp(cmd) => mcp::run(&cmd),
+        Command::Agent(cmd) => agent::run(cmd, &open_api(dir)?),
+        Command::Mcp(cmd) => mcp::run(&cmd, open_api(dir)?),
         Command::Doc(cmd) => doc::run(cmd),
     }
 }

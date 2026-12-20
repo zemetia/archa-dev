@@ -20,8 +20,10 @@ let bytes = export(&Document::new("Deck"), ExportFormat::Pdf, QualityPreset::Sta
 assert!(bytes.is_err());
 ```
 
-`export_with_progress(doc, format, preset, &mut |p| ...)` reports `ExportProgress` (`load`, `images`, `page`, `finish`); the
-desktop shell forwards it to the UI as the `export:progress` event.
+Real exports write the file themselves: `export_to_file(doc, format, preset, &path, &job, &mut |p| ...)` returns the path
+and size (`ExportOutcome`), never a big byte array. An `ExportJob` is a `JobId` plus a `CancelToken`; every
+`ExportProgress` carries the `job_id`, and a cancelled job ends with `ExportError::Cancelled` and no file. The desktop
+shell forwards progress to the UI as the `export:progress` event. The in-memory `export` is for tests and previews.
 
 ## Layout
 

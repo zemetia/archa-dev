@@ -4,7 +4,8 @@ MCP server (JSON-RPC over stdio) exposing the archa-api tools to external agents
 
 ## Depends on
 
-`archa-api` only (never a domain crate directly).
+`archa-api` only (never a domain crate directly). The host decides where the database lives (`archa mcp serve` opens
+the shared one); this crate has no browser, so `browser_*` tools are never listed.
 
 **No `tauri` dependency allowed** (enforced by `scripts/check-boundaries.mjs` and `deny.toml`).
 

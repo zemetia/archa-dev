@@ -5,6 +5,9 @@ use clap::{Args, Parser, Subcommand, ValueEnum};
 #[derive(Parser, Debug)]
 #[command(name = "archa", version, about = "ArchaDev command line")]
 pub struct Cli {
+    /// Data directory shared with the desktop app. Default: `$ARCHA_DATA_DIR`, else the per-OS app data folder.
+    #[arg(long, global = true, value_name = "DIR")]
+    pub data_dir: Option<PathBuf>,
     #[command(subcommand)]
     pub command: Command,
 }

@@ -1,0 +1,20 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "main",
+  "description": "The main UI webview: exactly the app commands it calls (apps/desktop/build.rs COMMANDS) and the two event calls @archa/platform uses. No core:default, no plugin permissions: dialogs and notifications are used from Rust only.",
+  "webviews": ["main"],
+  "permissions": [
+    "allow-list-documents",
+    "allow-create-document",
+    "allow-get-document",
+    "allow-delete-document",
+    "allow-export-document",
+    "allow-cancel-export",
+    "allow-save-dialog",
+    "allow-run-agent",
+    "allow-browser-status",
+    "allow-check-for-updates",
+    "core:event:allow-listen",
+    "core:event:allow-unlisten"
+  ]
+}

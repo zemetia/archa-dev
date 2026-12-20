@@ -1,36 +1,73 @@
-use std::path::Path;
+use std::{
+    collections::HashMap,
+    path::{Path, PathBuf},
+    sync::{Arc, Mutex, PoisonError},
+};
 
 use archa_ai::agent::AgentLoop;
-use archa_export::{ExportFormat, ExportProgress, QualityPreset};
+use archa_core::{CancelToken, JobId};
+use archa_export::{ExportFormat, ExportJob, ExportOutcome, ExportProgress, QualityPreset};
 use archa_imaging::{ChromaKey, RgbaImage};
 use archa_models::{Document, DocumentSummary};
 use archa_storage::Storage;
-use archa_tools::{ToolContext, ToolInfo, ToolRegistry};
+use archa_tools::{BrowserControl, NoBrowser, ToolContext, ToolInfo, ToolRegistry};
 use serde_json::Value;
 
-use crate::dto::{AgentRunRequest, DocumentInspection};
+use crate::dto::{AgentRunRequest, DocumentInspection, ExportDocumentRequest};
 use crate::{ApiError, Id, Result};
 
 /// Facade over storage, export, imaging, AI and tools.
 pub struct Api {
     storage: Storage,
     tools: ToolRegistry,
+    browser: Arc<dyn BrowserControl>,
+    /// Cancel tokens of the export jobs running right now.
+    jobs: Mutex<HashMap<JobId, CancelToken>>,
 }
 
 impl Api {
-    /// Opens (and migrates) the database at `db_path`.
-    pub fn open(db_path: &Path) -> Result<Self> {
-        Ok(Self {
-            storage: Storage::open(db_path)?,
+    fn from_storage(storage: Storage) -> Self {
+        Self {
+            storage,
             tools: ToolRegistry::with_builtins(),
-        })
+            browser: NoBrowser::shared(),
+            jobs: Mutex::new(HashMap::new()),
+        }
     }
 
+    /// Opens (and migrates) the database at `db_path`.
+    pub fn open(db_path: &Path) -> Result<Self> {
+        Ok(Self::from_storage(Storage::open(db_path)?))
+    }
+
+    /// Opens the database inside `dir`, creating the directory if needed.
+    pub fn open_in_dir(dir: &Path) -> Result<Self> {
+        Ok(Self::from_storage(Storage::open_in_dir(dir)?))
+    }
+
+    /// Opens the database in the shared data directory (`ARCHA_DATA_DIR` or the per-OS default): the same file the
+    /// desktop app, the CLI and the MCP server all use.
+    pub fn open_default() -> Result<Self> {
+        Ok(Self::from_storage(Storage::open_default()?))
+    }
+
+    /// The shared data directory (see [`Api::open_default`]).
+    pub fn default_data_dir() -> Result<PathBuf> {
+        Ok(archa_storage::data_dir::default_data_dir()?)
+    }
+
+    /// Private in-memory database, for tests.
     pub fn in_memory() -> Result<Self> {
-        Ok(Self {
-            storage: Storage::in_memory()?,
-            tools: ToolRegistry::with_builtins(),
-        })
+        Ok(Self::from_storage(Storage::in_memory()?))
+    }
+
+    /// Injects the in-app browser (the desktop shell does; CLI and MCP keep "not available") and enables the
+    /// `browser_*` agent tools.
+    #[must_use]
+    pub fn with_browser(mut self, browser: Arc<dyn BrowserControl>) -> Self {
+        self.browser = browser;
+        self.tools.register_browser_tools();
+        self
     }
 
     // ---- documents
@@ -80,33 +117,68 @@ impl Api {
     }
 
     // ---- export
-    pub fn export_document(
+    /// Exports a stored document to `request.path` (the renderer writes the file) as job `request.job_id`, reporting
+    /// progress. The job can be stopped meanwhile with [`Api::cancel_export`].
+    pub fn export_document_to_file(
         &self,
-        id: &Id,
-        format: ExportFormat,
-        preset: QualityPreset,
-    ) -> Result<Vec<u8>> {
-        self.export_document_with_progress(id, format, preset, &mut |_| {})
+        request: &ExportDocumentRequest,
+        on_progress: &mut dyn FnMut(ExportProgress),
+    ) -> Result<ExportOutcome> {
+        let doc = self.get_document(&request.id)?;
+        let job = self.start_job(&request.job_id)?;
+        let result = archa_export::export_to_file(
+            &doc,
+            request.format,
+            request.quality,
+            Path::new(&request.path),
+            &job,
+            on_progress,
+        );
+        self.end_job(&request.job_id);
+        Ok(result?)
     }
 
-    /// Exports a stored document, reporting progress (the desktop shell forwards it as `export:progress`).
-    pub fn export_document_with_progress(
-        &self,
-        id: &Id,
+    /// Asks a running export to stop. Returns whether such a job was running.
+    pub fn cancel_export(&self, job_id: &JobId) -> bool {
+        let jobs = self.jobs.lock().unwrap_or_else(PoisonError::into_inner);
+        jobs.get(job_id).is_some_and(|token| {
+            token.cancel();
+            true
+        })
+    }
+
+    /// Exports an unsaved document to a file (CLI): no registry, nobody can cancel it.
+    pub fn export_to_path(
+        doc: &Document,
         format: ExportFormat,
         preset: QualityPreset,
-        on_progress: &mut dyn FnMut(ExportProgress),
-    ) -> Result<Vec<u8>> {
-        Ok(archa_export::export_with_progress(
-            &self.get_document(id)?,
+        out: &Path,
+    ) -> Result<ExportOutcome> {
+        Ok(archa_export::export_to_file(
+            doc,
             format,
             preset,
-            on_progress,
+            out,
+            &ExportJob::detached(),
+            &mut |_| {},
         )?)
     }
 
-    pub fn export(doc: &Document, format: ExportFormat, preset: QualityPreset) -> Result<Vec<u8>> {
-        Ok(archa_export::export(doc, format, preset)?)
+    fn start_job(&self, id: &JobId) -> Result<ExportJob> {
+        let mut jobs = self.jobs.lock().unwrap_or_else(PoisonError::into_inner);
+        if jobs.contains_key(id) {
+            return Err(ApiError::JobRunning(id.to_string()));
+        }
+        let cancel = CancelToken::new();
+        jobs.insert(id.clone(), cancel.clone());
+        Ok(ExportJob::new(id.clone(), cancel))
+    }
+
+    fn end_job(&self, id: &JobId) {
+        self.jobs
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .remove(id);
     }
 
     // ---- imaging
@@ -136,7 +208,7 @@ impl Api {
 
     /// Runs a tool against a stored document and saves the result.
     pub fn call_tool(&self, doc: &Id, name: &str, input: Value) -> Result<Value> {
-        let mut ctx = ToolContext::new(self.get_document(doc)?);
+        let mut ctx = ToolContext::new(self.get_document(doc)?).with_browser(self.browser.clone());
         let out = self.tools.call(name, input, &mut ctx)?;
         self.storage.documents().save(&ctx.document)?;
         Ok(out)

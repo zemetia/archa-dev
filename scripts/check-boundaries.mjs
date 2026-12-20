@@ -46,7 +46,7 @@ const ALLOWED = {
     'archa-tools',
   ],
   'archa-mcp': ['archa-api'],
-  'archa-tauri-browser': [],
+  'archa-tauri-browser': ['archa-tools'], // implements the BrowserControl trait
   'archa-desktop': ['archa-api', 'archa-tauri-browser'],
   'archa-cli': ['archa-api', 'archa-mcp'],
 };

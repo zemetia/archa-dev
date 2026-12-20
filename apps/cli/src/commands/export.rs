@@ -15,6 +15,7 @@ pub fn run(args: &ExportArgs) -> Result {
         Quality::Standard => QualityPreset::Standard,
         Quality::Print => QualityPreset::Print,
     };
-    std::fs::write(&args.out, Api::export(&doc, format, quality)?)?;
+    let done = Api::export_to_path(&doc, format, quality, &args.out)?;
+    println!("wrote {} ({} bytes)", done.path, done.bytes);
     Ok(())
 }

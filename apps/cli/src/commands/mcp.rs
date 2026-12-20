@@ -7,9 +7,8 @@ use archa_mcp::McpServer;
 use super::Result;
 use crate::cli::McpCommand;
 
-pub fn run(cmd: &McpCommand) -> Result {
+pub fn run(cmd: &McpCommand, api: Api) -> Result {
     let McpCommand::Serve = cmd;
-    let server = McpServer::new(Arc::new(Api::in_memory()?));
-    server.serve(stdin().lock(), stdout().lock())?;
+    McpServer::new(Arc::new(api)).serve(stdin().lock(), stdout().lock())?;
     Ok(())
 }

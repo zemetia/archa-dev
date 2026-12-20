@@ -1,21 +1,26 @@
-use archa_api::{ExportFormat, ExportProgress, Id, QualityPreset};
+use archa_api::dto::ExportDocumentRequest;
+use archa_api::{ExportOutcome, JobId};
 use tauri::{AppHandle, State};
 
 use super::CommandError;
-use crate::{events, state::AppState};
+use crate::{events, notifications, state::AppState};
 
-/// Returns the exported bytes and emits `export:progress` while it runs.
-/// Large exports will move to a file path / `ipc::Response` once real.
-#[tauri::command]
+/// Renders and writes the file itself (no bytes cross the IPC), emitting `export:progress` while it runs.
+/// `async` so the export runs off the main thread and `cancel_export` can arrive meanwhile.
+#[tauri::command(async)]
 pub fn export_document(
     app: AppHandle,
     state: State<'_, AppState>,
-    id: Id,
-    format: ExportFormat,
-    quality: QualityPreset,
-) -> Result<Vec<u8>, CommandError> {
-    let mut on_progress = |p: ExportProgress| events::emit_export_progress(&app, &p);
-    Ok(state
-        .api
-        .export_document_with_progress(&id, format, quality, &mut on_progress)?)
+    request: ExportDocumentRequest,
+) -> Result<ExportOutcome, CommandError> {
+    let mut on_progress = events::export_progress_sink(app.clone());
+    let outcome = state.api.export_document_to_file(&request, &mut on_progress)?;
+    notifications::export_finished(&app, &outcome);
+    Ok(outcome)
+}
+
+/// Returns whether a job with that id was running.
+#[tauri::command]
+pub fn cancel_export(state: State<'_, AppState>, job_id: JobId) -> bool {
+    state.api.cancel_export(&job_id)
 }

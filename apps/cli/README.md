@@ -6,9 +6,10 @@ Contains no business logic: parse arguments, call the API, print, set the exit c
 ```text
 archa doc inspect <file.json>             # counts of frames, slides, nodes
 archa doc validate <file.json>            # exit 0 when valid
-archa export <file.json> --format pdf|svg|png --out <path> [--quality draft|standard|print]
+archa export <file.json> --format pdf|svg|png --out <path> [--quality draft|standard|print]   # prints "wrote <path> (<n> bytes)"
 archa agent run "<prompt>" [--model <id>] # not implemented yet
-archa mcp serve                           # MCP over stdio, in-memory store for now
+archa mcp serve                           # MCP over stdio, same database as the desktop app
+archa --data-dir <dir> ...                # default: $ARCHA_DATA_DIR, else %APPDATA%\ArchaDev (per-OS)
 ```
 
 Run from the repo: `cargo run -p archa-cli -- doc inspect path/to/doc.json`.

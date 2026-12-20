@@ -4,7 +4,9 @@
 #![allow(clippy::needless_pass_by_value)]
 
 mod commands;
+mod dialogs;
 mod events;
+mod notifications;
 mod setup;
 mod state;
 mod updater;
@@ -17,6 +19,8 @@ mod windows;
 pub fn run() {
     tracing_subscriber::fmt().init();
     tauri::Builder::default()
+        .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_notification::init())
         .setup(setup::init)
         .invoke_handler(tauri::generate_handler![
             commands::documents::list_documents,
@@ -24,6 +28,8 @@ pub fn run() {
             commands::documents::get_document,
             commands::documents::delete_document,
             commands::export::export_document,
+            commands::export::cancel_export,
+            commands::files::save_dialog,
             commands::agent::run_agent,
             commands::browser::browser_status,
             updater::check_for_updates,

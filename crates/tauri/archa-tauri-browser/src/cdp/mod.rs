@@ -4,6 +4,7 @@ use crate::Result;
 
 pub mod dom;
 pub mod input;
+pub mod page;
 pub mod screenshot;
 
 /// One Chrome DevTools Protocol command.
@@ -14,6 +15,6 @@ pub struct CdpCommand {
 }
 
 /// Something that can send CDP commands to a page: WebView2 native call, remote-debugging port, mock.
-pub trait CdpTransport {
+pub trait CdpTransport: Send + Sync {
     fn send(&self, command: &CdpCommand) -> Result<Value>;
 }

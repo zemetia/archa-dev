@@ -4,7 +4,9 @@ Tools exposed to the AI agent (and, through archa-mcp, to external agents): a re
 
 ## Depends on
 
-`archa-core`, `archa-models`.
+`archa-core`, `archa-models`, `base64`. Defines the `BrowserControl` trait (and `NoBrowser`) so the agent can drive the in-app
+browser without depending on Tauri; `archa-tauri-browser` implements it, the desktop shell injects it. The `browser_*` tools
+are registered only when a host supplies a real browser (`ToolRegistry::register_browser_tools`).
 
 **No `tauri` dependency allowed** (enforced by `scripts/check-boundaries.mjs` and `deny.toml`).
 

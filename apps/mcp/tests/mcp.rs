@@ -13,7 +13,8 @@ fn lists_tools() {
     let r = server()
         .handle(&json!({"jsonrpc":"2.0","id":1,"method":"tools/list"}))
         .unwrap();
-    assert_eq!(r["result"]["tools"][0]["name"], "list_frames");
+    let tools = r["result"]["tools"].as_array().unwrap();
+    assert!(tools.iter().any(|t| t["name"] == "list_frames"));
 }
 
 #[test]

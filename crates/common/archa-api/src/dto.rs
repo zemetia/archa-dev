@@ -1,5 +1,7 @@
 //! Small request/response types the UI needs that are not part of the document model.
 
+use archa_core::JobId;
+use archa_export::{ExportFormat, QualityPreset};
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
@@ -37,4 +39,16 @@ pub struct AgentRunRequest {
     pub prompt: String,
     pub model: Option<String>,
     pub document: Option<Id>,
+}
+
+/// Everything the UI decides about an export. The UI picks `path` (save dialog) and `job_id` (so it can show progress
+/// and cancel); Rust writes the file.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct ExportDocumentRequest {
+    pub id: Id,
+    pub format: ExportFormat,
+    pub quality: QualityPreset,
+    pub path: String,
+    pub job_id: JobId,
 }

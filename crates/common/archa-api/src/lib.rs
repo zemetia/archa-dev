@@ -10,7 +10,7 @@ pub use api::Api;
 pub use error::{ApiError, Result};
 
 // Callers (apps/desktop, apps/cli, archa-mcp) depend on this crate only; they get these re-exported.
-pub use archa_core::Id;
-pub use archa_export::{ExportFormat, ExportPhase, ExportProgress, QualityPreset};
+pub use archa_core::{CancelToken, Id, JobId};
+pub use archa_export::{ExportFormat, ExportOutcome, ExportPhase, ExportProgress, QualityPreset};
 pub use archa_models::{self as models, Document, DocumentSummary};
-pub use archa_tools::ToolInfo;
+pub use archa_tools::{BrowserControl, NoBrowser, Result as ToolResult, ToolError, ToolInfo};

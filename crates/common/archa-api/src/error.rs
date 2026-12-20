@@ -21,6 +21,8 @@ pub enum ApiError {
     Json(#[from] serde_json::Error),
     #[error("document not found: {0}")]
     NotFound(String),
+    #[error("a job with id {0} is already running")]
+    JobRunning(String),
 }
 
 impl ApiError {
@@ -32,12 +34,14 @@ impl ApiError {
             Self::Storage(_) => "storage",
             Self::Export(archa_export::ExportError::NotImplemented(_))
             | Self::Ai(archa_ai::AiError::NotImplemented) => "not_implemented",
+            Self::Export(archa_export::ExportError::Cancelled) => "cancelled",
             Self::Export(_) => "export",
             Self::Tool(_) => "tool",
             Self::Imaging(_) => "imaging",
             Self::Ai(_) => "ai",
             Self::Json(_) => "json",
             Self::NotFound(_) => "not_found",
+            Self::JobRunning(_) => "job_running",
         }
     }
 }

@@ -1,5 +1,7 @@
+use std::sync::{Arc, Mutex};
+
 use archa_models::{Document, Node, Rect};
-use archa_tools::{ToolContext, ToolError, ToolRegistry};
+use archa_tools::{BrowserControl, Result, ToolContext, ToolError, ToolRegistry};
 use serde_json::json;
 
 #[test]
@@ -34,6 +36,85 @@ fn unknown_tool_is_an_error() {
 #[test]
 fn registry_lists_schemas() {
     let list = ToolRegistry::with_builtins().list();
-    assert_eq!(list[0].name, "list_frames");
-    assert_eq!(list[0].input_schema["type"], "object");
+    let frames = list.iter().find(|t| t.name == "list_frames").unwrap();
+    assert_eq!(frames.input_schema["type"], "object");
+    assert!(
+        list.iter().all(|t| !t.name.starts_with("browser_")),
+        "browser tools are opt-in"
+    );
+}
+
+/// Records what the agent asked the browser to do.
+#[derive(Default)]
+struct FakeBrowser {
+    log: Mutex<Vec<String>>,
+}
+
+impl BrowserControl for FakeBrowser {
+    fn navigate(&self, url: &str) -> Result<()> {
+        self.log.lock().unwrap().push(format!("navigate {url}"));
+        Ok(())
+    }
+    fn click(&self, selector: &str) -> Result<()> {
+        self.log.lock().unwrap().push(format!("click {selector}"));
+        Ok(())
+    }
+    fn type_text(&self, selector: &str, text: &str) -> Result<()> {
+        self.log
+            .lock()
+            .unwrap()
+            .push(format!("type {selector} {text}"));
+        Ok(())
+    }
+    fn screenshot(&self, _full_page: bool) -> Result<Vec<u8>> {
+        Ok(b"hi".to_vec())
+    }
+    fn read_source(&self) -> Result<String> {
+        Ok("<html></html>".into())
+    }
+}
+
+fn registry_with_browser() -> ToolRegistry {
+    let mut registry = ToolRegistry::with_builtins();
+    registry.register_browser_tools();
+    registry
+}
+
+#[test]
+fn browser_tools_drive_the_injected_browser() {
+    let fake = Arc::new(FakeBrowser::default());
+    let mut ctx = ToolContext::new(Document::new("d")).with_browser(fake.clone());
+    let registry = registry_with_browser();
+    registry
+        .call("browser_navigate", json!({ "url": "https://example.com" }), &mut ctx)
+        .unwrap();
+    registry
+        .call("browser_type", json!({ "selector": "#q", "text": "hello" }), &mut ctx)
+        .unwrap();
+    let shot = registry
+        .call("browser_screenshot", json!({}), &mut ctx)
+        .unwrap();
+    assert_eq!(shot["data"], "aGk=");
+    let src = registry
+        .call("browser_read_source", json!({}), &mut ctx)
+        .unwrap();
+    assert_eq!(src["html"], "<html></html>");
+    assert_eq!(
+        *fake.log.lock().unwrap(),
+        vec!["navigate https://example.com", "type #q hello"]
+    );
+}
+
+#[test]
+fn browser_tools_report_a_missing_browser_and_bad_input() {
+    let registry = registry_with_browser();
+    let mut ctx = ToolContext::new(Document::new("d"));
+    let err = registry
+        .call("browser_navigate", json!({ "url": "https://example.com" }), &mut ctx)
+        .unwrap_err();
+    assert!(matches!(err, ToolError::BrowserUnavailable));
+    let err = registry
+        .call("browser_click", json!({}), &mut ctx)
+        .unwrap_err();
+    assert!(matches!(err, ToolError::BadInput { .. }));
 }

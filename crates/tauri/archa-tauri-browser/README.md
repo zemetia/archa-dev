@@ -4,7 +4,8 @@ In-app browser for Tauri: a webview with a persistent profile plus a CDP client 
 
 ## Depends on
 
-`tauri`. Deliberately independent of every `archa-*` crate so it can be spiked and tested alone.
+`tauri`, and `archa-tools` for the `BrowserControl` trait it implements (`CdpBrowser` over any CDP transport; `TauriBrowser`,
+which the desktop shell injects into `archa-api`). Nothing else from the workspace, so the spike stays small.
 
 May depend on `tauri` (one of the two places allowed to).
 

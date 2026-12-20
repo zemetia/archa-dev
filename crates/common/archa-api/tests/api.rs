@@ -1,5 +1,7 @@
-use archa_api::dto::AgentRunRequest;
-use archa_api::{Api, ApiError, ExportFormat, QualityPreset};
+use std::sync::Arc;
+
+use archa_api::dto::{AgentRunRequest, ExportDocumentRequest};
+use archa_api::{Api, ApiError, BrowserControl, ExportFormat, JobId, QualityPreset, ToolError};
 use serde_json::json;
 
 #[test]
@@ -33,7 +35,22 @@ fn tools_run_against_stored_documents() {
     let doc = api.create_document("Deck").unwrap();
     let out = api.call_tool(&doc.id, "list_frames", json!({})).unwrap();
     assert_eq!(out["frames"].as_array().unwrap().len(), 0);
-    assert_eq!(api.list_tools()[0].name, "list_frames");
+    let tools = api.list_tools();
+    assert!(tools.iter().any(|t| t.name == "list_frames"));
+    assert!(
+        tools.iter().all(|t| !t.name.starts_with("browser_")),
+        "no browser injected, no browser tools"
+    );
+}
+
+fn request(doc: &archa_api::Document, path: &std::path::Path, job: &str) -> ExportDocumentRequest {
+    ExportDocumentRequest {
+        id: doc.id.clone(),
+        format: ExportFormat::Pdf,
+        quality: QualityPreset::Draft,
+        path: path.display().to_string(),
+        job_id: JobId::parse(job).unwrap(),
+    }
 }
 
 #[test]
@@ -41,12 +58,13 @@ fn unported_features_report_not_implemented() {
     let api = Api::in_memory().unwrap();
     let doc = api.create_document("Deck").unwrap();
     // empty document -> export error, not a panic
-    assert_eq!(
-        api.export_document(&doc.id, ExportFormat::Pdf, QualityPreset::Draft)
-            .unwrap_err()
-            .code(),
-        "export"
-    );
+    let dir = tempfile::tempdir().unwrap();
+    let out = dir.path().join("out.pdf");
+    let err = api
+        .export_document_to_file(&request(&doc, &out, "job-1"), &mut |_| {})
+        .unwrap_err();
+    assert_eq!(err.code(), "export");
+    assert!(!out.exists());
     let req = AgentRunRequest {
         prompt: "hi".into(),
         model: None,
@@ -73,4 +91,56 @@ fn chroma_key_goes_through_the_api() {
             .code(),
         "imaging"
     );
+}
+
+#[test]
+fn a_finished_job_id_can_be_reused_and_unknown_jobs_cannot_be_cancelled() {
+    let api = Api::in_memory().unwrap();
+    let doc = api.create_document("Deck").unwrap();
+    let dir = tempfile::tempdir().unwrap();
+    let req = request(&doc, &dir.path().join("a.pdf"), "same-job");
+    assert!(api.export_document_to_file(&req, &mut |_| {}).is_err());
+    // the failed run released its id: starting it again reports the export error, not `job_running`
+    let again = api.export_document_to_file(&req, &mut |_| {}).unwrap_err();
+    assert_eq!(again.code(), "export");
+    assert!(!api.cancel_export(&JobId::parse("same-job").unwrap()));
+}
+
+#[test]
+fn progress_events_carry_the_job_id() {
+    let api = Api::in_memory().unwrap();
+    let doc = api.create_document("Deck").unwrap();
+    let dir = tempfile::tempdir().unwrap();
+    let mut seen = Vec::new();
+    let _ = api.export_document_to_file(&request(&doc, &dir.path().join("a.pdf"), "j-7"), &mut |p| {
+        seen.push(p.job_id.to_string());
+    });
+    // an empty document fails before any renderer reports, but `load` is always first
+    assert_eq!(seen, vec!["j-7"]);
+}
+
+struct Missing;
+
+impl BrowserControl for Missing {
+    fn navigate(&self, _: &str) -> archa_api::ToolResult<()> {
+        Err(ToolError::BrowserUnavailable)
+    }
+    fn click(&self, _: &str) -> archa_api::ToolResult<()> {
+        Err(ToolError::BrowserUnavailable)
+    }
+    fn type_text(&self, _: &str, _: &str) -> archa_api::ToolResult<()> {
+        Err(ToolError::BrowserUnavailable)
+    }
+    fn screenshot(&self, _: bool) -> archa_api::ToolResult<Vec<u8>> {
+        Err(ToolError::BrowserUnavailable)
+    }
+    fn read_source(&self) -> archa_api::ToolResult<String> {
+        Err(ToolError::BrowserUnavailable)
+    }
+}
+
+#[test]
+fn injecting_a_browser_enables_the_browser_tools() {
+    let api = Api::in_memory().unwrap().with_browser(Arc::new(Missing));
+    assert!(api.list_tools().iter().any(|t| t.name == "browser_navigate"));
 }

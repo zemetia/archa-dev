@@ -1,8 +1,15 @@
+use archa_core::{CancelToken, JobId};
 use archa_export::{
-    ExportError, ExportFormat, ExportPhase, ExportProgress, ExportQuality, QualityPreset, export,
-    export_with_progress,
+    ExportError, ExportFormat, ExportJob, ExportPhase, ExportProgress, ExportQuality,
+    QualityPreset, export, export_to_file,
 };
 use archa_models::{Document, Node, Rect};
+
+fn doc_with_a_frame() -> Document {
+    let mut doc = Document::new("d");
+    doc.frames.push(Node::frame("f", Rect::default()));
+    doc
+}
 
 #[test]
 fn empty_document_is_rejected_for_every_format() {
@@ -16,10 +23,8 @@ fn empty_document_is_rejected_for_every_format() {
 
 #[test]
 fn stubs_say_so() {
-    let mut doc = Document::new("d");
-    doc.frames.push(Node::frame("f", Rect::default()));
     assert_eq!(
-        export(&doc, ExportFormat::Pdf, QualityPreset::Print),
+        export(&doc_with_a_frame(), ExportFormat::Pdf, QualityPreset::Print),
         Err(ExportError::NotImplemented("pdf"))
     );
 }
@@ -32,13 +37,41 @@ fn presets_are_ordered() {
 }
 
 #[test]
-fn progress_starts_with_load_even_when_the_renderer_is_a_stub() {
-    let mut doc = Document::new("d");
-    doc.frames.push(Node::frame("f", Rect::default()));
+fn progress_carries_the_job_id_and_starts_with_load() {
+    let dir = tempfile::tempdir().unwrap();
+    let out = dir.path().join("out.pdf");
+    let job = ExportJob::new(JobId::parse("job-1").unwrap(), CancelToken::new());
     let mut seen = Vec::new();
-    let result = export_with_progress(&doc, ExportFormat::Pdf, QualityPreset::Draft, &mut |p| {
-        seen.push(p);
-    });
+    let result = export_to_file(
+        &doc_with_a_frame(),
+        ExportFormat::Pdf,
+        QualityPreset::Draft,
+        &out,
+        &job,
+        &mut |p| seen.push(p),
+    );
     assert_eq!(result, Err(ExportError::NotImplemented("pdf")));
-    assert_eq!(seen, vec![ExportProgress::new(ExportPhase::Load, 0, 1)]);
+    assert_eq!(
+        seen,
+        vec![ExportProgress::new(&job.id, ExportPhase::Load, 0, 1)]
+    );
+    assert!(!out.exists(), "a failed export must not leave a file");
+}
+
+#[test]
+fn a_cancelled_job_stops_before_rendering() {
+    let dir = tempfile::tempdir().unwrap();
+    let out = dir.path().join("out.png");
+    let job = ExportJob::detached();
+    job.cancel.cancel();
+    let result = export_to_file(
+        &doc_with_a_frame(),
+        ExportFormat::Png,
+        QualityPreset::Draft,
+        &out,
+        &job,
+        &mut |_| {},
+    );
+    assert_eq!(result, Err(ExportError::Cancelled));
+    assert!(!out.exists());
 }

@@ -8,4 +8,10 @@ pub enum BrowserError {
     Cdp(String),
 }
 
+impl From<BrowserError> for archa_tools::ToolError {
+    fn from(e: BrowserError) -> Self {
+        Self::Browser(e.to_string())
+    }
+}
+
 pub type Result<T, E = BrowserError> = std::result::Result<T, E>;

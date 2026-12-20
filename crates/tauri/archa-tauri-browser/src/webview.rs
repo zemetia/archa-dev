@@ -1,8 +1,11 @@
+use archa_tools::{BrowserControl, Result as ToolResult, ToolError};
 use serde_json::Value;
-use tauri::{Runtime, Webview};
+use tauri::{AppHandle, Manager, Runtime, Webview};
 
+use crate::BrowserError;
+use crate::Result;
 use crate::cdp::{CdpCommand, CdpTransport};
-use crate::{BrowserError, Result};
+use crate::control::CdpBrowser;
 
 /// CDP over a Tauri webview.
 ///
@@ -29,5 +32,53 @@ impl<R: Runtime> CdpTransport for WebviewCdp<R> {
         Err(BrowserError::Unsupported(
             "WebView2 CallDevToolsProtocolMethod spike pending",
         ))
+    }
+}
+
+/// The `BrowserControl` the desktop shell injects into `archa-api`. It looks the browser webview up on every call, so
+/// it can be injected at startup, before that webview exists; until then calls fail with `BrowserUnavailable`.
+pub struct TauriBrowser<R: Runtime> {
+    app: AppHandle<R>,
+}
+
+impl<R: Runtime> TauriBrowser<R> {
+    /// Label of the webview that hosts the in-app browser.
+    pub const WEBVIEW_LABEL: &'static str = "browser";
+
+    pub fn new(app: AppHandle<R>) -> Self {
+        Self { app }
+    }
+
+    fn with_view<T>(
+        &self,
+        f: impl FnOnce(&CdpBrowser<WebviewCdp<R>>) -> ToolResult<T>,
+    ) -> ToolResult<T> {
+        let view = self
+            .app
+            .get_webview(Self::WEBVIEW_LABEL)
+            .ok_or(ToolError::BrowserUnavailable)?;
+        f(&CdpBrowser::new(WebviewCdp::new(view)))
+    }
+}
+
+impl<R: Runtime> BrowserControl for TauriBrowser<R> {
+    fn navigate(&self, url: &str) -> ToolResult<()> {
+        self.with_view(|b| b.navigate(url))
+    }
+
+    fn click(&self, selector: &str) -> ToolResult<()> {
+        self.with_view(|b| b.click(selector))
+    }
+
+    fn type_text(&self, selector: &str, text: &str) -> ToolResult<()> {
+        self.with_view(|b| b.type_text(selector, text))
+    }
+
+    fn screenshot(&self, full_page: bool) -> ToolResult<Vec<u8>> {
+        self.with_view(|b| b.screenshot(full_page))
+    }
+
+    fn read_source(&self) -> ToolResult<String> {
+        self.with_view(|b| b.read_source())
     }
 }

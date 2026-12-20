@@ -1,20 +1,31 @@
-use std::collections::BTreeMap;
+use std::{collections::BTreeMap, sync::Arc};
 
 use archa_models::Document;
 use serde::Serialize;
 use serde_json::Value;
 
-use crate::{Result, ToolError, builtin};
+use crate::{BrowserControl, NoBrowser, Result, ToolError, builtin};
 
 /// The document a tool call works on. Tools mutate it; the caller persists it.
 pub struct ToolContext {
     pub document: Document,
+    /// The in-app browser, or [`NoBrowser`] when the host has none.
+    pub browser: Arc<dyn BrowserControl>,
 }
 
 impl ToolContext {
     #[must_use]
     pub fn new(document: Document) -> Self {
-        Self { document }
+        Self {
+            document,
+            browser: NoBrowser::shared(),
+        }
+    }
+
+    #[must_use]
+    pub fn with_browser(mut self, browser: Arc<dyn BrowserControl>) -> Self {
+        self.browser = browser;
+        self
     }
 }
 
@@ -45,6 +56,15 @@ impl ToolRegistry {
         let mut r = Self::default();
         r.register(Box::new(builtin::frames::ListFrames));
         r
+    }
+
+    /// Adds the `browser_*` tools. Call only when the host injected a real [`BrowserControl`].
+    pub fn register_browser_tools(&mut self) {
+        self.register(Box::new(builtin::browser::BrowserNavigate));
+        self.register(Box::new(builtin::browser::BrowserClick));
+        self.register(Box::new(builtin::browser::BrowserType));
+        self.register(Box::new(builtin::browser::BrowserScreenshot));
+        self.register(Box::new(builtin::browser::BrowserReadSource));
     }
 
     pub fn register(&mut self, tool: Box<dyn Tool>) {
