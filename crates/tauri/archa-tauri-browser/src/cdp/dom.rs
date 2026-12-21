@@ -19,3 +19,20 @@ pub fn accessibility_tree() -> CdpCommand {
         params: json!({}),
     }
 }
+
+#[must_use]
+pub fn get_document() -> CdpCommand {
+    CdpCommand {
+        method: "DOM.getDocument",
+        params: json!({ "depth": 0 }),
+    }
+}
+
+/// HTML of a node as the browser serialises it right now (after scripts ran).
+#[must_use]
+pub fn outer_html(node_id: i64) -> CdpCommand {
+    CdpCommand {
+        method: "DOM.getOuterHTML",
+        params: json!({ "nodeId": node_id }),
+    }
+}

@@ -19,6 +19,14 @@ assert_eq!(click.len(), 2);
 assert_eq!(screenshot::capture(false).method, "Page.captureScreenshot");
 ```
 
+## What is real (stage 1 spike, see docs/blueprint/cdp-spike.md)
+
+- `native.rs`: WebView2 `CallDevToolsProtocolMethod`, event receivers and per-session calls. The only `unsafe` module
+  (ADR-0006). Never call it from the UI thread.
+- `panel.rs`: the second webview in the main window with its own profile; `hide()` parks it off-screen.
+- `control.rs`: `CdpBrowser`, the `BrowserControl` actions plus `click_at`, `press_key`, `eval`.
+- `spike/`: the scripted scenarios (`ARCHA_CDP_SPIKE=all`, `scripts/cdp-spike.ps1`); developer tool, not product code.
+
 ## Layout
 
 `src/lib.rs` holds public exports only. `src/error.rs` holds this crate's one error type. Logic lives in the
