@@ -37,10 +37,10 @@ wildcards = "allow"
 
 # Only the desktop shell and crates/tauri/* may depend on tauri (or its plugins).
 # `wrappers` lists the crates allowed to be a direct dependent: our two workspace crates plus the official plugins the
-# shell uses (dialog, notification). Every new plugin must be added here on purpose.
+# shell uses (dialog, notification; `tauri-plugin-fs` comes with dialog). Every new plugin must be added here on purpose.
 [[bans.deny]]
 name = "tauri"
-wrappers = ["archa-desktop", "archa-tauri-browser", "tauri-plugin-dialog", "tauri-plugin-notification"]
+wrappers = ["archa-desktop", "archa-tauri-browser", "tauri-plugin-dialog", "tauri-plugin-fs", "tauri-plugin-notification"]
 reason = "tauri is allowed only in apps/desktop and crates/tauri/* (docs/blueprint/02-module-boundaries.md)"
 
 [sources]
