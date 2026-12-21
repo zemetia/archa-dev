@@ -42,7 +42,7 @@ pub struct TauriBrowser<R: Runtime> {
 }
 
 impl<R: Runtime> TauriBrowser<R> {
-    /// Label of the webview that hosts the in-app browser.
+    /// Label of the window that hosts the in-app browser (a window of its own; the stage-1 spike may change this).
     pub const WEBVIEW_LABEL: &'static str = "browser";
 
     pub fn new(app: AppHandle<R>) -> Self {
@@ -55,7 +55,8 @@ impl<R: Runtime> TauriBrowser<R> {
     ) -> ToolResult<T> {
         let view = self
             .app
-            .get_webview(Self::WEBVIEW_LABEL)
+            .get_webview_window(Self::WEBVIEW_LABEL)
+            .map(|window| Webview::clone(window.as_ref()))
             .ok_or(ToolError::BrowserUnavailable)?;
         f(&CdpBrowser::new(WebviewCdp::new(view)))
     }
@@ -79,6 +80,6 @@ impl<R: Runtime> BrowserControl for TauriBrowser<R> {
     }
 
     fn read_source(&self) -> ToolResult<String> {
-        self.with_view(|b| b.read_source())
+        self.with_view(BrowserControl::read_source)
     }
 }

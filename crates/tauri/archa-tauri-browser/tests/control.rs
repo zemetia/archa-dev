@@ -35,10 +35,7 @@ fn click_finds_the_element_then_presses_and_releases() {
 #[test]
 fn click_on_a_missing_element_is_an_error() {
     let browser = CdpBrowser::new(Scripted::new(json!({ "result": { "value": null } })));
-    assert!(matches!(
-        browser.click("#nope"),
-        Err(ToolError::Browser(_))
-    ));
+    assert!(matches!(browser.click("#nope"), Err(ToolError::Browser(_))));
 }
 
 #[test]
@@ -57,6 +54,8 @@ fn read_source_returns_the_html_string() {
 
 #[test]
 fn page_exceptions_become_tool_errors() {
-    let browser = CdpBrowser::new(Scripted::new(json!({ "exceptionDetails": { "text": "boom" } })));
+    let browser = CdpBrowser::new(Scripted::new(
+        json!({ "exceptionDetails": { "text": "boom" } }),
+    ));
     assert!(matches!(browser.read_source(), Err(ToolError::Browser(_))));
 }

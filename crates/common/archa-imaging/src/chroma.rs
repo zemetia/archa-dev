@@ -20,8 +20,8 @@ impl ChromaKey {
     }
 
     pub fn apply(&self, image: &mut RgbaImage) {
-        for px in image.pixels_mut().chunks_exact_mut(4) {
-            let d = self.distance(px);
+        for px in image.pixels_mut().as_chunks_mut::<4>().0 {
+            let d = self.distance(*px);
             let keep = if d <= self.tolerance {
                 0.0
             } else if self.softness > 0.0 && d < self.tolerance + self.softness {
@@ -33,7 +33,7 @@ impl ChromaKey {
         }
     }
 
-    fn distance(&self, px: &[u8]) -> f32 {
+    fn distance(&self, px: [u8; 4]) -> f32 {
         let sq: f32 = (0..3)
             .map(|i| (f32::from(px[i]) - f32::from(self.key[i])).powi(2))
             .sum();
