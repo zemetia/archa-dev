@@ -21,8 +21,16 @@ pub enum ApiError {
     Json(#[from] serde_json::Error),
     #[error("document not found: {0}")]
     NotFound(String),
+    #[error("more than one document is called {0}: pass its id")]
+    Ambiguous(String),
+    #[error("{0}")]
+    Unsupported(String),
     #[error("a job with id {0} is already running")]
     JobRunning(String),
+    #[error("ipc: {0}")]
+    Ipc(String),
+    #[error("{message}")]
+    Remote { code: String, message: String },
 }
 
 impl ApiError {
@@ -41,7 +49,28 @@ impl ApiError {
             Self::Ai(_) => "ai",
             Self::Json(_) => "json",
             Self::NotFound(_) => "not_found",
+            Self::Ambiguous(_) => "ambiguous",
+            Self::Unsupported(_) => "unsupported",
             Self::JobRunning(_) => "job_running",
+            Self::Ipc(_) => "ipc",
+            Self::Remote { code, .. } => match code.as_str() {
+                "core" => "core",
+                "model" => "model",
+                "storage" => "storage",
+                "not_implemented" => "not_implemented",
+                "cancelled" => "cancelled",
+                "export" => "export",
+                "tool" => "tool",
+                "imaging" => "imaging",
+                "ai" => "ai",
+                "json" => "json",
+                "not_found" => "not_found",
+                "ambiguous" => "ambiguous",
+                "unsupported" => "unsupported",
+                "job_running" => "job_running",
+                "ipc" => "ipc",
+                _ => "remote",
+            },
         }
     }
 }

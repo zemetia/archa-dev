@@ -9,10 +9,10 @@ fn create_list_get_delete() {
     let api = Api::in_memory().unwrap();
     let doc = api.create_document("Deck").unwrap();
     assert_eq!(api.list_documents().unwrap().len(), 1);
-    assert_eq!(api.get_document(&doc.id).unwrap().title, "Deck");
-    assert!(api.delete_document(&doc.id).unwrap());
+    assert_eq!(api.get_document(doc.id()).unwrap().name(), "Deck");
+    assert!(api.delete_document(doc.id()).unwrap());
     assert!(matches!(
-        api.get_document(&doc.id),
+        api.get_document(doc.id()),
         Err(ApiError::NotFound(_))
     ));
 }
@@ -34,7 +34,7 @@ fn tools_run_against_stored_documents() {
     let api = Api::in_memory().unwrap();
     let doc = api.create_document("Deck").unwrap();
     let out = api
-        .call_tool(Some(&doc.id), "list_frames", json!({}))
+        .call_tool(Some(doc.id().as_str()), "list_frames", json!({}))
         .unwrap();
     assert_eq!(out["frames"].as_array().unwrap().len(), 0);
     let tools = api.list_tools();
@@ -47,7 +47,7 @@ fn tools_run_against_stored_documents() {
 
 fn request(doc: &archa_api::Document, path: &std::path::Path, job: &str) -> ExportDocumentRequest {
     ExportDocumentRequest {
-        id: doc.id.clone(),
+        id: doc.id().clone(),
         format: ExportFormat::Pdf,
         quality: QualityPreset::Draft,
         path: path.display().to_string(),
@@ -155,9 +155,9 @@ fn injecting_a_browser_enables_the_browser_tools() {
 #[test]
 fn document_tools_need_a_document_and_global_tools_do_not() {
     let api = Api::in_memory().unwrap().with_browser(Arc::new(Missing));
-    // a document-scoped tool without a document
+    // a document-scoped tool without a document (and no active document)
     let err = api.call_tool(None, "list_frames", json!({})).unwrap_err();
-    assert!(matches!(err, ApiError::Tool(ToolError::NeedsDocument)));
+    assert_eq!(err.code(), "not_found");
     // a global tool needs no document; this host's browser says it is unavailable
     let err = api
         .call_tool(
@@ -170,4 +170,118 @@ fn document_tools_need_a_document_and_global_tools_do_not() {
     // unknown names stay unknown
     let err = api.call_tool(None, "nope", json!({})).unwrap_err();
     assert!(matches!(err, ApiError::Tool(ToolError::Unknown(_))));
+}
+
+fn fixture_path(name: &str) -> std::path::PathBuf {
+    std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .parent()
+        .unwrap()
+        .join("archa-storage")
+        .join("tests")
+        .join("fixtures")
+        .join("legacy")
+        .join(name)
+}
+
+#[test]
+fn reopening_saved_legacy_file_allocates_new_id_and_preserves_store_copy() {
+    let data_dir = tempfile::tempdir().unwrap();
+    let deck = fixture_path("deck.archa");
+
+    let api1 = Api::open_in_dir(data_dir.path()).unwrap();
+    let first = api1.open_document(deck.to_str().unwrap()).unwrap();
+    let stored_id = first.summary.id.clone();
+    api1.save_document(Some(stored_id.as_str()), None).unwrap();
+    drop(api1);
+
+    // Fresh workspace (simulates app restart): stored copy is in SQLite, not in memory.
+    let api2 = Api::open_in_dir(data_dir.path()).unwrap();
+    let second = api2.open_document(deck.to_str().unwrap()).unwrap();
+    assert_ne!(
+        second.summary.id, stored_id,
+        "reopening a saved .archa must allocate a fresh id instead of reusing the store id"
+    );
+
+    let list = api2.list_documents().unwrap();
+    assert_eq!(list.len(), 2, "both legacy and store copy must be visible");
+    assert!(
+        list.iter()
+            .any(|d| d.id == stored_id && d.source == archa_api::DocumentSource::Store)
+    );
+    assert!(
+        list.iter()
+            .any(|d| d.id == second.summary.id && d.source == archa_api::DocumentSource::Legacy)
+    );
+
+    // Saving the reopened copy does not overwrite the stored copy.
+    api2.save_document(Some(second.summary.id.as_str()), None)
+        .unwrap();
+    assert!(api2.get_document(&stored_id).is_ok());
+    assert!(api2.get_document(&second.summary.id).is_ok());
+}
+
+#[test]
+fn save_document_allows_legacy_document_opened_with_warnings() {
+    let data_dir = tempfile::tempdir().unwrap();
+    let temp = tempfile::tempdir().unwrap();
+    let path = temp.path().join("warn.archa");
+
+    // Minimal valid v5 .archa archive where the page root references a missing child id -> non-fatal warning.
+    let bytes = {
+        use std::io::Write;
+        let buf = Vec::new();
+        let cursor = std::io::Cursor::new(buf);
+        let mut zip = zip::ZipWriter::new(cursor);
+        let opts = zip::write::SimpleFileOptions::default();
+        let manifest = json!({
+            "format": "archa",
+            "id": "docwarn01",
+            "name": "Warn Deck",
+            "formatVersion": 5,
+            "createdWith": "electron-test",
+            "pages": [{ "id": "pg1", "name": "Page 1", "rootId": "root1", "entry": "pages/page-1.json" }]
+        });
+        zip.start_file("manifest.json", opts).unwrap();
+        zip.write_all(manifest.to_string().as_bytes()).unwrap();
+        let doc = json!({ "variables": [], "comments": [] });
+        zip.start_file("document.json", opts).unwrap();
+        zip.write_all(doc.to_string().as_bytes()).unwrap();
+        let page = json!({
+            "nodes": {
+                "root1": {
+                    "id": "root1",
+                    "type": "page",
+                    "name": "Page 1",
+                    "parentId": null,
+                    "children": ["missing-child"],
+                    "x": 0,
+                    "y": 0,
+                    "width": 0,
+                    "height": 0,
+                    "rotation": 0,
+                    "opacity": 1,
+                    "visible": true,
+                    "locked": false
+                }
+            }
+        });
+        zip.start_file("pages/page-1.json", opts).unwrap();
+        zip.write_all(page.to_string().as_bytes()).unwrap();
+        zip.finish().unwrap().into_inner()
+    };
+    std::fs::write(&path, bytes).unwrap();
+
+    let api = Api::open_in_dir(data_dir.path()).unwrap();
+    let opened = api.open_document(path.to_str().unwrap()).unwrap();
+    let report = opened.report.expect("legacy open should return a report");
+    assert!(
+        !report.warnings.is_empty(),
+        "expected non-fatal structural warning on dangling child"
+    );
+
+    let saved = api
+        .save_document(Some(opened.summary.id.as_str()), None)
+        .unwrap();
+    assert_eq!(saved.source, archa_api::DocumentSource::Store);
+    assert!(api.get_document(&saved.id).is_ok());
 }

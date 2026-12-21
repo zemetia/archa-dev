@@ -1,0 +1,145 @@
+//! The document / workspace tools every MCP client sees, with the same names as the Electron app's MCP server:
+//! `list_documents`, `open_document`, `new_document` (global) and `get_state`, `save_document` (document-bound).
+//! They need the workspace, so they live here and not in `archa-tools`.
+
+use std::fmt::Write as _;
+
+use archa_tools::{ToolInfo, ToolScope, doc_property};
+use serde_json::{Value, json};
+
+use super::state::line;
+use crate::{Api, ApiError, Result};
+
+fn info(
+    name: &'static str,
+    description: &'static str,
+    input_schema: Value,
+    scope: ToolScope,
+) -> ToolInfo {
+    ToolInfo {
+        name,
+        description,
+        input_schema,
+        scope,
+    }
+}
+
+pub(crate) fn list() -> Vec<ToolInfo> {
+    vec![
+        info(
+            "get_state",
+            "Overview of an ArchaDev document: pages, top-level frames with ids and sizes, counts, import notes and the other open documents. Call first.",
+            json!({ "type": "object", "properties": { "doc": doc_property() } }),
+            ToolScope::Document,
+        ),
+        info(
+            "list_documents",
+            "Documents ArchaDev knows: open ones first, then stored ones and recently opened .archa files. Pass an id, path or name as `doc` to any tool.",
+            json!({ "type": "object", "properties": {} }),
+            ToolScope::Global,
+        ),
+        info(
+            "open_document",
+            "Open a .archa file of the Electron app (read-only: the file is never changed) or a stored document by id or name. Returns the document id to pass as `doc`.",
+            json!({
+                "type": "object",
+                "properties": { "path": { "type": "string", "description": "Absolute path of the .archa file (or a document id / name)" } },
+                "required": ["path"]
+            }),
+            ToolScope::Global,
+        ),
+        info(
+            "new_document",
+            "Create an empty document in the ArchaDev store. It becomes the active document.",
+            json!({ "type": "object", "properties": { "name": { "type": "string", "maxLength": 200 } } }),
+            ToolScope::Global,
+        ),
+        info(
+            "save_document",
+            "Save a document into the ArchaDev store (an opened .archa file is copied there; the original is never written).",
+            json!({
+                "type": "object",
+                "properties": {
+                    "doc": doc_property(),
+                    "path": { "type": "string", "description": "Not supported yet: .archa files are not written; the store is the save target" }
+                }
+            }),
+            ToolScope::Document,
+        ),
+    ]
+}
+
+pub(crate) fn is_workspace_tool(name: &str) -> bool {
+    matches!(
+        name,
+        "get_state" | "list_documents" | "open_document" | "new_document" | "save_document"
+    )
+}
+
+fn str_arg<'a>(input: &'a Value, key: &str) -> Option<&'a str> {
+    input
+        .get(key)
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+}
+
+impl Api {
+    /// Runs one of the workspace tools; the answer is text, like the Electron app's tools.
+    pub(crate) fn call_workspace_tool(
+        &self,
+        name: &str,
+        input: &Value,
+        doc: Option<&str>,
+    ) -> Result<Value> {
+        let text = match name {
+            "list_documents" => {
+                let docs = self.list_documents()?;
+                if docs.is_empty() {
+                    "No documents yet.".to_owned()
+                } else {
+                    docs.iter().map(line).collect::<String>()
+                }
+            }
+            "open_document" => {
+                let path = str_arg(input, "path")
+                    .ok_or_else(|| ApiError::Unsupported("open_document needs `path`".into()))?;
+                let opened = self.open_document(&path.replace('\\', "/"))?;
+                let s = &opened.summary;
+                let mut text = format!(
+                    "Opened {} → doc \"{}\"",
+                    s.path.as_deref().unwrap_or(&s.name),
+                    s.id
+                );
+                if let Some(r) = &opened.report {
+                    if !r.unknown_fields.is_empty() {
+                        let _ = write!(
+                            text,
+                            "\nNote: {} unknown fields in the file were not loaded (get_state lists a few).",
+                            r.unknown_fields.len()
+                        );
+                    }
+                    for w in &r.warnings {
+                        let _ = write!(text, "\nWarning: {w}");
+                    }
+                }
+                text
+            }
+            "new_document" => {
+                let name = str_arg(input, "name").unwrap_or("Untitled");
+                let created = self.create_document(name)?;
+                format!("New document \"{name}\" → doc \"{}\"", created.id())
+            }
+            "save_document" => {
+                let saved = self.save_document(doc, str_arg(input, "path"))?;
+                format!(
+                    "Saved \"{}\" → ArchaDev store (doc \"{}\")",
+                    saved.name, saved.id
+                )
+            }
+            "get_state" => self.get_state(doc)?.to_text(),
+            other => return Err(archa_tools::ToolError::Unknown(other.to_owned()).into()),
+        };
+        Ok(Value::String(text))
+    }
+}

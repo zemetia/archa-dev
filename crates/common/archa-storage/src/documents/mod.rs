@@ -1,10 +1,11 @@
 use archa_core::Id;
-use archa_models::{Document, DocumentSummary};
+use archa_models::{Document, DocumentSource, DocumentSummary};
 use rusqlite::OptionalExtension;
 
 use crate::{Result, Storage};
 
 mod clock;
+mod migrate_v1;
 
 /// Repository for documents.
 pub struct Documents<'a> {
@@ -24,7 +25,7 @@ impl<'a> Documents<'a> {
             "INSERT INTO documents (id, title, format_version, body, created_at, updated_at)
              VALUES (?1, ?2, ?3, ?4, ?5, ?5)
              ON CONFLICT(id) DO UPDATE SET title = ?2, format_version = ?3, body = ?4, updated_at = ?5",
-            rusqlite::params![doc.id.as_str(), doc.title, doc.format_version, body, now],
+            rusqlite::params![doc.id().as_str(), doc.name(), doc.meta.format_version, body, now],
         )?;
         Ok(())
     }
@@ -39,28 +40,44 @@ impl<'a> Documents<'a> {
                 |r| r.get(0),
             )
             .optional()?;
-        Ok(body.map(|b| serde_json::from_str(&b)).transpose()?)
+        body.map(|b| migrate_v1::parse_document_body(&b))
+            .transpose()
     }
 
     /// Newest first.
     pub fn list(&self) -> Result<Vec<DocumentSummary>> {
         let conn = self.store.conn()?;
-        let mut stmt = conn
-            .prepare("SELECT id, title, updated_at FROM documents ORDER BY updated_at DESC, id")?;
+        let mut stmt = conn.prepare(
+            "SELECT id, title, updated_at, body FROM documents ORDER BY updated_at DESC, id",
+        )?;
         let rows = stmt.query_map([], |r| {
             Ok((
                 r.get::<_, String>(0)?,
                 r.get::<_, String>(1)?,
                 r.get::<_, i64>(2)?,
+                r.get::<_, String>(3)?,
             ))
         })?;
         let mut out = Vec::new();
         for row in rows {
-            let (id, title, updated_at) = row?;
+            let (id, name, modified_at, body) = row?;
+            let raw = serde_json::from_str::<serde_json::Value>(&body)?;
+            let pages = raw
+                .get("pages")
+                .and_then(serde_json::Value::as_array)
+                .map_or_else(
+                    || u32::from(raw.get("frames").is_some()),
+                    |p| u32::try_from(p.len()).unwrap_or(u32::MAX),
+                );
             out.push(DocumentSummary {
                 id: Id::parse(&id)?,
-                title,
-                updated_at,
+                name,
+                source: DocumentSource::Store,
+                path: None,
+                pages,
+                open: false,
+                dirty: false,
+                modified_at,
             });
         }
         Ok(out)

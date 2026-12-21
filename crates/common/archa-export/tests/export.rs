@@ -1,13 +1,21 @@
-use archa_core::{CancelToken, JobId};
+use archa_core::{CancelToken, Id, JobId};
 use archa_export::{
     ExportError, ExportFormat, ExportJob, ExportPhase, ExportProgress, ExportQuality,
     QualityPreset, export, export_to_file,
 };
-use archa_models::{Document, Node, Rect};
+use archa_models::{Document, Node};
 
 fn doc_with_a_frame() -> Document {
     let mut doc = Document::new("d");
-    doc.frames.push(Node::frame("f", Rect::default()));
+    let root = doc.pages[0].root_id.clone();
+    let fid = Id::new();
+    doc.nodes.insert(
+        fid.clone(),
+        Node::frame(fid.clone(), "f", root.clone(), 0.0, 0.0, 100.0, 100.0),
+    );
+    if let Some(Node::Page(p)) = doc.nodes.get_mut(&root) {
+        p.children.push(fid);
+    }
     doc
 }
 

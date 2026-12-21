@@ -1,6 +1,6 @@
 [package]
 name = "archa-models"
-description = "Document schema: document, frame, node, HTML node, slide. Source of the generated TS types."
+description = "Document model faithful to the Electron .archa format: pages, 12 node types, variables, comments. Source of the generated TS types."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -15,10 +15,9 @@ workspace = true
 ts = ["dep:ts-rs", "archa-core/ts"]
 
 [dependencies]
+serde_json = { workspace = true }
 archa-core = { workspace = true }
 serde = { workspace = true }
 thiserror = { workspace = true }
 ts-rs = { workspace = true, optional = true }
 
-[dev-dependencies]
-serde_json = { workspace = true }

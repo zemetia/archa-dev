@@ -9,7 +9,7 @@ use crate::{BrowserControl, NoBrowser, Result, ToolError, builtin};
 /// What a tool works on.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ToolScope {
-    /// One stored document: the caller must supply it (`document` argument) and persists it afterwards.
+    /// One document: the caller picks it (`doc` argument, default the active one) and persists it afterwards.
     Document,
     /// The host itself (the in-app browser, the app): no document needed, nothing to persist.
     Global,
@@ -78,7 +78,8 @@ pub struct ToolInfo {
     pub scope: ToolScope,
 }
 
-/// What clients see: the tool's schema, plus the `document` argument for document-scoped tools.
+/// What clients see: the tool's schema, plus the optional `doc` argument for document-scoped tools. `doc` is a document
+/// id, `.archa` path or name (same as the Electron app's MCP); without it the active document is used.
 fn client_schema(tool: &dyn Tool) -> Value {
     let mut schema = tool.input_schema();
     if tool.scope() == ToolScope::Document
@@ -86,17 +87,19 @@ fn client_schema(tool: &dyn Tool) -> Value {
     {
         let properties = object.entry("properties").or_insert_with(|| json!({}));
         if let Some(properties) = properties.as_object_mut() {
-            properties.insert(
-                "document".to_owned(),
-                json!({ "type": "string", "description": "Id of the stored document to work on." }),
-            );
-        }
-        let required = object.entry("required").or_insert_with(|| json!([]));
-        if let Some(required) = required.as_array_mut() {
-            required.push(json!("document"));
+            properties.insert("doc".to_owned(), doc_property());
         }
     }
     schema
+}
+
+/// The `doc` argument every document-scoped tool accepts (shared by the API's workspace tools).
+#[must_use]
+pub fn doc_property() -> Value {
+    json!({
+        "type": "string",
+        "description": "Document to act on: its id, its .archa path, or its name (list_documents shows the known ones). Default: the active document."
+    })
 }
 
 #[derive(Default)]

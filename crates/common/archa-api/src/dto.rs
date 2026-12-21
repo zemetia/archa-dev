@@ -2,6 +2,7 @@
 
 use archa_core::JobId;
 use archa_export::{ExportFormat, QualityPreset};
+use archa_models::{DocumentSummary, ImportReport};
 use serde::{Deserialize, Serialize};
 
 use crate::Id;
@@ -11,9 +12,9 @@ use crate::Id;
 #[cfg_attr(feature = "ts", ts(export))]
 pub struct DocumentInspection {
     pub id: Id,
-    pub title: String,
+    pub name: String,
+    pub pages: u32,
     pub frames: u32,
-    pub slides: u32,
     pub nodes: u32,
 }
 
@@ -54,4 +55,57 @@ pub struct ExportDocumentRequest {
     pub quality: QualityPreset,
     pub path: String,
     pub job_id: JobId,
+}
+
+/// One top-level frame of a page: what an overview needs, no children.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[cfg_attr(feature = "ts", ts(export))]
+pub struct FrameInfo {
+    pub id: Id,
+    pub name: String,
+    pub x: f64,
+    pub y: f64,
+    pub width: f64,
+    pub height: f64,
+    /// Nodes inside it (the frame itself not counted).
+    pub nodes: u32,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[cfg_attr(feature = "ts", ts(export))]
+#[serde(rename_all = "camelCase")]
+pub struct PageState {
+    pub id: Id,
+    pub name: String,
+    pub root_id: Id,
+    pub frames: Vec<FrameInfo>,
+}
+
+/// Overview of an open document (the `get_state` tool and the UI's first call after opening one).
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[cfg_attr(feature = "ts", ts(export))]
+#[serde(rename_all = "camelCase")]
+pub struct DocumentState {
+    pub document: DocumentSummary,
+    pub active: bool,
+    pub pages: Vec<PageState>,
+    pub nodes: u32,
+    pub variables: u32,
+    pub comments: u32,
+    /// What the import found: dropped (unknown) fields and warnings. Only for documents read from a `.archa` file.
+    pub report: Option<ImportReport>,
+    /// The other documents open right now.
+    pub others: Vec<DocumentSummary>,
+}
+
+/// Result of opening a document: its list row, plus the import report for `.archa` files.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[cfg_attr(feature = "ts", ts(export))]
+pub struct OpenedDocument {
+    pub summary: DocumentSummary,
+    pub report: Option<ImportReport>,
 }

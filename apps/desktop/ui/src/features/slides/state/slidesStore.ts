@@ -1,8 +1,8 @@
-import type { Slide } from '@archa/bindings';
+import type { PageRef } from '@archa/bindings';
 import { create } from 'zustand';
 
 interface SlidesState {
-  slides: Slide[];
+  slides: PageRef[];
   error: string | null;
   set: (s: Partial<Pick<SlidesState, 'slides' | 'error'>>) => void;
 }

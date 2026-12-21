@@ -8,23 +8,25 @@ use archa_ai::agent::AgentLoop;
 use archa_core::{CancelToken, JobId};
 use archa_export::{ExportFormat, ExportJob, ExportOutcome, ExportProgress, QualityPreset};
 use archa_imaging::{ChromaKey, RgbaImage};
-use archa_models::{Document, DocumentSummary};
+use archa_models::Document;
 use archa_storage::Storage;
 use archa_tools::{
     BrowserControl, NoBrowser, ToolContext, ToolError, ToolInfo, ToolRegistry, ToolScope,
 };
 use serde_json::Value;
 
-use crate::dto::{AgentRunRequest, DocumentInspection, ExportDocumentRequest};
-use crate::{ApiError, Id, Result};
+use crate::dto::{AgentRunRequest, ExportDocumentRequest};
+use crate::{ApiError, Result};
 
 /// Facade over storage, export, imaging, AI and tools.
 pub struct Api {
-    storage: Storage,
+    pub(crate) storage: Storage,
     tools: ToolRegistry,
-    browser: Arc<dyn BrowserControl>,
+    pub(crate) browser: Arc<dyn BrowserControl>,
     /// Cancel tokens of the export jobs running right now.
     jobs: Mutex<HashMap<JobId, CancelToken>>,
+    /// Open documents and the active one.
+    pub(crate) workspace: Mutex<crate::documents::Workspace>,
 }
 
 impl Api {
@@ -34,6 +36,7 @@ impl Api {
             tools: ToolRegistry::with_builtins(),
             browser: NoBrowser::shared(),
             jobs: Mutex::new(HashMap::new()),
+            workspace: Mutex::default(),
         }
     }
 
@@ -70,52 +73,6 @@ impl Api {
         self.browser = browser;
         self.tools.register_browser_tools();
         self
-    }
-
-    // ---- documents
-    pub fn create_document(&self, title: &str) -> Result<Document> {
-        let doc = Document::new(title);
-        doc.validate()?;
-        self.storage.documents().save(&doc)?;
-        Ok(doc)
-    }
-
-    pub fn get_document(&self, id: &Id) -> Result<Document> {
-        self.storage
-            .documents()
-            .get(id)?
-            .ok_or_else(|| ApiError::NotFound(id.to_string()))
-    }
-
-    pub fn list_documents(&self) -> Result<Vec<DocumentSummary>> {
-        Ok(self.storage.documents().list()?)
-    }
-
-    pub fn delete_document(&self, id: &Id) -> Result<bool> {
-        Ok(self.storage.documents().delete(id)?)
-    }
-
-    /// Parses and validates a document from JSON (used by the CLI on files).
-    pub fn parse_document(json: &str) -> Result<Document> {
-        let doc: Document = serde_json::from_str(json)?;
-        doc.validate()?;
-        Ok(doc)
-    }
-
-    #[must_use]
-    pub fn inspect(doc: &Document) -> DocumentInspection {
-        let mut all = Vec::new();
-        for f in &doc.frames {
-            f.walk(&mut all);
-        }
-        let count = |n: usize| u32::try_from(n).unwrap_or(u32::MAX);
-        DocumentInspection {
-            id: doc.id.clone(),
-            title: doc.title.clone(),
-            frames: count(doc.frames.len()),
-            slides: count(doc.slides.len()),
-            nodes: count(all.len()),
-        }
     }
 
     // ---- export
@@ -205,12 +162,17 @@ impl Api {
     // ---- tools (shared by the in-app agent and the MCP server)
     #[must_use]
     pub fn list_tools(&self) -> Vec<ToolInfo> {
-        self.tools.list()
+        let mut tools = crate::documents::workspace_tools::list();
+        tools.extend(self.tools.list());
+        tools
     }
 
-    /// Runs a tool. Document-scoped tools need `doc`: the document is loaded, the tool runs, the result is saved.
-    /// Global tools (browser) ignore `doc` and touch no document.
-    pub fn call_tool(&self, doc: Option<&Id>, name: &str, input: Value) -> Result<Value> {
+    /// Runs a tool. `doc` (id, `.archa` path or name; default the active document) picks the document of a
+    /// document-scoped tool. Global tools ignore it and touch no document.
+    pub fn call_tool(&self, doc: Option<&str>, name: &str, input: Value) -> Result<Value> {
+        if crate::documents::workspace_tools::is_workspace_tool(name) {
+            return self.call_workspace_tool(name, &input, doc);
+        }
         let scope = self
             .tools
             .scope_of(name)
@@ -219,13 +181,8 @@ impl Api {
             let mut ctx = ToolContext::global().with_browser(self.browser.clone());
             return Ok(self.tools.call(name, input, &mut ctx)?);
         }
-        let id = doc.ok_or(ToolError::NeedsDocument)?;
-        let mut ctx = ToolContext::new(self.get_document(id)?).with_browser(self.browser.clone());
-        let out = self.tools.call(name, input, &mut ctx)?;
-        if let Some(document) = &ctx.document {
-            self.storage.documents().save(document)?;
-        }
-        Ok(out)
+        let id = self.resolve_document(doc)?;
+        self.with_document_tool(&id, |ctx| Ok(self.tools.call(name, input, ctx)?))
     }
 
     // ---- agent

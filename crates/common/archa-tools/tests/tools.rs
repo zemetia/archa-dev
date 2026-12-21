@@ -1,21 +1,22 @@
 use std::sync::{Arc, Mutex};
 
-use archa_models::{Document, Node, Rect};
+use archa_core::Id;
+use archa_models::{Document, Node};
 use archa_tools::{BrowserControl, Result, ToolContext, ToolError, ToolRegistry, ToolScope};
 use serde_json::json;
 
 #[test]
 fn list_frames_reports_frames() {
     let mut doc = Document::new("d");
-    doc.frames.push(Node::frame(
-        "Cover",
-        Rect {
-            x: 0.0,
-            y: 0.0,
-            width: 10.0,
-            height: 5.0,
-        },
-    ));
+    let root = doc.pages[0].root_id.clone();
+    let fid = Id::new();
+    doc.nodes.insert(
+        fid.clone(),
+        Node::frame(fid.clone(), "Cover", root.clone(), 0.0, 0.0, 10.0, 5.0),
+    );
+    if let Some(Node::Page(p)) = doc.nodes.get_mut(&root) {
+        p.children.push(fid);
+    }
     let mut ctx = ToolContext::new(doc);
     let out = ToolRegistry::with_builtins()
         .call("list_frames", json!({}), &mut ctx)
@@ -39,11 +40,8 @@ fn registry_lists_schemas() {
     let frames = list.iter().find(|t| t.name == "list_frames").unwrap();
     assert_eq!(frames.input_schema["type"], "object");
     assert_eq!(frames.scope, ToolScope::Document);
-    assert_eq!(
-        frames.input_schema["properties"]["document"]["type"],
-        "string"
-    );
-    assert_eq!(frames.input_schema["required"][0], "document");
+    assert_eq!(frames.input_schema["properties"]["doc"]["type"], "string");
+    assert!(frames.input_schema.get("required").is_none());
     assert!(
         list.iter().all(|t| !t.name.starts_with("browser_")),
         "browser tools are opt-in"
@@ -149,7 +147,7 @@ fn global_and_document_tools_coexist() {
 
     let list = registry.list();
     let nav = list.iter().find(|t| t.name == "browser_navigate").unwrap();
-    assert!(nav.input_schema["properties"].get("document").is_none());
+    assert!(nav.input_schema["properties"].get("doc").is_none());
     assert_eq!(nav.input_schema["required"], json!(["url"]));
 
     // a document tool without a document is a clear error; a global tool needs none

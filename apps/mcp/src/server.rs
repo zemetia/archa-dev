@@ -1,21 +1,52 @@
 use std::io::{BufRead, Write};
-use std::sync::Arc;
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex, PoisonError};
 
-use archa_api::{Api, Id};
+use archa_api::ipc::{IpcClient, discovery_path};
+use archa_api::{Api, ApiError};
 use serde_json::{Value, json};
 
 use crate::Result;
 
 const PROTOCOL_VERSION: &str = "2025-06-18";
 
+struct AutoBackend {
+    data_dir: PathBuf,
+    pipe: Mutex<Option<IpcClient>>,
+    headless: Mutex<Option<Arc<Api>>>,
+}
+
+enum Backend {
+    /// Explicit in-process `Api` (used by unit tests with `Api::in_memory()`).
+    Direct(Arc<Api>),
+    /// Live proxy to the running desktop pipe when available, falling back to headless `Api` on `data_dir`.
+    Auto(Box<AutoBackend>),
+}
+
 pub struct McpServer {
-    api: Arc<Api>,
+    backend: Backend,
 }
 
 impl McpServer {
+    /// Creates an MCP server wired directly to an in-process [`Api`].
     #[must_use]
     pub fn new(api: Arc<Api>) -> Self {
-        Self { api }
+        Self {
+            backend: Backend::Direct(api),
+        }
+    }
+
+    /// Creates an MCP server that proxies to the running desktop for `data_dir` over local IPC, falling back to a
+    /// headless [`Api`] on the same `data_dir` when the desktop is not running.
+    #[must_use]
+    pub fn in_data_dir(data_dir: PathBuf) -> Self {
+        Self {
+            backend: Backend::Auto(Box::new(AutoBackend {
+                data_dir,
+                pipe: Mutex::new(None),
+                headless: Mutex::new(None),
+            })),
+        }
     }
 
     /// Handles one JSON-RPC message. Notifications (no `id`) return `None`.
@@ -33,7 +64,11 @@ impl McpServer {
                 "serverInfo": { "name": "archadev", "version": env!("CARGO_PKG_VERSION") },
             })),
             "ping" => Ok(json!({})),
-            "tools/list" => Ok(json!({ "tools": self.api.list_tools() })),
+            "tools/list" => self
+                .backend
+                .list_tools()
+                .map(|tools| json!({ "tools": tools }))
+                .map_err(|e| json!({ "code": -32000, "message": e })),
             "tools/call" => Ok(self.call(msg.get("params").unwrap_or(&Value::Null))),
             other => {
                 Err(json!({ "code": -32601, "message": format!("method not found: {other}") }))
@@ -54,23 +89,14 @@ impl McpServer {
             .get("arguments")
             .cloned()
             .unwrap_or_else(|| json!({}));
-        // `document` is required only by document-scoped tools; the API reports a missing one.
-        let doc = args.get("document").and_then(Value::as_str).map(Id::parse);
-        let outcome = match doc {
-            Some(Err(e)) => Err(e.to_string()),
-            Some(Ok(id)) => self
-                .api
-                .call_tool(Some(&id), name, args)
-                .map_err(|e| e.to_string()),
-            None => self
-                .api
-                .call_tool(None, name, args)
-                .map_err(|e| e.to_string()),
-        };
-        match outcome {
-            Ok(v) => {
-                json!({ "content": [{ "type": "text", "text": v.to_string() }], "isError": false })
-            }
+        // `doc` is optional (default: active document). Accept legacy `document` as fallback.
+        let doc = args
+            .get("doc")
+            .or_else(|| args.get("document"))
+            .and_then(Value::as_str)
+            .map(str::to_owned);
+        match self.backend.call_tool(doc.as_deref(), name, args) {
+            Ok(v) => json!({ "content": format_content(name, v), "isError": false }),
             Err(e) => json!({ "content": [{ "type": "text", "text": e }], "isError": true }),
         }
     }
@@ -97,8 +123,141 @@ impl McpServer {
     }
 }
 
-/// Serves MCP on this process's stdin/stdout until stdin closes. Shared by the `archa-mcp` binary and `archa mcp serve`.
+fn format_content(name: &str, v: Value) -> Vec<Value> {
+    if name == "browser_screenshot"
+        && let Some(data) = v.get("data").and_then(Value::as_str)
+    {
+        let bytes = v.get("bytes").and_then(Value::as_u64).unwrap_or(0);
+        return vec![
+            json!({ "type": "image", "data": data, "mimeType": "image/png" }),
+            json!({ "type": "text", "text": format!("Screenshot ({bytes} bytes PNG)") }),
+        ];
+    }
+    let text = match v {
+        Value::String(s) => s,
+        other => other.to_string(),
+    };
+    vec![json!({ "type": "text", "text": text })]
+}
+
+impl Backend {
+    fn list_tools(&self) -> std::result::Result<Vec<Value>, String> {
+        match self {
+            Self::Direct(api) => serde_json::to_value(api.list_tools())
+                .ok()
+                .and_then(|v| v.as_array().cloned())
+                .ok_or_else(|| "failed to serialize tools".to_owned()),
+            Self::Auto(auto) => {
+                let has_headless = auto
+                    .headless
+                    .lock()
+                    .unwrap_or_else(PoisonError::into_inner)
+                    .is_some();
+                if let Some(tools) = try_pipe(
+                    &auto.data_dir,
+                    &auto.pipe,
+                    !has_headless,
+                    IpcClient::list_tools,
+                )? {
+                    return Ok(tools);
+                }
+                let api = open_headless(&auto.data_dir, &auto.headless)?;
+                serde_json::to_value(api.list_tools())
+                    .ok()
+                    .and_then(|v| v.as_array().cloned())
+                    .ok_or_else(|| "failed to serialize tools".to_owned())
+            }
+        }
+    }
+
+    fn call_tool(
+        &self,
+        doc: Option<&str>,
+        name: &str,
+        args: Value,
+    ) -> std::result::Result<Value, String> {
+        match self {
+            Self::Direct(api) => api.call_tool(doc, name, args).map_err(|e| e.to_string()),
+            Self::Auto(auto) => {
+                let has_headless = auto
+                    .headless
+                    .lock()
+                    .unwrap_or_else(PoisonError::into_inner)
+                    .is_some();
+                let outcome = try_pipe(&auto.data_dir, &auto.pipe, !has_headless, |client| {
+                    client.call_tool(doc, name, args.clone())
+                })?;
+                if let Some(val) = outcome {
+                    return Ok(val);
+                }
+                let api = open_headless(&auto.data_dir, &auto.headless)?;
+                api.call_tool(doc, name, args).map_err(|e| e.to_string())
+            }
+        }
+    }
+}
+
+/// Calls `op` on the live desktop pipe if reachable. On transport failure (`ApiError::Ipc`), drops the stale client
+/// and retries once; returns `Ok(None)` when no desktop is running so the caller falls back to headless mode.
+fn try_pipe<T>(
+    data_dir: &Path,
+    pipe: &Mutex<Option<IpcClient>>,
+    always_probe: bool,
+    op: impl Fn(&IpcClient) -> archa_api::Result<T>,
+) -> std::result::Result<Option<T>, String> {
+    let mut guard = pipe.lock().unwrap_or_else(PoisonError::into_inner);
+    if guard.is_none() && (always_probe || discovery_path(data_dir).exists()) {
+        *guard = IpcClient::connect_data_dir(data_dir).map_err(|e| e.to_string())?;
+    }
+    let Some(client) = guard.as_ref() else {
+        return Ok(None);
+    };
+    match op(client) {
+        Ok(val) => Ok(Some(val)),
+        Err(ApiError::Ipc(_)) => {
+            *guard = IpcClient::connect_data_dir(data_dir).map_err(|e| e.to_string())?;
+            let Some(retry) = guard.as_ref() else {
+                return Ok(None);
+            };
+            match op(retry) {
+                Ok(val) => Ok(Some(val)),
+                Err(ApiError::Ipc(_)) => {
+                    *guard = None;
+                    Ok(None)
+                }
+                Err(e) => Err(e.to_string()),
+            }
+        }
+        Err(e) => Err(e.to_string()),
+    }
+}
+
+fn open_headless(
+    data_dir: &Path,
+    headless: &Mutex<Option<Arc<Api>>>,
+) -> std::result::Result<Arc<Api>, String> {
+    let mut guard = headless.lock().unwrap_or_else(PoisonError::into_inner);
+    if let Some(api) = guard.as_ref() {
+        return Ok(api.clone());
+    }
+    let api = Arc::new(Api::open_in_dir(data_dir).map_err(|e| e.to_string())?);
+    *guard = Some(api.clone());
+    Ok(api)
+}
+
+/// Serves MCP on this process's stdin/stdout until stdin closes using an explicit [`Api`].
 pub fn serve_stdio(api: Api) -> Result<()> {
     use std::io::{stdin, stdout};
     McpServer::new(Arc::new(api)).serve(stdin().lock(), stdout().lock())
+}
+
+/// Serves MCP on stdin/stdout: proxies to the running desktop for `data_dir` (default: [`Api::default_data_dir`])
+/// when available, or falls back to headless mode on the shared database.
+pub fn serve_stdio_in_dir(data_dir: Option<&Path>) -> Result<()> {
+    use std::io::{stdin, stdout};
+    let dir = match data_dir {
+        Some(d) => d.to_path_buf(),
+        None => Api::default_data_dir()?,
+    };
+    McpServer::in_data_dir(dir).serve(stdin().lock(), stdout().lock())
 }

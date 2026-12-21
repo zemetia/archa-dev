@@ -2,12 +2,16 @@ use thiserror::Error;
 
 #[derive(Debug, Error, PartialEq, Eq)]
 pub enum ModelError {
-    #[error("document title must not be empty")]
-    EmptyTitle,
-    #[error("duplicate node id: {0}")]
-    DuplicateId(String),
-    #[error("slide {slide} points at missing frame {frame}")]
-    DanglingSlide { slide: String, frame: String },
+    #[error("document name must not be empty")]
+    EmptyName,
     #[error("unsupported format version {0}")]
     UnsupportedVersion(u32),
+    #[error("missing node: {0}")]
+    MissingNode(String),
+    #[error("page root {0} is not a page node")]
+    RootNotPage(String),
+    #[error("node stored under key {key} has id {id}")]
+    KeyMismatch { key: String, id: String },
+    #[error("node {node} is listed as a child of {parent} but has another parent")]
+    ParentMismatch { node: String, parent: String },
 }

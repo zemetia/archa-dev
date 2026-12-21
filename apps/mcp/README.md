@@ -1,25 +1,28 @@
 # archa-mcp (apps/mcp)
 
-MCP server (JSON-RPC over stdio) exposing the archa-api tools to external agents.
+MCP server (JSON-RPC over stdio) exposing the archa-api tools to external agents. Proxies to the running desktop
+over local IPC (Windows named pipe with per-user ACL) when open, and falls back to headless mode on the shared v2
+data directory when the desktop is closed.
 
 ## Depends on
 
-`archa-api` only (never a domain crate directly). The host decides where the database lives (`archa mcp serve` opens
-the shared one); this crate has no browser, so `browser_*` tools are never listed.
+`archa-api` only (never a domain crate directly). When proxying to the desktop, `browser_*` tools are advertised; in
+headless mode (`NoBrowser`), `browser_*` tools are omitted.
 
 **No `tauri` dependency allowed** (enforced by `scripts/check-boundaries.mjs` and `deny.toml`).
 
 ## Standalone binary
 
-`archa-mcp` is a standalone binary (stdio). Point MCP clients at it; no desktop app or CLI needed:
+`archa-mcp` is a standalone binary (stdio). Point MCP clients at it; no CLI wrapper needed:
 
 ```bash
-archa-mcp                      # shared database (ARCHA_DATA_DIR overrides)
+archa-mcp                      # proxies to running desktop, or opens shared database (ARCHA_DATA_DIR overrides)
 archa-mcp --data-dir ./data
 ```
 
-`archa mcp serve` is an alias for the same server. Document tools take a `document` argument; global tools
-(`browser_*`, when the host injects a browser) do not.
+`archa mcp serve` is an alias for the same server. Document tools take an optional `doc` argument (id, `.archa` path,
+or name; default: the active document); global tools (`list_documents`, `open_document`, `new_document`, `browser_*`)
+do not.
 
 ## Usage
 

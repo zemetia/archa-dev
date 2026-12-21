@@ -19,6 +19,11 @@ export function unsupportedAdapter(kind: PlatformKind): PlatformAdapter {
       create: fail('documents.create'),
       get: fail('documents.get'),
       delete: fail('documents.delete'),
+      open: fail('documents.open'),
+      save: fail('documents.save'),
+      getState: fail('documents.getState'),
+      listProjectFiles: fail('documents.listProjectFiles'),
+      readAsset: fail('documents.readAsset'),
       onChanged: quiet(),
     },
     files: {

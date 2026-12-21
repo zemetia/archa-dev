@@ -1,0 +1,28 @@
+{
+  "id": "v1doc001",
+  "title": "Stage 1 Deck",
+  "format_version": 1,
+  "frames": [
+    {
+      "id": "v1frame1",
+      "name": "Cover",
+      "kind": { "type": "frame" },
+      "bounds": { "x": 0, "y": 0, "width": 1920, "height": 1080 },
+      "children": [
+        {
+          "id": "v1rect01",
+          "name": "Background",
+          "kind": { "type": "rectangle" },
+          "bounds": { "x": 0, "y": 0, "width": 1920, "height": 1080 },
+          "children": []
+        }
+      ]
+    }
+  ],
+  "slides": [
+    {
+      "id": "v1slide1",
+      "frame_id": "v1frame1"
+    }
+  ]
+}

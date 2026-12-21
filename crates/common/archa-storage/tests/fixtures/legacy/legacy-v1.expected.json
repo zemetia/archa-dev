@@ -1,0 +1,193 @@
+{
+  "meta": {
+    "id": "doc0legv10",
+    "name": "Legacy Flyer v1",
+    "formatVersion": 5,
+    "createdWith": "archadev"
+  },
+  "pages": [
+    {
+      "id": "pg0legv101",
+      "name": "Page 1",
+      "rootId": "nd0v1page1"
+    }
+  ],
+  "nodes": {
+    "nd0v1frm01": {
+      "id": "nd0v1frm01",
+      "name": "Poster Frame",
+      "parentId": "nd0v1page1",
+      "x": 80,
+      "y": 80,
+      "width": 600,
+      "height": 400,
+      "visible": true,
+      "locked": false,
+      "opacity": 1,
+      "rotation": 0,
+      "sizing": {
+        "horizontal": "fixed",
+        "vertical": "fixed"
+      },
+      "absolute": false,
+      "meta": {},
+      "fills": [
+        {
+          "type": "solid",
+          "color": {
+            "l": 0.96,
+            "c": 0.02,
+            "h": 85,
+            "a": 1
+          },
+          "visible": true
+        }
+      ],
+      "strokes": [],
+      "effects": [
+        {
+          "type": "drop-shadow",
+          "x": 0,
+          "y": 4,
+          "blur": 12,
+          "color": {
+            "l": 0.15,
+            "c": 0.01,
+            "h": 0,
+            "a": 0.2
+          },
+          "visible": true
+        }
+      ],
+      "children": [
+        "nd0v1rct01",
+        "nd0v1txt01"
+      ],
+      "type": "frame",
+      "cornerRadius": 0,
+      "clip": true,
+      "layout": "none",
+      "gap": 0,
+      "padding": {
+        "top": 0,
+        "right": 0,
+        "bottom": 0,
+        "left": 0
+      },
+      "align": "start",
+      "justify": "start",
+      "wrap": 0,
+      "lineGap": null
+    },
+    "nd0v1page1": {
+      "id": "nd0v1page1",
+      "name": "Page 1",
+      "parentId": null,
+      "x": 0,
+      "y": 0,
+      "width": 100,
+      "height": 100,
+      "visible": true,
+      "locked": false,
+      "opacity": 1,
+      "rotation": 0,
+      "sizing": {
+        "horizontal": "fixed",
+        "vertical": "fixed"
+      },
+      "absolute": false,
+      "meta": {},
+      "children": [
+        "nd0v1frm01"
+      ],
+      "type": "page"
+    },
+    "nd0v1rct01": {
+      "id": "nd0v1rct01",
+      "name": "Banner Box",
+      "parentId": "nd0v1frm01",
+      "x": 40,
+      "y": 40,
+      "width": 520,
+      "height": 120,
+      "visible": true,
+      "locked": false,
+      "opacity": 1,
+      "rotation": 0,
+      "sizing": {
+        "horizontal": "fixed",
+        "vertical": "fixed"
+      },
+      "absolute": false,
+      "meta": {},
+      "fills": [
+        {
+          "type": "solid",
+          "color": {
+            "l": 0.65,
+            "c": 0.14,
+            "h": 38,
+            "a": 1
+          },
+          "visible": true
+        }
+      ],
+      "strokes": [],
+      "effects": [],
+      "type": "rect",
+      "cornerRadius": 8
+    },
+    "nd0v1txt01": {
+      "id": "nd0v1txt01",
+      "name": "Poster Title",
+      "parentId": "nd0v1frm01",
+      "x": 40,
+      "y": 200,
+      "width": 480,
+      "height": 60,
+      "visible": true,
+      "locked": false,
+      "opacity": 1,
+      "rotation": 0,
+      "sizing": {
+        "horizontal": "fixed",
+        "vertical": "fixed"
+      },
+      "absolute": false,
+      "meta": {},
+      "fills": [
+        {
+          "type": "solid",
+          "color": {
+            "l": 0.2,
+            "c": 0.02,
+            "h": 38,
+            "a": 1
+          },
+          "visible": true
+        }
+      ],
+      "strokes": [],
+      "effects": [],
+      "type": "text",
+      "text": "Acme Roasters Opening",
+      "fontFamily": "Inter",
+      "fontSize": 32,
+      "fontWeight": 700,
+      "lineHeight": 1.3,
+      "letterSpacing": 0,
+      "textAlign": "left",
+      "textSizing": "auto-width",
+      "fontStyle": "normal",
+      "underline": false,
+      "strikethrough": false,
+      "textCase": "none",
+      "list": "none",
+      "textEffect": null,
+      "curve": 0,
+      "spans": []
+    }
+  },
+  "variables": [],
+  "comments": []
+}

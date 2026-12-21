@@ -1,0 +1,102 @@
+{
+  "meta": {
+    "id": "doc0legv40",
+    "name": "Legacy Data URLs v4",
+    "formatVersion": 5,
+    "createdWith": "archadev"
+  },
+  "pages": [
+    {
+      "id": "pg0legv401",
+      "name": "Page 1",
+      "rootId": "nd0v4page1"
+    }
+  ],
+  "nodes": {
+    "nd0v4img01": {
+      "id": "nd0v4img01",
+      "name": "Embedded Image Node",
+      "parentId": "nd0v4page1",
+      "x": 40,
+      "y": 40,
+      "width": 128,
+      "height": 128,
+      "visible": true,
+      "locked": false,
+      "opacity": 1,
+      "rotation": 0,
+      "sizing": {
+        "horizontal": "fixed",
+        "vertical": "fixed"
+      },
+      "absolute": false,
+      "meta": {},
+      "fills": [],
+      "strokes": [],
+      "effects": [],
+      "type": "image",
+      "src": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAgAAAAICAYAAADED76LAAAAHElEQVR42mNwaUn4/+7Skv+4aAZ8kiCaYViYAABKPbFBU833FQAAAABJRU5ErkJggg==",
+      "fit": "fit",
+      "cornerRadius": 8
+    },
+    "nd0v4page1": {
+      "id": "nd0v4page1",
+      "name": "Page 1",
+      "parentId": null,
+      "x": 0,
+      "y": 0,
+      "width": 100,
+      "height": 100,
+      "visible": true,
+      "locked": false,
+      "opacity": 1,
+      "rotation": 0,
+      "sizing": {
+        "horizontal": "fixed",
+        "vertical": "fixed"
+      },
+      "absolute": false,
+      "meta": {},
+      "children": [
+        "nd0v4img01",
+        "nd0v4rct01"
+      ],
+      "type": "page"
+    },
+    "nd0v4rct01": {
+      "id": "nd0v4rct01",
+      "name": "Embedded Image Paint Box",
+      "parentId": "nd0v4page1",
+      "x": 200,
+      "y": 40,
+      "width": 160,
+      "height": 128,
+      "visible": true,
+      "locked": false,
+      "opacity": 1,
+      "rotation": 0,
+      "sizing": {
+        "horizontal": "fixed",
+        "vertical": "fixed"
+      },
+      "absolute": false,
+      "meta": {},
+      "fills": [
+        {
+          "type": "image",
+          "src": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAgAAAAICAYAAADED76LAAAAHElEQVR42mNwaUn4/+7Skv+4aAZ8kiCaYViYAABKPbFBU833FQAAAABJRU5ErkJggg==",
+          "fit": "tile",
+          "scale": 2,
+          "opacity": 1,
+          "visible": true
+        }
+      ],
+      "strokes": [],
+      "effects": [],
+      "type": "rect",
+      "cornerRadius": 8
+    }
+  },
+  "variables": [],
+  "comments": []
+}

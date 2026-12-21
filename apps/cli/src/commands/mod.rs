@@ -82,7 +82,7 @@ pub fn run(cli: Cli) -> Result {
     match cli.command {
         Command::Export(args) => export::run(&args),
         Command::Agent(cmd) => agent::run(cmd, &open_api(dir)?),
-        Command::Mcp(cmd) => mcp::run(&cmd, open_api(dir)?),
+        Command::Mcp(cmd) => mcp::run(&cmd, dir),
         Command::Doc(cmd) => doc::run(cmd),
     }
 }

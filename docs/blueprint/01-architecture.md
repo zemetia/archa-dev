@@ -51,8 +51,8 @@ deeper. `archa-mcp` lives in `apps/mcp` ([ADR-0004](../adr/0004-mcp-as-an-app.md
 | `archa-imaging`       | `crates/common` | Pixel work on RGBA buffers: chroma key, resize planning, format choice. No IO.                                                                            |
 | `archa-ai`            | `crates/common` | Providers (OpenRouter first; builds requests, transport injected), agent loop policy and plan.                                                            |
 | `archa-tools`         | `crates/common` | Tool registry exposed to the agent and MCP; the `BrowserControl` trait and the opt-in `browser_*` tools.                                                  |
-| `archa-api`           | `crates/common` | `Api` facade (opens the shared database, runs jobs, injects the browser), `ApiError` with stable `code()`, DTOs.                                          |
-| `archa-mcp`           | `apps/mcp`      | Front end: JSON-RPC over stdio, forwards `tools/*` to `archa-api` ([ADR-0004](../adr/0004-mcp-as-an-app.md)).                                             |
+| `archa-api`           | `crates/common` | `Api` facade (opens the shared database, runs jobs, injects the browser, hosts local `ipc` pipe), `ApiError` with stable `code()`, DTOs. |
+| `archa-mcp`           | `apps/mcp`      | Front end: JSON-RPC over stdio; proxies to desktop `ipc` pipe when running, else headless `archa-api` ([ADR-0004](../adr/0004-mcp-as-an-app.md), [ADR-0007](../adr/0007-desktop-ipc-and-mcp-proxy.md)). |
 | `archa-cli`           | `apps/cli`      | Front end: the `archa` binary.                                                                                                                            |
 | `archa-desktop`       | `apps/desktop`  | Front end: the Tauri shell (commands, events, dialogs, notifications, capabilities).                                                                      |
 | `archa-tauri-browser` | `crates/tauri`  | Webview with persistent profile, CDP builders and transport, and the `BrowserControl` implementation (`CdpBrowser`, `TauriBrowser`).                      |

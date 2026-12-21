@@ -2,12 +2,14 @@ import type {
   AgentRunRequest,
   BrowserStatus,
   Document,
+  DocumentState,
   DocumentSummary,
   ExportDocumentRequest,
   ExportOutcome,
   ExportProgress,
   Id,
   JobId,
+  OpenedDocument,
   UpdateStatus,
 } from '@archa/bindings';
 
@@ -29,7 +31,12 @@ export interface DocumentsApi {
   create(title: string): Promise<Document>;
   get(id: Id): Promise<Document>;
   delete(id: Id): Promise<boolean>;
-  /** Fires after any document was created or deleted (Tauri: the `document:changed` event). */
+  open(reference: string): Promise<OpenedDocument>;
+  save(doc?: string, path?: string): Promise<DocumentSummary>;
+  getState(doc?: string): Promise<DocumentState>;
+  listProjectFiles(folder: string): Promise<DocumentSummary[]>;
+  readAsset(doc: Id, src: string): Promise<ArrayBuffer>;
+  /** Fires after any document was created, opened, saved or deleted (Tauri: the `document:changed` event). */
   onChanged(cb: (id: Id) => void): Unsubscribe;
 }
 

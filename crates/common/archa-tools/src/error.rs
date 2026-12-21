@@ -6,7 +6,7 @@ pub enum ToolError {
     Unknown(String),
     #[error("bad input for {tool}: {reason}")]
     BadInput { tool: &'static str, reason: String },
-    #[error("this tool works on a document: pass its id as `document`")]
+    #[error("this tool works on a document: pass `doc` (id, path or name) or open one first")]
     NeedsDocument,
     #[error("the in-app browser is not available in this host")]
     BrowserUnavailable,
