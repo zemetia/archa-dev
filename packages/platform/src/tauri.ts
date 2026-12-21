@@ -3,6 +3,9 @@ import type {
   BrowserStatus,
   ExportProgress,
   Id,
+  PluginDownloadProgress,
+  PluginStatus,
+  RemoveBackgroundResult,
   UpdateStatus,
 } from '@archa/bindings';
 import { invoke } from '@tauri-apps/api/core';
@@ -17,6 +20,7 @@ import { unsupportedAdapter } from './unsupported';
 const EVENT_DOCUMENT_CHANGED = 'document:changed';
 const EVENT_AGENTS_CHANGED = 'agents:changed';
 const EVENT_EXPORT_PROGRESS = 'export:progress';
+const EVENT_PLUGIN_PROGRESS = 'plugin:progress';
 
 /** The shell rejects with `{ code, message }` (`CommandError`); surface it as a real `Error`. */
 async function call<T>(command: string, args?: Record<string, unknown>): Promise<T> {
@@ -83,6 +87,18 @@ export function createTauriAdapter(): PlatformAdapter {
       document: (request) => call('export_document', { request }),
       cancel: (jobId) => call<boolean>('cancel_export', { jobId }),
       onProgress: (cb) => subscribe<ExportProgress>(EVENT_EXPORT_PROGRESS, cb),
+    },
+    plugins: {
+      list: (baseUrl) => call<PluginStatus[]>('list_plugins', { baseUrl: baseUrl ?? null }),
+      install: (pluginId, includeOptional, baseUrl) =>
+        call<PluginStatus>('install_plugin', {
+          pluginId,
+          includeOptional,
+          baseUrl: baseUrl ?? null,
+        }),
+      uninstall: (pluginId) => call<boolean>('uninstall_plugin', { pluginId }),
+      removeBackground: (request) => call<RemoveBackgroundResult>('remove_background', { request }),
+      onProgress: (cb) => subscribe<PluginDownloadProgress>(EVENT_PLUGIN_PROGRESS, cb),
     },
     browser: {
       ...base.browser,

@@ -24,8 +24,8 @@ fn info(
     }
 }
 
-pub(crate) fn list() -> Vec<ToolInfo> {
-    vec![
+pub(crate) fn list(bg_remove_installed: bool) -> Vec<ToolInfo> {
+    let mut tools = vec![
         info(
             "get_state",
             "Overview of an ArchaDev document: pages, top-level frames with ids and sizes, counts, import notes and the other open documents. Call first.",
@@ -66,13 +66,42 @@ pub(crate) fn list() -> Vec<ToolInfo> {
             }),
             ToolScope::Document,
         ),
-    ]
+    ];
+    if bg_remove_installed {
+        tools.push(info(
+            "remove_background",
+            "Remove the background of an image on this computer via the installed background-remover plugin (BiRefNet lite, MIT). Returns transparent RGBA PNG + separate mask PNG.",
+            json!({
+                "type": "object",
+                "properties": {
+                    "imagePath": { "type": "string", "description": "Absolute path to source image (PNG, JPEG, or WebP)" },
+                    "imageBase64": { "type": "string", "description": "Base64-encoded source image (or data: URL)" },
+                    "modelId": { "type": "string", "description": "Model id: birefnet-lite (default), birefnet-full, or modnet" },
+                    "precision": { "type": "string", "enum": ["fp32", "fp16", "uint8"], "description": "Model weight precision variant" },
+                    "provider": { "type": "string", "enum": ["cpu", "directml", "auto"], "description": "Execution provider (default: cpu; directml/auto try DirectML on Windows with CPU fallback)" },
+                    "threshold": { "type": "number", "minimum": 0.0, "maximum": 1.0, "description": "Soft edge threshold (default: 0.5)" },
+                    "feather": { "type": "number", "minimum": 0.0, "maximum": 64.0, "description": "Feather radius in pixels (default: 0)" },
+                    "refineEdges": { "type": "boolean", "description": "Run full-resolution guided filter edge refinement (default: true)" },
+                    "decontaminate": { "type": "boolean", "description": "Decontaminate foreground edge colors to reduce halo (default: true)" },
+                    "outputPath": { "type": "string", "description": "Optional path to write the output transparent RGBA PNG" },
+                    "maskOutputPath": { "type": "string", "description": "Optional path to write the separate grayscale mask PNG" }
+                }
+            }),
+            ToolScope::Global,
+        ));
+    }
+    tools
 }
 
 pub(crate) fn is_workspace_tool(name: &str) -> bool {
     matches!(
         name,
-        "get_state" | "list_documents" | "open_document" | "new_document" | "save_document"
+        "get_state"
+            | "list_documents"
+            | "open_document"
+            | "new_document"
+            | "save_document"
+            | "remove_background"
     )
 }
 
@@ -138,6 +167,11 @@ impl Api {
                 )
             }
             "get_state" => self.get_state(doc)?.to_text(),
+            "remove_background" => {
+                let req: crate::RemoveBackgroundRequest = serde_json::from_value(input.clone())?;
+                let res = self.remove_background(&req)?;
+                return Ok(serde_json::to_value(res)?);
+            }
             other => return Err(archa_tools::ToolError::Unknown(other.to_owned()).into()),
         };
         Ok(Value::String(text))

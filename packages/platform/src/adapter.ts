@@ -10,6 +10,10 @@ import type {
   Id,
   JobId,
   OpenedDocument,
+  PluginDownloadProgress,
+  PluginStatus,
+  RemoveBackgroundRequest,
+  RemoveBackgroundResult,
   UpdateStatus,
 } from '@archa/bindings';
 
@@ -125,6 +129,15 @@ export interface WindowApi {
   onResized(cb: () => void): Unsubscribe;
 }
 
+/** Official plugin registry, resumable installer, and sidecar invocations. */
+export interface PluginsApi {
+  list(baseUrl?: string): Promise<PluginStatus[]>;
+  install(pluginId: string, includeOptional: boolean, baseUrl?: string): Promise<PluginStatus>;
+  uninstall(pluginId: string): Promise<boolean>;
+  removeBackground(request: RemoveBackgroundRequest): Promise<RemoveBackgroundResult>;
+  onProgress(cb: (progress: PluginDownloadProgress) => void): Unsubscribe;
+}
+
 /** The only door from UI code to the system. Features import this, never `window.archa` or `@tauri-apps/*`. */
 export interface PlatformAdapter {
   readonly kind: PlatformKind;
@@ -133,6 +146,7 @@ export interface PlatformAdapter {
   documents: DocumentsApi;
   files: FilesApi;
   export: ExportApi;
+  plugins: PluginsApi;
   browser: BrowserApi;
   notifications: NotificationsApi;
   updater: UpdaterApi;
