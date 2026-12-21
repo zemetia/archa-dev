@@ -7,11 +7,20 @@ rust-version.workspace = true
 license-file.workspace = true
 publish = false
 
+[[bin]]
+name = "archa-mcp"
+path = "src/main.rs"
+
+[lib]
+name = "archa_mcp"
+path = "src/lib.rs"
+
 [lints]
 workspace = true
 
 [dependencies]
 archa-api = { workspace = true }
+clap = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
 thiserror = { workspace = true }

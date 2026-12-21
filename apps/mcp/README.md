@@ -9,6 +9,18 @@ the shared one); this crate has no browser, so `browser_*` tools are never liste
 
 **No `tauri` dependency allowed** (enforced by `scripts/check-boundaries.mjs` and `deny.toml`).
 
+## Standalone binary
+
+`archa-mcp` is a standalone binary (stdio). Point MCP clients at it; no desktop app or CLI needed:
+
+```bash
+archa-mcp                      # shared database (ARCHA_DATA_DIR overrides)
+archa-mcp --data-dir ./data
+```
+
+`archa mcp serve` is an alias for the same server. Document tools take a `document` argument; global tools
+(`browser_*`, when the host injects a browser) do not.
+
 ## Usage
 
 ```rust

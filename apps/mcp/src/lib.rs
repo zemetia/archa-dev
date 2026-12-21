@@ -4,4 +4,4 @@ mod error;
 mod server;
 
 pub use error::{McpError, Result};
-pub use server::McpServer;
+pub use server::{McpServer, serve_stdio};
