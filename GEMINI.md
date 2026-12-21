@@ -36,7 +36,7 @@ scripts/             check-boundaries.mjs, gen-bindings.mjs
 5. Types shared with Rust come from `packages/bindings`; do not edit `generated/`.
 6. Every ported module needs parity tests against Electron fixtures.
 7. Each crate has `Cargo.toml`, `README.md`, `src/lib.rs` (exports only), `src/error.rs` (one error type), `tests/`.
-8. Not-implemented code returns a `NotImplemented` error; no `todo!()`, no `unsafe`.
+8. Not-implemented code returns a `NotImplemented` error; no `todo!()`. No `unsafe` anywhere except `crates/tauri/archa-tauri-browser/src/native.rs` (ADR-0006), where every block has a `// SAFETY:` comment.
 9. A feature imports another feature only via its `index.ts`; only `features/*/api/**` import `@archa/platform` (Biome + `check-boundaries.mjs`).
 10. Crates stay **flat**; when a module passes ~300 lines, split it into a subdomain folder (`foo/mod.rs` + parts).
 11. One database for every front end: `Api::open_default()` (`ARCHA_DATA_DIR` / `--data-dir` override); `Api::in_memory()` only in tests.

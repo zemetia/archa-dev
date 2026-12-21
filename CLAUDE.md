@@ -33,7 +33,7 @@ scripts/             check-boundaries.mjs, gen-bindings.mjs
 6. **Every ported module needs parity tests** against fixtures captured from the Electron app before the TS code is deleted.
 7. Every crate: `Cargo.toml`, `README.md`, `src/lib.rs` (exports only), `src/error.rs` (one error type), `tests/`.
 8. A feature imports another feature only via its `index.ts`; only `features/*/api/**` import `@archa/platform`. (Biome + `check-boundaries.mjs`)
-9. Match behaviour first, improve later. No `unsafe` (forbidden by workspace lint).
+9. Match behaviour first, improve later. No `unsafe` (forbidden by workspace lint), with one exception: `crates/tauri/archa-tauri-browser/src/native.rs` (WebView2 COM calls, ADR-0006); each `unsafe` block there carries a `// SAFETY:` comment. Enforced by lint and `check-boundaries.mjs` (R11).
 10. Changing a rule or a layout needs an ADR in `docs/adr/`.
 11. Crates stay **flat**; when a module passes ~300 lines, split it into a subdomain folder (`foo/mod.rs` + parts).
 12. One database for every front end: open it with `Api::open_default()` (`ARCHA_DATA_DIR` / `--data-dir` override); `Api::in_memory()` is for tests.

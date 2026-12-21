@@ -1,6 +1,6 @@
 # ADR-0006: Browser control route (native WebView2 CDP) and one `unsafe` module
 
-- Status: proposed (the owner confirms; the spike on `feat/tauri-cdp-spike` already follows it)
+- Status: accepted (owner approved the `unsafe` exception on 2026-12-21)
 - Date: 2026-12-21
 - Deciders: owner (Zemetia)
 
@@ -32,7 +32,8 @@ risks passed, two of them with a workaround (airspace, hidden views).
 
 ## Consequences
 
-- Once accepted, rule 9 in CLAUDE.md reads "No `unsafe`, except `archa-tauri-browser/src/native.rs`" (not edited yet: it is the owner's rule). Changes to that file need review.
+- Rule 9 in CLAUDE.md, GEMINI.md and AGENTS.md reads: `unsafe` is allowed only in `crates/tauri/archa-tauri-browser/src/native.rs`, each block with a `// SAFETY:` comment; everywhere else it stays forbidden. Changes to that file need review.
+- Enforced twice: by lint (workspace `forbid`; `deny` in that one crate with `allow` only in `native.rs`) and by `scripts/check-boundaries.mjs` (rule R11: no `unsafe` or `unsafe_code` outside `native.rs`, every block there has `SAFETY:`, every other crate inherits the workspace lints).
 - Callers of the browser must not run on the UI thread: Tauri commands that use it are `#[tauri::command(async)]`.
 - CDP works on Windows only; other platforms report `Unsupported` until a route is chosen for them.
-- If the owner rejects the `unsafe` exception, the fallback is the remote-debugging-port route and its security cost.
+- Rejected alternative: the remote-debugging-port route (no `unsafe`, but any local process could control the browser).

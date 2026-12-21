@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Enforces the module boundaries from docs/blueprint/02-module-boundaries.md (R1-R3, R5, T1-T3, T5).
+// Enforces the module boundaries from docs/blueprint/02-module-boundaries.md (R1-R3, R5, R11, T1-T3, T5).
 // Rust half needs only cargo; the TypeScript half needs only node (`--ts-only` / `--rust-only` run one half).
 // Exits 1 and lists every violation.
 import { execFileSync } from 'node:child_process';
@@ -120,7 +120,55 @@ function checkRust() {
   }
   for (const name of byName.keys()) visit(name, []);
 
+  checkUnsafe(byName, dirOf);
   return byName.size;
+}
+
+// R11 (CLAUDE.md rule 9, ADR-0006): `unsafe` exists in exactly one file, and every block there explains itself.
+// The compiler enforces the same through lints; this also catches an `#[allow(unsafe_code)]` sneaked in elsewhere and
+// a crate that stopped inheriting the workspace lints.
+const UNSAFE_FILE = 'crates/tauri/archa-tauri-browser/src/native.rs';
+const UNSAFE_CRATE = 'archa-tauri-browser';
+
+function rustFiles(dir) {
+  const out = [];
+  for (const entry of readdirSync(resolve(root, dir), { withFileTypes: true })) {
+    const rel = `${dir}/${entry.name}`;
+    if (entry.isDirectory()) {
+      if (!['target', 'node_modules', 'gen'].includes(entry.name)) out.push(...rustFiles(rel));
+    } else if (entry.name.endsWith('.rs')) out.push(rel);
+  }
+  return out;
+}
+
+function checkUnsafe(byName, dirOf) {
+  const inheritsLints = /\[lints\]\s*\r?\n\s*workspace\s*=\s*true/;
+  const usesUnsafe = /\bunsafe\b|unsafe_code/;
+  const unsafeSite = /\bunsafe\s*(\{|fn\b|impl\b)/;
+  for (const p of byName.values()) {
+    const dir = dirOf(p);
+    const manifest = readFileSync(resolve(root, dir, 'Cargo.toml'), 'utf8');
+    if (p.name !== UNSAFE_CRATE && !inheritsLints.test(manifest)) {
+      errors.push(
+        `${p.name} must inherit the workspace lints ([lints] workspace = true; unsafe is forbidden there)`,
+      );
+    }
+    for (const file of rustFiles(dir)) {
+      const lines = readFileSync(resolve(root, file), 'utf8').split(/\r?\n/);
+      const code = lines.map((l) => l.replace(/\/\/.*$/, ''));
+      if (file !== UNSAFE_FILE) {
+        if (code.some((l) => usesUnsafe.test(l)))
+          errors.push(`${file}: unsafe is only allowed in ${UNSAFE_FILE} (ADR-0006)`);
+        continue;
+      }
+      code.forEach((l, i) => {
+        if (!unsafeSite.test(l)) return;
+        const before = lines.slice(Math.max(0, i - 3), i + 1).join('\n');
+        if (!/SAFETY:/.test(before))
+          errors.push(`${file}:${i + 1}: unsafe without a // SAFETY: comment (ADR-0006)`);
+      });
+    }
+  }
 }
 
 // ---------------------------------------------------------------------------------------------------------------
