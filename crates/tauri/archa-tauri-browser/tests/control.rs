@@ -44,12 +44,22 @@ fn screenshot_decodes_the_base64_payload() {
     assert_eq!(browser.screenshot(false).unwrap(), b"hi");
 }
 
+/// Answers `DOM.getDocument` and `DOM.getOuterHTML` like a real page would.
+struct Dom;
+
+impl CdpTransport for Dom {
+    fn send(&self, command: &CdpCommand) -> Result<Value, BrowserError> {
+        Ok(match command.method {
+            "DOM.getDocument" => json!({ "root": { "nodeId": 1 } }),
+            "DOM.getOuterHTML" => json!({ "outerHTML": "<html></html>" }),
+            _ => json!({}),
+        })
+    }
+}
+
 #[test]
 fn read_source_returns_the_html_string() {
-    let browser = CdpBrowser::new(Scripted::new(
-        json!({ "result": { "value": "<html></html>" } }),
-    ));
-    assert_eq!(browser.read_source().unwrap(), "<html></html>");
+    assert_eq!(CdpBrowser::new(Dom).read_source().unwrap(), "<html></html>");
 }
 
 #[test]
@@ -57,5 +67,5 @@ fn page_exceptions_become_tool_errors() {
     let browser = CdpBrowser::new(Scripted::new(
         json!({ "exceptionDetails": { "text": "boom" } }),
     ));
-    assert!(matches!(browser.read_source(), Err(ToolError::Browser(_))));
+    assert!(matches!(browser.eval("1"), Err(ToolError::Browser(_))));
 }

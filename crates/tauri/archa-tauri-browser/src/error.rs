@@ -6,6 +6,8 @@ pub enum BrowserError {
     Unsupported(&'static str),
     #[error("CDP call failed: {0}")]
     Cdp(String),
+    #[error("browser panel: {0}")]
+    Panel(String),
 }
 
 impl From<BrowserError> for archa_tools::ToolError {

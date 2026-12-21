@@ -1,8 +1,13 @@
 use std::sync::Arc;
 
 use archa_api::Api;
+use archa_tauri_browser::{BrowserPanel, TauriBrowser};
+use tauri::Wry;
 
-/// Managed state: the single `archa-api` instance every command uses.
+/// Managed state: the single `archa-api` instance every command uses, plus the in-app browser (a webview, so it lives
+/// in the shell, not in `archa-api`).
 pub struct AppState {
     pub api: Arc<Api>,
+    pub panel: BrowserPanel<Wry>,
+    pub browser: Arc<TauriBrowser<Wry>>,
 }

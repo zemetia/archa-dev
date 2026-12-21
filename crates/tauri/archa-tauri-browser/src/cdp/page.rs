@@ -9,3 +9,14 @@ pub fn navigate(url: &str) -> CdpCommand {
         params: json!({ "url": url }),
     }
 }
+
+#[must_use]
+pub fn enable() -> CdpCommand {
+    CdpCommand {
+        method: "Page.enable",
+        params: json!({}),
+    }
+}
+
+/// Fires once the page's `load` event has run.
+pub const LOAD_EVENT: &str = "Page.loadEventFired";

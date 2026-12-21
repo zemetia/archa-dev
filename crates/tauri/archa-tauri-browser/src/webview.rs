@@ -1,37 +1,107 @@
+use std::sync::{Arc, Mutex, PoisonError};
+use std::time::Duration;
+
 use archa_tools::{BrowserControl, Result as ToolResult, ToolError};
 use serde_json::Value;
 use tauri::{AppHandle, Manager, Runtime, Webview};
 
-use crate::BrowserError;
-use crate::Result;
 use crate::cdp::{CdpCommand, CdpTransport};
 use crate::control::CdpBrowser;
+use crate::{EventLog, Result};
+
+/// CDP events the transport records from the moment it is created.
+pub const WATCHED_EVENTS: &[&str] = &[
+    "Page.loadEventFired",
+    "Page.frameNavigated",
+    "Target.attachedToTarget",
+    "Target.detachedFromTarget",
+    "Runtime.consoleAPICalled",
+    "Runtime.exceptionThrown",
+];
+
+/// How long one CDP call may take by default.
+pub const DEFAULT_TIMEOUT: Duration = Duration::from_secs(20);
 
 /// CDP over a Tauri webview.
 ///
-/// Preferred route on Windows is WebView2's `CallDevToolsProtocolMethod` (no open port); that needs
-/// platform code via `Webview::with_webview` and is the subject of the spike. Until then every call
-/// reports `Unsupported`, which keeps the rest of the stack testable.
+/// Windows: WebView2's native `CallDevToolsProtocolMethod` (no open port, no extra process), see `native.rs`.
+/// Other platforms: every call reports `Unsupported`.
 pub struct WebviewCdp<R: Runtime> {
     webview: Webview<R>,
+    log: Arc<EventLog>,
+    timeout: Mutex<Duration>,
 }
 
 impl<R: Runtime> WebviewCdp<R> {
-    pub fn new(webview: Webview<R>) -> Self {
-        Self { webview }
+    /// Attaches to `webview` and starts recording [`WATCHED_EVENTS`].
+    pub fn attach(webview: Webview<R>) -> Result<Self> {
+        let log = Arc::new(EventLog::default());
+        #[cfg(windows)]
+        crate::native::subscribe(&webview, WATCHED_EVENTS, &log)?;
+        Ok(Self {
+            webview,
+            log,
+            timeout: Mutex::new(DEFAULT_TIMEOUT),
+        })
     }
 
     #[must_use]
     pub fn label(&self) -> &str {
         self.webview.label()
     }
+
+    #[must_use]
+    pub fn webview(&self) -> &Webview<R> {
+        &self.webview
+    }
+
+    /// Makes this webview behave as if the screen were `scale` times 100% (`None`: follow the real monitor).
+    /// Test aid for DPI handling.
+    pub fn force_scale(&self, scale: Option<f64>) -> Result<f64> {
+        #[cfg(windows)]
+        return crate::native::force_scale(&self.webview, scale);
+        #[cfg(not(windows))]
+        {
+            let _ = scale;
+            Err(crate::BrowserError::Unsupported("rasterization scale"))
+        }
+    }
+
+    /// Changes how long a call may take before it fails (a hidden webview may never answer a screenshot).
+    pub fn set_timeout(&self, timeout: Duration) {
+        *self.timeout.lock().unwrap_or_else(PoisonError::into_inner) = timeout;
+    }
+
+    fn call(&self, session: Option<&str>, command: &CdpCommand) -> Result<Value> {
+        #[cfg(windows)]
+        return crate::native::call(
+            &self.webview,
+            session,
+            command.method,
+            &command.params,
+            *self.timeout.lock().unwrap_or_else(PoisonError::into_inner),
+        );
+        #[cfg(not(windows))]
+        {
+            let _ = (session, command);
+            Err(crate::BrowserError::Unsupported(
+                "native CDP is implemented for WebView2 (Windows) only",
+            ))
+        }
+    }
 }
 
 impl<R: Runtime> CdpTransport for WebviewCdp<R> {
-    fn send(&self, _command: &CdpCommand) -> Result<Value> {
-        Err(BrowserError::Unsupported(
-            "WebView2 CallDevToolsProtocolMethod spike pending",
-        ))
+    fn send(&self, command: &CdpCommand) -> Result<Value> {
+        self.call(None, command)
+    }
+
+    fn send_to_session(&self, session_id: &str, command: &CdpCommand) -> Result<Value> {
+        self.call(Some(session_id), command)
+    }
+
+    fn events(&self) -> Option<Arc<EventLog>> {
+        Some(Arc::clone(&self.log))
     }
 }
 
@@ -39,47 +109,54 @@ impl<R: Runtime> CdpTransport for WebviewCdp<R> {
 /// it can be injected at startup, before that webview exists; until then calls fail with `BrowserUnavailable`.
 pub struct TauriBrowser<R: Runtime> {
     app: AppHandle<R>,
+    attached: Mutex<Option<Arc<CdpBrowser<WebviewCdp<R>>>>>,
 }
 
 impl<R: Runtime> TauriBrowser<R> {
-    /// Label of the window that hosts the in-app browser (a window of its own; the stage-1 spike may change this).
+    /// Label of the child webview that hosts the in-app browser (a second webview inside the main window).
     pub const WEBVIEW_LABEL: &'static str = "browser";
 
     pub fn new(app: AppHandle<R>) -> Self {
-        Self { app }
+        Self {
+            app,
+            attached: Mutex::new(None),
+        }
     }
 
-    fn with_view<T>(
-        &self,
-        f: impl FnOnce(&CdpBrowser<WebviewCdp<R>>) -> ToolResult<T>,
-    ) -> ToolResult<T> {
-        let view = self
+    /// The agent-facing browser over the live webview, attached once and reused (it owns the event log).
+    pub fn control(&self) -> ToolResult<Arc<CdpBrowser<WebviewCdp<R>>>> {
+        let mut attached = self.attached.lock().unwrap_or_else(PoisonError::into_inner);
+        if let Some(existing) = attached.as_ref() {
+            return Ok(Arc::clone(existing));
+        }
+        let webview = self
             .app
-            .get_webview_window(Self::WEBVIEW_LABEL)
-            .map(|window| Webview::clone(window.as_ref()))
+            .get_webview(Self::WEBVIEW_LABEL)
             .ok_or(ToolError::BrowserUnavailable)?;
-        f(&CdpBrowser::new(WebviewCdp::new(view)))
+        let control = Arc::new(CdpBrowser::new(WebviewCdp::attach(webview)?));
+        *attached = Some(Arc::clone(&control));
+        Ok(control)
     }
 }
 
 impl<R: Runtime> BrowserControl for TauriBrowser<R> {
     fn navigate(&self, url: &str) -> ToolResult<()> {
-        self.with_view(|b| b.navigate(url))
+        self.control()?.navigate(url)
     }
 
     fn click(&self, selector: &str) -> ToolResult<()> {
-        self.with_view(|b| b.click(selector))
+        self.control()?.click(selector)
     }
 
     fn type_text(&self, selector: &str, text: &str) -> ToolResult<()> {
-        self.with_view(|b| b.type_text(selector, text))
+        self.control()?.type_text(selector, text)
     }
 
     fn screenshot(&self, full_page: bool) -> ToolResult<Vec<u8>> {
-        self.with_view(|b| b.screenshot(full_page))
+        self.control()?.screenshot(full_page)
     }
 
     fn read_source(&self) -> ToolResult<String> {
-        self.with_view(BrowserControl::read_source)
+        self.control()?.read_source()
     }
 }

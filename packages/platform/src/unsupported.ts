@@ -35,6 +35,8 @@ export function unsupportedAdapter(kind: PlatformKind): PlatformAdapter {
     },
     browser: {
       setBounds: no('browser.setBounds'),
+      navigate: fail('browser.navigate'),
+      snapshot: fail('browser.snapshot'),
       getState: fail('browser.getState'),
       ui: fail('browser.ui'),
       onState: quiet(),

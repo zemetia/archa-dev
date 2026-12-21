@@ -163,6 +163,7 @@ version = "2.0.0"
 dependencies = [
  "archa-api",
  "archa-tauri-browser",
+ "base64 0.22.1",
  "serde",
  "serde_json",
  "tauri",
@@ -237,6 +238,8 @@ dependencies = [
  "serde_json",
  "tauri",
  "thiserror 2.0.21",
+ "webview2-com",
+ "windows-core 0.61.2",
 ]
 
 [[package]]

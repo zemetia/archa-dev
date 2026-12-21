@@ -6,10 +6,17 @@
 pub mod cdp;
 mod control;
 mod error;
+mod events;
+#[cfg(windows)]
+mod native;
+mod panel;
 mod profile;
+pub mod spike;
 mod webview;
 
 pub use control::CdpBrowser;
 pub use error::{BrowserError, Result};
+pub use events::{CdpEvent, EventLog};
+pub use panel::{BrowserPanel, PanelBounds};
 pub use profile::BrowserProfile;
-pub use webview::{TauriBrowser, WebviewCdp};
+pub use webview::{TauriBrowser, WATCHED_EVENTS, WebviewCdp};
