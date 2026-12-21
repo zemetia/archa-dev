@@ -24,7 +24,7 @@ fn override_wins_on_every_os() {
 #[test]
 fn per_os_defaults() {
     let win = data_dir_for(Os::Windows, env(&[("APPDATA", "appdata")])).unwrap();
-    assert_eq!(win, PathBuf::from("appdata").join("ArchaDev"));
+    assert_eq!(win, PathBuf::from("appdata").join("ArchaDev").join("v2"));
     let mac = data_dir_for(Os::MacOs, env(&[("HOME", "home")])).unwrap();
     assert_eq!(
         mac,
@@ -32,9 +32,14 @@ fn per_os_defaults() {
             .join("Library")
             .join("Application Support")
             .join("ArchaDev")
+            .join("v2")
     );
-    let xdg = data_dir_for(Os::Other, env(&[("XDG_DATA_HOME", "xdg"), ("HOME", "home")])).unwrap();
-    assert_eq!(xdg, PathBuf::from("xdg").join("ArchaDev"));
+    let xdg = data_dir_for(
+        Os::Other,
+        env(&[("XDG_DATA_HOME", "xdg"), ("HOME", "home")]),
+    )
+    .unwrap();
+    assert_eq!(xdg, PathBuf::from("xdg").join("ArchaDev").join("v2"));
     let home = data_dir_for(Os::Other, env(&[("HOME", "home")])).unwrap();
     assert_eq!(
         home,
@@ -42,6 +47,7 @@ fn per_os_defaults() {
             .join(".local")
             .join("share")
             .join("ArchaDev")
+            .join("v2")
     );
 }
 

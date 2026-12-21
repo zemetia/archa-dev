@@ -9,6 +9,9 @@ use crate::{Result, StorageError};
 pub const DATA_DIR_ENV: &str = "ARCHA_DATA_DIR";
 /// Folder name under the per-OS application data directory.
 pub const DATA_DIR_NAME: &str = "ArchaDev";
+/// Sub-folder for this generation of the app. Electron (v1) keeps its `userData` in `ArchaDev` itself, so v2 never mixes
+/// with it: the full default is `%APPDATA%\ArchaDev\v2`.
+pub const DATA_DIR_GENERATION: &str = "v2";
 /// SQLite file inside the data directory.
 pub const DB_FILE: &str = "archa.db";
 
@@ -33,8 +36,8 @@ impl Os {
     }
 }
 
-/// The one data directory every front end uses: `$ARCHA_DATA_DIR`, else `%APPDATA%\ArchaDev` (Windows),
-/// `~/Library/Application Support/ArchaDev` (macOS) or `$XDG_DATA_HOME/ArchaDev` / `~/.local/share/ArchaDev`.
+/// The one data directory every front end uses: `$ARCHA_DATA_DIR`, else `%APPDATA%\ArchaDev\v2` (Windows),
+/// `~/Library/Application Support/ArchaDev/v2` (macOS) or `$XDG_DATA_HOME/ArchaDev/v2` / `~/.local/share/ArchaDev/v2`.
 pub fn default_data_dir() -> Result<PathBuf> {
     data_dir_for(Os::current(), |name| std::env::var_os(name))
 }
@@ -59,7 +62,7 @@ pub fn data_dir_for(os: Os, var: impl Fn(&str) -> Option<OsString>) -> Result<Pa
                 .join("share"),
         },
     };
-    Ok(base.join(DATA_DIR_NAME))
+    Ok(base.join(DATA_DIR_NAME).join(DATA_DIR_GENERATION))
 }
 
 /// Database file inside `dir`.

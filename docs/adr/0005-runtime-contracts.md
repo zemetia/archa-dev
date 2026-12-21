@@ -10,7 +10,7 @@ recorded here (rule 10 in CLAUDE.md).
 ## Decisions
 
 1. **One database for every front end.** `archa-storage::data_dir` resolves the data directory: `$ARCHA_DATA_DIR`, else the
-   per-OS app data folder + `ArchaDev` (`%APPDATA%\ArchaDev` on Windows). Desktop, CLI (`--data-dir` overrides) and MCP all call
+   per-OS app data folder + `ArchaDev` (`%APPDATA%\ArchaDev\v2` on Windows). Desktop, CLI (`--data-dir` overrides) and MCP all call
    `Api::open_default()`. The file is SQLite in WAL mode with a 5 s busy timeout; migrations run under an exclusive file
    lock (`archa-database::lock`, `std::fs::File::lock`, so `rust-version` is 1.89). `Api::in_memory()` stays for tests only.
 2. **Rust writes exported files; no big byte arrays over IPC.** The UI asks `platform.files.saveDialog`, sends
