@@ -20,22 +20,22 @@ unverified by a build. Treat the first real `cargo build --workspace` and `pnpm 
 
 ## Findings and fixes
 
-| #   | Finding                                                                                                              | Fix                                                                                                     |
-| --- | -------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------- |
-| 1   | No license; `license = "UNLICENSED"` in Cargo, nothing in package.json (public repo, so all rights reserved by default) | `LICENSE` (proprietary notice), `license-file` in `[workspace.package]` and every crate, `UNLICENSED` + `private` in all 7 package.json |
-| 2   | `deny.toml` had an `UNLICENSED` exception keyed on `archa-*`, which cargo-deny would not match for `license-file`      | Removed; `[licenses.private] ignore = true` already skips our unpublished crates (all `publish = false`) |
-| 3   | `archa-export/src/lib.rs` held logic (`ExportFormat`, `export`), against "lib.rs exports only"                       | Split into `format.rs`, `pipeline.rs`, `progress.rs`; `lib.rs` only declares and re-exports            |
-| 4   | `archa-core/src/lib.rs` held a constant                                                                              | `constants.rs`                                                                                          |
-| 5   | `archa-ai` used `#[path = "loop.rs"]` because `loop` is a keyword                                                    | Renamed to `agent_loop.rs`, workaround removed                                                          |
-| 6   | `archa-storage/bindings/README.md`: an empty folder whose README says it is unused                                    | Deleted                                                                                                 |
-| 7   | `tempfile = "3"` repeated in two crates                                                                              | One entry in `[workspace.dependencies]`                                                                 |
-| 8   | `check-boundaries.mjs` enforced only tauri-free + front-end edges; domain DAG (R5) was "code review"                 | `ALLOWED` table for all 13 workspace crates + cycle check; an unknown crate fails the script            |
-| 9   | Export flow stopped at the command: no progress, hook unused, no toast; `create_document` did not emit the documented `document:changed` | Progress type + pipeline in `archa-export`, `Api::export_document_with_progress`, `export:progress` / `document:changed` events, adapter `onProgress` / `onChanged`, export feature runs and shows a `Toast` |
-| 10  | Tauri `invoke` rejects with `{ code, message }`, but hooks did `e instanceof Error ? e.message : String(e)` and would print `[object Object]` | `PlatformError` in `@archa/platform`; the Tauri adapter converts the host error                         |
-| 11  | A feature that needs another feature's data had no sanctioned path                                                   | `canvas/index.ts` exports `useSelectedDocumentId`; export imports it from `'../../canvas'` (rule T2)    |
-| 12  | `text-red-600` raw colour in `CanvasPanel` (violates "tokens only")                                                  | `danger` / `success` tokens in `@archa/config/tailwind.css`                                             |
-| 13  | Unsupported adapter threw synchronously on event subscription, which would crash a hook in a browser tab or Electron | Subscriptions on `unsupported` return a no-op unsubscribe; actions still reject loudly                  |
-| 14  | Docs: 01 diagram placed `archa-mcp` under `archa-api` (it is above it); `archa-api` README claimed "every domain crate"; "phase 6" referenced but phases end at 5 | Corrected; new [08-flows.md](08-flows.md)                                                               |
+| #   | Finding                                                                                                                                                           | Fix                                                                                                                                                                                                          |
+| --- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| 1   | No license; `license = "UNLICENSED"` in Cargo, nothing in package.json (public repo, so all rights reserved by default)                                           | `LICENSE` (proprietary notice), `license-file` in `[workspace.package]` and every crate, `UNLICENSED` + `private` in all 7 package.json                                                                      |
+| 2   | `deny.toml` had an `UNLICENSED` exception keyed on `archa-*`, which cargo-deny would not match for `license-file`                                                 | Removed; `[licenses.private] ignore = true` already skips our unpublished crates (all `publish = false`)                                                                                                     |
+| 3   | `archa-export/src/lib.rs` held logic (`ExportFormat`, `export`), against "lib.rs exports only"                                                                    | Split into `format.rs`, `pipeline.rs`, `progress.rs`; `lib.rs` only declares and re-exports                                                                                                                  |
+| 4   | `archa-core/src/lib.rs` held a constant                                                                                                                           | `constants.rs`                                                                                                                                                                                               |
+| 5   | `archa-ai` used `#[path = "loop.rs"]` because `loop` is a keyword                                                                                                 | Renamed to `agent_loop.rs`, workaround removed                                                                                                                                                               |
+| 6   | `archa-storage/bindings/README.md`: an empty folder whose README says it is unused                                                                                | Deleted                                                                                                                                                                                                      |
+| 7   | `tempfile = "3"` repeated in two crates                                                                                                                           | One entry in `[workspace.dependencies]`                                                                                                                                                                      |
+| 8   | `check-boundaries.mjs` enforced only tauri-free + front-end edges; domain DAG (R5) was "code review"                                                              | `ALLOWED` table for all 13 workspace crates + cycle check; an unknown crate fails the script                                                                                                                 |
+| 9   | Export flow stopped at the command: no progress, hook unused, no toast; `create_document` did not emit the documented `document:changed`                          | Progress type + pipeline in `archa-export`, `Api::export_document_with_progress`, `export:progress` / `document:changed` events, adapter `onProgress` / `onChanged`, export feature runs and shows a `Toast` |
+| 10  | Tauri `invoke` rejects with `{ code, message }`, but hooks did `e instanceof Error ? e.message : String(e)` and would print `[object Object]`                     | `PlatformError` in `@archa/platform`; the Tauri adapter converts the host error                                                                                                                              |
+| 11  | A feature that needs another feature's data had no sanctioned path                                                                                                | `canvas/index.ts` exports `useSelectedDocumentId`; export imports it from `'../../canvas'` (rule T2)                                                                                                         |
+| 12  | `text-red-600` raw colour in `CanvasPanel` (violates "tokens only")                                                                                               | `danger` / `success` tokens in `@archa/config/tailwind.css`                                                                                                                                                  |
+| 13  | Unsupported adapter threw synchronously on event subscription, which would crash a hook in a browser tab or Electron                                              | Subscriptions on `unsupported` return a no-op unsubscribe; actions still reject loudly                                                                                                                       |
+| 14  | Docs: 01 diagram placed `archa-mcp` under `archa-api` (it is above it); `archa-api` README claimed "every domain crate"; "phase 6" referenced but phases end at 5 | Corrected; new [08-flows.md](08-flows.md)                                                                                                                                                                    |
 
 Checked and fine: folder layout matches ADR-0002; shell has `main/lib/state/setup/events/windows/updater` + `commands/`;
 no `src-tauri` except explanations; every crate has README, error type and `tests/`; no domain crate depends on tauri;
@@ -123,20 +123,20 @@ Features inside `ui`: `app/router` imports each feature's `index.ts`; the only f
 All twelve open points were decided and applied. Reasons live in [ADR-0004](../adr/0004-mcp-as-an-app.md) and
 [ADR-0005](../adr/0005-runtime-contracts.md); the traced flows are in [08-flows.md](08-flows.md).
 
-| #   | Point                                  | Decision                                                                                                  | Status                                                    |
-| --- | -------------------------------------- | --------------------------------------------------------------------------------------------------------- | --------------------------------------------------------- |
-| 1   | `archa-mcp` location                   | Move to `apps/mcp` (front end)                                                                            | done; ADR-0004                                            |
-| 2   | `archa-core` depends on `ts-rs`        | Optional `ts` feature, off by default                                                                     | done for core; `models`/`export`/`api` still use ts-rs unconditionally, see "left" |
-| 3   | Hand-written bindings                  | Keep, flag them, CI drift check stays                                                                     | done; list below                                          |
-| 4   | Export transport                       | Rust writes the file; UI passes the path from `saveDialog`; result is path + size                         | done                                                      |
-| 5   | Export job id / cancel                 | `JobId`, `CancelToken`, `cancel_export`, `job_id` on progress, bottom-right toast per job, OS notification | done                                                      |
-| 6   | Shared data dir                        | `archa-storage::data_dir`, one DB for desktop/CLI/MCP, WAL + busy timeout, migration file lock            | done                                                      |
-| 7   | Browser and updater                    | Updater stays in the shell; `BrowserControl` trait in `archa-tools`, implemented by `archa-tauri-browser`, injected by the shell | done; transport still `Unsupported` (spike) |
-| 8   | TS boundary rules                      | Biome `noRestrictedImports` + TS half of `check-boundaries.mjs`                                           | done; the node check was run, Biome config was not        |
-| 9   | cargo-deny licenses                    | `licenses` in CI with the owner's allow list                                                              | done; first CI run may list a missing transitive license  |
-| 10  | Flat crates                            | Keep flat; split at ~300 lines                                                                            | done (rule R8, CLAUDE/GEMINI/AGENTS)                      |
-| 11  | Capabilities                           | One file per webview, exact commands, no `core:default`                                                   | done (`main.json`, `browser.json`, `build.rs` manifest)   |
-| 12  | Slides                                 | Wired to `useSelectedDocumentId`, loads through `documents.get`                                           | done                                                      |
+| #   | Point                           | Decision                                                                                                                         | Status                                                                             |
+| --- | ------------------------------- | -------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------- |
+| 1   | `archa-mcp` location            | Move to `apps/mcp` (front end)                                                                                                   | done; ADR-0004                                                                     |
+| 2   | `archa-core` depends on `ts-rs` | Optional `ts` feature, off by default                                                                                            | done for core; `models`/`export`/`api` still use ts-rs unconditionally, see "left" |
+| 3   | Hand-written bindings           | Keep, flag them, CI drift check stays                                                                                            | done; list below                                                                   |
+| 4   | Export transport                | Rust writes the file; UI passes the path from `saveDialog`; result is path + size                                                | done                                                                               |
+| 5   | Export job id / cancel          | `JobId`, `CancelToken`, `cancel_export`, `job_id` on progress, bottom-right toast per job, OS notification                       | done                                                                               |
+| 6   | Shared data dir                 | `archa-storage::data_dir`, one DB for desktop/CLI/MCP, WAL + busy timeout, migration file lock                                   | done                                                                               |
+| 7   | Browser and updater             | Updater stays in the shell; `BrowserControl` trait in `archa-tools`, implemented by `archa-tauri-browser`, injected by the shell | done; transport still `Unsupported` (spike)                                        |
+| 8   | TS boundary rules               | Biome `noRestrictedImports` + TS half of `check-boundaries.mjs`                                                                  | done; the node check was run, Biome config was not                                 |
+| 9   | cargo-deny licenses             | `licenses` in CI with the owner's allow list                                                                                     | done; first CI run may list a missing transitive license                           |
+| 10  | Flat crates                     | Keep flat; split at ~300 lines                                                                                                   | done (rule R8, CLAUDE/GEMINI/AGENTS)                                               |
+| 11  | Capabilities                    | One file per webview, exact commands, no `core:default`                                                                          | done (`main.json`, `browser.json`, `build.rs` manifest)                            |
+| 12  | Slides                          | Wired to `useSelectedDocumentId`, loads through `documents.get`                                                                  | done                                                                               |
 
 ## To regenerate with `pnpm bindings` on the first allowed build
 
@@ -160,17 +160,19 @@ The whole scaffold, including everything below, has never been built. Highest-ri
 - Behaviour: the OS notification appears even when the window is focused; Tauri-side `data_dir` is the shared folder,
   not Tauri's `app_data_dir` (identifier `dev.archa.desktop.beta`), so the webview's own cache stays elsewhere.
 
-## Left for the owner
+## Owner decisions (stage 0)
 
-1. **Electron `userData` folder is also `%APPDATA%\ArchaDev`.** Our files (`archa.db`, `archa.lock`) do not clash with
-   Electron's, but phase 3 says "separate data dir" for the beta. Say if you want `ArchaDev\v2` or `ArchaDev Beta`
-   (one constant, `DATA_DIR_NAME`).
-2. **Make `archa-models`, `archa-export`, `archa-api` ts-rs-optional too** (`ts` feature chain), so CLI/napi builds drop
-   ts-rs entirely; today only `archa-core` is optional and the three crates above force it on.
-3. **`tauri.conf.json` has `"csp": null`.** Least privilege suggests a real CSP once the UI is stable; needs a dev run to tune.
-4. **Notification policy**: always, or only when the window is not focused / the job ran longer than N seconds?
-5. **Finished export toasts** stay until dismissed; add an auto-dismiss timeout if you prefer.
-6. **Standalone `archa-mcp` binary** in `apps/mcp` (today it is a library hosted by `archa mcp serve`).
-7. **MCP tools are all document-bound** (`document` argument is required by `archa-mcp`); browser tools will need a path
-   around that if they are ever exposed over MCP.
-8. **Export progress granularity**: only `load` and `finish` are emitted today; `images`/`page` come with the real renderers.
+All eight open points were decided and are done, except the two that are deliberately deferred:
+
+1. **Data dir**: `%APPDATA%\ArchaDev\v2` (one constant each: `DATA_DIR_NAME`, `DATA_DIR_GENERATION`). Done.
+2. **ts-rs optional** in `archa-models`, `archa-export`, `archa-api` via a `ts` feature chain; `pnpm bindings` enables it. Done.
+3. **CSP stays `null` for now.** Deferred to **stage 3** (once the UI is stable): write a real CSP, tune it in a dev run,
+   then switch `tauri.conf.json` `app.security.csp`. Tracked here because JSON has no comments.
+4. **Notification policy**: OS notification only when the main window is not focused or the export took 10 s or more
+   (`notifications::should_notify`, unit-tested). Done.
+5. **Finished export toasts** auto-dismiss after 8 s (done and cancelled); failed ones stay until dismissed. Done.
+6. **Standalone `archa-mcp` binary** in `apps/mcp` (`--data-dir`, `ARCHA_DATA_DIR`); `archa mcp serve` stays as an alias. Done.
+7. **MCP/agent tools can be global**: `ToolScope::{Document, Global}`; `document` is required only by document tools
+   (the registry adds it to their schema), `browser_*` are global. Done.
+8. **Export progress granularity** stays at `load` and `finish`. Real `images`/`page` phases arrive with the real
+   renderers in **stage 4**. Deferred.
