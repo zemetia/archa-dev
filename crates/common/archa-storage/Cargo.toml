@@ -15,8 +15,10 @@ archa-core = { workspace = true }
 archa-models = { workspace = true }
 archa-database = { workspace = true }
 rusqlite = { workspace = true }
+serde = { workspace = true }
 serde_json = { workspace = true }
 thiserror = { workspace = true }
+zip = { workspace = true }
 
 [dev-dependencies]
 tempfile = { workspace = true }

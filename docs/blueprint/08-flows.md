@@ -59,11 +59,17 @@ saving the document after each tool call; steps arrive as events carrying a `Job
 
 ## 4. MCP tool call (external agent)
 
-External agent → `archa mcp serve` (`apps/cli/src/commands/mcp.rs`, opens `Api::open_default()`: the same database as the
-desktop app) → `archa-mcp` (`apps/mcp`) `McpServer::serve` → `handle` (`tools/call`) → `Api::call_tool(document, name, args)` →
-`archa-tools` `ToolRegistry::call` (e.g. `list_frames`) → `archa-storage` saves the document. `tools/list` is
-`Api::list_tools`. The in-app agent uses the same `Api::call_tool`. The CLI and MCP have no browser (`NoBrowser`), so
-`browser_*` tools are not listed there.
+External agent → `archa-mcp` / `archa mcp serve` (`apps/mcp`, `McpServer::in_data_dir`) checks `<data_dir>/runtime/desktop.json`
+and the per-user named pipe (`archa_api::ipc::IpcClient`, [ADR-0007](../adr/0007-desktop-ipc-and-mcp-proxy.md)):
+
+- **Desktop running (pipe proxy):** `tools/list` and `tools/call` forward over the local pipe to `IpcServer` inside
+  `apps/desktop`, reaching the desktop's live `Api` (active workspace, unsaved `.archa` sessions, and the injected
+  `TauriBrowser` `browser_*` global tools).
+- **Desktop closed (headless fallback):** falls back to an in-process `Api::open_in_dir` on the shared `archa.db`.
+  `Api` has `NoBrowser` here, so `browser_*` tools are not listed.
+
+In both modes `tools/list` returns `Api::list_tools()` (`list_documents`, `open_document`, `new_document`,
+`save_document`, `get_state`, `list_frames`, plus `browser_*` over the pipe) and `tools/call` runs `Api::call_tool(doc, name, args)`.
 
 ## 5. CLI export
 

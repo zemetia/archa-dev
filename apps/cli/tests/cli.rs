@@ -25,7 +25,7 @@ fn doc_validate_and_inspect_work_on_a_file() {
         .arg(&file)
         .output()
         .unwrap();
-    assert!(String::from_utf8_lossy(&out.stdout).contains("\"title\": \"Deck\""));
+    assert!(String::from_utf8_lossy(&out.stdout).contains("\"name\": \"Deck\""));
 }
 
 #[test]

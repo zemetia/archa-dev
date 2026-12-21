@@ -6,10 +6,13 @@ fn documents_round_trip() {
     let storage = Storage::in_memory().unwrap();
     let doc = Document::new("Deck");
     storage.documents().save(&doc).unwrap();
-    assert_eq!(storage.documents().get(&doc.id).unwrap(), Some(doc.clone()));
-    assert_eq!(storage.documents().list().unwrap()[0].title, "Deck");
-    assert!(storage.documents().delete(&doc.id).unwrap());
-    assert!(storage.documents().get(&doc.id).unwrap().is_none());
+    assert_eq!(
+        storage.documents().get(doc.id()).unwrap(),
+        Some(doc.clone())
+    );
+    assert_eq!(storage.documents().list().unwrap()[0].name, "Deck");
+    assert!(storage.documents().delete(doc.id()).unwrap());
+    assert!(storage.documents().get(doc.id()).unwrap().is_none());
 }
 
 #[test]
@@ -17,11 +20,11 @@ fn save_twice_updates_in_place() {
     let storage = Storage::in_memory().unwrap();
     let mut doc = Document::new("One");
     storage.documents().save(&doc).unwrap();
-    doc.title = "Two".into();
+    doc.meta.name = "Two".into();
     storage.documents().save(&doc).unwrap();
     let list = storage.documents().list().unwrap();
     assert_eq!(list.len(), 1);
-    assert_eq!(list[0].title, "Two");
+    assert_eq!(list[0].name, "Two");
 }
 
 #[test]
@@ -50,7 +53,7 @@ fn file_database_persists_across_opens() {
         Storage::open(&path)
             .unwrap()
             .documents()
-            .get(&doc.id)
+            .get(doc.id())
             .unwrap()
             .is_some()
     );

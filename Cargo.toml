@@ -33,6 +33,10 @@ r2d2 = "0.8"
 r2d2_sqlite = "0.38"
 clap = { version = "4", features = ["derive"] }
 base64 = "0.22"
+zip = { version = "9", default-features = false, features = ["deflate-flate2-zlib-rs"] }
+sha2 = "0.10"
+tokio = { version = "1", features = ["net", "io-util", "macros", "rt", "sync", "time"] }
+windows-acl = "0.3"
 tracing = "0.1"
 tracing-subscriber = "0.3"
 tauri = "2"

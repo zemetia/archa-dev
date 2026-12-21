@@ -9,10 +9,10 @@ fn create_list_get_delete() {
     let api = Api::in_memory().unwrap();
     let doc = api.create_document("Deck").unwrap();
     assert_eq!(api.list_documents().unwrap().len(), 1);
-    assert_eq!(api.get_document(&doc.id).unwrap().title, "Deck");
-    assert!(api.delete_document(&doc.id).unwrap());
+    assert_eq!(api.get_document(doc.id()).unwrap().name(), "Deck");
+    assert!(api.delete_document(doc.id()).unwrap());
     assert!(matches!(
-        api.get_document(&doc.id),
+        api.get_document(doc.id()),
         Err(ApiError::NotFound(_))
     ));
 }
@@ -34,7 +34,7 @@ fn tools_run_against_stored_documents() {
     let api = Api::in_memory().unwrap();
     let doc = api.create_document("Deck").unwrap();
     let out = api
-        .call_tool(Some(&doc.id), "list_frames", json!({}))
+        .call_tool(Some(doc.id().as_str()), "list_frames", json!({}))
         .unwrap();
     assert_eq!(out["frames"].as_array().unwrap().len(), 0);
     let tools = api.list_tools();
@@ -47,7 +47,7 @@ fn tools_run_against_stored_documents() {
 
 fn request(doc: &archa_api::Document, path: &std::path::Path, job: &str) -> ExportDocumentRequest {
     ExportDocumentRequest {
-        id: doc.id.clone(),
+        id: doc.id().clone(),
         format: ExportFormat::Pdf,
         quality: QualityPreset::Draft,
         path: path.display().to_string(),
@@ -155,9 +155,9 @@ fn injecting_a_browser_enables_the_browser_tools() {
 #[test]
 fn document_tools_need_a_document_and_global_tools_do_not() {
     let api = Api::in_memory().unwrap().with_browser(Arc::new(Missing));
-    // a document-scoped tool without a document
+    // a document-scoped tool without a document (and no active document)
     let err = api.call_tool(None, "list_frames", json!({})).unwrap_err();
-    assert!(matches!(err, ApiError::Tool(ToolError::NeedsDocument)));
+    assert_eq!(err.code(), "not_found");
     // a global tool needs no document; this host's browser says it is unavailable
     let err = api
         .call_tool(

@@ -1,11 +1,30 @@
-use std::sync::Arc;
+use std::io::{BufRead, BufReader, Write};
+use std::path::{Path, PathBuf};
+use std::process::{Child, ChildStdin, ChildStdout, Command, Stdio};
+use std::sync::{Arc, Mutex};
 
-use archa_api::Api;
+use archa_api::ipc::IpcServer;
+use archa_api::{Api, BrowserControl, ToolResult};
 use archa_mcp::McpServer;
 use serde_json::{Value, json};
 
 fn server() -> McpServer {
     McpServer::new(Arc::new(Api::in_memory().unwrap()))
+}
+
+fn fixture_path(name: &str) -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR"))
+        .parent()
+        .unwrap()
+        .parent()
+        .unwrap()
+        .join("crates")
+        .join("common")
+        .join("archa-storage")
+        .join("tests")
+        .join("fixtures")
+        .join("legacy")
+        .join(name)
 }
 
 #[test]
@@ -14,7 +33,19 @@ fn lists_tools() {
         .handle(&json!({"jsonrpc":"2.0","id":1,"method":"tools/list"}))
         .unwrap();
     let tools = r["result"]["tools"].as_array().unwrap();
-    assert!(tools.iter().any(|t| t["name"] == "list_frames"));
+    for name in [
+        "list_documents",
+        "open_document",
+        "new_document",
+        "save_document",
+        "get_state",
+        "list_frames",
+    ] {
+        assert!(
+            tools.iter().any(|t| t["name"] == name),
+            "missing tool {name}"
+        );
+    }
 }
 
 #[test]
@@ -66,7 +97,7 @@ fn document_tool_without_document_is_a_tool_error() {
         r["content"][0]["text"]
             .as_str()
             .unwrap()
-            .contains("document")
+            .contains("active document")
     );
 }
 
@@ -78,7 +109,246 @@ fn document_tool_with_document_works() {
     let r = call(
         &server,
         "list_frames",
-        &json!({ "document": doc.id.to_string() }),
+        &json!({ "doc": doc.id().to_string() }),
     );
     assert_eq!(r["isError"], false);
+}
+
+struct McpProcess {
+    child: Child,
+    stdin: ChildStdin,
+    stdout: BufReader<ChildStdout>,
+    next_id: u64,
+}
+
+impl McpProcess {
+    fn spawn(data_dir: &Path) -> Self {
+        let mut child = Command::new(env!("CARGO_BIN_EXE_archa-mcp"))
+            .arg("--data-dir")
+            .arg(data_dir)
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .spawn()
+            .unwrap();
+        let stdin = child.stdin.take().unwrap();
+        let stdout = BufReader::new(child.stdout.take().unwrap());
+        Self {
+            child,
+            stdin,
+            stdout,
+            next_id: 1,
+        }
+    }
+
+    fn rpc(&mut self, method: &str, params: &Value) -> Value {
+        let id = self.next_id;
+        self.next_id += 1;
+        let req = json!({
+            "jsonrpc": "2.0",
+            "id": id,
+            "method": method,
+            "params": params,
+        });
+        writeln!(self.stdin, "{req}").unwrap();
+        self.stdin.flush().unwrap();
+        let mut line = String::new();
+        self.stdout.read_line(&mut line).unwrap();
+        let reply: Value = serde_json::from_str(&line).unwrap();
+        assert_eq!(reply["id"], id);
+        reply
+    }
+
+    fn call_tool(&mut self, name: &str, arguments: &Value) -> Value {
+        let reply = self.rpc(
+            "tools/call",
+            &json!({ "name": name, "arguments": arguments }),
+        );
+        reply["result"].clone()
+    }
+}
+
+impl Drop for McpProcess {
+    fn drop(&mut self) {
+        let _ = self.child.kill();
+        let _ = self.child.wait();
+    }
+}
+
+#[test]
+fn stdio_headless_exercises_all_stage2_tools_and_keeps_archa_readonly() {
+    let data_dir = tempfile::tempdir().unwrap();
+    let archa_path = fixture_path("all-nodes.archa");
+    let before_bytes = std::fs::read(&archa_path).unwrap();
+
+    let mut proc = McpProcess::spawn(data_dir.path());
+    let init = proc.rpc("initialize", &json!({}));
+    assert_eq!(init["result"]["serverInfo"]["name"], "archadev");
+
+    let list = proc.rpc("tools/list", &json!({}));
+    let tools = list["result"]["tools"].as_array().unwrap();
+    for expected in [
+        "list_documents",
+        "open_document",
+        "new_document",
+        "save_document",
+        "get_state",
+        "list_frames",
+    ] {
+        assert!(
+            tools.iter().any(|t| t["name"] == expected),
+            "missing {expected}"
+        );
+    }
+    assert!(
+        tools.iter().all(|t| !t["name"]
+            .as_str()
+            .unwrap_or_default()
+            .starts_with("browser_")),
+        "headless mode must not expose browser tools"
+    );
+
+    let created = proc.call_tool("new_document", &json!({ "name": "Headless Deck" }));
+    assert_eq!(created["isError"], false);
+    assert!(
+        created["content"][0]["text"]
+            .as_str()
+            .unwrap()
+            .contains("Headless Deck")
+    );
+
+    let docs = proc.call_tool("list_documents", &json!({}));
+    assert_eq!(docs["isError"], false);
+    assert!(
+        docs["content"][0]["text"]
+            .as_str()
+            .unwrap()
+            .contains("Headless Deck")
+    );
+
+    let opened = proc.call_tool(
+        "open_document",
+        &json!({ "path": archa_path.display().to_string() }),
+    );
+    assert_eq!(opened["isError"], false);
+    assert!(
+        opened["content"][0]["text"]
+            .as_str()
+            .unwrap()
+            .contains("doc0all001")
+    );
+
+    let state = proc.call_tool("get_state", &json!({}));
+    assert_eq!(state["isError"], false);
+    let state_text = state["content"][0]["text"].as_str().unwrap();
+    assert!(state_text.contains("Acme Coffee Co."));
+    assert!(state_text.contains("read-only original"));
+
+    let frames = proc.call_tool("list_frames", &json!({}));
+    assert_eq!(frames["isError"], false);
+    let frames_json: Value =
+        serde_json::from_str(frames["content"][0]["text"].as_str().unwrap()).unwrap();
+    assert_ne!(frames_json["frames"].as_array().unwrap().len(), 0);
+
+    let saved = proc.call_tool("save_document", &json!({}));
+    assert_eq!(saved["isError"], false);
+    assert!(
+        saved["content"][0]["text"]
+            .as_str()
+            .unwrap()
+            .contains("Saved")
+    );
+
+    drop(proc);
+    assert_eq!(before_bytes, std::fs::read(&archa_path).unwrap());
+}
+
+#[derive(Default)]
+struct FakeBrowser {
+    urls: Mutex<Vec<String>>,
+}
+
+impl BrowserControl for FakeBrowser {
+    fn navigate(&self, url: &str) -> ToolResult<()> {
+        self.urls.lock().unwrap().push(url.to_owned());
+        Ok(())
+    }
+    fn click(&self, _: &str) -> ToolResult<()> {
+        Ok(())
+    }
+    fn type_text(&self, _: &str, _: &str) -> ToolResult<()> {
+        Ok(())
+    }
+    fn screenshot(&self, _: bool) -> ToolResult<Vec<u8>> {
+        Ok(b"\x89PNG\r\n\x1a\nshot".to_vec())
+    }
+    fn read_source(&self) -> ToolResult<String> {
+        let last = self
+            .urls
+            .lock()
+            .unwrap()
+            .last()
+            .cloned()
+            .unwrap_or_default();
+        Ok(format!("<html><body>{last}</body></html>"))
+    }
+}
+
+#[test]
+fn stdio_proxies_to_live_pipe_when_desktop_is_running_including_browser_tools() {
+    let data_dir = tempfile::tempdir().unwrap();
+    let api = Arc::new(
+        Api::open_in_dir(data_dir.path())
+            .unwrap()
+            .with_browser(Arc::new(FakeBrowser::default())),
+    );
+    let _ipc = IpcServer::start_in_dir(api.clone(), data_dir.path()).unwrap();
+
+    let mut proc = McpProcess::spawn(data_dir.path());
+    let _ = proc.rpc("initialize", &json!({}));
+    let list = proc.rpc("tools/list", &json!({}));
+    let tools = list["result"]["tools"].as_array().unwrap();
+    for expected in [
+        "list_documents",
+        "open_document",
+        "new_document",
+        "save_document",
+        "get_state",
+        "browser_navigate",
+        "browser_read_source",
+        "browser_screenshot",
+    ] {
+        assert!(
+            tools.iter().any(|t| t["name"] == expected),
+            "missing {expected}"
+        );
+    }
+
+    // Mutates live workspace in the running desktop's Api.
+    let created = proc.call_tool("new_document", &json!({ "name": "Live Canvas" }));
+    assert_eq!(created["isError"], false);
+    assert_eq!(api.get_state(None).unwrap().document.name, "Live Canvas");
+
+    let deck = fixture_path("deck.archa");
+    let opened = proc.call_tool(
+        "open_document",
+        &json!({ "path": deck.display().to_string() }),
+    );
+    assert_eq!(opened["isError"], false);
+    assert_eq!(api.get_state(None).unwrap().pages.len(), 2);
+
+    let nav = proc.call_tool("browser_navigate", &json!({ "url": "https://example.org" }));
+    assert_eq!(nav["isError"], false);
+    let src = proc.call_tool("browser_read_source", &json!({}));
+    assert_eq!(src["isError"], false);
+    assert!(
+        src["content"][0]["text"]
+            .as_str()
+            .unwrap()
+            .contains("https://example.org")
+    );
+
+    let shot = proc.call_tool("browser_screenshot", &json!({}));
+    assert_eq!(shot["isError"], false);
+    assert_eq!(shot["content"][0]["type"], "image");
+    assert_eq!(shot["content"][0]["mimeType"], "image/png");
 }

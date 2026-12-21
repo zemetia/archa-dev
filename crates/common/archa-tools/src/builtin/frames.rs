@@ -19,11 +19,14 @@ impl Tool for ListFrames {
     }
 
     fn call(&self, ctx: &mut ToolContext, _input: Value) -> Result<Value> {
-        let frames: Vec<Value> = ctx
-            .document()?
-            .frames
-            .iter()
-            .map(|f| json!({ "id": f.id, "name": f.name, "width": f.bounds.width, "height": f.bounds.height }))
+        let doc = ctx.document()?;
+        let frames: Vec<Value> = doc
+            .frames()
+            .into_iter()
+            .map(|f| {
+                let b = f.base();
+                json!({ "id": b.id, "name": b.name, "x": b.x, "y": b.y, "width": b.width, "height": b.height })
+            })
             .collect();
         Ok(json!({ "frames": frames }))
     }

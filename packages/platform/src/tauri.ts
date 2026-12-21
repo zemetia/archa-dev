@@ -48,6 +48,11 @@ export function createTauriAdapter(): PlatformAdapter {
       create: (title) => call('create_document', { title }),
       get: (id) => call('get_document', { id }),
       delete: (id) => call('delete_document', { id }),
+      open: (reference) => call('open_document', { reference }),
+      save: (doc, path) => call('save_document', { doc, path }),
+      getState: (doc) => call('get_state', { doc }),
+      listProjectFiles: (folder) => call('list_project_files', { folder }),
+      readAsset: (doc, src) => call<ArrayBuffer>('read_asset', { doc, src }),
       onChanged: (cb) => subscribe<Id>(EVENT_DOCUMENT_CHANGED, cb),
     },
     files: {

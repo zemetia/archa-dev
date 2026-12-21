@@ -1,26 +1,42 @@
 use std::{error::Error, sync::Arc};
 
 use archa_api::Api;
+use archa_api::ipc::IpcServer;
 use archa_tauri_browser::{BrowserPanel, BrowserProfile, TauriBrowser};
 use tauri::{App, Manager};
 
 use crate::{spike, state::AppState, windows};
 
-/// App start: open the shared database (the same file the CLI and MCP server use), inject the in-app browser and
-/// register state.
+/// App start: open the shared database (the same file the CLI and MCP server use), inject the in-app browser,
+/// start the local IPC endpoint for `archa-mcp`, and register state.
 pub fn init(app: &mut App) -> Result<(), Box<dyn Error>> {
+    let data_dir = Api::default_data_dir()?;
     let browser = Arc::new(TauriBrowser::new(app.handle().clone()));
-    let api = Api::open_default()?.with_browser(browser.clone());
+    let api = Arc::new(Api::open_default()?.with_browser(browser.clone()));
+    let ipc = match IpcServer::start_in_dir(api.clone(), &data_dir) {
+        Ok(server) => {
+            tracing::info!(
+                endpoint = %server.endpoint(),
+                acl_verified = server.acl_verified(),
+                "local IPC listening"
+            );
+            Some(server)
+        }
+        Err(e) => {
+            tracing::warn!(error = %e, "failed to start local IPC endpoint");
+            None
+        }
+    };
     // The in-app browser keeps its own profile (cookies, logins) under the shared data dir, apart from the UI webview.
-    let profile =
-        BrowserProfile::in_app_data(&Api::default_data_dir()?, BrowserProfile::DEFAULT_NAME);
+    let profile = BrowserProfile::in_app_data(&data_dir, BrowserProfile::DEFAULT_NAME);
     app.manage(AppState {
-        api: Arc::new(api),
+        api,
         panel: BrowserPanel::new(app.handle().clone(), profile),
         browser,
+        _ipc: ipc,
     });
     windows::focus_main(app.handle());
     spike::start_if_requested(app.handle());
-    tracing::info!(data_dir = %Api::default_data_dir()?.display(), "archadev started");
+    tracing::info!(data_dir = %data_dir.display(), "archadev started");
     Ok(())
 }

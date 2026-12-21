@@ -14,6 +14,14 @@ pub enum StorageError {
     Io(#[from] std::io::Error),
     #[error("cannot locate the data directory: environment variable {0} is not set")]
     NoDataDir(&'static str),
+    #[error("not a valid .archa file: {0}")]
+    LegacyFormat(String),
+    #[error(
+        "the file uses format {found}, newer than the {supported} this app reads; update ArchaDev"
+    )]
+    FutureVersion { found: u32, supported: u32 },
+    #[error("asset not found: {0}")]
+    AssetNotFound(String),
     #[error("not implemented yet: {0}")]
     NotImplemented(&'static str),
 }

@@ -14,7 +14,7 @@ export function CanvasPanel() {
               className={d.id === selectedId ? 'font-semibold text-accent' : 'text-ink'}
               onClick={() => select(d.id)}
             >
-              {d.title}
+              {d.name}
             </button>
           </li>
         ))}
