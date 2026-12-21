@@ -1,11 +1,11 @@
 use archa_core::JobId;
 use serde::{Deserialize, Serialize};
-use ts_rs::TS;
 
 /// Stage of an export job; the same stages as the Electron PDF job.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 #[serde(rename_all = "lowercase")]
-#[ts(export)]
+#[cfg_attr(feature = "ts", ts(export))]
 pub enum ExportPhase {
     Load,
     Images,
@@ -14,8 +14,9 @@ pub enum ExportPhase {
 }
 
 // Sent to the UI as the `export:progress` event (apps/desktop/src/events.rs). `job_id` lets the UI show one bar per job.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[ts(export)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[cfg_attr(feature = "ts", ts(export))]
 pub struct ExportProgress {
     pub job_id: JobId,
     pub phase: ExportPhase,
@@ -36,10 +37,11 @@ impl ExportProgress {
 }
 
 /// Result of an export that wrote a file.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[ts(export)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[cfg_attr(feature = "ts", ts(export))]
 pub struct ExportOutcome {
     pub path: String,
-    #[ts(type = "number")]
+    #[cfg_attr(feature = "ts", ts(type = "number"))]
     pub bytes: u64,
 }

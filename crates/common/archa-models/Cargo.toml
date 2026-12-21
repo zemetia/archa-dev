@@ -10,11 +10,15 @@ publish = false
 [lints]
 workspace = true
 
+[features]
+# ts-rs derives (+ `archa-core/ts`) for the generated TypeScript bindings. Off by default.
+ts = ["dep:ts-rs", "archa-core/ts"]
+
 [dependencies]
-archa-core = { workspace = true, features = ["ts"] }
+archa-core = { workspace = true }
 serde = { workspace = true }
 thiserror = { workspace = true }
-ts-rs = { workspace = true }
+ts-rs = { workspace = true, optional = true }
 
 [dev-dependencies]
 serde_json = { workspace = true }

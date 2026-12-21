@@ -10,8 +10,12 @@ publish = false
 [lints]
 workspace = true
 
+[features]
+# ts-rs derives for the DTOs, and for every crate whose types they contain. Off by default.
+ts = ["dep:ts-rs", "archa-core/ts", "archa-models/ts", "archa-export/ts"]
+
 [dependencies]
-archa-core = { workspace = true, features = ["ts"] }
+archa-core = { workspace = true }
 archa-models = { workspace = true }
 archa-storage = { workspace = true }
 archa-export = { workspace = true }
@@ -21,7 +25,7 @@ archa-tools = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
 thiserror = { workspace = true }
-ts-rs = { workspace = true }
+ts-rs = { workspace = true, optional = true }
 
 [dev-dependencies]
 tempfile = { workspace = true }

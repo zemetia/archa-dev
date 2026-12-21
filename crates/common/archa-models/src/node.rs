@@ -1,20 +1,21 @@
 use archa_core::Id;
 use serde::{Deserialize, Serialize};
-use ts_rs::TS;
 
 use crate::Rect;
 
 /// Raw HTML/CSS block (the "HTML node"); rendered in a sandboxed surface by the UI.
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize, TS)]
-#[ts(export)]
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[cfg_attr(feature = "ts", ts(export))]
 pub struct HtmlNode {
     pub html: String,
     pub css: Option<String>,
 }
 
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 #[serde(tag = "type", rename_all = "camelCase")]
-#[ts(export)]
+#[cfg_attr(feature = "ts", ts(export))]
 pub enum NodeKind {
     Frame,
     Rectangle,
@@ -24,8 +25,9 @@ pub enum NodeKind {
     Html(HtmlNode),
 }
 
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
-#[ts(export)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[cfg_attr(feature = "ts", ts(export))]
 pub struct Node {
     pub id: Id,
     pub name: String,

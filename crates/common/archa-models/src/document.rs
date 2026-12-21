@@ -2,15 +2,15 @@ use std::collections::HashSet;
 
 use archa_core::Id;
 use serde::{Deserialize, Serialize};
-use ts_rs::TS;
 
 use crate::{ModelError, Node, Slide};
 
 /// Bump together with a migration in `archa-storage` and a fixture in its `tests/fixtures/`.
 pub const FORMAT_VERSION: u32 = 1;
 
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
-#[ts(export)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[cfg_attr(feature = "ts", ts(export))]
 pub struct Document {
     pub id: Id,
     pub title: String,
@@ -21,13 +21,14 @@ pub struct Document {
 }
 
 /// Row shown in document lists: no body.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
-#[ts(export)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[cfg_attr(feature = "ts", ts(export))]
 pub struct DocumentSummary {
     pub id: Id,
     pub title: String,
     /// Unix seconds.
-    #[ts(type = "number")]
+    #[cfg_attr(feature = "ts", ts(type = "number"))]
     pub updated_at: i64,
 }
 
