@@ -6,7 +6,18 @@
     "useIgnoreFile": true
   },
   "files": {
-    "includes": ["**", "!**/generated", "!**/dist", "!**/gen", "!**/target", "!apps/desktop/icons"]
+    "includes": [
+      "**",
+      "!**/generated",
+      "!**/dist",
+      "!**/gen",
+      "!**/target",
+      "!apps/desktop/icons",
+      "!packages/legacy/icons/data",
+      "!packages/legacy/core/src/text-metrics-data.ts",
+      "!packages/legacy/protocol/src/fonts.ts",
+      "!apps/desktop/ui/src/legacy/lib/bundled-fonts.ts"
+    ]
   },
   "formatter": {
     "enabled": true,
@@ -110,6 +121,41 @@
                 ]
               }
             }
+          }
+        }
+      }
+    },
+    {
+      "includes": ["apps/desktop/ui/src/legacy/**", "packages/legacy/**"],
+      "linter": {
+        "rules": {
+          "a11y": {
+            "noAutofocus": "off",
+            "noLabelWithoutControl": "off",
+            "noRedundantAlt": "off",
+            "noStaticElementInteractions": "off",
+            "noSvgWithoutTitle": "off",
+            "useAriaPropsSupportedByRole": "off",
+            "useButtonType": "off",
+            "useFocusableInteractive": "off",
+            "useKeyWithClickEvents": "off",
+            "useSemanticElements": "off"
+          },
+          "complexity": {
+            "useOptionalChain": "off"
+          },
+          "correctness": {
+            "useExhaustiveDependencies": "off"
+          },
+          "style": {
+            "noDescendingSpecificity": "off",
+            "noNonNullAssertion": "off"
+          },
+          "suspicious": {
+            "noArrayIndexKey": "off",
+            "noAssignInExpressions": "off",
+            "noCommentText": "off",
+            "noConfusingVoidType": "off"
           }
         }
       }

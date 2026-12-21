@@ -202,6 +202,9 @@ function checkTypeScript() {
     const inKit = file.startsWith(`${KIT_SRC}/`);
     const feature = file.match(/^apps\/desktop\/ui\/src\/features\/([^/]+)\//)?.[1] ?? null;
     const isFeatureApi = /\/features\/[^/]+\/api\//.test(`/${file}`);
+    // TAURI-PORT temporary exception: copied Electron UI under src/legacy/ reaches the stubbed bridge via @archa/platform
+    // until migrated into features/*/api/ (documented in docs/knowledge/ui-port-map.md). T1 still applies here.
+    const isLegacyUi = file.startsWith('apps/desktop/ui/src/legacy/');
 
     if (GLOBAL_RE.test(text))
       errors.push(`${file}: uses window.archa / __TAURI*; go through getPlatform() (T1)`);
@@ -210,7 +213,7 @@ function checkTypeScript() {
       const spec = m[1] ?? m[2] ?? m[3];
       if (spec.startsWith('@tauri-apps/') || spec === 'electron' || spec.startsWith('electron/'))
         errors.push(`${file}: imports ${spec}; only packages/platform may (T1)`);
-      if (spec === '@archa/platform' && !isFeatureApi)
+      if (spec === '@archa/platform' && !isFeatureApi && !isLegacyUi)
         errors.push(`${file}: imports @archa/platform; only features/*/api/** may (T3)`);
       if (inKit && spec === '@archa/platform')
         errors.push(`${file}: ui-kit must not depend on the platform adapter (T5)`);

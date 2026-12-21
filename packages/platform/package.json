@@ -14,6 +14,9 @@
   },
   "dependencies": {
     "@archa/bindings": "workspace:*",
+    "@archa/core": "workspace:*",
+    "@archa/protocol": "workspace:*",
+    "@archa/schema": "workspace:*",
     "@tauri-apps/api": "^2.13.0"
   },
   "devDependencies": {
