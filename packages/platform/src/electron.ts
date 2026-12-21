@@ -47,6 +47,10 @@ export function createElectronAdapter(
     browser: {
       setBounds: (r) => bridge.browser.setBounds(r),
       getState: () => bridge.browser.getState(),
+      navigate: async (url) => {
+        await bridge.browser.ui('navigate', url);
+      },
+      snapshot: () => Promise.reject(new Error('browser.snapshot is not available in Electron')),
       ui: (a, arg) => bridge.browser.ui(a, arg),
       onState: (cb) => bridge.browser.onState(cb),
     },

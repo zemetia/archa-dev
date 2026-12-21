@@ -77,6 +77,10 @@ export interface ExportApi {
 export interface BrowserApi {
   /** Where the native browser view should sit; `null` hides it. */
   setBounds(rect: Rect | null): void;
+  /** Loads `url` in the browser view and resolves when the page has loaded. */
+  navigate(url: string): Promise<void>;
+  /** PNG of the browser view as a `data:` URL (used to show a still while an overlay covers the native view). */
+  snapshot(): Promise<string>;
   /** Shape differs per platform until the browser port (porting-order row 8). */
   getState(): Promise<BrowserStatus | unknown>;
   ui(action: string, arg?: string): Promise<string | null>;

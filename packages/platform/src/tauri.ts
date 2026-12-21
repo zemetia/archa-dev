@@ -62,6 +62,11 @@ export function createTauriAdapter(): PlatformAdapter {
     },
     browser: {
       ...base.browser,
+      setBounds: (rect) => {
+        void call('browser_set_bounds', { bounds: rect }).catch(() => undefined);
+      },
+      navigate: (url) => call('browser_navigate', { url }),
+      snapshot: () => call<string>('browser_snapshot'),
       getState: () => call<BrowserStatus>('browser_status'),
     },
     updater: { check: () => call<UpdateStatus>('check_for_updates') },

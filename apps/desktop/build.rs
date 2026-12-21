@@ -11,6 +11,9 @@ const COMMANDS: &[&str] = &[
     "save_dialog",
     "run_agent",
     "browser_status",
+    "browser_set_bounds",
+    "browser_navigate",
+    "browser_snapshot",
     "check_for_updates",
 ];
 

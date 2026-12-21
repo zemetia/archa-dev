@@ -8,6 +8,7 @@ mod dialogs;
 mod events;
 mod notifications;
 mod setup;
+mod spike;
 mod state;
 mod updater;
 mod windows;
@@ -32,6 +33,9 @@ pub fn run() {
             commands::files::save_dialog,
             commands::agent::run_agent,
             commands::browser::browser_status,
+            commands::browser::browser_set_bounds,
+            commands::browser::browser_navigate,
+            commands::browser::browser_snapshot,
             updater::check_for_updates,
         ])
         .run(tauri::generate_context!())

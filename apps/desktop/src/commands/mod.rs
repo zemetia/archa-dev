@@ -23,3 +23,18 @@ impl From<archa_api::ApiError> for CommandError {
         }
     }
 }
+
+impl From<archa_tauri_browser::BrowserError> for CommandError {
+    fn from(e: archa_tauri_browser::BrowserError) -> Self {
+        Self {
+            code: "browser",
+            message: e.to_string(),
+        }
+    }
+}
+
+impl From<archa_api::ToolError> for CommandError {
+    fn from(e: archa_api::ToolError) -> Self {
+        archa_api::ApiError::from(e).into()
+    }
+}

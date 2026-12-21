@@ -13,6 +13,9 @@
     "allow-save-dialog",
     "allow-run-agent",
     "allow-browser-status",
+    "allow-browser-set-bounds",
+    "allow-browser-navigate",
+    "allow-browser-snapshot",
     "allow-check-for-updates",
     "core:event:allow-listen",
     "core:event:allow-unlisten"
