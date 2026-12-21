@@ -14,9 +14,17 @@ pub fn init(app: &mut App) -> Result<(), Box<dyn Error>> {
     let browser = Arc::new(TauriBrowser::new(app.handle().clone()));
     let api = Arc::new(Api::open_default()?.with_browser(browser.clone()));
     let app_handle = app.handle().clone();
-    let ipc = match IpcServer::start_in_dir_with_notifier(api.clone(), &data_dir, move |id| {
-        events::emit_document_changed(&app_handle, id);
-    }) {
+    let app_handle_clients = app.handle().clone();
+    let ipc = match IpcServer::start_in_dir_with_notifiers(
+        api.clone(),
+        &data_dir,
+        move |id| {
+            events::emit_document_changed(&app_handle, id);
+        },
+        move |count| {
+            events::emit_agents_changed(&app_handle_clients, count);
+        },
+    ) {
         Ok(server) => {
             tracing::info!(
                 endpoint = %server.endpoint(),
@@ -36,7 +44,7 @@ pub fn init(app: &mut App) -> Result<(), Box<dyn Error>> {
         api,
         panel: BrowserPanel::new(app.handle().clone(), profile),
         browser,
-        _ipc: ipc,
+        ipc,
     });
     windows::focus_main(app.handle());
     spike::start_if_requested(app.handle());

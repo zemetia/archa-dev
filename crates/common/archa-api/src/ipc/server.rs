@@ -1,4 +1,5 @@
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, mpsc};
 use std::thread::JoinHandle;
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -16,12 +17,16 @@ const MAX_RPC_LINE_BYTES: usize = 16 * 1024 * 1024;
 /// Callback fired when a mutating IPC/MCP call changes or opens a document in the live workspace.
 pub type DocumentChangedNotifier = Arc<dyn Fn(&str) + Send + Sync>;
 
+/// Callback fired when the number of connected local IPC clients changes.
+pub type ClientsChangedNotifier = Arc<dyn Fn(usize) + Send + Sync>;
+
 /// Background local IPC server exposing an [`Api`] instance over a per-user Windows named pipe (or Unix socket).
 pub struct IpcServer {
     endpoint: String,
     discovery: Option<PathBuf>,
     pid: u32,
     acl_verified: bool,
+    active_clients: Arc<AtomicUsize>,
     shutdown: Option<oneshot::Sender<()>>,
     thread: Option<JoinHandle<()>>,
 }
@@ -42,12 +47,36 @@ impl IpcServer {
     ) -> Result<Self> {
         let endpoint = endpoint_for_dir(data_dir);
         let discovery = discovery_path(data_dir);
-        Self::start_at_with_notifier(api, endpoint, Some(discovery), Some(Arc::new(on_change)))
+        Self::start_at_with_notifiers(
+            api,
+            endpoint,
+            Some(discovery),
+            Some(Arc::new(on_change)),
+            None,
+        )
+    }
+
+    /// Starts the local IPC endpoint for `data_dir` with callbacks for document mutations and client count changes.
+    pub fn start_in_dir_with_notifiers(
+        api: Arc<Api>,
+        data_dir: &Path,
+        on_change: impl Fn(&str) + Send + Sync + 'static,
+        on_clients: impl Fn(usize) + Send + Sync + 'static,
+    ) -> Result<Self> {
+        let endpoint = endpoint_for_dir(data_dir);
+        let discovery = discovery_path(data_dir);
+        Self::start_at_with_notifiers(
+            api,
+            endpoint,
+            Some(discovery),
+            Some(Arc::new(on_change)),
+            Some(Arc::new(on_clients)),
+        )
     }
 
     /// Starts the IPC server at an explicit endpoint (used by tests to avoid colliding with a live desktop).
     pub fn start_at(api: Arc<Api>, endpoint: String, discovery: Option<PathBuf>) -> Result<Self> {
-        Self::start_at_with_notifier(api, endpoint, discovery, None)
+        Self::start_at_with_notifiers(api, endpoint, discovery, None, None)
     }
 
     /// Starts the IPC server at an explicit endpoint with an optional document-changed callback.
@@ -57,10 +86,23 @@ impl IpcServer {
         discovery: Option<PathBuf>,
         on_change: Option<DocumentChangedNotifier>,
     ) -> Result<Self> {
+        Self::start_at_with_notifiers(api, endpoint, discovery, on_change, None)
+    }
+
+    /// Starts the IPC server at an explicit endpoint with optional document and client-count callbacks.
+    pub fn start_at_with_notifiers(
+        api: Arc<Api>,
+        endpoint: String,
+        discovery: Option<PathBuf>,
+        on_change: Option<DocumentChangedNotifier>,
+        on_clients: Option<ClientsChangedNotifier>,
+    ) -> Result<Self> {
         let (ready_tx, ready_rx) = mpsc::sync_channel::<Result<bool>>(1);
         let (shutdown_tx, shutdown_rx) = oneshot::channel::<()>();
         let endpoint_clone = endpoint.clone();
         let discovery_clone = discovery.clone();
+        let active_clients = Arc::new(AtomicUsize::new(0));
+        let active_clients_clone = active_clients.clone();
 
         let thread = std::thread::Builder::new()
             .name("archa-ipc".to_owned())
@@ -70,6 +112,8 @@ impl IpcServer {
                     &endpoint_clone,
                     discovery_clone.as_deref(),
                     on_change,
+                    on_clients,
+                    active_clients_clone,
                     ready_tx,
                     shutdown_rx,
                 );
@@ -85,9 +129,16 @@ impl IpcServer {
             discovery,
             pid: std::process::id(),
             acl_verified,
+            active_clients,
             shutdown: Some(shutdown_tx),
             thread: Some(thread),
         })
+    }
+
+    /// Number of local IPC clients currently connected.
+    #[must_use]
+    pub fn connected_clients(&self) -> usize {
+        self.active_clients.load(Ordering::Relaxed)
     }
 
     #[must_use]
@@ -120,11 +171,38 @@ impl Drop for IpcServer {
     }
 }
 
+struct ClientGuard {
+    count: Arc<AtomicUsize>,
+    on_clients: Option<ClientsChangedNotifier>,
+}
+
+impl ClientGuard {
+    fn enter(count: Arc<AtomicUsize>, on_clients: Option<ClientsChangedNotifier>) -> Self {
+        let next = count.fetch_add(1, Ordering::AcqRel) + 1;
+        if let Some(cb) = &on_clients {
+            cb(next);
+        }
+        Self { count, on_clients }
+    }
+}
+
+impl Drop for ClientGuard {
+    fn drop(&mut self) {
+        let prev = self.count.fetch_sub(1, Ordering::AcqRel);
+        if let Some(cb) = &self.on_clients {
+            cb(prev.saturating_sub(1));
+        }
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
 fn run_server(
     api: Arc<Api>,
     endpoint: &str,
     discovery: Option<&Path>,
     on_change: Option<DocumentChangedNotifier>,
+    on_clients: Option<ClientsChangedNotifier>,
+    active_clients: Arc<AtomicUsize>,
     ready_tx: mpsc::SyncSender<Result<bool>>,
     shutdown_rx: oneshot::Receiver<()>,
 ) {
@@ -140,8 +218,17 @@ fn run_server(
     };
 
     rt.block_on(async move {
-        if let Err(e) =
-            accept_loop(api, endpoint, discovery, on_change, &ready_tx, shutdown_rx).await
+        if let Err(e) = accept_loop(
+            api,
+            endpoint,
+            discovery,
+            on_change,
+            on_clients,
+            active_clients,
+            &ready_tx,
+            shutdown_rx,
+        )
+        .await
         {
             tracing::warn!(error = %e, endpoint, "IPC server stopped with error");
         }
@@ -165,11 +252,14 @@ fn bind_restricted_pipe(
 }
 
 #[cfg(windows)]
+#[allow(clippy::too_many_arguments)]
 async fn accept_loop(
     api: Arc<Api>,
     endpoint: &str,
     discovery: Option<&Path>,
     on_change: Option<DocumentChangedNotifier>,
+    on_clients: Option<ClientsChangedNotifier>,
+    active_clients: Arc<AtomicUsize>,
     ready_tx: &mpsc::SyncSender<Result<bool>>,
     mut shutdown_rx: oneshot::Receiver<()>,
 ) -> Result<()> {
@@ -204,16 +294,20 @@ async fn accept_loop(
                     Err(e) => {
                         let api_clone = api.clone();
                         let on_change_clone = on_change.clone();
+                        let on_clients_clone = on_clients.clone();
+                        let active_clone = active_clients.clone();
                         tokio::spawn(async move {
-                            handle_stream(connected, api_clone, on_change_clone).await;
+                            handle_stream(connected, api_clone, on_change_clone, on_clients_clone, active_clone).await;
                         });
                         return Err(e);
                     }
                 };
                 let api_clone = api.clone();
                 let on_change_clone = on_change.clone();
+                let on_clients_clone = on_clients.clone();
+                let active_clone = active_clients.clone();
                 tokio::spawn(async move {
-                    handle_stream(connected, api_clone, on_change_clone).await;
+                    handle_stream(connected, api_clone, on_change_clone, on_clients_clone, active_clone).await;
                 });
             }
         }
@@ -238,11 +332,14 @@ fn bind_pipe(
 }
 
 #[cfg(not(windows))]
+#[allow(clippy::too_many_arguments)]
 async fn accept_loop(
     api: Arc<Api>,
     endpoint: &str,
     discovery: Option<&Path>,
     on_change: Option<DocumentChangedNotifier>,
+    on_clients: Option<ClientsChangedNotifier>,
+    active_clients: Arc<AtomicUsize>,
     ready_tx: &mpsc::SyncSender<Result<bool>>,
     mut shutdown_rx: oneshot::Receiver<()>,
 ) -> Result<()> {
@@ -287,8 +384,10 @@ async fn accept_loop(
                     Ok((stream, _)) => {
                         let api_clone = api.clone();
                         let on_change_clone = on_change.clone();
+                        let on_clients_clone = on_clients.clone();
+                        let active_clone = active_clients.clone();
                         tokio::spawn(async move {
-                            handle_stream(stream, api_clone, on_change_clone).await;
+                            handle_stream(stream, api_clone, on_change_clone, on_clients_clone, active_clone).await;
                         });
                     }
                     Err(e) => tracing::warn!(error = %e, "unix accept failed"),
@@ -338,10 +437,16 @@ async fn read_bounded_line<R: AsyncBufRead + Unpin>(
         .map_err(|e| std::io::Error::new(std::io::ErrorKind::InvalidData, e))
 }
 
-async fn handle_stream<S>(stream: S, api: Arc<Api>, on_change: Option<DocumentChangedNotifier>)
-where
+async fn handle_stream<S>(
+    stream: S,
+    api: Arc<Api>,
+    on_change: Option<DocumentChangedNotifier>,
+    on_clients: Option<ClientsChangedNotifier>,
+    active_clients: Arc<AtomicUsize>,
+) where
     S: tokio::io::AsyncRead + tokio::io::AsyncWrite + Unpin,
 {
+    let _guard = ClientGuard::enter(active_clients, on_clients);
     let (reader, mut writer) = tokio::io::split(stream);
     let mut reader = BufReader::new(reader);
     loop {

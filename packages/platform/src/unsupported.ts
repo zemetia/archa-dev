@@ -51,6 +51,18 @@ export function unsupportedAdapter(kind: PlatformKind): PlatformAdapter {
     },
     notifications: { notify: fail('notifications.notify') },
     updater: { check: fail('updater.check') },
-    agent: { run: fail('agent.run') },
+    agent: {
+      run: fail('agent.run'),
+      getIpcStatus: async () => ({ listening: false, connectedAgents: 0 }),
+      onChanged: quiet(),
+    },
+    window: {
+      minimize: fail('window.minimize'),
+      toggleMaximize: fail('window.toggleMaximize'),
+      close: fail('window.close'),
+      isMaximized: async () => false,
+      startDragging: fail('window.startDragging'),
+      onResized: quiet(),
+    },
   };
 }
