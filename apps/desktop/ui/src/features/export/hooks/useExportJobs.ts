@@ -6,6 +6,9 @@ import { useExportStore } from '../state/exportStore';
 export function useExportJobs() {
   const { jobs, setProgress, dismissJob } = useExportStore();
   useEffect(() => exportApi.onProgress(setProgress), [setProgress]);
-  const cancel = useCallback((jobId: string) => void exportApi.cancel(jobId).catch(() => false), []);
+  const cancel = useCallback(
+    (jobId: string) => void exportApi.cancel(jobId).catch(() => false),
+    [],
+  );
   return { jobs, cancel, dismiss: dismissJob };
 }

@@ -2,8 +2,7 @@ import { ProgressBar, Toast, ToastStack } from '@archa/ui-kit';
 import { useExportJobs } from '../hooks/useExportJobs';
 import type { ExportJobStatus, ExportJobView } from '../state/exportStore';
 
-const tone = (s: ExportJobStatus) =>
-  s === 'done' ? 'success' : s === 'error' ? 'error' : 'info';
+const tone = (s: ExportJobStatus) => (s === 'done' ? 'success' : s === 'error' ? 'error' : 'info');
 
 const percent = (job: ExportJobView) =>
   job.progress && job.progress.total > 0 ? (job.progress.done / job.progress.total) * 100 : 0;
@@ -23,7 +22,11 @@ export function ExportToasts() {
                 Cancel
               </button>
             ) : (
-              <button type="button" className="text-xs underline" onClick={() => dismiss(job.jobId)}>
+              <button
+                type="button"
+                className="text-xs underline"
+                onClick={() => dismiss(job.jobId)}
+              >
                 Dismiss
               </button>
             )}

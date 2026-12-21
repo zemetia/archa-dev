@@ -1,3 +1,5 @@
+use std::time::Instant;
+
 use archa_api::dto::ExportDocumentRequest;
 use archa_api::{ExportOutcome, JobId};
 use tauri::{AppHandle, State};
@@ -14,8 +16,11 @@ pub fn export_document(
     request: ExportDocumentRequest,
 ) -> Result<ExportOutcome, CommandError> {
     let mut on_progress = events::export_progress_sink(app.clone());
-    let outcome = state.api.export_document_to_file(&request, &mut on_progress)?;
-    notifications::export_finished(&app, &outcome);
+    let started = Instant::now();
+    let outcome = state
+        .api
+        .export_document_to_file(&request, &mut on_progress)?;
+    notifications::export_finished(&app, &outcome, started.elapsed());
     Ok(outcome)
 }
 

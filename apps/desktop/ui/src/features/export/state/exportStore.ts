@@ -27,10 +27,13 @@ interface ExportState {
   dismissJob: (jobId: JobId) => void;
 }
 
+/** A finished (or cancelled) export disappears on its own; a failed one stays until dismissed. */
+export const AUTO_DISMISS_MS = 8000;
+
 const patch = (jobs: ExportJobView[], jobId: JobId, change: Partial<ExportJobView>) =>
   jobs.map((j) => (j.jobId === jobId ? { ...j, ...change } : j));
 
-export const useExportStore = create<ExportState>((set) => ({
+export const useExportStore = create<ExportState>((set, get) => ({
   format: 'pdf',
   quality: 'standard',
   error: null,
@@ -43,9 +46,12 @@ export const useExportStore = create<ExportState>((set) => ({
       error: null,
       jobs: [...s.jobs, { jobId, label, status: 'running', progress: null, message: null }],
     })),
-  setProgress: (progress) =>
-    set((s) => ({ jobs: patch(s.jobs, progress.job_id, { progress }) })),
-  finishJob: (jobId, status, message) =>
-    set((s) => ({ jobs: patch(s.jobs, jobId, { status, message }) })),
+  setProgress: (progress) => set((s) => ({ jobs: patch(s.jobs, progress.job_id, { progress }) })),
+  finishJob: (jobId, status, message) => {
+    set((s) => ({ jobs: patch(s.jobs, jobId, { status, message }) }));
+    if (status !== 'error') {
+      setTimeout(() => get().dismissJob(jobId), AUTO_DISMISS_MS);
+    }
+  },
   dismissJob: (jobId) => set((s) => ({ jobs: s.jobs.filter((j) => j.jobId !== jobId) })),
 }));
