@@ -1,0 +1,19 @@
+{
+  "name": "@archa/schema",
+  "version": "0.2.3",
+  "private": true,
+  "license": "UNLICENSED",
+  "description": "LEGACY (copied unchanged from the Electron app, see docs/knowledge/ui-port-map.md); replaced by Rust crates + packages/bindings later.",
+  "type": "module",
+  "main": "./src/index.ts",
+  "types": "./src/index.ts",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "zod": "^4.6.7"
+  }
+}

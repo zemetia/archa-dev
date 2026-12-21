@@ -7,6 +7,14 @@ import { unsupportedAdapter } from './unsupported';
 export * from './adapter';
 export { detectPlatform } from './detect';
 export { PlatformError, UnsupportedError } from './errors';
+export type {
+  ArchaBridge,
+  BrowserUiAction,
+  CoreTransport,
+  PdfExportArgs,
+  PdfExportReply,
+  PdfProgressEvent,
+} from './legacy/bridge';
 
 let current: PlatformAdapter | undefined;
 

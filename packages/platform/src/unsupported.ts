@@ -1,5 +1,6 @@
 import type { PlatformAdapter, PlatformKind, Unsubscribe } from './adapter';
 import { UnsupportedError } from './errors';
+import { createStubBridge } from './legacy/stub-bridge';
 
 /** Builds an adapter whose every capability throws `UnsupportedError`; real adapters override what they have. */
 export function unsupportedAdapter(kind: PlatformKind): PlatformAdapter {
@@ -11,6 +12,8 @@ export function unsupportedAdapter(kind: PlatformKind): PlatformAdapter {
   const fail = (capability: string) => () => Promise.reject(new UnsupportedError(capability, kind));
   return {
     kind,
+    // TAURI-PORT: legacy preload bridge stubbed until each stage is wired to Tauri commands.
+    archa: createStubBridge(),
     documents: {
       list: fail('documents.list'),
       create: fail('documents.create'),

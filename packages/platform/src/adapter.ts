@@ -11,6 +11,8 @@ import type {
   UpdateStatus,
 } from '@archa/bindings';
 
+import type { ArchaBridge } from './legacy/bridge';
+
 export type Unsubscribe = () => void;
 export type PlatformKind = 'electron' | 'tauri' | 'web';
 
@@ -102,6 +104,8 @@ export interface AgentApi {
 /** The only door from UI code to the system. Features import this, never `window.archa` or `@tauri-apps/*`. */
 export interface PlatformAdapter {
   readonly kind: PlatformKind;
+  // TAURI-PORT: legacy Electron preload shape (stubbed in Tauri/web until each stage lands).
+  readonly archa: ArchaBridge;
   documents: DocumentsApi;
   files: FilesApi;
   export: ExportApi;
