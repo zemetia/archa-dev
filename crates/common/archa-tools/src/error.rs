@@ -12,6 +12,8 @@ pub enum ToolError {
     BrowserUnavailable,
     #[error("browser: {0}")]
     Browser(String),
+    #[error(transparent)]
+    Model(#[from] archa_models::ModelError),
 }
 
 pub type Result<T, E = ToolError> = std::result::Result<T, E>;

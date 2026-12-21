@@ -54,6 +54,10 @@ export function createTauriAdapter(): PlatformAdapter {
     getState: (doc) => call('get_state', { doc }),
     listProjectFiles: (folder) => call('list_project_files', { folder }),
     readAsset: (doc, src) => call<ArrayBuffer>('read_asset', { doc, src }),
+    applyOps: (doc, ops) => call('apply_ops', { doc, ops }),
+    undo: (doc) => call('undo_document', { doc }),
+    redo: (doc) => call('redo_document', { doc }),
+    rename: (doc, name) => call('rename_document', { doc, name }),
     onChanged: (cb) => subscribe<Id>(EVENT_DOCUMENT_CHANGED, cb),
   };
   const agent: PlatformAdapter['agent'] = {

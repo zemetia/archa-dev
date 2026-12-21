@@ -1,7 +1,7 @@
 use std::path::Path;
 
-use archa_api::dto::{DocumentState, OpenedDocument};
-use archa_api::{Document, DocumentSummary, Id};
+use archa_api::dto::{AppliedOps, DocumentState, OpenedDocument};
+use archa_api::{Document, DocumentSummary, Id, Op};
 use tauri::{AppHandle, State, ipc::Response};
 
 use super::CommandError;
@@ -82,4 +82,54 @@ pub fn read_asset(
     src: String,
 ) -> Result<Response, CommandError> {
     Ok(Response::new(state.api.read_asset(&doc, &src)?))
+}
+
+#[tauri::command]
+pub fn apply_ops(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    doc: Id,
+    ops: Vec<Op>,
+) -> Result<AppliedOps, CommandError> {
+    let applied = state.api.apply_ops(&doc, &ops)?;
+    events::emit_document_changed(&app, doc.as_str());
+    Ok(applied)
+}
+
+#[tauri::command]
+pub fn undo_document(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    doc: Id,
+) -> Result<Option<AppliedOps>, CommandError> {
+    let undone = state.api.undo_document(&doc)?;
+    if undone.is_some() {
+        events::emit_document_changed(&app, doc.as_str());
+    }
+    Ok(undone)
+}
+
+#[tauri::command]
+pub fn redo_document(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    doc: Id,
+) -> Result<Option<AppliedOps>, CommandError> {
+    let redone = state.api.redo_document(&doc)?;
+    if redone.is_some() {
+        events::emit_document_changed(&app, doc.as_str());
+    }
+    Ok(redone)
+}
+
+#[tauri::command]
+pub fn rename_document(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    doc: Id,
+    name: String,
+) -> Result<DocumentSummary, CommandError> {
+    let summary = state.api.rename_document(&doc, &name)?;
+    events::emit_document_changed(&app, doc.as_str());
+    Ok(summary)
 }

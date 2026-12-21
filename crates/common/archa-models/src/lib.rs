@@ -6,6 +6,7 @@
 mod document;
 mod error;
 mod node;
+mod ops;
 mod report;
 mod style;
 mod text;
@@ -22,6 +23,7 @@ pub use node::{
     PageNode, PathNode, PolygonNode, RectNode, Routing, Side, StickyNode, TextAlign, TextCase,
     TextNode, TextSizing, Visual,
 };
+pub use ops::{ApplyResult, Op, apply_ops};
 pub use report::ImportReport;
 pub use style::{
     Blur, Color, Effect, GradientStop, Padding, Paint, PaintFit, Point, Shadow, Sizing, SizingMode,

@@ -8,11 +8,11 @@ pub(crate) mod workspace_tools;
 use std::path::{Path, PathBuf};
 
 use archa_core::Id;
-use archa_models::{Document, DocumentSource, DocumentSummary};
+use archa_models::{Document, DocumentSource, DocumentSummary, Op, apply_ops};
 use archa_storage::legacy::electron;
 use serde_json::Value;
 
-use crate::dto::{DocumentState, OpenedDocument};
+use crate::dto::{AppliedOps, DocumentState, OpenedDocument};
 use crate::{Api, ApiError, Result};
 pub(crate) use session::Workspace;
 pub(crate) use session::canonical as canonical_path;
@@ -36,6 +36,9 @@ impl Api {
                 modified_at,
                 dirty: false,
                 report: None,
+                revision: 0,
+                undo_stack: Vec::new(),
+                redo_stack: Vec::new(),
             });
         });
         Ok(doc)
@@ -156,6 +159,9 @@ impl Api {
             modified_at: now(),
             dirty: false,
             report: None,
+            revision: 0,
+            undo_stack: Vec::new(),
+            redo_stack: Vec::new(),
         };
         let summary = session.summary();
         self.with_workspace(|w| w.put(session));
@@ -197,6 +203,9 @@ impl Api {
             modified_at: legacy.modified_at,
             dirty: false,
             report: Some(legacy.report),
+            revision: 0,
+            undo_stack: Vec::new(),
+            redo_stack: Vec::new(),
         };
         let opened = OpenedDocument {
             summary: session.summary(),
@@ -312,10 +321,151 @@ impl Api {
                 modified_at: now(),
                 dirty: false,
                 report: None,
+                revision: 0,
+                undo_stack: Vec::new(),
+                redo_stack: Vec::new(),
             });
             w.active = active.or_else(|| Some(id.clone()));
         });
         Ok(())
+    }
+
+    /// Applies canvas operations atomically to an open document, updates undo/redo history, and persists store docs.
+    pub fn apply_ops(&self, id: &Id, ops: &[Op]) -> Result<AppliedOps> {
+        self.ensure_open(id)?;
+        let (doc_after, source, revision, touched, dirty) = self.with_workspace(|w| {
+            let s = w
+                .find_mut(id)
+                .ok_or_else(|| ApiError::NotFound(id.to_string()))?;
+            let res = apply_ops(&mut s.doc, ops)?;
+            s.revision = s.revision.saturating_add(1);
+            s.modified_at = now();
+            s.dirty = s.source != DocumentSource::Store;
+            s.push_undo(res.inverse);
+            Ok::<_, ApiError>((s.doc.clone(), s.source, s.revision, res.touched, s.dirty))
+        })?;
+        if source == DocumentSource::Store {
+            self.storage.documents().save(&doc_after)?;
+        }
+        Ok(AppliedOps {
+            doc_id: id.clone(),
+            revision,
+            ops: ops.to_vec(),
+            touched,
+            dirty,
+        })
+    }
+
+    /// Undoes the last mutation on an open document. Returns `None` when the undo stack is empty.
+    pub fn undo_document(&self, id: &Id) -> Result<Option<AppliedOps>> {
+        self.ensure_open(id)?;
+        let outcome = self.with_workspace(|w| {
+            let s = w
+                .find_mut(id)
+                .ok_or_else(|| ApiError::NotFound(id.to_string()))?;
+            let Some(inv) = s.undo_stack.pop() else {
+                return Ok::<_, ApiError>(None);
+            };
+            let res = match apply_ops(&mut s.doc, &inv) {
+                Ok(r) => r,
+                Err(e) => {
+                    s.undo_stack.push(inv);
+                    return Err(e.into());
+                }
+            };
+            s.redo_stack.push(res.inverse);
+            s.revision = s.revision.saturating_add(1);
+            s.modified_at = now();
+            s.dirty = s.source != DocumentSource::Store;
+            Ok(Some((
+                s.doc.clone(),
+                s.source,
+                s.revision,
+                inv,
+                res.touched,
+                s.dirty,
+            )))
+        })?;
+        let Some((doc_after, source, revision, ops, touched, dirty)) = outcome else {
+            return Ok(None);
+        };
+        if source == DocumentSource::Store {
+            self.storage.documents().save(&doc_after)?;
+        }
+        Ok(Some(AppliedOps {
+            doc_id: id.clone(),
+            revision,
+            ops,
+            touched,
+            dirty,
+        }))
+    }
+
+    /// Redoes the last undone mutation on an open document. Returns `None` when the redo stack is empty.
+    pub fn redo_document(&self, id: &Id) -> Result<Option<AppliedOps>> {
+        self.ensure_open(id)?;
+        let outcome = self.with_workspace(|w| {
+            let s = w
+                .find_mut(id)
+                .ok_or_else(|| ApiError::NotFound(id.to_string()))?;
+            let Some(redo_ops) = s.redo_stack.pop() else {
+                return Ok::<_, ApiError>(None);
+            };
+            let res = match apply_ops(&mut s.doc, &redo_ops) {
+                Ok(r) => r,
+                Err(e) => {
+                    s.redo_stack.push(redo_ops);
+                    return Err(e.into());
+                }
+            };
+            s.undo_stack.push(res.inverse);
+            s.revision = s.revision.saturating_add(1);
+            s.modified_at = now();
+            s.dirty = s.source != DocumentSource::Store;
+            Ok(Some((
+                s.doc.clone(),
+                s.source,
+                s.revision,
+                redo_ops,
+                res.touched,
+                s.dirty,
+            )))
+        })?;
+        let Some((doc_after, source, revision, ops, touched, dirty)) = outcome else {
+            return Ok(None);
+        };
+        if source == DocumentSource::Store {
+            self.storage.documents().save(&doc_after)?;
+        }
+        Ok(Some(AppliedOps {
+            doc_id: id.clone(),
+            revision,
+            ops,
+            touched,
+            dirty,
+        }))
+    }
+
+    /// Renames an open (or stored) document and persists store documents immediately.
+    pub fn rename_document(&self, id: &Id, name: &str) -> Result<DocumentSummary> {
+        let trimmed = name.trim();
+        if trimmed.is_empty() {
+            return Err(archa_models::ModelError::EmptyName.into());
+        }
+        self.ensure_open(id)?;
+        let (doc_after, source, summary) = self.with_workspace(|w| {
+            let s = w
+                .find_mut(id)
+                .ok_or_else(|| ApiError::NotFound(id.to_string()))?;
+            trimmed.clone_into(&mut s.doc.meta.name);
+            s.modified_at = now();
+            s.dirty = s.source != DocumentSource::Store;
+            Ok::<_, ApiError>((s.doc.clone(), s.source, s.summary()))
+        })?;
+        if source == DocumentSource::Store {
+            self.storage.documents().save(&doc_after)?;
+        }
+        Ok(summary)
     }
 
     /// Runs a document-scoped tool on the open copy. Store documents are saved right after a change; an opened `.archa`
@@ -330,6 +480,7 @@ impl Api {
         let mut ctx =
             archa_tools::ToolContext::new(before.clone()).with_browser(self.browser.clone());
         let out = run(&mut ctx)?;
+        let inverse = ctx.inverse_ops;
         if let Some(after) = ctx.document
             && after != before
         {
@@ -340,6 +491,11 @@ impl Api {
             self.with_workspace(|w| {
                 if let Some(s) = w.find_mut(id) {
                     s.dirty = s.source != DocumentSource::Store;
+                    s.revision = s.revision.saturating_add(1);
+                    s.modified_at = now();
+                    if !inverse.is_empty() {
+                        s.push_undo(inverse);
+                    }
                     s.doc = after;
                 }
             });

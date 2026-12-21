@@ -25,6 +25,14 @@ export interface Rect {
   height: number;
 }
 
+export interface AppliedOps {
+  docId: Id;
+  revision: number;
+  ops: unknown[];
+  touched: string[];
+  dirty: boolean;
+}
+
 /** Document CRUD. Electron: core RPC over MessagePort. Tauri: `archa-api` commands. */
 export interface DocumentsApi {
   list(): Promise<DocumentSummary[]>;
@@ -36,7 +44,11 @@ export interface DocumentsApi {
   getState(doc?: string): Promise<DocumentState>;
   listProjectFiles(folder: string): Promise<DocumentSummary[]>;
   readAsset(doc: Id, src: string): Promise<ArrayBuffer>;
-  /** Fires after any document was created, opened, saved or deleted (Tauri: the `document:changed` event). */
+  applyOps(doc: Id, ops: unknown[]): Promise<AppliedOps>;
+  undo(doc: Id): Promise<AppliedOps | null>;
+  redo(doc: Id): Promise<AppliedOps | null>;
+  rename(doc: Id, name: string): Promise<DocumentSummary>;
+  /** Fires after any document was created, opened, saved, mutated or deleted (Tauri: the `document:changed` event). */
   onChanged(cb: (id: Id) => void): Unsubscribe;
 }
 

@@ -66,13 +66,31 @@ pub(crate) fn list() -> Vec<ToolInfo> {
             }),
             ToolScope::Document,
         ),
+        info(
+            "undo",
+            "Undo the last document mutation (from UI or MCP).",
+            json!({ "type": "object", "properties": { "doc": doc_property() } }),
+            ToolScope::Document,
+        ),
+        info(
+            "redo",
+            "Redo the last undone document mutation.",
+            json!({ "type": "object", "properties": { "doc": doc_property() } }),
+            ToolScope::Document,
+        ),
     ]
 }
 
 pub(crate) fn is_workspace_tool(name: &str) -> bool {
     matches!(
         name,
-        "get_state" | "list_documents" | "open_document" | "new_document" | "save_document"
+        "get_state"
+            | "list_documents"
+            | "open_document"
+            | "new_document"
+            | "save_document"
+            | "undo"
+            | "redo"
     )
 }
 
@@ -136,6 +154,26 @@ impl Api {
                     "Saved \"{}\" → ArchaDev store (doc \"{}\")",
                     saved.name, saved.id
                 )
+            }
+            "undo" => {
+                let id = self.resolve_document(doc)?;
+                match self.undo_document(&id)? {
+                    Some(res) => format!(
+                        "Undid change on doc \"{}\" (rev {})",
+                        res.doc_id, res.revision
+                    ),
+                    None => "Nothing to undo.".to_owned(),
+                }
+            }
+            "redo" => {
+                let id = self.resolve_document(doc)?;
+                match self.redo_document(&id)? {
+                    Some(res) => format!(
+                        "Redid change on doc \"{}\" (rev {})",
+                        res.doc_id, res.revision
+                    ),
+                    None => "Nothing to redo.".to_owned(),
+                }
             }
             "get_state" => self.get_state(doc)?.to_text(),
             other => return Err(archa_tools::ToolError::Unknown(other.to_owned()).into()),

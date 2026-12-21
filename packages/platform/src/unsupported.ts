@@ -24,6 +24,10 @@ export function unsupportedAdapter(kind: PlatformKind): PlatformAdapter {
       getState: fail('documents.getState'),
       listProjectFiles: fail('documents.listProjectFiles'),
       readAsset: fail('documents.readAsset'),
+      applyOps: fail('documents.applyOps'),
+      undo: fail('documents.undo'),
+      redo: fail('documents.redo'),
+      rename: fail('documents.rename'),
       onChanged: quiet(),
     },
     files: {

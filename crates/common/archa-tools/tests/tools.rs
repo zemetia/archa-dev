@@ -156,3 +156,92 @@ fn global_and_document_tools_coexist() {
         .unwrap_err();
     assert!(matches!(err, ToolError::NeedsDocument));
 }
+
+#[test]
+fn canvas_tools_create_inspect_update_move_duplicate_delete() {
+    let registry = ToolRegistry::with_builtins();
+    let mut ctx = ToolContext::new(Document::new("Stage3"));
+
+    let frame = registry
+        .call(
+            "create_node",
+            json!({
+                "node": {
+                    "type": "frame",
+                    "name": "Card",
+                    "width": 320,
+                    "height": 200,
+                    "layout": "column",
+                    "gap": 8
+                }
+            }),
+            &mut ctx,
+        )
+        .unwrap();
+    let frame_id = frame["id"].as_str().unwrap().to_owned();
+
+    let text = registry
+        .call(
+            "create_node",
+            json!({
+                "parent": frame_id,
+                "node": {
+                    "type": "text",
+                    "name": "Title",
+                    "text": "Hello Canvas",
+                    "fontSize": 24,
+                    "fontWeight": 700
+                }
+            }),
+            &mut ctx,
+        )
+        .unwrap();
+    let text_id = text["id"].as_str().unwrap().to_owned();
+
+    let outline = registry
+        .call("inspect", json!({ "depth": 3 }), &mut ctx)
+        .unwrap();
+    let outline_text = outline.as_str().unwrap();
+    assert!(outline_text.contains("Card"));
+    assert!(outline_text.contains("Hello Canvas"));
+
+    registry
+        .call(
+            "update_node",
+            json!({ "id": text_id, "patch": { "text": "Updated Title", "opacity": 0.8 } }),
+            &mut ctx,
+        )
+        .unwrap();
+    let fetched = registry
+        .call("get_node", json!({ "id": text_id }), &mut ctx)
+        .unwrap();
+    assert_eq!(fetched["text"], "Updated Title");
+    assert_eq!(fetched["opacity"], 0.8);
+
+    let dup = registry
+        .call(
+            "duplicate_node",
+            json!({ "id": frame_id, "dx": 40, "dy": 0 }),
+            &mut ctx,
+        )
+        .unwrap();
+    let dup_id = dup["id"].as_str().unwrap().to_owned();
+    assert_ne!(dup_id, frame_id);
+
+    registry
+        .call(
+            "move_node",
+            json!({ "id": text_id, "parentId": dup_id, "index": 0 }),
+            &mut ctx,
+        )
+        .unwrap();
+
+    registry
+        .call("delete_node", json!({ "id": dup_id }), &mut ctx)
+        .unwrap();
+    assert_ne!(ctx.inverse_ops, [] as [archa_models::Op; 0]);
+
+    // Undo recorded inverse ops back to empty document.
+    archa_models::apply_ops(ctx.document.as_mut().unwrap(), &ctx.inverse_ops).unwrap();
+    assert_eq!(ctx.document.as_ref().unwrap().nodes.len(), 1);
+}

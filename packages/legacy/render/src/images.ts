@@ -33,6 +33,11 @@ export function onImageLoaded(fn: () => void): () => void {
   return () => listeners.delete(fn);
 }
 
+// TAURI-PORT: notify canvas listeners when an async Tauri `read_asset` blob URL becomes ready.
+export function notifyImagesChanged(): void {
+  for (const l of listeners) l();
+}
+
 function load(url: string): Entry {
   let e = entries.get(url);
   if (e) return e;
