@@ -1,0 +1,141 @@
+import type { Document, DocumentSummary } from '@archa/bindings';
+import { RpcClient } from '@archa/protocol';
+import { describe, expect, it, vi } from 'vitest';
+import type { AgentApi, DocumentsApi } from '../adapter';
+import { createTauriCore } from './tauri-core';
+
+function makeDoc(id: string, name: string): Document {
+  return {
+    meta: { id, name, formatVersion: 5, createdWith: 'archadev-tauri@2.0.0' },
+    pages: [{ id: `page-${id}`, name: 'Page 1', rootId: `root-${id}` }],
+    nodes: {
+      [`root-${id}`]: {
+        type: 'page',
+        id: `root-${id}`,
+        name: 'Page 1',
+        parentId: null,
+        x: 0,
+        y: 0,
+        width: 0,
+        height: 0,
+        visible: true,
+        locked: false,
+        opacity: 1,
+        rotation: 0,
+        sizing: { horizontal: 'fixed', vertical: 'fixed' },
+        absolute: false,
+        meta: {},
+        children: [],
+      },
+    },
+    variables: [],
+    comments: [],
+  };
+}
+
+function makeSummary(id: string, name: string, path: string | null = null, dirty = false): DocumentSummary {
+  return {
+    id,
+    name,
+    source: path ? 'legacy' : 'store',
+    path,
+    pages: 1,
+    open: true,
+    dirty,
+    modifiedAt: 1700000000,
+  };
+}
+
+describe('createTauriCore', () => {
+  it('routes Stage 2 document lifecycle, project files, and live IPC events through @archa/platform', async () => {
+    const storeDocs = new Map<string, Document>([['doc-1', makeDoc('doc-1', 'Deck')]]);
+    const summaries = new Map<string, DocumentSummary>([
+      ['doc-1', makeSummary('doc-1', 'Deck', 'C:\\designs\\Deck.archa', false)],
+    ]);
+
+    let onDocChanged: ((id: string) => void) | undefined;
+    let onAgentsChanged: ((count: number) => void) | undefined;
+
+    const docsApi: DocumentsApi = {
+      list: vi.fn(async () => [...summaries.values()]),
+      create: vi.fn(async (title: string) => {
+        const d = makeDoc('doc-2', title);
+        storeDocs.set('doc-2', d);
+        summaries.set('doc-2', makeSummary('doc-2', title));
+        return d;
+      }),
+      get: vi.fn(async (id: string) => {
+        const d = storeDocs.get(id);
+        if (!d) throw new Error(`missing ${id}`);
+        return d;
+      }),
+      delete: vi.fn(async () => true),
+      open: vi.fn(async (reference: string) => {
+        const d = makeDoc('legacy-1', 'Imported');
+        const s = makeSummary('legacy-1', 'Imported', reference, false);
+        storeDocs.set('legacy-1', d);
+        summaries.set('legacy-1', s);
+        return { summary: s, report: null };
+      }),
+      save: vi.fn(async (doc?: string, path?: string) => {
+        const id = doc ?? 'doc-1';
+        const s = makeSummary(id, summaries.get(id)?.name ?? 'Saved', path ?? null, false);
+        summaries.set(id, s);
+        return s;
+      }),
+      getState: vi.fn(async () => {
+        throw new Error('unused');
+      }),
+      listProjectFiles: vi.fn(async () => [makeSummary('proj-1', 'Home', 'C:\\proj\\.design\\Home.archa')]),
+      readAsset: vi.fn(async () => new ArrayBuffer(0)),
+      onChanged: vi.fn((cb) => {
+        onDocChanged = cb;
+        return () => {};
+      }),
+    };
+
+    const agentApi: AgentApi = {
+      run: vi.fn(async () => ''),
+      getIpcStatus: vi.fn(async () => ({ listening: true, connectedAgents: 1 })),
+      onChanged: vi.fn((cb) => {
+        onAgentsChanged = cb;
+        return () => {};
+      }),
+    };
+
+    const client = new RpcClient(createTauriCore(docsApi, agentApi));
+    const appliedEvents: Array<{ docId: string; revision: number }> = [];
+    const agentEvents: Array<number> = [];
+    client.on('doc.applied', (e) => appliedEvents.push({ docId: e.docId, revision: e.revision }));
+    client.on('agents.changed', (agents) => agentEvents.push(agents.length));
+
+    const { active } = await client.call('workspace.restore', { project: null });
+    expect(active).toBe('doc-1');
+
+    const agents = await client.call('agents.list');
+    expect(agents).toHaveLength(1);
+    expect(agents[0]?.kind).toBe('mcp');
+
+    const created = await client.call('doc.new', { name: 'New Deck' });
+    expect(created.docId).toBe('doc-2');
+
+    const opened = await client.call('doc.open', { path: 'C:\\legacy\\Old.archa', project: null });
+    expect(opened.docId).toBe('legacy-1');
+
+    await client.call('doc.save', { docId: 'legacy-1', path: 'C:\\out\\Saved.archa' });
+    expect(docsApi.save).toHaveBeenCalledWith('legacy-1', 'C:\\out\\Saved.archa');
+
+    const files = await client.call('project.files', { project: 'C:\\proj' });
+    expect(files).toHaveLength(1);
+    expect(files[0]?.name).toBe('Home');
+
+    // Simulate live MCP update and agent disconnect.
+    storeDocs.set('legacy-1', makeDoc('legacy-1', 'Imported Updated'));
+    onDocChanged?.('legacy-1');
+    onAgentsChanged?.(0);
+    await new Promise((resolve) => setTimeout(resolve, 20));
+
+    expect(appliedEvents.some((e) => e.docId === 'legacy-1')).toBe(true);
+    expect(agentEvents).toContain(0);
+  });
+});

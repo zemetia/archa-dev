@@ -7,12 +7,15 @@ import type {
 } from '@archa/bindings';
 import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
-import type { PlatformAdapter, Unsubscribe } from './adapter';
+import { getCurrentWindow } from '@tauri-apps/api/window';
+import type { IpcStatus, PlatformAdapter, Unsubscribe } from './adapter';
 import { PlatformError } from './errors';
+import { createTauriCore } from './legacy/tauri-core';
 import { unsupportedAdapter } from './unsupported';
 
 /** Event names emitted by `apps/desktop/src/events.rs`. Keep in sync. */
 const EVENT_DOCUMENT_CHANGED = 'document:changed';
+const EVENT_AGENTS_CHANGED = 'agents:changed';
 const EVENT_EXPORT_PROGRESS = 'export:progress';
 
 /** The shell rejects with `{ code, message }` (`CommandError`); surface it as a real `Error`. */
@@ -41,24 +44,40 @@ function subscribe<T>(event: string, cb: (payload: T) => void): Unsubscribe {
  */
 export function createTauriAdapter(): PlatformAdapter {
   const base = unsupportedAdapter('tauri');
+  const documents: PlatformAdapter['documents'] = {
+    list: () => call('list_documents'),
+    create: (title) => call('create_document', { title }),
+    get: (id) => call('get_document', { id }),
+    delete: (id) => call('delete_document', { id }),
+    open: (reference) => call('open_document', { reference }),
+    save: (doc, path) => call('save_document', { doc, path }),
+    getState: (doc) => call('get_state', { doc }),
+    listProjectFiles: (folder) => call('list_project_files', { folder }),
+    readAsset: (doc, src) => call<ArrayBuffer>('read_asset', { doc, src }),
+    onChanged: (cb) => subscribe<Id>(EVENT_DOCUMENT_CHANGED, cb),
+  };
+  const agent: PlatformAdapter['agent'] = {
+    run: (request: AgentRunRequest) => call<string>('run_agent', { request }),
+    getIpcStatus: () => call<IpcStatus>('ipc_status'),
+    onChanged: (cb) => subscribe<number>(EVENT_AGENTS_CHANGED, cb),
+  };
+  const files: PlatformAdapter['files'] = {
+    ...base.files,
+    openDialog: () => call<string | null>('open_dialog'),
+    saveDialog: (suggestedName) => call<string | null>('save_dialog', { suggestedName }),
+  };
+  const currentWindow = () => getCurrentWindow();
   return {
     ...base,
-    documents: {
-      list: () => call('list_documents'),
-      create: (title) => call('create_document', { title }),
-      get: (id) => call('get_document', { id }),
-      delete: (id) => call('delete_document', { id }),
-      open: (reference) => call('open_document', { reference }),
-      save: (doc, path) => call('save_document', { doc, path }),
-      getState: (doc) => call('get_state', { doc }),
-      listProjectFiles: (folder) => call('list_project_files', { folder }),
-      readAsset: (doc, src) => call<ArrayBuffer>('read_asset', { doc, src }),
-      onChanged: (cb) => subscribe<Id>(EVENT_DOCUMENT_CHANGED, cb),
+    // TAURI-PORT: wire Stage 2 document lifecycle, dialogs and live MCP status into legacy bridge.
+    archa: {
+      ...base.archa,
+      connectCore: async () => createTauriCore(documents, agent),
+      showOpenDialog: () => files.openDialog(),
+      showSaveDialog: (suggested) => files.saveDialog(suggested),
     },
-    files: {
-      ...base.files,
-      saveDialog: (suggestedName) => call<string | null>('save_dialog', { suggestedName }),
-    },
+    documents,
+    files,
     export: {
       ...base.export,
       document: (request) => call('export_document', { request }),
@@ -75,6 +94,19 @@ export function createTauriAdapter(): PlatformAdapter {
       getState: () => call<BrowserStatus>('browser_status'),
     },
     updater: { check: () => call<UpdateStatus>('check_for_updates') },
-    agent: { run: (request: AgentRunRequest) => call<string>('run_agent', { request }) },
+    agent,
+    window: {
+      minimize: () => currentWindow().minimize(),
+      toggleMaximize: () => currentWindow().toggleMaximize(),
+      close: () => currentWindow().close(),
+      isMaximized: () => currentWindow().isMaximized(),
+      startDragging: () => currentWindow().startDragging(),
+      onResized: (cb) => {
+        const stop = currentWindow().onResized(() => cb());
+        return () => {
+          void stop.then((unlisten) => unlisten());
+        };
+      },
+    },
   };
 }

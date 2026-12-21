@@ -11,5 +11,5 @@ pub struct AppState {
     pub api: Arc<Api>,
     pub panel: BrowserPanel<Wry>,
     pub browser: Arc<TauriBrowser<Wry>>,
-    pub _ipc: Option<IpcServer>,
+    pub ipc: Option<IpcServer>,
 }

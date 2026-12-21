@@ -104,8 +104,25 @@ export interface UpdaterApi {
   check(): Promise<UpdateStatus>;
 }
 
+export interface IpcStatus {
+  listening: boolean;
+  connectedAgents: number;
+}
+
 export interface AgentApi {
   run(request: AgentRunRequest): Promise<string>;
+  getIpcStatus(): Promise<IpcStatus>;
+  onChanged(cb: (connectedAgents: number) => void): Unsubscribe;
+}
+
+/** Frameless window controls (used by the custom title bar). */
+export interface WindowApi {
+  minimize(): Promise<void>;
+  toggleMaximize(): Promise<void>;
+  close(): Promise<void>;
+  isMaximized(): Promise<boolean>;
+  startDragging(): Promise<void>;
+  onResized(cb: () => void): Unsubscribe;
 }
 
 /** The only door from UI code to the system. Features import this, never `window.archa` or `@tauri-apps/*`. */
@@ -120,4 +137,5 @@ export interface PlatformAdapter {
   notifications: NotificationsApi;
   updater: UpdaterApi;
   agent: AgentApi;
+  window: WindowApi;
 }
