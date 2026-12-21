@@ -178,8 +178,15 @@ impl Api {
             });
         }
         let mut legacy = electron::open(path)?;
-        // Another open document with this id (a copy of the file): the old app also gives the newcomer a fresh id.
-        if self.with_workspace(|w| w.find(legacy.document.id()).is_some()) {
+        // Another open or stored document with this id (e.g. a previously imported copy): give the newcomer a fresh id
+        // so re-opening the read-only `.archa` never hides or overwrites the saved copy in the store.
+        let id_in_use = self.with_workspace(|w| w.find(legacy.document.id()).is_some())
+            || self
+                .storage
+                .documents()
+                .get(legacy.document.id())?
+                .is_some();
+        if id_in_use {
             legacy.document.meta.id = Id::new();
         }
         let origin = canonical(path);
@@ -263,7 +270,6 @@ impl Api {
         let id = self.resolve_document(doc)?;
         self.ensure_open(&id)?;
         let document = self.get_document(&id)?;
-        document.validate()?;
         self.storage.documents().save(&document)?;
         let modified_at = now();
         Ok(self

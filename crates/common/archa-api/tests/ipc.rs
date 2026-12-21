@@ -159,4 +159,39 @@ fn browser_unavailable_error_propagates_over_ipc() {
         )
         .unwrap_err();
     assert!(err.to_string().contains("browser"));
+    assert_eq!(err.code(), "tool");
+}
+
+#[test]
+fn mutating_ipc_calls_notify_document_changed() {
+    let dir = tempfile::tempdir().unwrap();
+    let api = Arc::new(Api::open_in_dir(dir.path()).unwrap());
+    let changed = Arc::new(Mutex::new(Vec::<String>::new()));
+    let changed_cb = changed.clone();
+    let _server = IpcServer::start_in_dir_with_notifier(api, dir.path(), move |id| {
+        changed_cb.lock().unwrap().push(id.to_owned());
+    })
+    .unwrap();
+
+    let client = IpcClient::connect_data_dir(dir.path()).unwrap().unwrap();
+    // Read-only calls do not emit.
+    client.ping().unwrap();
+    let _ = client.call_tool(None, "list_documents", json!({})).unwrap();
+    assert!(changed.lock().unwrap().is_empty());
+
+    // Mutating call emits the created document id.
+    let _ = client
+        .call_tool(None, "new_document", json!({ "name": "Notified Doc" }))
+        .unwrap();
+    let _ = client.call_tool(None, "get_state", json!({})).unwrap();
+    let _ = client.call_tool(None, "list_frames", json!({})).unwrap();
+    let _ = client.call_tool(None, "save_document", json!({})).unwrap();
+
+    let events = changed.lock().unwrap().clone();
+    assert_eq!(
+        events.len(),
+        2,
+        "expected new_document + save_document notifications, got {events:?}"
+    );
+    assert_eq!(events[0], events[1]);
 }

@@ -126,6 +126,7 @@ dependencies = [
  "tracing",
  "ts-rs",
  "windows-acl",
+ "zip",
 ]
 
 [[package]]

@@ -63,16 +63,57 @@ impl Workspace {
     }
 }
 
-/// Absolute path without the `\?\` prefix Windows canonicalisation adds.
+/// Absolute path without the `\\?\` or `\\?\UNC\` prefix Windows canonicalisation adds.
 pub(crate) fn canonical(path: &Path) -> PathBuf {
     let p = std::fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
+    strip_verbatim_prefix(&p)
+}
+
+fn strip_verbatim_prefix(p: &Path) -> PathBuf {
     let s = p.to_string_lossy();
-    match s.strip_prefix(r"\?\") {
-        Some(rest) if !rest.starts_with("UNC\\") => PathBuf::from(rest),
-        _ => p,
+    if let Some(rest) = s.strip_prefix(r"\\?\UNC\") {
+        PathBuf::from(format!(r"\\{rest}"))
+    } else if let Some(rest) = s.strip_prefix(r"\\?\") {
+        PathBuf::from(rest)
+    } else {
+        p.to_path_buf()
     }
 }
 
 pub(crate) fn display(path: &Path) -> String {
     canonical(path).display().to_string()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::strip_verbatim_prefix;
+    use std::path::Path;
+
+    #[test]
+    fn strips_windows_verbatim_drive_prefix() {
+        assert_eq!(
+            strip_verbatim_prefix(Path::new(r"\\?\C:\Users\dev\deck.archa")),
+            Path::new(r"C:\Users\dev\deck.archa")
+        );
+    }
+
+    #[test]
+    fn strips_windows_verbatim_unc_prefix() {
+        assert_eq!(
+            strip_verbatim_prefix(Path::new(r"\\?\UNC\server\share\deck.archa")),
+            Path::new(r"\\server\share\deck.archa")
+        );
+    }
+
+    #[test]
+    fn leaves_normal_paths_unchanged() {
+        assert_eq!(
+            strip_verbatim_prefix(Path::new("/tmp/deck.archa")),
+            Path::new("/tmp/deck.archa")
+        );
+        assert_eq!(
+            strip_verbatim_prefix(Path::new(r"C:\Users\dev\deck.archa")),
+            Path::new(r"C:\Users\dev\deck.archa")
+        );
+    }
 }

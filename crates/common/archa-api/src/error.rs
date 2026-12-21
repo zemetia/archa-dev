@@ -29,6 +29,8 @@ pub enum ApiError {
     JobRunning(String),
     #[error("ipc: {0}")]
     Ipc(String),
+    #[error("{message}")]
+    Remote { code: String, message: String },
 }
 
 impl ApiError {
@@ -51,6 +53,24 @@ impl ApiError {
             Self::Unsupported(_) => "unsupported",
             Self::JobRunning(_) => "job_running",
             Self::Ipc(_) => "ipc",
+            Self::Remote { code, .. } => match code.as_str() {
+                "core" => "core",
+                "model" => "model",
+                "storage" => "storage",
+                "not_implemented" => "not_implemented",
+                "cancelled" => "cancelled",
+                "export" => "export",
+                "tool" => "tool",
+                "imaging" => "imaging",
+                "ai" => "ai",
+                "json" => "json",
+                "not_found" => "not_found",
+                "ambiguous" => "ambiguous",
+                "unsupported" => "unsupported",
+                "job_running" => "job_running",
+                "ipc" => "ipc",
+                _ => "remote",
+            },
         }
     }
 }

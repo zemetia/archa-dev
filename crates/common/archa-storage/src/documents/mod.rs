@@ -5,6 +5,7 @@ use rusqlite::OptionalExtension;
 use crate::{Result, Storage};
 
 mod clock;
+mod migrate_v1;
 
 /// Repository for documents.
 pub struct Documents<'a> {
@@ -39,7 +40,8 @@ impl<'a> Documents<'a> {
                 |r| r.get(0),
             )
             .optional()?;
-        Ok(body.map(|b| serde_json::from_str(&b)).transpose()?)
+        body.map(|b| migrate_v1::parse_document_body(&b))
+            .transpose()
     }
 
     /// Newest first.
@@ -59,10 +61,14 @@ impl<'a> Documents<'a> {
         let mut out = Vec::new();
         for row in rows {
             let (id, name, modified_at, body) = row?;
-            let pages = serde_json::from_str::<serde_json::Value>(&body)?
+            let raw = serde_json::from_str::<serde_json::Value>(&body)?;
+            let pages = raw
                 .get("pages")
                 .and_then(serde_json::Value::as_array)
-                .map_or(0, |p| u32::try_from(p.len()).unwrap_or(u32::MAX));
+                .map_or_else(
+                    || u32::from(raw.get("frames").is_some()),
+                    |p| u32::try_from(p.len()).unwrap_or(u32::MAX),
+                );
             out.push(DocumentSummary {
                 id: Id::parse(&id)?,
                 name,

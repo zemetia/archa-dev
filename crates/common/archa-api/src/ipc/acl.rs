@@ -72,9 +72,28 @@ pub(super) fn pipe_allows_current_user_only(
 }
 
 #[cfg(not(windows))]
+pub(super) fn restrict_dir(path: &std::path::Path) -> Result<()> {
+    use std::os::unix::fs::PermissionsExt;
+    std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o700))
+        .map_err(|e| ApiError::Ipc(format!("chmod 0700 {}: {e}", path.display())))?;
+    Ok(())
+}
+
+#[cfg(not(windows))]
 pub(super) fn restrict_socket(path: &std::path::Path) -> Result<()> {
     use std::os::unix::fs::PermissionsExt;
     std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o600))
         .map_err(|e| ApiError::Ipc(format!("chmod 0600 {}: {e}", path.display())))?;
+    let mode = std::fs::metadata(path)
+        .map_err(|e| ApiError::Ipc(format!("stat {}: {e}", path.display())))?
+        .permissions()
+        .mode()
+        & 0o777;
+    if mode != 0o600 {
+        return Err(ApiError::Ipc(format!(
+            "socket {} permissions are {mode:o}, expected 600",
+            path.display()
+        )));
+    }
     Ok(())
 }

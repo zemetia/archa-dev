@@ -5,7 +5,7 @@ use archa_api::ipc::IpcServer;
 use archa_tauri_browser::{BrowserPanel, BrowserProfile, TauriBrowser};
 use tauri::{App, Manager};
 
-use crate::{spike, state::AppState, windows};
+use crate::{events, spike, state::AppState, windows};
 
 /// App start: open the shared database (the same file the CLI and MCP server use), inject the in-app browser,
 /// start the local IPC endpoint for `archa-mcp`, and register state.
@@ -13,7 +13,10 @@ pub fn init(app: &mut App) -> Result<(), Box<dyn Error>> {
     let data_dir = Api::default_data_dir()?;
     let browser = Arc::new(TauriBrowser::new(app.handle().clone()));
     let api = Arc::new(Api::open_default()?.with_browser(browser.clone()));
-    let ipc = match IpcServer::start_in_dir(api.clone(), &data_dir) {
+    let app_handle = app.handle().clone();
+    let ipc = match IpcServer::start_in_dir_with_notifier(api.clone(), &data_dir, move |id| {
+        events::emit_document_changed(&app_handle, id);
+    }) {
         Ok(server) => {
             tracing::info!(
                 endpoint = %server.endpoint(),

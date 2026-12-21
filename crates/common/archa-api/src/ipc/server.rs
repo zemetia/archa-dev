@@ -4,11 +4,17 @@ use std::thread::JoinHandle;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use serde_json::{Value, json};
-use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
+use tokio::io::{AsyncBufRead, AsyncBufReadExt, AsyncWriteExt, BufReader};
 use tokio::sync::oneshot;
 
 use super::{DiscoveryInfo, acl, discovery_path, endpoint_for_dir};
 use crate::{Api, ApiError, Result};
+
+/// Maximum accepted JSON-RPC request line size over local IPC (16 MiB).
+const MAX_RPC_LINE_BYTES: usize = 16 * 1024 * 1024;
+
+/// Callback fired when a mutating IPC/MCP call changes or opens a document in the live workspace.
+pub type DocumentChangedNotifier = Arc<dyn Fn(&str) + Send + Sync>;
 
 /// Background local IPC server exposing an [`Api`] instance over a per-user Windows named pipe (or Unix socket).
 pub struct IpcServer {
@@ -25,11 +31,32 @@ impl IpcServer {
     pub fn start_in_dir(api: Arc<Api>, data_dir: &Path) -> Result<Self> {
         let endpoint = endpoint_for_dir(data_dir);
         let discovery = discovery_path(data_dir);
-        Self::start_at(api, endpoint, Some(discovery))
+        Self::start_at_with_notifier(api, endpoint, Some(discovery), None)
+    }
+
+    /// Starts the local IPC endpoint for `data_dir` and invokes `on_change` with the document id after mutations.
+    pub fn start_in_dir_with_notifier(
+        api: Arc<Api>,
+        data_dir: &Path,
+        on_change: impl Fn(&str) + Send + Sync + 'static,
+    ) -> Result<Self> {
+        let endpoint = endpoint_for_dir(data_dir);
+        let discovery = discovery_path(data_dir);
+        Self::start_at_with_notifier(api, endpoint, Some(discovery), Some(Arc::new(on_change)))
     }
 
     /// Starts the IPC server at an explicit endpoint (used by tests to avoid colliding with a live desktop).
     pub fn start_at(api: Arc<Api>, endpoint: String, discovery: Option<PathBuf>) -> Result<Self> {
+        Self::start_at_with_notifier(api, endpoint, discovery, None)
+    }
+
+    /// Starts the IPC server at an explicit endpoint with an optional document-changed callback.
+    pub fn start_at_with_notifier(
+        api: Arc<Api>,
+        endpoint: String,
+        discovery: Option<PathBuf>,
+        on_change: Option<DocumentChangedNotifier>,
+    ) -> Result<Self> {
         let (ready_tx, ready_rx) = mpsc::sync_channel::<Result<bool>>(1);
         let (shutdown_tx, shutdown_rx) = oneshot::channel::<()>();
         let endpoint_clone = endpoint.clone();
@@ -42,6 +69,7 @@ impl IpcServer {
                     api,
                     &endpoint_clone,
                     discovery_clone.as_deref(),
+                    on_change,
                     ready_tx,
                     shutdown_rx,
                 );
@@ -96,6 +124,7 @@ fn run_server(
     api: Arc<Api>,
     endpoint: &str,
     discovery: Option<&Path>,
+    on_change: Option<DocumentChangedNotifier>,
     ready_tx: mpsc::SyncSender<Result<bool>>,
     shutdown_rx: oneshot::Receiver<()>,
 ) {
@@ -111,10 +140,28 @@ fn run_server(
     };
 
     rt.block_on(async move {
-        if let Err(e) = accept_loop(api, endpoint, discovery, &ready_tx, shutdown_rx).await {
+        if let Err(e) =
+            accept_loop(api, endpoint, discovery, on_change, &ready_tx, shutdown_rx).await
+        {
             tracing::warn!(error = %e, endpoint, "IPC server stopped with error");
         }
     });
+}
+
+#[cfg(windows)]
+fn bind_restricted_pipe(
+    endpoint: &str,
+    first: bool,
+) -> Result<tokio::net::windows::named_pipe::NamedPipeServer> {
+    let server = bind_pipe(endpoint, first)?;
+    acl::restrict_pipe(&server)?;
+    let acl_ok = acl::pipe_allows_current_user_only(&server)?;
+    if !acl_ok {
+        return Err(ApiError::Ipc(
+            "named pipe DACL still grants access to broad groups after restriction".into(),
+        ));
+    }
+    Ok(server)
 }
 
 #[cfg(windows)]
@@ -122,21 +169,17 @@ async fn accept_loop(
     api: Arc<Api>,
     endpoint: &str,
     discovery: Option<&Path>,
+    on_change: Option<DocumentChangedNotifier>,
     ready_tx: &mpsc::SyncSender<Result<bool>>,
     mut shutdown_rx: oneshot::Receiver<()>,
 ) -> Result<()> {
-    let mut current = match bind_pipe(endpoint, true) {
+    let mut current = match bind_restricted_pipe(endpoint, true) {
         Ok(s) => s,
         Err(e) => {
             let _ = ready_tx.send(Err(e));
             return Ok(());
         }
     };
-    if let Err(e) = acl::restrict_pipe(&current) {
-        let _ = ready_tx.send(Err(e));
-        return Ok(());
-    }
-    let acl_ok = acl::pipe_allows_current_user_only(&current).unwrap_or(false);
 
     if let Some(path) = discovery
         && let Err(e) = write_discovery(path, endpoint)
@@ -144,33 +187,33 @@ async fn accept_loop(
         let _ = ready_tx.send(Err(e));
         return Ok(());
     }
-    let _ = ready_tx.send(Ok(acl_ok));
+    let _ = ready_tx.send(Ok(true));
 
     loop {
         tokio::select! {
             _ = &mut shutdown_rx => break,
             res = current.connect() => {
                 if let Err(e) = res {
-                    tracing::warn!(error = %e, "named pipe connect failed");
+                    tracing::warn!(error = %e, "named pipe connect failed; replacing instance");
+                    current = bind_restricted_pipe(endpoint, false)?;
                     continue;
                 }
                 let connected = current;
-                current = match bind_pipe(endpoint, false) {
+                current = match bind_restricted_pipe(endpoint, false) {
                     Ok(next) => next,
                     Err(e) => {
                         let api_clone = api.clone();
+                        let on_change_clone = on_change.clone();
                         tokio::spawn(async move {
-                            handle_stream(connected, api_clone).await;
+                            handle_stream(connected, api_clone, on_change_clone).await;
                         });
                         return Err(e);
                     }
                 };
-                if let Err(e) = acl::restrict_pipe(&current) {
-                    tracing::warn!(error = %e, "failed to tighten pipe ACL");
-                }
                 let api_clone = api.clone();
+                let on_change_clone = on_change.clone();
                 tokio::spawn(async move {
-                    handle_stream(connected, api_clone).await;
+                    handle_stream(connected, api_clone, on_change_clone).await;
                 });
             }
         }
@@ -199,15 +242,21 @@ async fn accept_loop(
     api: Arc<Api>,
     endpoint: &str,
     discovery: Option<&Path>,
+    on_change: Option<DocumentChangedNotifier>,
     ready_tx: &mpsc::SyncSender<Result<bool>>,
     mut shutdown_rx: oneshot::Receiver<()>,
 ) -> Result<()> {
     let sock_path = Path::new(endpoint);
-    if let Some(parent) = sock_path.parent()
-        && let Err(e) = std::fs::create_dir_all(parent)
-    {
-        let _ = ready_tx.send(Err(ApiError::Ipc(format!("create socket dir: {e}"))));
-        return Ok(());
+    if let Some(parent) = sock_path.parent() {
+        if let Err(e) = std::fs::create_dir_all(parent) {
+            let _ = ready_tx.send(Err(ApiError::Ipc(format!("create socket dir: {e}"))));
+            return Ok(());
+        }
+        // Restrict the parent directory to owner-only before binding the socket to eliminate the bind/chmod race.
+        if let Err(e) = acl::restrict_dir(parent) {
+            let _ = ready_tx.send(Err(e));
+            return Ok(());
+        }
     }
     let _ = std::fs::remove_file(sock_path);
     let listener = match tokio::net::UnixListener::bind(sock_path) {
@@ -218,6 +267,7 @@ async fn accept_loop(
         }
     };
     if let Err(e) = acl::restrict_socket(sock_path) {
+        let _ = std::fs::remove_file(sock_path);
         let _ = ready_tx.send(Err(e));
         return Ok(());
     }
@@ -236,8 +286,9 @@ async fn accept_loop(
                 match res {
                     Ok((stream, _)) => {
                         let api_clone = api.clone();
+                        let on_change_clone = on_change.clone();
                         tokio::spawn(async move {
-                            handle_stream(stream, api_clone).await;
+                            handle_stream(stream, api_clone, on_change_clone).await;
                         });
                     }
                     Err(e) => tracing::warn!(error = %e, "unix accept failed"),
@@ -248,18 +299,73 @@ async fn accept_loop(
     Ok(())
 }
 
-async fn handle_stream<S>(stream: S, api: Arc<Api>)
+async fn read_bounded_line<R: AsyncBufRead + Unpin>(
+    reader: &mut R,
+    max_bytes: usize,
+) -> std::io::Result<Option<String>> {
+    let mut buf = Vec::new();
+    loop {
+        let available = reader.fill_buf().await?;
+        if available.is_empty() {
+            if buf.is_empty() {
+                return Ok(None);
+            }
+            break;
+        }
+        if let Some(pos) = available.iter().position(|&b| b == b'\n') {
+            if buf.len().saturating_add(pos) > max_bytes {
+                return Err(std::io::Error::new(
+                    std::io::ErrorKind::InvalidData,
+                    "request line exceeds maximum size",
+                ));
+            }
+            buf.extend_from_slice(&available[..pos]);
+            reader.consume(pos + 1);
+            break;
+        }
+        let len = available.len();
+        if buf.len().saturating_add(len) > max_bytes {
+            return Err(std::io::Error::new(
+                std::io::ErrorKind::InvalidData,
+                "request line exceeds maximum size",
+            ));
+        }
+        buf.extend_from_slice(available);
+        reader.consume(len);
+    }
+    String::from_utf8(buf)
+        .map(Some)
+        .map_err(|e| std::io::Error::new(std::io::ErrorKind::InvalidData, e))
+}
+
+async fn handle_stream<S>(stream: S, api: Arc<Api>, on_change: Option<DocumentChangedNotifier>)
 where
     S: tokio::io::AsyncRead + tokio::io::AsyncWrite + Unpin,
 {
     let (reader, mut writer) = tokio::io::split(stream);
-    let mut lines = BufReader::new(reader).lines();
-    while let Ok(Some(line)) = lines.next_line().await {
+    let mut reader = BufReader::new(reader);
+    loop {
+        let line = match read_bounded_line(&mut reader, MAX_RPC_LINE_BYTES).await {
+            Ok(Some(line)) => line,
+            Ok(None) => break,
+            Err(e) => {
+                let reply = json!({
+                    "jsonrpc": "2.0",
+                    "id": null,
+                    "error": { "code": -32600, "message": e.to_string() }
+                });
+                let mut bytes = reply.to_string().into_bytes();
+                bytes.push(b'\n');
+                let _ = writer.write_all(&bytes).await;
+                let _ = writer.flush().await;
+                break;
+            }
+        };
         if line.trim().is_empty() {
             continue;
         }
         let reply = match serde_json::from_str::<Value>(&line) {
-            Ok(msg) => dispatch(api.clone(), msg).await,
+            Ok(msg) => dispatch(api.clone(), on_change.clone(), msg).await,
             Err(e) => Some(json!({
                 "jsonrpc": "2.0",
                 "id": null,
@@ -276,7 +382,11 @@ where
     }
 }
 
-async fn dispatch(api: Arc<Api>, msg: Value) -> Option<Value> {
+async fn dispatch(
+    api: Arc<Api>,
+    on_change: Option<DocumentChangedNotifier>,
+    msg: Value,
+) -> Option<Value> {
     let id = msg.get("id")?.clone();
     let method = msg
         .get("method")
@@ -285,7 +395,10 @@ async fn dispatch(api: Arc<Api>, msg: Value) -> Option<Value> {
         .to_owned();
     let params = msg.get("params").cloned().unwrap_or(Value::Null);
 
-    let outcome = tokio::task::spawn_blocking(move || execute_method(&api, &method, &params)).await;
+    let outcome = tokio::task::spawn_blocking(move || {
+        execute_method(&api, &method, &params, on_change.as_deref())
+    })
+    .await;
     let reply = match outcome {
         Ok(Ok(result)) => json!({ "jsonrpc": "2.0", "id": id, "result": result }),
         Ok(Err(err)) => json!({ "jsonrpc": "2.0", "id": id, "error": err }),
@@ -298,7 +411,12 @@ async fn dispatch(api: Arc<Api>, msg: Value) -> Option<Value> {
     Some(reply)
 }
 
-fn execute_method(api: &Api, method: &str, params: &Value) -> std::result::Result<Value, Value> {
+fn execute_method(
+    api: &Api,
+    method: &str,
+    params: &Value,
+    on_change: Option<&(dyn Fn(&str) + Send + Sync)>,
+) -> std::result::Result<Value, Value> {
     match method {
         "ping" => Ok(json!({})),
         "tools/list" => Ok(json!({ "tools": api.list_tools() })),
@@ -317,8 +435,25 @@ fn execute_method(api: &Api, method: &str, params: &Value) -> std::result::Resul
                 .or_else(|| args.get("document"))
                 .and_then(Value::as_str)
                 .map(str::to_owned);
-            api.call_tool(doc.as_deref(), &name, args)
-                .map_err(|e| api_error_json(&e))
+            let result = api
+                .call_tool(doc.as_deref(), &name, args)
+                .map_err(|e| api_error_json(&e))?;
+            if let Some(notify) = on_change
+                && matches!(
+                    name.as_str(),
+                    "new_document" | "open_document" | "save_document"
+                )
+            {
+                let target = if name == "save_document" {
+                    doc.as_deref()
+                } else {
+                    None
+                };
+                if let Ok(changed_id) = api.resolve_document(target) {
+                    notify(changed_id.as_str());
+                }
+            }
+            Ok(result)
         }
         "documents/list" => api
             .list_documents()
@@ -329,8 +464,12 @@ fn execute_method(api: &Api, method: &str, params: &Value) -> std::result::Resul
                 .get("path")
                 .and_then(Value::as_str)
                 .unwrap_or_default();
-            api.open_document(path)
-                .and_then(|opened| serde_json::to_value(opened).map_err(ApiError::from))
+            let opened = api.open_document(path).map_err(|e| api_error_json(&e))?;
+            if let Some(notify) = on_change {
+                notify(opened.summary.id.as_str());
+            }
+            serde_json::to_value(opened)
+                .map_err(ApiError::from)
                 .map_err(|e| api_error_json(&e))
         }
         "documents/get_state" => {

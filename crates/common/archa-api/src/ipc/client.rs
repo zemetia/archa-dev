@@ -1,6 +1,7 @@
 use std::path::Path;
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicU64, Ordering};
+use std::time::Duration;
 
 use serde_json::{Value, json};
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
@@ -8,6 +9,8 @@ use tokio::runtime::Runtime;
 
 use super::{DiscoveryInfo, discovery_path, endpoint_for_dir};
 use crate::{ApiError, Result};
+
+const READ_TIMEOUT: Duration = Duration::from_secs(30);
 
 #[cfg(windows)]
 type Stream = tokio::net::windows::named_pipe::NamedPipeClient;
@@ -131,9 +134,9 @@ impl IpcClient {
                 .flush()
                 .await
                 .map_err(|e| ApiError::Ipc(format!("flush failed: {e}")))?;
-            let n = reader
-                .read_line(&mut reply_line)
+            let n = tokio::time::timeout(READ_TIMEOUT, reader.read_line(&mut reply_line))
                 .await
+                .map_err(|_| ApiError::Ipc("timed out waiting for desktop IPC reply".into()))?
                 .map_err(|e| ApiError::Ipc(format!("read failed: {e}")))?;
             if n == 0 {
                 return Err(ApiError::Ipc("desktop IPC closed the connection".into()));
@@ -141,7 +144,8 @@ impl IpcClient {
             Ok(())
         })?;
 
-        let reply: Value = serde_json::from_str(&reply_line)?;
+        let reply: Value = serde_json::from_str(&reply_line)
+            .map_err(|e| ApiError::Ipc(format!("malformed IPC reply: {e}")))?;
         if let Some(err) = reply.get("error") {
             return Err(decode_rpc_error(err));
         }
@@ -163,7 +167,14 @@ fn decode_rpc_error(err: &Value) -> ApiError {
         Some("not_found") => ApiError::NotFound(msg),
         Some("ambiguous") => ApiError::Ambiguous(msg),
         Some("unsupported") => ApiError::Unsupported(msg),
-        _ => ApiError::Ipc(msg),
+        Some(code) => ApiError::Remote {
+            code: code.to_owned(),
+            message: msg,
+        },
+        None => ApiError::Remote {
+            code: "rpc".to_owned(),
+            message: msg,
+        },
     }
 }
 

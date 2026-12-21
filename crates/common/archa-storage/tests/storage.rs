@@ -70,3 +70,39 @@ fn legacy_scan_reports_missing_entries() {
         .collect();
     assert_eq!(found, ["mcp.json"]);
 }
+
+#[test]
+fn loads_stage1_v1_document_body_fixture() {
+    let dir = tempfile::tempdir().unwrap();
+    let db_path = dir.path().join("archa.db");
+    let storage = Storage::open(&db_path).unwrap();
+
+    // Seed a raw Stage 1 v1 row directly in SQLite (before the v5 Electron document format migration).
+    let v1_body = include_str!("fixtures/document_v1.json");
+    let conn = rusqlite::Connection::open(&db_path).unwrap();
+    conn.execute(
+        "INSERT INTO documents (id, title, format_version, body, created_at, updated_at)
+         VALUES (?1, ?2, ?3, ?4, 1, 1)",
+        rusqlite::params!["v1doc001", "Stage 1 Deck", 1, v1_body],
+    )
+    .unwrap();
+    drop(conn);
+
+    let list = storage.documents().list().unwrap();
+    assert_eq!(list.len(), 1);
+    assert_eq!(list[0].pages, 1);
+
+    let id = archa_core::Id::parse("v1doc001").unwrap();
+    let doc = storage
+        .documents()
+        .get(&id)
+        .unwrap()
+        .expect("v1 document should migrate and load");
+    assert_eq!(doc.name(), "Stage 1 Deck");
+    assert_eq!(doc.meta.format_version, archa_models::FORMAT_VERSION);
+    assert_eq!(doc.pages.len(), 1);
+    assert_eq!(doc.frames().len(), 1);
+    assert_eq!(doc.frames()[0].base().name, "Cover");
+    assert_eq!(doc.nodes.len(), 3); // page root + frame + rect child
+    doc.validate().unwrap();
+}

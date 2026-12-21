@@ -352,3 +352,60 @@ fn stdio_proxies_to_live_pipe_when_desktop_is_running_including_browser_tools() 
     assert_eq!(shot["content"][0]["type"], "image");
     assert_eq!(shot["content"][0]["mimeType"], "image/png");
 }
+
+#[test]
+fn desktop_tool_error_is_returned_once_without_retry_or_headless_fallback() {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    struct CountingDown {
+        calls: Arc<AtomicUsize>,
+    }
+
+    impl BrowserControl for CountingDown {
+        fn navigate(&self, _: &str) -> ToolResult<()> {
+            self.calls.fetch_add(1, Ordering::SeqCst);
+            Err(archa_api::ToolError::BrowserUnavailable)
+        }
+        fn click(&self, _: &str) -> ToolResult<()> {
+            Err(archa_api::ToolError::BrowserUnavailable)
+        }
+        fn type_text(&self, _: &str, _: &str) -> ToolResult<()> {
+            Err(archa_api::ToolError::BrowserUnavailable)
+        }
+        fn screenshot(&self, _: bool) -> ToolResult<Vec<u8>> {
+            Err(archa_api::ToolError::BrowserUnavailable)
+        }
+        fn read_source(&self) -> ToolResult<String> {
+            Err(archa_api::ToolError::BrowserUnavailable)
+        }
+    }
+
+    let data_dir = tempfile::tempdir().unwrap();
+    let calls = Arc::new(AtomicUsize::new(0));
+    let api = Arc::new(
+        Api::open_in_dir(data_dir.path())
+            .unwrap()
+            .with_browser(Arc::new(CountingDown {
+                calls: calls.clone(),
+            })),
+    );
+    let _ipc = IpcServer::start_in_dir(api, data_dir.path()).unwrap();
+
+    let mcp = McpServer::in_data_dir(data_dir.path().to_path_buf());
+    let res = call(
+        &mcp,
+        "browser_navigate",
+        &json!({ "url": "https://example.com" }),
+    );
+    assert_eq!(res["isError"], true);
+    let text = res["content"][0]["text"].as_str().unwrap();
+    assert!(
+        text.contains("browser") && !text.contains("unknown tool"),
+        "expected desktop BrowserUnavailable error, got: {text}"
+    );
+    assert_eq!(
+        calls.load(Ordering::SeqCst),
+        1,
+        "tool-level error must not be retried or fall back to headless"
+    );
+}
