@@ -1,5 +1,7 @@
 # Spike: CDP browser control on WebView2
 
+> **Done (stage 1):** results, verdicts and evidence are in [cdp-spike.md](cdp-spike.md); the decision is [ADR-0006](../adr/0006-browser-control-route.md). This page stays as the original plan.
+
 **Goal:** prove (or disprove) early that the AI agent can drive an in-app browser inside Tauri, before any other
 module depends on the answer. Time-box: 3 days. Output: a decision recorded as an ADR.
 
