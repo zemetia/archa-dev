@@ -2,24 +2,49 @@ use std::{collections::BTreeMap, sync::Arc};
 
 use archa_models::Document;
 use serde::Serialize;
-use serde_json::Value;
+use serde_json::{Value, json};
 
 use crate::{BrowserControl, NoBrowser, Result, ToolError, builtin};
 
-/// The document a tool call works on. Tools mutate it; the caller persists it.
+/// What a tool works on.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ToolScope {
+    /// One stored document: the caller must supply it (`document` argument) and persists it afterwards.
+    Document,
+    /// The host itself (the in-app browser, the app): no document needed, nothing to persist.
+    Global,
+}
+
+/// What a tool call works with. Tools mutate the document; the caller persists it.
 pub struct ToolContext {
-    pub document: Document,
+    /// Present for [`ToolScope::Document`] tools, `None` for global ones.
+    pub document: Option<Document>,
     /// The in-app browser, or [`NoBrowser`] when the host has none.
     pub browser: Arc<dyn BrowserControl>,
 }
 
 impl ToolContext {
+    /// Context for a document-scoped call.
     #[must_use]
     pub fn new(document: Document) -> Self {
         Self {
-            document,
+            document: Some(document),
             browser: NoBrowser::shared(),
         }
+    }
+
+    /// Context for a global call (no document).
+    #[must_use]
+    pub fn global() -> Self {
+        Self {
+            document: None,
+            browser: NoBrowser::shared(),
+        }
+    }
+
+    /// The document of a document-scoped call.
+    pub fn document(&self) -> Result<&Document> {
+        self.document.as_ref().ok_or(ToolError::NeedsDocument)
     }
 
     #[must_use]
@@ -32,7 +57,12 @@ impl ToolContext {
 pub trait Tool: Send + Sync {
     fn name(&self) -> &'static str;
     fn description(&self) -> &'static str;
-    /// JSON Schema of the input object.
+    /// Document-bound by default; global tools (browser, app) override this.
+    fn scope(&self) -> ToolScope {
+        ToolScope::Document
+    }
+    /// JSON Schema of the tool's own arguments. For document-scoped tools the registry adds the required `document`
+    /// argument to what clients see in [`ToolRegistry::list`].
     fn input_schema(&self) -> Value;
     fn call(&self, ctx: &mut ToolContext, input: Value) -> Result<Value>;
 }
@@ -43,6 +73,30 @@ pub struct ToolInfo {
     pub description: &'static str,
     #[serde(rename = "inputSchema")]
     pub input_schema: Value,
+    /// Not part of the MCP tool shape; hosts use it to decide whether a call needs a document.
+    #[serde(skip)]
+    pub scope: ToolScope,
+}
+
+/// What clients see: the tool's schema, plus the `document` argument for document-scoped tools.
+fn client_schema(tool: &dyn Tool) -> Value {
+    let mut schema = tool.input_schema();
+    if tool.scope() == ToolScope::Document
+        && let Some(object) = schema.as_object_mut()
+    {
+        let properties = object.entry("properties").or_insert_with(|| json!({}));
+        if let Some(properties) = properties.as_object_mut() {
+            properties.insert(
+                "document".to_owned(),
+                json!({ "type": "string", "description": "Id of the stored document to work on." }),
+            );
+        }
+        let required = object.entry("required").or_insert_with(|| json!([]));
+        if let Some(required) = required.as_array_mut() {
+            required.push(json!("document"));
+        }
+    }
+    schema
 }
 
 #[derive(Default)]
@@ -78,9 +132,16 @@ impl ToolRegistry {
             .map(|t| ToolInfo {
                 name: t.name(),
                 description: t.description(),
-                input_schema: t.input_schema(),
+                input_schema: client_schema(t.as_ref()),
+                scope: t.scope(),
             })
             .collect()
+    }
+
+    /// Scope of a registered tool, `None` for an unknown name.
+    #[must_use]
+    pub fn scope_of(&self, name: &str) -> Option<ToolScope> {
+        self.tools.get(name).map(|t| t.scope())
     }
 
     pub fn call(&self, name: &str, input: Value, ctx: &mut ToolContext) -> Result<Value> {
@@ -88,6 +149,9 @@ impl ToolRegistry {
             .tools
             .get(name)
             .ok_or_else(|| ToolError::Unknown(name.to_owned()))?;
+        if tool.scope() == ToolScope::Document && ctx.document.is_none() {
+            return Err(ToolError::NeedsDocument);
+        }
         tool.call(ctx, input)
     }
 }

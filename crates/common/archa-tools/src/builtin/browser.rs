@@ -3,7 +3,7 @@
 use base64::{Engine, engine::general_purpose::STANDARD};
 use serde_json::{Value, json};
 
-use crate::{Result, Tool, ToolContext, ToolError};
+use crate::{Result, Tool, ToolContext, ToolError, ToolScope};
 
 fn text_arg<'a>(tool: &'static str, input: &'a Value, key: &str) -> Result<&'a str> {
     input
@@ -30,12 +30,17 @@ impl Tool for BrowserNavigate {
         "Open a URL in the in-app browser."
     }
 
+    fn scope(&self) -> ToolScope {
+        ToolScope::Global
+    }
+
     fn input_schema(&self) -> Value {
         schema(&json!({ "url": { "type": "string" } }), &["url"])
     }
 
     fn call(&self, ctx: &mut ToolContext, input: Value) -> Result<Value> {
-        ctx.browser.navigate(text_arg(self.name(), &input, "url")?)?;
+        ctx.browser
+            .navigate(text_arg(self.name(), &input, "url")?)?;
         Ok(json!({ "ok": true }))
     }
 }
@@ -49,6 +54,10 @@ impl Tool for BrowserClick {
 
     fn description(&self) -> &'static str {
         "Click the first element matching a CSS selector."
+    }
+
+    fn scope(&self) -> ToolScope {
+        ToolScope::Global
     }
 
     fn input_schema(&self) -> Value {
@@ -71,6 +80,10 @@ impl Tool for BrowserType {
 
     fn description(&self) -> &'static str {
         "Focus the first element matching a CSS selector and type text into it."
+    }
+
+    fn scope(&self) -> ToolScope {
+        ToolScope::Global
     }
 
     fn input_schema(&self) -> Value {
@@ -99,6 +112,10 @@ impl Tool for BrowserScreenshot {
         "PNG screenshot of the in-app browser (base64), viewport or full page."
     }
 
+    fn scope(&self) -> ToolScope {
+        ToolScope::Global
+    }
+
     fn input_schema(&self) -> Value {
         schema(&json!({ "full_page": { "type": "boolean" } }), &[])
     }
@@ -122,6 +139,10 @@ impl Tool for BrowserReadSource {
 
     fn description(&self) -> &'static str {
         "HTML source of the page currently open in the in-app browser."
+    }
+
+    fn scope(&self) -> ToolScope {
+        ToolScope::Global
     }
 
     fn input_schema(&self) -> Value {

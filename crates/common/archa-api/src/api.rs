@@ -10,7 +10,9 @@ use archa_export::{ExportFormat, ExportJob, ExportOutcome, ExportProgress, Quali
 use archa_imaging::{ChromaKey, RgbaImage};
 use archa_models::{Document, DocumentSummary};
 use archa_storage::Storage;
-use archa_tools::{BrowserControl, NoBrowser, ToolContext, ToolInfo, ToolRegistry};
+use archa_tools::{
+    BrowserControl, NoBrowser, ToolContext, ToolError, ToolInfo, ToolRegistry, ToolScope,
+};
 use serde_json::Value;
 
 use crate::dto::{AgentRunRequest, DocumentInspection, ExportDocumentRequest};
@@ -206,11 +208,23 @@ impl Api {
         self.tools.list()
     }
 
-    /// Runs a tool against a stored document and saves the result.
-    pub fn call_tool(&self, doc: &Id, name: &str, input: Value) -> Result<Value> {
-        let mut ctx = ToolContext::new(self.get_document(doc)?).with_browser(self.browser.clone());
+    /// Runs a tool. Document-scoped tools need `doc`: the document is loaded, the tool runs, the result is saved.
+    /// Global tools (browser) ignore `doc` and touch no document.
+    pub fn call_tool(&self, doc: Option<&Id>, name: &str, input: Value) -> Result<Value> {
+        let scope = self
+            .tools
+            .scope_of(name)
+            .ok_or_else(|| ToolError::Unknown(name.to_owned()))?;
+        if scope == ToolScope::Global {
+            let mut ctx = ToolContext::global().with_browser(self.browser.clone());
+            return Ok(self.tools.call(name, input, &mut ctx)?);
+        }
+        let id = doc.ok_or(ToolError::NeedsDocument)?;
+        let mut ctx = ToolContext::new(self.get_document(id)?).with_browser(self.browser.clone());
         let out = self.tools.call(name, input, &mut ctx)?;
-        self.storage.documents().save(&ctx.document)?;
+        if let Some(document) = &ctx.document {
+            self.storage.documents().save(document)?;
+        }
         Ok(out)
     }
 

@@ -47,3 +47,38 @@ fn stdio_loop_answers_line_by_line() {
     assert_eq!(lines[0]["id"], 7);
     assert_eq!(lines[1]["error"]["code"], -32700);
 }
+
+fn call(server: &McpServer, name: &str, arguments: &Value) -> Value {
+    server
+        .handle(&json!({
+            "jsonrpc":"2.0","id":1,"method":"tools/call",
+            "params": { "name": name, "arguments": arguments }
+        }))
+        .unwrap()["result"]
+        .clone()
+}
+
+#[test]
+fn document_tool_without_document_is_a_tool_error() {
+    let r = call(&server(), "list_frames", &json!({}));
+    assert_eq!(r["isError"], true);
+    assert!(
+        r["content"][0]["text"]
+            .as_str()
+            .unwrap()
+            .contains("document")
+    );
+}
+
+#[test]
+fn document_tool_with_document_works() {
+    let api = Arc::new(Api::in_memory().unwrap());
+    let doc = api.create_document("Deck").unwrap();
+    let server = McpServer::new(api);
+    let r = call(
+        &server,
+        "list_frames",
+        &json!({ "document": doc.id.to_string() }),
+    );
+    assert_eq!(r["isError"], false);
+}

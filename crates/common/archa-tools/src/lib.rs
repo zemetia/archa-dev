@@ -7,4 +7,4 @@ mod registry;
 
 pub use browser::{BrowserControl, NoBrowser};
 pub use error::{Result, ToolError};
-pub use registry::{Tool, ToolContext, ToolInfo, ToolRegistry};
+pub use registry::{Tool, ToolContext, ToolInfo, ToolRegistry, ToolScope};

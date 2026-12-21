@@ -54,14 +54,18 @@ impl McpServer {
             .get("arguments")
             .cloned()
             .unwrap_or_else(|| json!({}));
+        // `document` is required only by document-scoped tools; the API reports a missing one.
         let doc = args.get("document").and_then(Value::as_str).map(Id::parse);
         let outcome = match doc {
+            Some(Err(e)) => Err(e.to_string()),
             Some(Ok(id)) => self
                 .api
-                .call_tool(&id, name, args)
+                .call_tool(Some(&id), name, args)
                 .map_err(|e| e.to_string()),
-            Some(Err(e)) => Err(e.to_string()),
-            None => Err("missing string argument `document`".to_owned()),
+            None => self
+                .api
+                .call_tool(None, name, args)
+                .map_err(|e| e.to_string()),
         };
         match outcome {
             Ok(v) => {
@@ -91,4 +95,10 @@ impl McpServer {
         }
         Ok(())
     }
+}
+
+/// Serves MCP on this process's stdin/stdout until stdin closes. Shared by the `archa-mcp` binary and `archa mcp serve`.
+pub fn serve_stdio(api: Api) -> Result<()> {
+    use std::io::{stdin, stdout};
+    McpServer::new(Arc::new(api)).serve(stdin().lock(), stdout().lock())
 }

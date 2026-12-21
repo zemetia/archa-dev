@@ -20,7 +20,7 @@ impl Tool for ListFrames {
 
     fn call(&self, ctx: &mut ToolContext, _input: Value) -> Result<Value> {
         let frames: Vec<Value> = ctx
-            .document
+            .document()?
             .frames
             .iter()
             .map(|f| json!({ "id": f.id, "name": f.name, "width": f.bounds.width, "height": f.bounds.height }))

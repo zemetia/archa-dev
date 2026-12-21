@@ -1,7 +1,7 @@
 use std::sync::{Arc, Mutex};
 
 use archa_models::{Document, Node, Rect};
-use archa_tools::{BrowserControl, Result, ToolContext, ToolError, ToolRegistry};
+use archa_tools::{BrowserControl, Result, ToolContext, ToolError, ToolRegistry, ToolScope};
 use serde_json::json;
 
 #[test]
@@ -38,6 +38,12 @@ fn registry_lists_schemas() {
     let list = ToolRegistry::with_builtins().list();
     let frames = list.iter().find(|t| t.name == "list_frames").unwrap();
     assert_eq!(frames.input_schema["type"], "object");
+    assert_eq!(frames.scope, ToolScope::Document);
+    assert_eq!(
+        frames.input_schema["properties"]["document"]["type"],
+        "string"
+    );
+    assert_eq!(frames.input_schema["required"][0], "document");
     assert!(
         list.iter().all(|t| !t.name.starts_with("browser_")),
         "browser tools are opt-in"
@@ -83,13 +89,21 @@ fn registry_with_browser() -> ToolRegistry {
 #[test]
 fn browser_tools_drive_the_injected_browser() {
     let fake = Arc::new(FakeBrowser::default());
-    let mut ctx = ToolContext::new(Document::new("d")).with_browser(fake.clone());
+    let mut ctx = ToolContext::global().with_browser(fake.clone());
     let registry = registry_with_browser();
     registry
-        .call("browser_navigate", json!({ "url": "https://example.com" }), &mut ctx)
+        .call(
+            "browser_navigate",
+            json!({ "url": "https://example.com" }),
+            &mut ctx,
+        )
         .unwrap();
     registry
-        .call("browser_type", json!({ "selector": "#q", "text": "hello" }), &mut ctx)
+        .call(
+            "browser_type",
+            json!({ "selector": "#q", "text": "hello" }),
+            &mut ctx,
+        )
         .unwrap();
     let shot = registry
         .call("browser_screenshot", json!({}), &mut ctx)
@@ -108,13 +122,39 @@ fn browser_tools_drive_the_injected_browser() {
 #[test]
 fn browser_tools_report_a_missing_browser_and_bad_input() {
     let registry = registry_with_browser();
-    let mut ctx = ToolContext::new(Document::new("d"));
+    let mut ctx = ToolContext::global();
     let err = registry
-        .call("browser_navigate", json!({ "url": "https://example.com" }), &mut ctx)
+        .call(
+            "browser_navigate",
+            json!({ "url": "https://example.com" }),
+            &mut ctx,
+        )
         .unwrap_err();
     assert!(matches!(err, ToolError::BrowserUnavailable));
     let err = registry
         .call("browser_click", json!({}), &mut ctx)
         .unwrap_err();
     assert!(matches!(err, ToolError::BadInput { .. }));
+}
+
+#[test]
+fn global_and_document_tools_coexist() {
+    let registry = registry_with_browser();
+    assert_eq!(registry.scope_of("list_frames"), Some(ToolScope::Document));
+    assert_eq!(
+        registry.scope_of("browser_navigate"),
+        Some(ToolScope::Global)
+    );
+    assert_eq!(registry.scope_of("nope"), None);
+
+    let list = registry.list();
+    let nav = list.iter().find(|t| t.name == "browser_navigate").unwrap();
+    assert!(nav.input_schema["properties"].get("document").is_none());
+    assert_eq!(nav.input_schema["required"], json!(["url"]));
+
+    // a document tool without a document is a clear error; a global tool needs none
+    let err = registry
+        .call("list_frames", json!({}), &mut ToolContext::global())
+        .unwrap_err();
+    assert!(matches!(err, ToolError::NeedsDocument));
 }

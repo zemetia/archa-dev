@@ -33,7 +33,9 @@ fn empty_title_is_rejected_before_storage() {
 fn tools_run_against_stored_documents() {
     let api = Api::in_memory().unwrap();
     let doc = api.create_document("Deck").unwrap();
-    let out = api.call_tool(&doc.id, "list_frames", json!({})).unwrap();
+    let out = api
+        .call_tool(Some(&doc.id), "list_frames", json!({}))
+        .unwrap();
     assert_eq!(out["frames"].as_array().unwrap().len(), 0);
     let tools = api.list_tools();
     assert!(tools.iter().any(|t| t.name == "list_frames"));
@@ -112,9 +114,10 @@ fn progress_events_carry_the_job_id() {
     let doc = api.create_document("Deck").unwrap();
     let dir = tempfile::tempdir().unwrap();
     let mut seen = Vec::new();
-    let _ = api.export_document_to_file(&request(&doc, &dir.path().join("a.pdf"), "j-7"), &mut |p| {
-        seen.push(p.job_id.to_string());
-    });
+    let _ =
+        api.export_document_to_file(&request(&doc, &dir.path().join("a.pdf"), "j-7"), &mut |p| {
+            seen.push(p.job_id.to_string());
+        });
     // an empty document fails before any renderer reports, but `load` is always first
     assert_eq!(seen, vec!["j-7"]);
 }
@@ -142,5 +145,29 @@ impl BrowserControl for Missing {
 #[test]
 fn injecting_a_browser_enables_the_browser_tools() {
     let api = Api::in_memory().unwrap().with_browser(Arc::new(Missing));
-    assert!(api.list_tools().iter().any(|t| t.name == "browser_navigate"));
+    assert!(
+        api.list_tools()
+            .iter()
+            .any(|t| t.name == "browser_navigate")
+    );
+}
+
+#[test]
+fn document_tools_need_a_document_and_global_tools_do_not() {
+    let api = Api::in_memory().unwrap().with_browser(Arc::new(Missing));
+    // a document-scoped tool without a document
+    let err = api.call_tool(None, "list_frames", json!({})).unwrap_err();
+    assert!(matches!(err, ApiError::Tool(ToolError::NeedsDocument)));
+    // a global tool needs no document; this host's browser says it is unavailable
+    let err = api
+        .call_tool(
+            None,
+            "browser_navigate",
+            json!({ "url": "https://example.com" }),
+        )
+        .unwrap_err();
+    assert!(matches!(err, ApiError::Tool(ToolError::BrowserUnavailable)));
+    // unknown names stay unknown
+    let err = api.call_tool(None, "nope", json!({})).unwrap_err();
+    assert!(matches!(err, ApiError::Tool(ToolError::Unknown(_))));
 }
