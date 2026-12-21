@@ -6,14 +6,7 @@
     "useIgnoreFile": true
   },
   "files": {
-    "includes": [
-      "**",
-      "!**/generated",
-      "!**/dist",
-      "!**/gen",
-      "!**/target",
-      "!apps/desktop/icons"
-    ]
+    "includes": ["**", "!**/generated", "!**/dist", "!**/gen", "!**/target", "!apps/desktop/icons"]
   },
   "formatter": {
     "enabled": true,
@@ -36,9 +29,7 @@
             },
             "patterns": [
               {
-                "group": [
-                  "@tauri-apps/*"
-                ],
+                "group": ["@tauri-apps/*"],
                 "message": "Only packages/platform may import Tauri; use getPlatform() from @archa/platform."
               }
             ]
@@ -60,9 +51,7 @@
   },
   "overrides": [
     {
-      "includes": [
-        "packages/platform/**"
-      ],
+      "includes": ["packages/platform/**"],
       "linter": {
         "rules": {
           "style": {
@@ -72,9 +61,7 @@
       }
     },
     {
-      "includes": [
-        "apps/desktop/ui/src/features/**"
-      ],
+      "includes": ["apps/desktop/ui/src/features/**"],
       "linter": {
         "rules": {
           "style": {
@@ -86,15 +73,11 @@
                 },
                 "patterns": [
                   {
-                    "group": [
-                      "@tauri-apps/*"
-                    ],
+                    "group": ["@tauri-apps/*"],
                     "message": "Only packages/platform may import Tauri; use getPlatform() from @archa/platform."
                   },
                   {
-                    "group": [
-                      "../../*/*"
-                    ],
+                    "group": ["../../*/*"],
                     "message": "Import another feature only through its index.ts (../../<feature>)."
                   }
                 ]
@@ -105,10 +88,7 @@
       }
     },
     {
-      "includes": [
-        "apps/desktop/ui/src/app/**",
-        "apps/desktop/ui/src/windows/**"
-      ],
+      "includes": ["apps/desktop/ui/src/app/**", "apps/desktop/ui/src/windows/**"],
       "linter": {
         "rules": {
           "style": {
@@ -120,15 +100,11 @@
                 },
                 "patterns": [
                   {
-                    "group": [
-                      "@tauri-apps/*"
-                    ],
+                    "group": ["@tauri-apps/*"],
                     "message": "Only packages/platform may import Tauri; use getPlatform() from @archa/platform."
                   },
                   {
-                    "group": [
-                      "../features/*/*"
-                    ],
+                    "group": ["../features/*/*"],
                     "message": "Import a feature only through its index.ts (../features/<name>)."
                   }
                 ]

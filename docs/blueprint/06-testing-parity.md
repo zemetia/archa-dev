@@ -2,17 +2,17 @@
 
 ## Layers
 
-| Layer                 | Where                                             | Tool                                                                | Runs in CI               |
-| --------------------- | ------------------------------------------------- | ------------------------------------------------------------------- | ------------------------ |
-| Rust unit/integration | `crates/*/*/tests`, `apps/{cli,mcp}/tests`         | `cargo test --workspace`                                            | yes                      |
-| Static                | whole workspace                                   | `cargo fmt --check`, `cargo clippy -D warnings`, `cargo deny check` | yes                      |
-| Boundary              | `scripts/check-boundaries.mjs`                    | node (+ `cargo metadata` for the Rust half), Biome `noRestrictedImports` | yes                 |
-| TS unit               | `packages/platform` and features                  | vitest                                                              | yes                      |
-| TS static             | whole repo                                        | `tsc` per package, Biome lint/format                                | yes                      |
-| Bindings drift        | `packages/bindings/src/generated`                 | `pnpm bindings` then `git diff --exit-code`                         | yes                      |
-| Parity                | `crates/*/tests/parity*` + Electron repo fixtures | `cargo test --test parity`                                          | yes, once fixtures exist |
-| Smoke (shell)         | built app                                         | `cargo tauri build --debug` opens, `invoke` round trip              | nightly / manual         |
-| E2E                   | built app                                         | Playwright-style driver (later)                                     | later                    |
+| Layer                 | Where                                             | Tool                                                                     | Runs in CI               |
+| --------------------- | ------------------------------------------------- | ------------------------------------------------------------------------ | ------------------------ |
+| Rust unit/integration | `crates/*/*/tests`, `apps/{cli,mcp}/tests`        | `cargo test --workspace`                                                 | yes                      |
+| Static                | whole workspace                                   | `cargo fmt --check`, `cargo clippy -D warnings`, `cargo deny check`      | yes                      |
+| Boundary              | `scripts/check-boundaries.mjs`                    | node (+ `cargo metadata` for the Rust half), Biome `noRestrictedImports` | yes                      |
+| TS unit               | `packages/platform` and features                  | vitest                                                                   | yes                      |
+| TS static             | whole repo                                        | `tsc` per package, Biome lint/format                                     | yes                      |
+| Bindings drift        | `packages/bindings/src/generated`                 | `pnpm bindings` then `git diff --exit-code`                              | yes                      |
+| Parity                | `crates/*/tests/parity*` + Electron repo fixtures | `cargo test --test parity`                                               | yes, once fixtures exist |
+| Smoke (shell)         | built app                                         | `cargo tauri build --debug` opens, `invoke` round trip                   | nightly / manual         |
+| E2E                   | built app                                         | Playwright-style driver (later)                                          | later                    |
 
 ## Parity: how to prove a port matches
 

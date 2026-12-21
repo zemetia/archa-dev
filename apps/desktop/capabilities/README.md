@@ -12,5 +12,5 @@ Adding a command: add it to `COMMANDS` in `build.rs`, to `generate_handler!` in 
 so there is no separate toast window; if one is added, give it its own file with only `core:event:allow-listen` and
 `core:event:allow-unlisten`.
 
-`main.json` targets `webviews`, not `windows`: a capability on a *window* also reaches child webviews of that window,
+`main.json` targets `webviews`, not `windows`: a capability on a _window_ also reaches child webviews of that window,
 and the browser view is a child of the main window.

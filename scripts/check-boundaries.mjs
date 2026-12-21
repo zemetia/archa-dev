@@ -99,7 +99,9 @@ function checkRust() {
       continue;
     }
     for (const d of direct.filter((n) => byName.has(n) && !allowed.includes(n))) {
-      errors.push(`${p.name} depends on ${d}; allowed workspace deps: ${allowed.join(', ') || 'none'}`);
+      errors.push(
+        `${p.name} depends on ${d}; allowed workspace deps: ${allowed.join(', ') || 'none'}`,
+      );
     }
   }
 
@@ -166,7 +168,9 @@ function checkTypeScript() {
         errors.push(`${file}: ui-kit must not depend on the platform adapter (T5)`);
       if (!spec.startsWith('.')) continue;
 
-      const target = relative(root, resolve(root, dirname(file), spec)).split(sep).join('/');
+      const target = relative(root, resolve(root, dirname(file), spec))
+        .split(sep)
+        .join('/');
       if (inKit && !target.startsWith(`${KIT_SRC}/`))
         errors.push(`${file}: ui-kit imports ${spec}, which is outside packages/ui-kit/src (T5)`);
       const hit = target.match(/^apps\/desktop\/ui\/src\/features\/([^/]+)(?:\/(.*))?$/);

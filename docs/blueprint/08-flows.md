@@ -7,34 +7,34 @@ Layer order: `features/<name>` → `@archa/platform` → `apps/desktop/src/comma
 
 ## 1. Create a document (command + change event)
 
-| #   | Layer             | Where                                                                               |
-| --- | ----------------- | ----------------------------------------------------------------------------------- |
-| 1   | Button            | `features/canvas/components/CanvasPanel.tsx` "New document" → `useDocuments().create` |
-| 2   | Feature api       | `features/canvas/api/canvasApi.ts` `create` → `getPlatform().documents.create(title)` |
-| 3   | Adapter           | `packages/platform/src/tauri.ts` `documents.create` → `invoke('create_document', { title })` |
-| 4   | Command (thin)    | `apps/desktop/src/commands/documents.rs` `create_document`                          |
-| 5   | API               | `archa-api` `Api::create_document` → `Document::validate` (`archa-models`)          |
-| 6   | Domain            | `archa-storage` `Storage::documents().save` → SQLite (`archa-database` pool)        |
-| 7   | Event             | command calls `events::emit_document_changed` → event `document:changed` (payload: id) |
-| 8   | Back in the UI    | `platform.documents.onChanged` → `useDocuments` refreshes the list                  |
+| #   | Layer          | Where                                                                                        |
+| --- | -------------- | -------------------------------------------------------------------------------------------- |
+| 1   | Button         | `features/canvas/components/CanvasPanel.tsx` "New document" → `useDocuments().create`        |
+| 2   | Feature api    | `features/canvas/api/canvasApi.ts` `create` → `getPlatform().documents.create(title)`        |
+| 3   | Adapter        | `packages/platform/src/tauri.ts` `documents.create` → `invoke('create_document', { title })` |
+| 4   | Command (thin) | `apps/desktop/src/commands/documents.rs` `create_document`                                   |
+| 5   | API            | `archa-api` `Api::create_document` → `Document::validate` (`archa-models`)                   |
+| 6   | Domain         | `archa-storage` `Storage::documents().save` → SQLite (`archa-database` pool)                 |
+| 7   | Event          | command calls `events::emit_document_changed` → event `document:changed` (payload: id)       |
+| 8   | Back in the UI | `platform.documents.onChanged` → `useDocuments` refreshes the list                           |
 
 Errors: `ApiError` → `CommandError { code, message }` → `PlatformError` (adapter `call()`) → `error` state in the canvas store.
 
 ## 2. Export a document (save dialog, job id, file written by Rust, progress, cancel, notification)
 
-| #   | Layer             | Where                                                                                                                         |
-| --- | ----------------- | ----------------------------------------------------------------------------------------------------------------------------- |
-| 1   | Button            | `features/export/components/ExportPanel.tsx` "Export…" → `useExport().run`                                                    |
-| 2   | Document + path   | `useExport`: document id from `useSelectedDocumentId` (canvas `index.ts`); `exportApi.saveDialog` → `platform.files.saveDialog` → `invoke('save_dialog')` → `commands/files.rs` → `dialogs.rs` (native dialog; `null` = closed, nothing happens) |
-| 3   | Job id            | `useExport` makes `jobId = crypto.randomUUID()` and adds a running job to `exportStore` (one toast per job)                   |
-| 4   | Feature api       | `exportApi.document({ id, format, quality, path, job_id })` → `getPlatform().export.document(request)`                        |
-| 5   | Adapter           | `packages/platform/src/tauri.ts` `export.document` → `invoke('export_document', { request })`                                 |
-| 6   | Command (thin)    | `apps/desktop/src/commands/export.rs` `export_document` (`#[tauri::command(async)]`: off the main thread)                     |
-| 7   | API               | `archa-api` `Api::export_document_to_file(&request, &mut on_progress)`: loads the document, registers the job's `CancelToken`, ends the job when done |
-| 8   | Domain            | `archa-export` `export_to_file` → `pdf::render` / `svg::render` / `png::render` → writes `<path>.part`, renames to `<path>`  |
-| 9   | Progress          | each `ExportProgress { job_id, phase, done, total }` → `events::export_progress_sink` → event `export:progress`               |
-| 10  | Back in the UI    | `platform.export.onProgress` → `useExportJobs` (mounted by `ExportToasts` in `MainWindow`) → the job's progress bar           |
-| 11  | Result            | command returns `ExportOutcome { path, bytes }` (no file bytes over IPC) → `finishJob('done', …)`; the shell calls `notifications::export_finished` (OS notification) |
+| #   | Layer           | Where                                                                                                                                                                                                                                            |
+| --- | --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| 1   | Button          | `features/export/components/ExportPanel.tsx` "Export…" → `useExport().run`                                                                                                                                                                       |
+| 2   | Document + path | `useExport`: document id from `useSelectedDocumentId` (canvas `index.ts`); `exportApi.saveDialog` → `platform.files.saveDialog` → `invoke('save_dialog')` → `commands/files.rs` → `dialogs.rs` (native dialog; `null` = closed, nothing happens) |
+| 3   | Job id          | `useExport` makes `jobId = crypto.randomUUID()` and adds a running job to `exportStore` (one toast per job)                                                                                                                                      |
+| 4   | Feature api     | `exportApi.document({ id, format, quality, path, job_id })` → `getPlatform().export.document(request)`                                                                                                                                           |
+| 5   | Adapter         | `packages/platform/src/tauri.ts` `export.document` → `invoke('export_document', { request })`                                                                                                                                                    |
+| 6   | Command (thin)  | `apps/desktop/src/commands/export.rs` `export_document` (`#[tauri::command(async)]`: off the main thread)                                                                                                                                        |
+| 7   | API             | `archa-api` `Api::export_document_to_file(&request, &mut on_progress)`: loads the document, registers the job's `CancelToken`, ends the job when done                                                                                            |
+| 8   | Domain          | `archa-export` `export_to_file` → `pdf::render` / `svg::render` / `png::render` → writes `<path>.part`, renames to `<path>`                                                                                                                      |
+| 9   | Progress        | each `ExportProgress { job_id, phase, done, total }` → `events::export_progress_sink` → event `export:progress`                                                                                                                                  |
+| 10  | Back in the UI  | `platform.export.onProgress` → `useExportJobs` (mounted by `ExportToasts` in `MainWindow`) → the job's progress bar                                                                                                                              |
+| 11  | Result          | command returns `ExportOutcome { path, bytes }` (no file bytes over IPC) → `finishJob('done', …)`; the shell calls `notifications::export_finished` (OS notification)                                                                            |
 
 **Cancel:** the toast's Cancel → `exportApi.cancel(jobId)` → `platform.export.cancel` → `invoke('cancel_export', { jobId })` →
 `Api::cancel_export` flips the job's `CancelToken`; `ExportJob::check` in the pipeline/renderers returns
@@ -74,14 +74,14 @@ database folder for commands that open it (`agent run`, `mcp serve`).
 
 ## 6. Agent drives the in-app browser (`BrowserControl`)
 
-| #   | Layer             | Where                                                                                                                 |
-| --- | ----------------- | --------------------------------------------------------------------------------------------------------------------- |
-| 1   | Injection (start) | `apps/desktop/src/setup.rs`: `Api::open_default()?.with_browser(Arc::new(TauriBrowser::new(app_handle)))` registers the `browser_*` tools |
-| 2   | Agent / tool call | `archa-ai` loop (later) or MCP → `Api::call_tool` → `ToolRegistry::call("browser_navigate", …)` (`archa-tools/src/builtin/browser.rs`) |
-| 3   | Trait             | the tool calls `ctx.browser.navigate(url)` on `dyn BrowserControl` (`archa-tools/src/browser.rs`); the agent side never sees Tauri |
-| 4   | Implementation    | `archa-tauri-browser` `TauriBrowser` finds the webview labelled `browser` (none yet → `BrowserUnavailable`) → `CdpBrowser`    |
+| #   | Layer             | Where                                                                                                                                                           |
+| --- | ----------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1   | Injection (start) | `apps/desktop/src/setup.rs`: `Api::open_default()?.with_browser(Arc::new(TauriBrowser::new(app_handle)))` registers the `browser_*` tools                       |
+| 2   | Agent / tool call | `archa-ai` loop (later) or MCP → `Api::call_tool` → `ToolRegistry::call("browser_navigate", …)` (`archa-tools/src/builtin/browser.rs`)                          |
+| 3   | Trait             | the tool calls `ctx.browser.navigate(url)` on `dyn BrowserControl` (`archa-tools/src/browser.rs`); the agent side never sees Tauri                              |
+| 4   | Implementation    | `archa-tauri-browser` `TauriBrowser` finds the webview labelled `browser` (none yet → `BrowserUnavailable`) → `CdpBrowser`                                      |
 | 5   | CDP               | `CdpBrowser::click` = `Runtime.evaluate` (element centre) + `Input.dispatchMouseEvent` ×2; `screenshot` = `Page.captureScreenshot`; `read_source` = `outerHTML` |
-| 6   | Transport         | `WebviewCdp::send` → WebView2 `CallDevToolsProtocolMethod`: **spike pending**, returns `Unsupported` today                       |
+| 6   | Transport         | `WebviewCdp::send` → WebView2 `CallDevToolsProtocolMethod`: **spike pending**, returns `Unsupported` today                                                      |
 
 The browser webview has an empty capability (`capabilities/browser.json`): the page cannot call app commands.
 `features/browser` only shows status: `platform.browser.getState` → `browser_status`.
