@@ -55,6 +55,7 @@ describe('createTauriCore', () => {
 
     let onDocChanged: ((id: string) => void) | undefined;
     let onAgentsChanged: ((count: number) => void) | undefined;
+    let onAgentEvent: ((ev: unknown) => void) | undefined;
 
     const docsApi: DocumentsApi = {
       list: vi.fn(async () => [...summaries.values()]),
@@ -118,11 +119,42 @@ describe('createTauriCore', () => {
 
     const agentApi: AgentApi = {
       run: vi.fn(async () => ''),
+      runCli: vi.fn(async () => {
+        onAgentEvent?.({ kind: 'thinking', text: 'Planning' });
+        onAgentEvent?.({ kind: 'thought', text: 'Planning', ms: 12 });
+        onAgentEvent?.({ kind: 'final', text: 'All set' });
+        return { finalText: 'All set', failed: false };
+      }),
+      onEvent: vi.fn((cb) => {
+        onAgentEvent = cb;
+        return () => {};
+      }),
       getIpcStatus: vi.fn(async () => ({ listening: true, connectedAgents: 1 })),
       onChanged: vi.fn((cb) => {
         onAgentsChanged = cb;
         return () => {};
       }),
+      providersOverview: vi.fn(async () => ({ providers: [], settings: { llm: { provider: null, model: null }, image: { provider: null, model: null }, decision: { provider: null, model: null } }, vault: 'memory' })),
+      providersSetKey: vi.fn(async () => ({})),
+      providersSelect: vi.fn(async () => ({})),
+      providersModels: vi.fn(async () => ({ models: [], cached: false })),
+      providersTest: vi.fn(async () => ({ ok: true, message: 'ok', latencyMs: 1 })),
+      aiComplete: vi.fn(async () => ({ text: 'ok', model: 'm' })),
+      aiGenerateImage: vi.fn(async () => ({ images: [], model: 'm' })),
+      aiDecide: vi.fn(async () => ({ choice: 'a', reason: 'r' })),
+      listAdapters: vi.fn(async () => []),
+      listModels: vi.fn(async () => [{ id: 'claude-sonnet-4-6', label: 'Claude Sonnet 4.6' }]),
+      chatList: vi.fn(async () => []),
+      chatAppend: vi.fn(async () => {}),
+      chatDeleteThread: vi.fn(async () => {}),
+      memoryList: vi.fn(async () => []),
+      memoryRemember: vi.fn(async (key: string, text: string) => ({ id: 'mem-1', key, text, updatedAt: 1 })),
+      memoryForget: vi.fn(async () => true),
+      memoryRecall: vi.fn(async () => []),
+      orchestraDelegate: vi.fn(async () => ({ threadId: 'worker-1', status: 'queued' })),
+      orchestraTell: vi.fn(async () => ({ threadId: 'worker-1', queued: true })),
+      orchestraWait: vi.fn(async () => []),
+      orchestraList: vi.fn(async () => []),
     };
 
     const client = new RpcClient(createTauriCore(docsApi, agentApi));
@@ -216,5 +248,27 @@ describe('createTauriCore', () => {
     expect(docsApi.redo).toHaveBeenCalledWith('legacy-1');
     await client.call('doc.rename', { docId: 'legacy-1', name: 'Renamed Deck' });
     expect(docsApi.rename).toHaveBeenCalledWith('legacy-1', 'Renamed Deck');
+
+    // Stage 6: providers, agent models, memory, and orchestra route to Rust backend.
+    await client.call('providers.overview');
+    expect(agentApi.providersOverview).toHaveBeenCalledTimes(1);
+    const models = await client.call('agents.models', { agent: 'claude' });
+    expect(models.models).toHaveLength(1);
+    expect(agentApi.listModels).toHaveBeenCalledWith('claude');
+
+    const thinkingEvents: string[] = [];
+    const messageRoles: string[] = [];
+    client.on('chat.thinking', (d) => thinkingEvents.push(d.text));
+    client.on('chat.message', (m) => messageRoles.push(m.role));
+    await client.call('chat.send', { docId: 'legacy-1', agent: 'claude', prompt: 'Design hero' });
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(agentApi.runCli).toHaveBeenCalledWith({
+      adapter: 'claude',
+      prompt: 'Design hero',
+      docId: 'legacy-1',
+    });
+    expect(thinkingEvents).toContain('Planning');
+    expect(messageRoles).toContain('thinking');
+    expect(messageRoles).toContain('agent');
   });
 });

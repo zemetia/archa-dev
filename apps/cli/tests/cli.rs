@@ -29,13 +29,20 @@ fn doc_validate_and_inspect_work_on_a_file() {
 }
 
 #[test]
-fn unported_commands_exit_with_code_2() {
+fn unconfigured_agent_run_exits_with_code_1_and_explains_setup() {
     let dir = tempfile::tempdir().unwrap();
     let out = archa(dir.path())
         .args(["agent", "run", "hello"])
         .output()
         .unwrap();
-    assert_eq!(out.status.code(), Some(2));
+    assert_eq!(out.status.code(), Some(1));
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert!(
+        stderr.contains("Model APIs")
+            || stderr.contains("not configured")
+            || stderr.contains("No "),
+        "unexpected stderr: {stderr}"
+    );
 }
 
 #[test]
@@ -65,6 +72,6 @@ fn data_dir_flag_creates_the_shared_database() {
         .args(["agent", "run", "hello"])
         .output()
         .unwrap();
-    assert_eq!(out.status.code(), Some(2));
+    assert_eq!(out.status.code(), Some(1));
     assert!(data.join("archa.db").exists());
 }

@@ -1,4 +1,5 @@
 //! Browser tools. Registered only when the host supplied a real browser (`ToolRegistry::register_browser_tools`).
+//! Exposes both Electron 1.20.0's unified `browser` tool and the granular `browser_*` tools.
 
 use base64::{Engine, engine::general_purpose::STANDARD};
 use serde_json::{Value, json};
@@ -17,6 +18,88 @@ fn text_arg<'a>(tool: &'static str, input: &'a Value, key: &str) -> Result<&'a s
 
 fn schema(properties: &Value, required: &[&str]) -> Value {
     json!({ "type": "object", "properties": properties, "required": required, "additionalProperties": false })
+}
+
+/// Unified `browser` tool matching Electron 1.20.0's exact MCP tool name (`browser`).
+/// Delegates to the injected `BrowserControl` (WebView2/CDP in Tauri desktop).
+pub struct BrowserTool;
+
+impl Tool for BrowserTool {
+    fn name(&self) -> &'static str {
+        "browser"
+    }
+
+    fn description(&self) -> &'static str {
+        "Built-in web browser (CDP): open/navigate a URL, click a CSS selector, type text, read HTML source, or capture a PNG screenshot."
+    }
+
+    fn scope(&self) -> ToolScope {
+        ToolScope::Global
+    }
+
+    fn input_schema(&self) -> Value {
+        json!({
+            "type": "object",
+            "properties": {
+                "action": {
+                    "type": "string",
+                    "enum": ["open", "navigate", "click", "type", "screenshot", "source", "read_source"],
+                    "description": "Browser action to perform."
+                },
+                "url": { "type": "string", "description": "URL for open/navigate." },
+                "selector": { "type": "string", "description": "CSS selector for click/type." },
+                "text": { "type": "string", "description": "Text to type for type." },
+                "fullPage": { "type": "boolean", "description": "Full-page screenshot when true." },
+                "full_page": { "type": "boolean", "description": "Alias for fullPage." }
+            },
+            "required": ["action"]
+        })
+    }
+
+    fn call(&self, ctx: &mut ToolContext, input: Value) -> Result<Value> {
+        let action = text_arg(self.name(), &input, "action")?
+            .trim()
+            .to_ascii_lowercase();
+        match action.as_str() {
+            "open" | "navigate" => {
+                let url = text_arg(self.name(), &input, "url")?;
+                ctx.browser.navigate(url)?;
+                Ok(json!({ "ok": true, "url": url }))
+            }
+            "click" => {
+                let selector = text_arg(self.name(), &input, "selector")?;
+                ctx.browser.click(selector)?;
+                Ok(json!({ "ok": true, "selector": selector }))
+            }
+            "type" => {
+                let selector = text_arg(self.name(), &input, "selector")?;
+                let text = text_arg(self.name(), &input, "text")?;
+                ctx.browser.type_text(selector, text)?;
+                Ok(json!({ "ok": true, "selector": selector }))
+            }
+            "screenshot" => {
+                let full_page = input
+                    .get("fullPage")
+                    .or_else(|| input.get("full_page"))
+                    .and_then(Value::as_bool)
+                    .unwrap_or(false);
+                let png = ctx.browser.screenshot(full_page)?;
+                Ok(json!({
+                    "format": "png",
+                    "bytes": png.len(),
+                    "data": STANDARD.encode(png)
+                }))
+            }
+            "source" | "read_source" => {
+                let html = ctx.browser.read_source()?;
+                Ok(json!({ "html": html }))
+            }
+            other => Err(ToolError::BadInput {
+                tool: self.name(),
+                reason: format!("unknown browser action `{other}`"),
+            }),
+        }
+    }
 }
 
 pub struct BrowserNavigate;

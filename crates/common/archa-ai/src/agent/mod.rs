@@ -1,7 +1,32 @@
-//! The agent: a plan plus a loop that alternates model calls and tool calls.
+//! The agent: plan, reasoning metadata, CLI stream parsers, chat/memory stores, and orchestra delegation.
 
+mod adapters;
 mod agent_loop;
+mod chat_store;
+mod events;
+mod memory;
+mod orchestra;
 mod plan;
+mod runner;
 
+pub use adapters::{
+    AdapterId, AdapterInfo, AgyParser, ClaudeParser, CodexParser, ModelOption, StreamParser,
+    default_models, find_bin, list_adapters, parser_for,
+};
 pub use agent_loop::{AgentLoop, StepOutcome};
+pub use chat_store::{ChatMessage, ChatRole, ChatStore, ChatThreadFile};
+pub use events::{
+    AgentEvent, Phase, StepMeta, TaskProfile, TaskSize, ToolImage, classify_task,
+    extract_step_meta, normalize_plan_steps, tool_summary,
+};
+pub use memory::{MemoryEntry, MemoryStore};
+pub use orchestra::{
+    DEFAULT_WAIT_TIMEOUT, DelegateRequest, MAX_WORKERS, OrchestraHub, OrchestraWorker,
+    TellWorkerResult, WaitWorkersResult, WorkerStatus,
+};
 pub use plan::{Plan, PlanStep};
+pub use runner::{
+    AgentCliRequest, BuiltCliCommand, CliRunConfig, CliRunOutcome, build_cli_command,
+    resolve_cli_request, spawn_and_stream, spawn_built_and_stream, validate_bin_for_adapter,
+    validate_cwd, validate_env_key,
+};
