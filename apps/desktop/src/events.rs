@@ -24,8 +24,23 @@ pub fn emit_agents_changed(app: &AppHandle, count: usize) {
     }
 }
 
-pub fn emit_agent_event(app: &AppHandle, event: &AgentEvent) {
-    if let Err(e) = app.emit(AGENT_EVENT, event) {
+pub fn emit_agent_event(app: &AppHandle, run_id: Option<&str>, event: &AgentEvent) {
+    let payload = match serde_json::to_value(event) {
+        Ok(mut val) => {
+            if let (Some(rid), Some(obj)) = (run_id, val.as_object_mut()) {
+                obj.insert(
+                    "runId".to_owned(),
+                    serde_json::Value::String(rid.to_owned()),
+                );
+            }
+            val
+        }
+        Err(e) => {
+            tracing::warn!(error = %e, "failed to serialize {AGENT_EVENT}");
+            return;
+        }
+    };
+    if let Err(e) = app.emit(AGENT_EVENT, payload) {
         tracing::warn!(error = %e, "failed to emit {AGENT_EVENT}");
     }
 }

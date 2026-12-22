@@ -157,22 +157,50 @@ impl OrchestraHub {
             loop {
                 let outcome = runner(&worker_id, &next_prompt);
                 match outcome {
-                    Ok(report) => {
-                        let follow_ups = hub.drain_inbox(&worker_id);
-                        if follow_ups.is_empty() {
-                            let _ = hub.complete(&worker_id, report, false);
-                            break;
-                        }
-                        next_prompt = follow_ups.join("\n\n");
-                    }
+                    Ok(report) => match hub.drain_inbox_or_complete(&worker_id, report, false) {
+                        Ok(Some(follow_ups)) => next_prompt = follow_ups.join("\n\n"),
+                        Ok(None) | Err(_) => break,
+                    },
                     Err(err) => {
-                        let _ = hub.complete(&worker_id, err, true);
+                        let _ = hub.drain_inbox_or_complete(&worker_id, err, true);
                         break;
                     }
                 }
             }
         });
         Ok(started_snapshot)
+    }
+
+    /// Atomically drains pending `tell_worker` messages OR transitions the worker to terminal
+    /// status (`Done`/`Failed`) under a single lock acquisition so messages queued concurrently
+    /// with completion are never lost.
+    ///
+    /// Returns `Ok(Some(messages))` when follow-up messages were drained (worker stays `Working`),
+    /// or `Ok(None)` when the worker has been finalized (`Done`/`Failed`).
+    pub fn drain_inbox_or_complete(
+        &self,
+        worker_ref: &str,
+        report: String,
+        failed: bool,
+    ) -> Result<Option<Vec<String>>> {
+        let target = worker_ref.trim();
+        let mut state = self.inner.0.lock().unwrap_or_else(PoisonError::into_inner);
+        let worker = state
+            .workers
+            .values_mut()
+            .find(|w| w.thread_id == target || w.name.eq_ignore_ascii_case(target))
+            .ok_or_else(|| AiError::Agent(format!("unknown worker \"{target}\"")))?;
+        if !failed && !worker.inbox.is_empty() {
+            return Ok(Some(std::mem::take(&mut worker.inbox)));
+        }
+        worker.status = if failed {
+            WorkerStatus::Failed
+        } else {
+            WorkerStatus::Done
+        };
+        worker.report = Some(report);
+        self.inner.1.notify_all();
+        Ok(None)
     }
 
     /// Atomically drains all pending `tell_worker` messages for a worker.

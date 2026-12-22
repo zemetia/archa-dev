@@ -6,9 +6,9 @@ use std::{
 
 use archa_ai::agent::{
     AdapterId, AdapterInfo, AgentCliRequest, AgentEvent, ChatMessage, ChatStore, CliRunConfig,
-    CliRunOutcome, DEFAULT_WAIT_TIMEOUT, DelegateRequest, MemoryEntry, MemoryStore, ModelOption,
-    OrchestraHub, OrchestraWorker, TellWorkerResult, WaitWorkersResult, default_models,
-    list_adapters, resolve_cli_request, spawn_and_stream,
+    CliRunOutcome, DEFAULT_WAIT_TIMEOUT, DelegateRequest, McpRunConfig, MemoryEntry, MemoryStore,
+    ModelOption, OrchestraHub, OrchestraWorker, TellWorkerResult, WaitWorkersResult,
+    default_models, find_mcp_bin, list_adapters, resolve_cli_request, spawn_and_stream,
 };
 use archa_ai::providers::Capability;
 use archa_ai::providers::store::{
@@ -421,14 +421,66 @@ impl Api {
         self.memory_store.recall(query, scope)
     }
 
+    fn build_mcp_config(
+        data_dir: Option<&Path>,
+        adapter: AdapterId,
+        doc_id: Option<&str>,
+        thread_id: Option<&str>,
+        allowed_tools: Vec<String>,
+    ) -> Result<McpRunConfig> {
+        let Some(command) = find_mcp_bin() else {
+            tracing::warn!(
+                adapter = adapter.bin(),
+                "archa-mcp binary not found; refusing to launch agent CLI without archadev MCP tools"
+            );
+            return Err(ApiError::Ai(archa_ai::AiError::Agent(
+                "archa-mcp binary was not found alongside the app or on PATH; cannot expose archadev MCP tools to the agent CLI"
+                    .to_owned(),
+            )));
+        };
+        let mut args = Vec::new();
+        let mut env = vec![("ARCHA_AGENT".to_owned(), adapter.bin().to_owned())];
+        if let Some(dir) = data_dir {
+            let dir_str = dir.to_string_lossy().into_owned();
+            args.push("--data-dir".to_owned());
+            args.push(dir_str.clone());
+            env.push(("ARCHA_DATA_DIR".to_owned(), dir_str));
+        }
+        if let Some(doc) = doc_id.map(str::trim).filter(|s| !s.is_empty()) {
+            env.push(("ARCHA_DOC_ID".to_owned(), doc.to_owned()));
+        }
+        if let Some(tid) = thread_id.map(str::trim).filter(|s| !s.is_empty()) {
+            env.push(("ARCHA_THREAD_ID".to_owned(), tid.to_owned()));
+        }
+        Ok(McpRunConfig {
+            command,
+            args,
+            env,
+            config_file: None,
+            allowed_tools,
+        })
+    }
+
     /// Spawns a real agent CLI subprocess (`claude`, `agy`, or `codex`) from a restricted
-    /// [`AgentCliRequest`] (binary, env, and cwd are resolved & validated strictly on the Rust side)
-    /// and streams parsed events live via `on_event`.
+    /// [`AgentCliRequest`] (binary, env, MCP config, and cwd are resolved & validated strictly on
+    /// the Rust side) and streams parsed events live via `on_event`.
     pub fn run_agent_cli<F>(&self, req: &AgentCliRequest, on_event: F) -> Result<CliRunOutcome>
     where
         F: FnMut(&AgentEvent),
     {
-        let cfg = resolve_cli_request(req, self.data_dir.as_deref(), self.data_dir.as_deref())?;
+        let mut cfg = resolve_cli_request(req, self.data_dir.as_deref(), self.data_dir.as_deref())?;
+        let allowed_tools = self
+            .list_tools()
+            .into_iter()
+            .map(|t| t.name.to_owned())
+            .collect();
+        cfg.mcp = Some(Self::build_mcp_config(
+            self.data_dir.as_deref(),
+            req.adapter,
+            req.doc_id.as_deref(),
+            None,
+            allowed_tools,
+        )?);
         Ok(spawn_and_stream(&cfg, on_event)?)
     }
 
@@ -439,11 +491,18 @@ impl Api {
             .find(|a| a.available)
             .map(|a| a.id);
         let data_dir = self.data_dir.clone();
+        let allowed_tools: Vec<String> = self
+            .list_tools()
+            .into_iter()
+            .map(|t| t.name.to_owned())
+            .collect();
         Ok(self.orchestra.delegate_and_spawn(req, move |wid, task| {
             if let Some(adapter) = agent_cfg {
                 let mut env = vec![
                     ("ARCHA_AGENT".to_owned(), adapter.bin().to_owned()),
                     ("ARCHA_THREAD_ID".to_owned(), wid.to_owned()),
+                    ("NO_COLOR".to_owned(), "1".to_owned()),
+                    ("MCP_TOOL_TIMEOUT".to_owned(), "660000".to_owned()),
                 ];
                 if let Some(dir) = &data_dir {
                     env.push((
@@ -451,6 +510,14 @@ impl Api {
                         dir.to_string_lossy().into_owned(),
                     ));
                 }
+                let mcp = Self::build_mcp_config(
+                    data_dir.as_deref(),
+                    adapter,
+                    None,
+                    Some(wid),
+                    allowed_tools.clone(),
+                )
+                .map_err(|e| e.to_string())?;
                 let cfg = CliRunConfig {
                     adapter,
                     bin: None,
@@ -462,6 +529,8 @@ impl Api {
                     env,
                     extra_args: Vec::new(),
                     timeout_ms: Some(240_000),
+                    mcp: Some(mcp),
+                    include_designer_prompt: true,
                 };
                 match spawn_and_stream(&cfg, |_| {}) {
                     Ok(out) if !out.failed => return Ok(out.final_text),
