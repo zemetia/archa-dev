@@ -77,6 +77,27 @@ fn is_blocked_metadata_ip(host: &str) -> bool {
         if let Some(compat) = v6.to_ipv4() {
             return compat.is_link_local();
         }
+        let seg = v6.segments();
+        // IPv4-compatible IPv6 (`::a9fe:a9fe` / `::169.254.169.254`)
+        let is_ipv4_compat =
+            seg[0] == 0 && seg[1] == 0 && seg[2] == 0 && seg[3] == 0 && seg[4] == 0 && seg[5] == 0;
+        // NAT64 well-known prefix `64:ff9b::/96` (RFC 6052) and local-use `64:ff9b:1::/48` (RFC 8215)
+        let is_nat64_well_known = seg[0] == 0x0064
+            && seg[1] == 0xff9b
+            && seg[2] == 0
+            && seg[3] == 0
+            && seg[4] == 0
+            && seg[5] == 0;
+        let is_nat64_local = seg[0] == 0x0064 && seg[1] == 0xff9b && seg[2] == 0x0001;
+        if is_ipv4_compat || is_nat64_well_known || is_nat64_local {
+            let embedded = std::net::Ipv4Addr::new(
+                (seg[6] >> 8) as u8,
+                (seg[6] & 0xff) as u8,
+                (seg[7] >> 8) as u8,
+                (seg[7] & 0xff) as u8,
+            );
+            return embedded.is_link_local();
+        }
     }
     false
 }
@@ -353,12 +374,26 @@ mod tests {
             "http://0251.0376.0251.0376/",
             "http://[::ffff:a9fe:a9fe]/",
             "http://[::ffff:169.254.169.254]/",
+            "http://[::a9fe:a9fe]/",
+            "http://[::169.254.169.254]/",
+            "http://[64:ff9b::a9fe:a9fe]/",
+            "http://[64:ff9b::169.254.169.254]/",
+            "http://[64:ff9b:1::a9fe:a9fe]/",
         ] {
             assert!(
                 normalize_navigation_url(bad).is_err(),
                 "navigation should reject: {bad}"
             );
         }
+        // Legitimate public IPv6 and NAT64 non-link-local addresses stay allowed.
+        assert_eq!(
+            normalize_navigation_url("http://[64:ff9b::93.184.216.34]/").unwrap(),
+            "http://[64:ff9b::93.184.216.34]/"
+        );
+        assert_eq!(
+            normalize_navigation_url("http://[::1]:3000/").unwrap(),
+            "http://[::1]:3000/"
+        );
     }
 
     #[test]

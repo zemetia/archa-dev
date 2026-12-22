@@ -30,8 +30,12 @@ tauri = { workspace = true, features = ["unstable"] }
 serde = { workspace = true }
 serde_json = { workspace = true }
 thiserror = { workspace = true }
+ureq = { workspace = true }
 
 [target.'cfg(windows)'.dependencies]
 # Same major as the copy tauri links, so the COM types are identical.
 webview2-com = "0.38"
 windows-core = "0.61"
+
+[dev-dependencies]
+tempfile = { workspace = true }

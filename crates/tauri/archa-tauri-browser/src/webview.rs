@@ -1,4 +1,5 @@
-use std::sync::{Arc, Mutex, PoisonError};
+use std::path::PathBuf;
+use std::sync::{Arc, Mutex, PoisonError, Weak};
 use std::time::Duration;
 
 use archa_tools::{BrowserControl, Result as ToolResult, ToolError};
@@ -9,6 +10,11 @@ use crate::cdp::{CdpCommand, CdpTransport};
 use crate::control::CdpBrowser;
 use crate::{EventLog, Result};
 
+/// Host-side tab operations delegated from `TauriBrowser::run_action("tabs", input)`.
+pub trait BrowserPanelHost: Send + Sync {
+    fn tabs_action(&self, input: &Value) -> ToolResult<Value>;
+}
+
 /// CDP events the transport records from the moment it is created.
 pub const WATCHED_EVENTS: &[&str] = &[
     "Page.loadEventFired",
@@ -17,6 +23,8 @@ pub const WATCHED_EVENTS: &[&str] = &[
     "Target.detachedFromTarget",
     "Runtime.consoleAPICalled",
     "Runtime.exceptionThrown",
+    "Network.requestWillBeSent",
+    "Network.responseReceived",
 ];
 
 /// How long one CDP call may take by default.
@@ -76,22 +84,26 @@ impl<R: Runtime> WebviewCdp<R> {
         *self.timeout.lock().unwrap_or_else(PoisonError::into_inner) = timeout;
     }
 
-    fn call(&self, session: Option<&str>, command: &CdpCommand) -> Result<Value> {
+    fn call_method(&self, session: Option<&str>, method: &str, params: &Value) -> Result<Value> {
         #[cfg(windows)]
         return crate::native::call(
             &self.webview,
             session,
-            command.method,
-            &command.params,
+            method,
+            params,
             *self.timeout.lock().unwrap_or_else(PoisonError::into_inner),
         );
         #[cfg(not(windows))]
         {
-            let _ = (session, command);
+            let _ = (session, method, params);
             Err(crate::BrowserError::Unsupported(
                 "native CDP is implemented for WebView2 (Windows) only",
             ))
         }
+    }
+
+    fn call(&self, session: Option<&str>, command: &CdpCommand) -> Result<Value> {
+        self.call_method(session, command.method, &command.params)
     }
 }
 
@@ -114,6 +126,10 @@ impl<R: Runtime> CdpTransport for WebviewCdp<R> {
         self.call(None, command)
     }
 
+    fn send_dynamic(&self, method: &str, params: &Value) -> Result<Value> {
+        self.call_method(None, method, params)
+    }
+
     fn send_to_session(&self, session_id: &str, command: &CdpCommand) -> Result<Value> {
         self.call(Some(session_id), command)
     }
@@ -131,6 +147,8 @@ pub struct TauriBrowser<R: Runtime> {
     app: AppHandle<R>,
     active_label: Mutex<String>,
     attached: Mutex<Option<AttachedBrowser<R>>>,
+    panel_host: Mutex<Option<Weak<dyn BrowserPanelHost>>>,
+    downloads_dir: Mutex<Option<PathBuf>>,
 }
 
 impl<R: Runtime> TauriBrowser<R> {
@@ -142,6 +160,44 @@ impl<R: Runtime> TauriBrowser<R> {
             app,
             active_label: Mutex::new(Self::WEBVIEW_LABEL.to_owned()),
             attached: Mutex::new(None),
+            panel_host: Mutex::new(None),
+            downloads_dir: Mutex::new(None),
+        }
+    }
+
+    /// Registers the panel host (`Weak` to avoid reference cycles) for `tabs` agent tool actions.
+    pub fn set_panel_host(&self, host: Weak<dyn BrowserPanelHost>) {
+        *self
+            .panel_host
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner) = Some(host);
+    }
+
+    /// Sets the default directory used by `download` actions.
+    pub fn set_downloads_dir(&self, dir: PathBuf) {
+        *self
+            .downloads_dir
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner) = Some(dir.clone());
+        if let Some((_, existing)) = self
+            .attached
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .as_ref()
+        {
+            existing.set_downloads_dir(dir);
+        }
+    }
+
+    /// Clears snapshot refs on the currently attached tab (called on native `NavigationStarting`).
+    pub fn clear_refs(&self) {
+        if let Some((_, existing)) = self
+            .attached
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .as_ref()
+        {
+            existing.clear_refs();
         }
     }
 
@@ -179,6 +235,14 @@ impl<R: Runtime> TauriBrowser<R> {
             .ok_or(ToolError::BrowserUnavailable)?;
         let actual_label = webview.label().to_owned();
         let control = Arc::new(CdpBrowser::new(WebviewCdp::attach(webview)?));
+        if let Some(dir) = self
+            .downloads_dir
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone()
+        {
+            control.set_downloads_dir(dir);
+        }
         *attached = Some((actual_label, Arc::clone(&control)));
         Ok(control)
     }
@@ -226,6 +290,16 @@ impl<R: Runtime> BrowserControl for TauriBrowser<R> {
     }
 
     fn run_action(&self, action: &str, input: &Value) -> ToolResult<Value> {
+        if action == "tabs" {
+            let host = self
+                .panel_host
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .as_ref()
+                .and_then(Weak::upgrade)
+                .ok_or(ToolError::BrowserUnavailable)?;
+            return host.tabs_action(input);
+        }
         self.control()?.run_action(action, input)
     }
 }

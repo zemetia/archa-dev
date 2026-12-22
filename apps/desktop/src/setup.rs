@@ -41,9 +41,23 @@ pub fn init(app: &mut App) -> Result<(), Box<dyn Error>> {
     };
     // The in-app browser keeps its own profile (cookies, logins) under the shared data dir, apart from the UI webview.
     let profile = BrowserProfile::in_app_data(&data_dir, BrowserProfile::DEFAULT_NAME);
+    let panel = Arc::new(BrowserPanel::new(app.handle().clone(), profile));
+    panel.bind_self();
+    let app_handle_browser = app.handle().clone();
+    panel.set_on_state_change(Arc::new(move |st| {
+        events::emit_browser_state(&app_handle_browser, st);
+    }));
+    let browser_for_nav = browser.clone();
+    panel.set_on_navigation_start(Arc::new(move || {
+        browser_for_nav.clear_refs();
+    }));
+    browser.set_panel_host(
+        Arc::downgrade(&panel) as std::sync::Weak<dyn archa_tauri_browser::BrowserPanelHost>
+    );
+    browser.set_downloads_dir(data_dir.join("downloads"));
     app.manage(AppState {
         api,
-        panel: BrowserPanel::new(app.handle().clone(), profile),
+        panel,
         browser,
         ipc,
     });

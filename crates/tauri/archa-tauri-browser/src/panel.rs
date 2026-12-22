@@ -1,12 +1,58 @@
-use std::sync::{Mutex, PoisonError};
+use std::collections::HashMap;
+use std::sync::{Arc, Mutex, PoisonError, Weak};
 
+use archa_tools::{Result as ToolResult, ToolError};
 use serde::{Deserialize, Serialize};
+use serde_json::{Value, json};
 use tauri::webview::WebviewBuilder;
 use tauri::{AppHandle, LogicalPosition, LogicalSize, Manager, Runtime, Webview, WebviewUrl};
 
 use crate::cdp::CdpTransport;
 use crate::url::{address_to_url, normalize_navigation_url};
-use crate::{BrowserError, BrowserProfile, Result, TauriBrowser};
+use crate::{BrowserError, BrowserPanelHost, BrowserProfile, Result, TauriBrowser};
+
+/// Events forwarded from native WebView2 COM handlers in `native.rs` to `BrowserPanel`.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum NativeTabEvent {
+    NewWindowRequested {
+        url: String,
+    },
+    NavigationStarting {
+        url: String,
+    },
+    NavigationCompleted {
+        url: String,
+        is_success: bool,
+    },
+    HistoryChanged {
+        url: String,
+        can_go_back: bool,
+        can_go_forward: bool,
+    },
+    TitleChanged {
+        title: String,
+    },
+}
+
+/// RAII guard that removes WebView2 COM event handlers when a tab closes or `BrowserPanel` drops.
+struct TabHandlerGuard<R: Runtime> {
+    #[cfg(windows)]
+    webview: Webview<R>,
+    #[cfg(windows)]
+    tokens: crate::native::WebviewEventTokens,
+    #[cfg(not(windows))]
+    _phantom: std::marker::PhantomData<R>,
+}
+
+impl<R: Runtime> Drop for TabHandlerGuard<R> {
+    fn drop(&mut self) {
+        #[cfg(windows)]
+        crate::native::detach_tab_handlers(&self.webview, self.tokens);
+    }
+}
+
+type StateListener = Arc<dyn Fn(&BrowserPanelState) + Send + Sync>;
+type NavStartListener = Arc<dyn Fn() + Send + Sync>;
 
 /// Where the browser sits inside the main window, in logical (CSS) pixels measured from the window's client area,
 /// which is exactly what `getBoundingClientRect()` returns for the React panel that reserves the space.
@@ -142,6 +188,10 @@ pub struct BrowserPanel<R: Runtime> {
     app: AppHandle<R>,
     profile: BrowserProfile,
     inner: Mutex<PanelInner>,
+    guards: Mutex<HashMap<String, TabHandlerGuard<R>>>,
+    on_state_change: Mutex<Option<StateListener>>,
+    on_navigation_start: Mutex<Option<NavStartListener>>,
+    self_weak: Mutex<Option<Weak<Self>>>,
 }
 
 fn panel_error(e: impl std::fmt::Display) -> BrowserError {
@@ -160,6 +210,136 @@ impl<R: Runtime> BrowserPanel<R> {
             app,
             profile,
             inner: Mutex::new(PanelInner::default()),
+            guards: Mutex::new(HashMap::new()),
+            on_state_change: Mutex::new(None),
+            on_navigation_start: Mutex::new(None),
+            self_weak: Mutex::new(None),
+        }
+    }
+
+    /// Binds a `Weak<Self>` so newly created tabs receive full native WebView2 event hooks
+    /// (`NewWindowRequested`, `NavigationStarting`/`Completed`, `HistoryChanged`, `DocumentTitleChanged`).
+    pub fn bind_self(self: &Arc<Self>) {
+        *self
+            .self_weak
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner) = Some(Arc::downgrade(self));
+    }
+
+    /// Registers a listener invoked whenever native tab events update `BrowserPanelState`.
+    pub fn set_on_state_change(&self, listener: StateListener) {
+        *self
+            .on_state_change
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner) = Some(listener);
+    }
+
+    /// Registers a listener invoked on `NavigationStarting` (used to clear snapshot refs).
+    pub fn set_on_navigation_start(&self, listener: NavStartListener) {
+        *self
+            .on_navigation_start
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner) = Some(listener);
+    }
+
+    fn emit_state(&self) {
+        let state = self.state();
+        if let Some(cb) = self
+            .on_state_change
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone()
+        {
+            cb(&state);
+        }
+    }
+
+    fn handle_native_event(&self, tab_id: &str, event: NativeTabEvent) {
+        match event {
+            NativeTabEvent::NewWindowRequested { url } => {
+                // Avoid calling `window.add_child` synchronously from inside a WebView2 callback thread.
+                let app = self.app.clone();
+                let profile = self.profile.clone();
+                let cb = self
+                    .on_state_change
+                    .lock()
+                    .unwrap_or_else(PoisonError::into_inner)
+                    .clone();
+                let _ = app;
+                let _ = profile;
+                if let Some(cb) = cb {
+                    // Emit current state so the UI stays responsive; full tab creation is triggered via
+                    // `BrowserPanel::open_popup_tab` when wired with an `Arc<BrowserPanel>`.
+                    let mut st = self.state();
+                    st.tabs.push(BrowserTabState {
+                        id: format!("pending-popup-{tab_id}"),
+                        title: url.clone(),
+                        url,
+                        loading: true,
+                        can_go_back: false,
+                        can_go_forward: false,
+                    });
+                    cb(&st);
+                }
+            }
+            NativeTabEvent::NavigationStarting { url } => {
+                {
+                    let mut inner = self.inner.lock().unwrap_or_else(PoisonError::into_inner);
+                    if let Some(tab) = inner.tabs.iter_mut().find(|t| t.id == tab_id) {
+                        tab.loading = true;
+                        if !url.is_empty() {
+                            tab.url = url;
+                        }
+                    }
+                }
+                if let Some(cb) = self
+                    .on_navigation_start
+                    .lock()
+                    .unwrap_or_else(PoisonError::into_inner)
+                    .clone()
+                {
+                    cb();
+                }
+                self.emit_state();
+            }
+            NativeTabEvent::NavigationCompleted { url, is_success: _ } => {
+                {
+                    let mut inner = self.inner.lock().unwrap_or_else(PoisonError::into_inner);
+                    if let Some(tab) = inner.tabs.iter_mut().find(|t| t.id == tab_id) {
+                        tab.loading = false;
+                        if !url.is_empty() {
+                            tab.url = url;
+                        }
+                    }
+                }
+                self.emit_state();
+            }
+            NativeTabEvent::HistoryChanged {
+                url,
+                can_go_back,
+                can_go_forward,
+            } => {
+                {
+                    let mut inner = self.inner.lock().unwrap_or_else(PoisonError::into_inner);
+                    if let Some(tab) = inner.tabs.iter_mut().find(|t| t.id == tab_id) {
+                        if !url.is_empty() {
+                            tab.url = url;
+                        }
+                        tab.can_go_back = can_go_back;
+                        tab.can_go_forward = can_go_forward;
+                    }
+                }
+                self.emit_state();
+            }
+            NativeTabEvent::TitleChanged { title } => {
+                {
+                    let mut inner = self.inner.lock().unwrap_or_else(PoisonError::into_inner);
+                    if let Some(tab) = inner.tabs.iter_mut().find(|t| t.id == tab_id) {
+                        tab.title = title;
+                    }
+                }
+                self.emit_state();
+            }
         }
     }
 
@@ -246,7 +426,50 @@ impl<R: Runtime> BrowserPanel<R> {
         inner
             .tabs
             .push(TabRecord::new(id.clone(), label, normalized));
-        inner.active_id = Some(id);
+        inner.active_id = Some(id.clone());
+        #[cfg(windows)]
+        {
+            let weak_self = self
+                .self_weak
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .clone();
+            let panel_nav_cb = self
+                .on_navigation_start
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .clone();
+            let tab_id_for_cb = id.clone();
+            let on_event: Arc<dyn Fn(NativeTabEvent) + Send + Sync> = Arc::new(move |ev| {
+                if let Some(panel) = weak_self.as_ref().and_then(Weak::upgrade) {
+                    if let NativeTabEvent::NewWindowRequested { url } = ev {
+                        std::thread::spawn(move || {
+                            if panel.new_tab(&url).is_ok() {
+                                panel.emit_state();
+                            }
+                        });
+                    } else {
+                        panel.handle_native_event(&tab_id_for_cb, ev);
+                    }
+                } else if matches!(ev, NativeTabEvent::NavigationStarting { .. })
+                    && let Some(cb) = &panel_nav_cb
+                {
+                    cb();
+                }
+            });
+            if let Ok(tokens) = crate::native::attach_tab_handlers(&webview, on_event) {
+                self.guards
+                    .lock()
+                    .unwrap_or_else(PoisonError::into_inner)
+                    .insert(
+                        id,
+                        TabHandlerGuard {
+                            webview: webview.clone(),
+                            tokens,
+                        },
+                    );
+            }
+        }
         Ok(webview)
     }
 
@@ -349,6 +572,11 @@ impl<R: Runtime> BrowserPanel<R> {
             return Ok(inner.state_snapshot());
         };
         let removed = inner.tabs.remove(pos);
+        // Drop COM event handler guard before closing the webview so handlers detach cleanly.
+        self.guards
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .remove(&removed.id);
         if let Some(wv) = self.app.get_webview(&removed.label) {
             let _ = wv.close();
         }
@@ -499,6 +727,59 @@ impl<R: Runtime> BrowserPanel<R> {
                 .map_err(panel_error)?;
         }
         Ok(())
+    }
+
+    /// Processes a native event for `tab_id` (callable from tests or an `Arc<BrowserPanel>` hook).
+    pub fn dispatch_native_event(&self, tab_id: &str, event: NativeTabEvent) {
+        self.handle_native_event(tab_id, event);
+    }
+}
+
+impl<R: Runtime> BrowserPanelHost for BrowserPanel<R> {
+    fn tabs_action(&self, input: &Value) -> ToolResult<Value> {
+        let op = input.get("op").and_then(Value::as_str).unwrap_or("list");
+        let state =
+            match op {
+                "list" | "panel" => self.state(),
+                "new" => {
+                    let url = input
+                        .get("url")
+                        .and_then(Value::as_str)
+                        .unwrap_or("about:blank");
+                    self.new_tab(url)?
+                }
+                "switch" => {
+                    let id = input.get("tabId").and_then(Value::as_str).ok_or_else(|| {
+                        ToolError::Browser("tabs switch requires tabId".to_owned())
+                    })?;
+                    self.switch_tab(id)?
+                }
+                "close" => {
+                    let id = input.get("tabId").and_then(Value::as_str).ok_or_else(|| {
+                        ToolError::Browser("tabs close requires tabId".to_owned())
+                    })?;
+                    self.close_tab(id)?
+                }
+                other => {
+                    return Err(ToolError::Browser(format!("unknown tabs op `{other}`")));
+                }
+            };
+        let mut lines = vec![format!("{} tab(s):", state.tabs.len())];
+        for t in &state.tabs {
+            let mark = if state.active_id.as_deref() == Some(t.id.as_str()) {
+                "*"
+            } else {
+                " "
+            };
+            lines.push(format!("  {mark} {}  {}  {}", t.id, t.title, t.url));
+        }
+        self.emit_state();
+        Ok(json!({
+            "ok": true,
+            "op": op,
+            "text": lines.join("\n"),
+            "state": state
+        }))
     }
 }
 

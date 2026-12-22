@@ -295,21 +295,83 @@ function hasControlChar(s: string): boolean {
   return false;
 }
 
+function expandIpv6(addr: string): number[] | null {
+  const halves = addr.split('::');
+  if (halves.length > 2) return null;
+  const parseGroup = (part: string): number[] | null => {
+    if (!part) return [];
+    const tokens = part.split(':');
+    const out: number[] = [];
+    for (let i = 0; i < tokens.length; i += 1) {
+      const tok = tokens[i];
+      if (tok === undefined) return null;
+      if (tok.includes('.')) {
+        if (i !== tokens.length - 1) return null;
+        const octets = tok.split('.').map((o) => (/^\d+$/.test(o) ? Number(o) : -1));
+        const [a, b, c, d] = octets;
+        if (
+          octets.length !== 4 ||
+          a === undefined ||
+          b === undefined ||
+          c === undefined ||
+          d === undefined ||
+          octets.some((o) => o < 0 || o > 255)
+        ) {
+          return null;
+        }
+        out.push((a << 8) | b, (c << 8) | d);
+      } else if (/^[0-9a-f]{1,4}$/i.test(tok)) {
+        out.push(Number.parseInt(tok, 16));
+      } else {
+        return null;
+      }
+    }
+    return out;
+  };
+  const left = parseGroup(halves[0] ?? '');
+  if (!left) return null;
+  if (halves.length === 1) return left.length === 8 ? left : null;
+  const right = parseGroup(halves[1] ?? '');
+  if (!right) return null;
+  const missing = 8 - left.length - right.length;
+  if (missing < 0) return null;
+  return [...left, ...new Array<number>(missing).fill(0), ...right];
+}
+
+function isLinkLocalIpv4Parts(hi: number, lo: number): boolean {
+  void lo;
+  return ((hi >> 8) & 0xff) === 169 && (hi & 0xff) === 254;
+}
+
 function isLinkLocalIp(host: string): boolean {
   const parts = host.split('.');
   if (parts.length === 4 && parts[0] === '169' && parts[1] === '254') {
     return parts.every((p) => /^\d+$/.test(p) && Number(p) >= 0 && Number(p) <= 255);
   }
   const bare = host.replace(/^\[|\]$/g, '').toLowerCase();
-  // IPv4-mapped IPv6 forms canonicalized by WHATWG URL: `::ffff:a9fe:a9fe` or `::ffff:169.254.x.x`.
-  if (bare.startsWith('::ffff:')) {
-    const rest = bare.slice(7);
-    if (rest.startsWith('169.254.')) return true;
-    const [hi, lo] = rest.split(':');
-    if (hi && lo && /^[0-9a-f]+$/.test(hi) && /^[0-9a-f]+$/.test(lo)) {
-      const high = Number.parseInt(hi, 16);
-      return ((high >> 8) & 0xff) === 169 && (high & 0xff) === 254;
-    }
+  if (!bare.includes(':')) return false;
+  const seg = expandIpv6(bare);
+  if (!seg) return false;
+  // IPv4-mapped (`::ffff:a9fe:a9fe`)
+  const isMapped =
+    seg[0] === 0 && seg[1] === 0 && seg[2] === 0 && seg[3] === 0 && seg[4] === 0 && seg[5] === 0xffff;
+  // IPv4-compatible (`::a9fe:a9fe` / `::169.254.169.254`)
+  const isCompat =
+    seg[0] === 0 && seg[1] === 0 && seg[2] === 0 && seg[3] === 0 && seg[4] === 0 && seg[5] === 0;
+  // NAT64 well-known `64:ff9b::/96` (RFC 6052) and local-use `64:ff9b:1::/48` (RFC 8215)
+  const isNat64WellKnown =
+    seg[0] === 0x0064 &&
+    seg[1] === 0xff9b &&
+    seg[2] === 0 &&
+    seg[3] === 0 &&
+    seg[4] === 0 &&
+    seg[5] === 0;
+  const isNat64Local = seg[0] === 0x0064 && seg[1] === 0xff9b && seg[2] === 0x0001;
+  if (isMapped || isCompat || isNat64WellKnown || isNat64Local) {
+    const hi = seg[6];
+    const lo = seg[7];
+    if (hi === undefined || lo === undefined) return false;
+    return isLinkLocalIpv4Parts(hi, lo);
   }
   return false;
 }

@@ -1,0 +1,403 @@
+//! Safe download helpers ported from Electron v1.20.0 `apps/desktop/src/main/browser-image.ts`.
+//! Enforces strict URL validation (SSRF / scheme guards), MIME sniffing from magic bytes,
+//! safe destination path resolution (no traversal, no silent overwrite), and size caps.
+
+use std::io::Read;
+use std::path::{Component, Path, PathBuf};
+use std::time::Duration;
+
+use base64::{Engine, engine::general_purpose::STANDARD};
+use ureq::ResponseExt;
+
+use crate::url::normalize_navigation_url;
+
+/// Maximum downloaded asset size (30 MiB), matching Electron v1.20.0 `MAX_DOWNLOAD_BYTES`.
+pub const MAX_DOWNLOAD_BYTES: usize = 30 * 1024 * 1024;
+/// Maximum raw HTML source fetched from the server (5 MiB).
+pub const MAX_RAW_SOURCE_BYTES: usize = 5 * 1024 * 1024;
+/// HTTP request timeout matching Electron v1.20.0 (30 s).
+const FETCH_TIMEOUT: Duration = Duration::from_secs(30);
+
+/// Sniffs real image MIME type from the first magic bytes (servers often send the wrong Content-Type).
+#[must_use]
+pub fn sniff_mime(buf: &[u8]) -> Option<&'static str> {
+    if buf.len() >= 4 && buf[0] == 0x89 && &buf[1..4] == b"PNG" {
+        return Some("image/png");
+    }
+    if buf.len() >= 3 && buf[0] == 0xff && buf[1] == 0xd8 && buf[2] == 0xff {
+        return Some("image/jpeg");
+    }
+    if buf.len() >= 4 && &buf[0..4] == b"GIF8" {
+        return Some("image/gif");
+    }
+    if buf.len() >= 12 && &buf[0..4] == b"RIFF" && &buf[8..12] == b"WEBP" {
+        return Some("image/webp");
+    }
+    if buf.len() >= 12 && (&buf[4..12] == b"ftypavif" || &buf[4..12] == b"ftypavis") {
+        return Some("image/avif");
+    }
+    if buf.len() >= 2 && &buf[0..2] == b"BM" {
+        return Some("image/bmp");
+    }
+    let head_len = buf.len().min(512);
+    let head = String::from_utf8_lossy(&buf[..head_len])
+        .trim_start()
+        .to_ascii_lowercase();
+    if head.starts_with("<svg") || (head.starts_with("<?xml") && head.contains("<svg")) {
+        return Some("image/svg+xml");
+    }
+    None
+}
+
+/// File extension matching a MIME type.
+#[must_use]
+pub fn extension_for_mime(mime: &str) -> &'static str {
+    match mime {
+        "image/png" => "png",
+        "image/jpeg" => "jpg",
+        "image/webp" => "webp",
+        "image/gif" => "gif",
+        "image/svg+xml" => "svg",
+        "image/avif" => "avif",
+        "image/bmp" => "bmp",
+        "image/x-icon" | "image/vnd.microsoft.icon" => "ico",
+        _ => "img",
+    }
+}
+
+/// Derives a sanitized filename from a URL/source string and MIME type.
+#[must_use]
+pub fn file_name_for(source: &str, mime: &str) -> String {
+    let raw_base = if source.starts_with("data:") {
+        "image"
+    } else {
+        source
+            .split(['?', '#'])
+            .next()
+            .and_then(|s| s.rsplit('/').next())
+            .filter(|s| !s.is_empty())
+            .unwrap_or("image")
+    };
+    let stem = raw_base
+        .rsplit_once('.')
+        .filter(|(_, ext)| {
+            (2..=5).contains(&ext.len()) && ext.chars().all(|c| c.is_ascii_alphanumeric())
+        })
+        .map_or(raw_base, |(s, _)| s);
+    let cleaned: String = stem
+        .chars()
+        .map(|c| {
+            if c.is_ascii_alphanumeric() || c == '_' || c == '.' || c == '-' {
+                c
+            } else {
+                '-'
+            }
+        })
+        .collect();
+    let trimmed = cleaned.trim_matches('-');
+    let final_stem = if trimmed.is_empty() {
+        "image"
+    } else {
+        &trimmed[..trimmed.len().min(60)]
+    };
+    format!("{final_stem}.{}", extension_for_mime(mime))
+}
+
+fn has_parent_dir(path: &Path) -> bool {
+    path.components().any(|c| matches!(c, Component::ParentDir))
+}
+
+/// Resolves a safe destination path inside `default_dir` or an explicit absolute `dest`.
+/// Rejects relative paths and `..` traversal components. Never overwrites when saving to a directory.
+pub fn safe_save_path(
+    default_dir: &Path,
+    dest: Option<&str>,
+    fallback_name: &str,
+) -> Result<PathBuf, String> {
+    let (dir, wanted, allow_overwrite) =
+        if let Some(d) = dest.map(str::trim).filter(|s| !s.is_empty()) {
+            let p = Path::new(d);
+            if !p.is_absolute() {
+                return Err("download path must be absolute".to_owned());
+            }
+            if has_parent_dir(p) {
+                return Err("download path must not contain `..`".to_owned());
+            }
+            let as_file = p.extension().and_then(|e| e.to_str()).is_some_and(|e| {
+                (2..=5).contains(&e.len()) && e.chars().all(|c| c.is_ascii_alphanumeric())
+            });
+            if as_file {
+                let parent = p
+                    .parent()
+                    .ok_or_else(|| "download file path has no parent directory".to_owned())?;
+                let name = p
+                    .file_name()
+                    .and_then(|n| n.to_str())
+                    .unwrap_or(fallback_name);
+                (parent.to_path_buf(), name.to_owned(), true)
+            } else {
+                (p.to_path_buf(), fallback_name.to_owned(), false)
+            }
+        } else {
+            (default_dir.to_path_buf(), fallback_name.to_owned(), false)
+        };
+
+    std::fs::create_dir_all(&dir).map_err(|e| format!("failed to create download dir: {e}"))?;
+
+    if allow_overwrite {
+        return Ok(dir.join(wanted));
+    }
+
+    let wanted_path = Path::new(&wanted);
+    let stem = wanted_path
+        .file_stem()
+        .and_then(|s| s.to_str())
+        .unwrap_or("image");
+    let ext = wanted_path
+        .extension()
+        .and_then(|e| e.to_str())
+        .map_or_else(String::new, |e| format!(".{e}"));
+    let mut candidate = dir.join(format!("{stem}{ext}"));
+    let mut i = 2_u32;
+    while candidate.exists() {
+        candidate = dir.join(format!("{stem}-{i}{ext}"));
+        i += 1;
+    }
+    Ok(candidate)
+}
+
+/// Decodes a `data:` URL (base64 or percent-encoded) enforcing `max_bytes`.
+pub fn decode_data_url(src: &str, max_bytes: usize) -> Result<(Vec<u8>, String), String> {
+    let rest = src
+        .strip_prefix("data:")
+        .ok_or_else(|| "malformed data: URL".to_owned())?;
+    let (meta, payload) = rest
+        .split_once(',')
+        .ok_or_else(|| "malformed data: URL (missing comma)".to_owned())?;
+    let (declared, is_base64) = if let Some(prefix) = meta.strip_suffix(";base64") {
+        (prefix.trim().to_ascii_lowercase(), true)
+    } else {
+        (meta.trim().to_ascii_lowercase(), false)
+    };
+    let bytes = if is_base64 {
+        if payload.len() > (max_bytes / 3 + 4) * 4 {
+            return Err(format!(
+                "data: URL exceeds {} MB limit",
+                max_bytes / 1024 / 1024
+            ));
+        }
+        STANDARD
+            .decode(payload.trim())
+            .map_err(|e| format!("invalid base64 in data: URL: {e}"))?
+    } else {
+        percent_decode(payload)?
+    };
+    if bytes.len() > max_bytes {
+        return Err(format!(
+            "downloaded data exceeds {} MB limit",
+            max_bytes / 1024 / 1024
+        ));
+    }
+    Ok((bytes, declared))
+}
+
+fn percent_decode(input: &str) -> Result<Vec<u8>, String> {
+    let bytes = input.as_bytes();
+    let mut out = Vec::with_capacity(bytes.len());
+    let mut i = 0;
+    while i < bytes.len() {
+        if bytes[i] == b'%' && i + 2 < bytes.len() {
+            let hex = std::str::from_utf8(&bytes[i + 1..i + 3])
+                .map_err(|_| "invalid percent-encoding".to_owned())?;
+            let val = u8::from_str_radix(hex, 16)
+                .map_err(|_| "invalid percent-encoding hex".to_owned())?;
+            out.push(val);
+            i += 3;
+        } else {
+            out.push(bytes[i]);
+            i += 1;
+        }
+    }
+    Ok(out)
+}
+
+/// Fetches bytes from an `http(s)` URL with SSRF validation, timeout, and hard size cap.
+pub fn fetch_url_bytes(
+    raw_url: &str,
+    max_bytes: usize,
+    accept: &str,
+    referer: Option<&str>,
+) -> Result<(Vec<u8>, String, String), String> {
+    let url = normalize_navigation_url(raw_url)?;
+    let config = ureq::Agent::config_builder()
+        .timeout_global(Some(FETCH_TIMEOUT))
+        .http_status_as_error(false)
+        .build();
+    let agent: ureq::Agent = config.into();
+    let mut req = agent.get(&url).header("Accept", accept);
+    if let Some(r) = referer.filter(|r| r.starts_with("http://") || r.starts_with("https://")) {
+        req = req.header("Referer", r);
+    }
+    let resp = req.call().map_err(|e| format!("request failed: {e}"))?;
+    let final_url = resp.get_uri().to_string();
+    // Re-validate final URL after any redirects to prevent redirect-based SSRF.
+    let _ = normalize_navigation_url(&final_url)?;
+
+    let status = resp.status().as_u16();
+    if status >= 400 {
+        return Err(format!("server answered HTTP {status} for {final_url}"));
+    }
+    if let Some(len) = resp
+        .headers()
+        .get("content-length")
+        .and_then(|v| v.to_str().ok())
+        .and_then(|s| s.parse::<usize>().ok())
+        && len > max_bytes
+    {
+        return Err(format!(
+            "file is {} KB; the limit is {} MB",
+            len / 1024,
+            max_bytes / (1024 * 1024)
+        ));
+    }
+
+    let content_type = resp
+        .headers()
+        .get("content-type")
+        .and_then(|v| v.to_str().ok())
+        .unwrap_or("")
+        .split(';')
+        .next()
+        .unwrap_or("")
+        .trim()
+        .to_ascii_lowercase();
+
+    let mut body = Vec::new();
+    resp.into_body()
+        .into_reader()
+        .take(u64::try_from(max_bytes + 1).unwrap_or(u64::MAX))
+        .read_to_end(&mut body)
+        .map_err(|e| format!("failed reading response body: {e}"))?;
+
+    if body.len() > max_bytes {
+        return Err(format!(
+            "downloaded file exceeds {} MB limit",
+            max_bytes / (1024 * 1024)
+        ));
+    }
+
+    Ok((body, content_type, final_url))
+}
+
+/// Validates that `buf` is an image (via magic bytes or declared `image/*`), picks a safe path, and writes it.
+pub fn save_image_bytes(
+    buf: &[u8],
+    declared_mime: &str,
+    source: &str,
+    default_dir: &Path,
+    dest: Option<&str>,
+) -> Result<(PathBuf, String), String> {
+    if buf.len() > MAX_DOWNLOAD_BYTES {
+        return Err(format!(
+            "file exceeds {} MB limit",
+            MAX_DOWNLOAD_BYTES / (1024 * 1024)
+        ));
+    }
+    let mime = sniff_mime(buf)
+        .or_else(|| declared_mime.starts_with("image/").then_some(declared_mime))
+        .ok_or_else(|| {
+            let what = if declared_mime.contains("html") {
+                "a web page"
+            } else if declared_mime.is_empty() {
+                "not a picture"
+            } else {
+                declared_mime
+            };
+            format!("{source} is {what}, not an image")
+        })?
+        .to_owned();
+    let fallback = file_name_for(source, &mime);
+    let path = safe_save_path(default_dir, dest, &fallback)?;
+    std::fs::write(&path, buf).map_err(|e| format!("failed to write {}: {e}", path.display()))?;
+    Ok((path, mime))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn sniffs_real_image_magic_bytes() {
+        assert_eq!(sniff_mime(b"\x89PNG\r\n\x1a\nxxxx"), Some("image/png"));
+        assert_eq!(sniff_mime(b"\xff\xd8\xff\xe0rest"), Some("image/jpeg"));
+        assert_eq!(sniff_mime(b"GIF89a......"), Some("image/gif"));
+        assert_eq!(sniff_mime(b"RIFF\x00\x00\x00\x00WEBP"), Some("image/webp"));
+        assert_eq!(sniff_mime(b"\x00\x00\x00\x1cftypavif"), Some("image/avif"));
+        assert_eq!(sniff_mime(b"BMxxxxxx"), Some("image/bmp"));
+        assert_eq!(
+            sniff_mime(b"  <svg xmlns='http://www.w3.org/2000/svg'></svg>"),
+            Some("image/svg+xml")
+        );
+        assert_eq!(sniff_mime(b"<!doctype html><html>"), None);
+    }
+
+    #[test]
+    fn file_name_sanitizes_and_sets_extension() {
+        assert_eq!(
+            file_name_for(
+                "https://example.com/assets/hero banner.php?v=1",
+                "image/png"
+            ),
+            "hero-banner.png"
+        );
+        assert_eq!(
+            file_name_for("data:image/jpeg;base64,abc", "image/jpeg"),
+            "image.jpg"
+        );
+    }
+
+    #[test]
+    fn safe_save_path_rejects_relative_and_traversal_and_avoids_overwrite() {
+        let dir = tempfile::tempdir().unwrap();
+        assert!(safe_save_path(dir.path(), Some("relative/file.png"), "a.png").is_err());
+        let traversal = dir.path().join("..").join("escape.png");
+        assert!(safe_save_path(dir.path(), traversal.to_str(), "a.png").is_err());
+
+        let first = safe_save_path(dir.path(), None, "hero.png").unwrap();
+        assert_eq!(first.file_name().unwrap(), "hero.png");
+        std::fs::write(&first, b"1").unwrap();
+
+        let second = safe_save_path(dir.path(), None, "hero.png").unwrap();
+        assert_eq!(second.file_name().unwrap(), "hero-2.png");
+    }
+
+    #[test]
+    fn decodes_data_urls_and_enforces_size_limit() {
+        let (bytes, mime) = decode_data_url("data:image/png;base64,aGk=", 1024).unwrap();
+        assert_eq!(mime, "image/png");
+        assert_eq!(bytes, b"hi");
+
+        let (plain, mime2) = decode_data_url("data:image/svg+xml,%3Csvg%3E", 1024).unwrap();
+        assert_eq!(mime2, "image/svg+xml");
+        assert_eq!(plain, b"<svg>");
+
+        assert!(decode_data_url("data:image/png;base64,aGk=", 1).is_err());
+    }
+
+    #[test]
+    fn fetch_rejects_blocked_urls_before_network() {
+        for bad in [
+            "javascript:alert(1)",
+            "file:///etc/passwd",
+            "http://tauri.localhost/",
+            "http://169.254.169.254/latest/meta-data/",
+            "http://[64:ff9b::a9fe:a9fe]/",
+            "http://[::a9fe:a9fe]/",
+        ] {
+            assert!(
+                fetch_url_bytes(bad, 1024, "*/*", None).is_err(),
+                "should reject: {bad}"
+            );
+        }
+    }
+}

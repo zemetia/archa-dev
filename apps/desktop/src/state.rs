@@ -9,7 +9,7 @@ use tauri::Wry;
 /// the in-app browser (a webview, so it lives in the shell, not in `archa-api`).
 pub struct AppState {
     pub api: Arc<Api>,
-    pub panel: BrowserPanel<Wry>,
+    pub panel: Arc<BrowserPanel<Wry>>,
     pub browser: Arc<TauriBrowser<Wry>>,
     pub ipc: Option<IpcServer>,
 }
