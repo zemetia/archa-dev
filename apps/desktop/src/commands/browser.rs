@@ -1,10 +1,12 @@
 use archa_api::BrowserControl;
 use archa_api::dto::BrowserStatus;
-use archa_tauri_browser::{BrowserProfile, PanelBounds};
+use archa_tauri_browser::url::address_to_url;
+use archa_tauri_browser::{BrowserPanelState, BrowserProfile, PanelBounds};
 use base64::{Engine, engine::general_purpose::STANDARD};
-use tauri::State;
+use tauri::{AppHandle, State};
 
 use super::CommandError;
+use crate::events;
 use crate::state::AppState;
 
 /// Reports the in-app browser state: `available` once its webview exists.
@@ -16,10 +18,17 @@ pub fn browser_status(state: State<'_, AppState>) -> BrowserStatus {
     }
 }
 
-/// Puts the browser webview where the React panel is (logical px in the main window), creating it on first use;
+/// Full tab/navigation state matching Electron v1.20.0's `BrowserState`.
+#[tauri::command]
+pub fn browser_get_state(state: State<'_, AppState>) -> BrowserPanelState {
+    state.panel.state()
+}
+
+/// Puts the active browser webview where the React panel is (logical px in the main window), creating it on first use;
 /// `None` hides it. `async` on purpose: creating a webview must not happen on the UI thread inside a command.
 #[tauri::command(async)]
 pub fn browser_set_bounds(
+    app: AppHandle,
     state: State<'_, AppState>,
     bounds: Option<PanelBounds>,
 ) -> Result<(), CommandError> {
@@ -27,12 +36,57 @@ pub fn browser_set_bounds(
         Some(b) => state.panel.set_bounds(&b, "about:blank")?,
         None => state.panel.hide()?,
     }
+    state.browser.set_active_label(state.panel.active_label());
+    events::emit_browser_state(&app, &state.panel.state());
     Ok(())
 }
 
 #[tauri::command(async)]
-pub fn browser_navigate(state: State<'_, AppState>, url: String) -> Result<(), CommandError> {
-    Ok(state.browser.navigate(&url)?)
+pub fn browser_navigate(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    url: String,
+) -> Result<(), CommandError> {
+    let target = address_to_url(&url);
+    state.browser.navigate(&target)?;
+    state.panel.record_active_url(&target);
+    events::emit_browser_state(&app, &state.panel.state());
+    Ok(())
+}
+
+/// Runs a browser UI action (`new`, `switch`, `close`, `navigate`, `back`, `forward`, `reload`, `stop`, `devtools`)
+/// and emits the updated `browser:state`.
+#[tauri::command(async)]
+pub fn browser_ui(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    action: String,
+    arg: Option<String>,
+) -> Result<BrowserPanelState, CommandError> {
+    let next = state
+        .panel
+        .ui_action(&action, arg.as_deref(), &state.browser)?;
+    state.browser.set_active_label(state.panel.active_label());
+    events::emit_browser_state(&app, &next);
+    Ok(next)
+}
+
+/// Dispatches a trusted left-click at viewport CSS pixels via CDP.
+#[tauri::command(async)]
+pub fn browser_click_at(state: State<'_, AppState>, x: f64, y: f64) -> Result<(), CommandError> {
+    Ok(state.browser.click_at(x, y)?)
+}
+
+/// Dispatches a trusted key press via CDP.
+#[tauri::command(async)]
+pub fn browser_press_key(state: State<'_, AppState>, key: String) -> Result<(), CommandError> {
+    Ok(state.browser.press_key(&key)?)
+}
+
+/// Reads the live HTML source of the active browser tab via CDP.
+#[tauri::command(async)]
+pub fn browser_read_source(state: State<'_, AppState>) -> Result<String, CommandError> {
+    Ok(state.browser.read_source()?)
 }
 
 /// PNG of the browser viewport as a `data:` URL, so the UI can show a still while an overlay hides the native view.

@@ -72,8 +72,13 @@ pub fn run() {
             commands::agent::orchestra_wait,
             commands::agent::orchestra_list,
             commands::browser::browser_status,
+            commands::browser::browser_get_state,
             commands::browser::browser_set_bounds,
             commands::browser::browser_navigate,
+            commands::browser::browser_ui,
+            commands::browser::browser_click_at,
+            commands::browser::browser_press_key,
+            commands::browser::browser_read_source,
             commands::browser::browser_snapshot,
             updater::check_for_updates,
         ])

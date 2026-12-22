@@ -30,7 +30,7 @@ impl Tool for BrowserTool {
     }
 
     fn description(&self) -> &'static str {
-        "Built-in web browser (CDP): open/navigate a URL, click a CSS selector, type text, read HTML source, or capture a PNG screenshot."
+        "Built-in web browser (CDP): open/navigate a URL, back/forward/reload, click a CSS selector or x/y coordinate, type text, press a key, read HTML source, or capture a PNG screenshot."
     }
 
     fn scope(&self) -> ToolScope {
@@ -43,12 +43,15 @@ impl Tool for BrowserTool {
             "properties": {
                 "action": {
                     "type": "string",
-                    "enum": ["open", "navigate", "click", "type", "screenshot", "source", "read_source"],
+                    "enum": ["open", "navigate", "back", "forward", "reload", "click", "type", "press", "screenshot", "source", "read_source"],
                     "description": "Browser action to perform."
                 },
                 "url": { "type": "string", "description": "URL for open/navigate." },
                 "selector": { "type": "string", "description": "CSS selector for click/type." },
+                "x": { "type": "number", "description": "Viewport CSS X coordinate for click." },
+                "y": { "type": "number", "description": "Viewport CSS Y coordinate for click." },
                 "text": { "type": "string", "description": "Text to type for type." },
+                "key": { "type": "string", "description": "Key name for press (e.g. Enter, Tab, Escape, a)." },
                 "fullPage": { "type": "boolean", "description": "Full-page screenshot when true." },
                 "full_page": { "type": "boolean", "description": "Alias for fullPage." }
             },
@@ -66,16 +69,45 @@ impl Tool for BrowserTool {
                 ctx.browser.navigate(url)?;
                 Ok(json!({ "ok": true, "url": url }))
             }
+            "back" => {
+                ctx.browser.back()?;
+                Ok(json!({ "ok": true }))
+            }
+            "forward" => {
+                ctx.browser.forward()?;
+                Ok(json!({ "ok": true }))
+            }
+            "reload" => {
+                ctx.browser.reload()?;
+                Ok(json!({ "ok": true }))
+            }
             "click" => {
-                let selector = text_arg(self.name(), &input, "selector")?;
-                ctx.browser.click(selector)?;
-                Ok(json!({ "ok": true, "selector": selector }))
+                if let Some(selector) = input.get("selector").and_then(Value::as_str) {
+                    ctx.browser.click(selector)?;
+                    Ok(json!({ "ok": true, "selector": selector }))
+                } else if let (Some(x), Some(y)) = (
+                    input.get("x").and_then(Value::as_f64),
+                    input.get("y").and_then(Value::as_f64),
+                ) {
+                    ctx.browser.click_at(x, y)?;
+                    Ok(json!({ "ok": true, "x": x, "y": y }))
+                } else {
+                    Err(ToolError::BadInput {
+                        tool: self.name(),
+                        reason: "click requires either `selector` or both `x` and `y`".to_owned(),
+                    })
+                }
             }
             "type" => {
                 let selector = text_arg(self.name(), &input, "selector")?;
                 let text = text_arg(self.name(), &input, "text")?;
                 ctx.browser.type_text(selector, text)?;
                 Ok(json!({ "ok": true, "selector": selector }))
+            }
+            "press" => {
+                let key = text_arg(self.name(), &input, "key")?;
+                ctx.browser.press_key(key)?;
+                Ok(json!({ "ok": true, "key": key }))
             }
             "screenshot" => {
                 let full_page = input

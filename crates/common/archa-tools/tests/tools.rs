@@ -76,6 +76,26 @@ impl BrowserControl for FakeBrowser {
     fn read_source(&self) -> Result<String> {
         Ok("<html></html>".into())
     }
+    fn click_at(&self, x: f64, y: f64) -> Result<()> {
+        self.log.lock().unwrap().push(format!("click_at {x},{y}"));
+        Ok(())
+    }
+    fn press_key(&self, key: &str) -> Result<()> {
+        self.log.lock().unwrap().push(format!("press {key}"));
+        Ok(())
+    }
+    fn back(&self) -> Result<()> {
+        self.log.lock().unwrap().push("back".into());
+        Ok(())
+    }
+    fn forward(&self) -> Result<()> {
+        self.log.lock().unwrap().push("forward".into());
+        Ok(())
+    }
+    fn reload(&self) -> Result<()> {
+        self.log.lock().unwrap().push("reload".into());
+        Ok(())
+    }
 }
 
 fn registry_with_browser() -> ToolRegistry {
@@ -125,6 +145,35 @@ fn unified_browser_tool_matches_electron_name_and_actions() {
         .unwrap();
     assert_eq!(src["html"], "<html></html>");
 
+    registry
+        .call(
+            "browser",
+            json!({ "action": "click", "x": 120.5, "y": 48.0 }),
+            &mut ctx,
+        )
+        .unwrap();
+    registry
+        .call(
+            "browser",
+            json!({ "action": "press", "key": "Enter" }),
+            &mut ctx,
+        )
+        .unwrap();
+    registry
+        .call("browser", json!({ "action": "back" }), &mut ctx)
+        .unwrap();
+    registry
+        .call("browser", json!({ "action": "forward" }), &mut ctx)
+        .unwrap();
+    registry
+        .call("browser", json!({ "action": "reload" }), &mut ctx)
+        .unwrap();
+
+    let err = registry
+        .call("browser", json!({ "action": "click" }), &mut ctx)
+        .unwrap_err();
+    assert!(matches!(err, ToolError::BadInput { .. }));
+
     let err = registry
         .call("browser", json!({ "action": "bogus" }), &mut ctx)
         .unwrap_err();
@@ -135,7 +184,12 @@ fn unified_browser_tool_matches_electron_name_and_actions() {
         vec![
             "navigate https://example.org",
             "click #cta",
-            "type #email a@b.c"
+            "type #email a@b.c",
+            "click_at 120.5,48",
+            "press Enter",
+            "back",
+            "forward",
+            "reload"
         ]
     );
 }

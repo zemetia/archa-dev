@@ -26,6 +26,7 @@ const EVENT_AGENTS_CHANGED = 'agents:changed';
 const EVENT_AGENT_EVENT = 'agent:event';
 const EVENT_EXPORT_PROGRESS = 'export:progress';
 const EVENT_PLUGIN_PROGRESS = 'plugin:progress';
+const EVENT_BROWSER_STATE = 'browser:state';
 
 /** The shell rejects with `{ code, message }` (`CommandError`); surface it as a real `Error`. */
 async function call<T>(command: string, args?: Record<string, unknown>): Promise<T> {
@@ -234,6 +235,23 @@ export function createTauriAdapter(): PlatformAdapter {
             total: Number(p.overallTotal > 0n ? p.overallTotal : p.total),
           }),
         ),
+      browser: {
+        setBounds: (rect) => {
+          void call('browser_set_bounds', { bounds: rect }).catch(() => undefined);
+        },
+        getState: () => call('browser_get_state'),
+        ui: async (action, arg) => {
+          try {
+            await call('browser_ui', { action, arg: arg ?? null });
+            return null;
+          } catch (e) {
+            return e instanceof Error ? e.message : String(e);
+          }
+        },
+        onState: (cb) => subscribe(EVENT_BROWSER_STATE, cb),
+        onReveal: () => () => undefined,
+        onToggle: () => () => undefined,
+      },
     },
     documents,
     files,
@@ -267,6 +285,15 @@ export function createTauriAdapter(): PlatformAdapter {
       navigate: (url) => call('browser_navigate', { url }),
       snapshot: () => call<string>('browser_snapshot'),
       getState: () => call<BrowserStatus>('browser_status'),
+      ui: async (action, arg) => {
+        try {
+          await call('browser_ui', { action, arg: arg ?? null });
+          return null;
+        } catch (e) {
+          return e instanceof Error ? e.message : String(e);
+        }
+      },
+      onState: (cb) => subscribe(EVENT_BROWSER_STATE, cb),
     },
     updater: { check: () => call<UpdateStatus>('check_for_updates') },
     agent,

@@ -12,11 +12,15 @@ mod native;
 mod panel;
 mod profile;
 pub mod spike;
+pub mod url;
 mod webview;
 
 pub use control::CdpBrowser;
 pub use error::{BrowserError, Result};
 pub use events::{CdpEvent, EventLog};
-pub use panel::{BrowserPanel, PanelBounds};
+pub use panel::{
+    BrowserAgentBanner, BrowserEmulatedViewport, BrowserPanel, BrowserPanelState, BrowserTabState,
+    PanelBounds,
+};
 pub use profile::BrowserProfile;
 pub use webview::{TauriBrowser, WATCHED_EVENTS, WebviewCdp};

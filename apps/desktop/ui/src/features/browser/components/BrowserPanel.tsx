@@ -3,16 +3,51 @@ import { useBrowser } from '../hooks/useBrowser';
 import { useBrowserSlot } from '../hooks/useBrowserSlot';
 
 /**
- * The in-app browser. The page itself is a native webview that Rust places over the dashed slot below (a native view
- * always paints above HTML, "airspace"), so anything React draws over it, such as the menu, first swaps the view for a
- * still image of it.
+ * The in-app browser. The page itself is a native WebView2 view (shared persistent profile across tabs,
+ * windows, and restarts) placed over the dashed slot below. Anything React draws over it, such as the
+ * menu, first swaps the view for a still image of it (airspace workaround).
  */
 export function BrowserPanel() {
   const b = useBrowser();
   const slotRef = useBrowserSlot(!b.menuOpen);
   return (
     <Panel title="Browser">
-      <div className="flex gap-2">
+      {/* Tab strip */}
+      <div className="mb-2 flex items-center gap-1 overflow-x-auto border-b border-line pb-1.5">
+        {b.view.tabs.map((tab) => (
+          <div
+            key={tab.id}
+            className={`flex max-w-44 items-center gap-1 rounded-md border px-2 py-0.5 text-xs ${
+              tab.id === b.view.activeId
+                ? 'border-accent bg-surface font-medium text-ink'
+                : 'border-line bg-surface-muted text-ink-muted'
+            }`}
+          >
+            <button
+              type="button"
+              onClick={() => void b.runUi('switch', tab.id)}
+              className="truncate"
+            >
+              {tab.title || tab.url || 'New tab'}
+            </button>
+            <button
+              type="button"
+              aria-label={`Close ${tab.title || 'tab'}`}
+              onClick={() => void b.runUi('close', tab.id)}
+              className="ml-1 text-ink-muted hover:text-ink"
+            >
+              ×
+            </button>
+          </div>
+        ))}
+        <Button onClick={() => void b.runUi('new')}>+</Button>
+      </div>
+
+      {/* Navigation bar */}
+      <div className="flex gap-1.5">
+        <Button onClick={() => void b.runUi('back')}>←</Button>
+        <Button onClick={() => void b.runUi('forward')}>→</Button>
+        <Button onClick={() => void b.runUi('reload')}>↻</Button>
         <input
           className="flex-1 rounded-lg border border-line px-3 py-1 text-sm"
           aria-label="Address"
@@ -28,9 +63,66 @@ export function BrowserPanel() {
               data-testid="browser-menu"
               className="absolute right-0 z-50 mt-1 w-48 rounded-lg border border-line bg-surface p-2 text-sm shadow-lg"
             >
-              <li className="px-2 py-1">Back</li>
-              <li className="px-2 py-1">Reload</li>
-              <li className="px-2 py-1">Clear data</li>
+              <li>
+                <button
+                  type="button"
+                  className="w-full rounded px-2 py-1 text-left hover:bg-surface-muted"
+                  onClick={() => {
+                    b.closeMenu();
+                    void b.runUi('back');
+                  }}
+                >
+                  Back
+                </button>
+              </li>
+              <li>
+                <button
+                  type="button"
+                  className="w-full rounded px-2 py-1 text-left hover:bg-surface-muted"
+                  onClick={() => {
+                    b.closeMenu();
+                    void b.runUi('forward');
+                  }}
+                >
+                  Forward
+                </button>
+              </li>
+              <li>
+                <button
+                  type="button"
+                  className="w-full rounded px-2 py-1 text-left hover:bg-surface-muted"
+                  onClick={() => {
+                    b.closeMenu();
+                    void b.runUi('reload');
+                  }}
+                >
+                  Reload
+                </button>
+              </li>
+              <li>
+                <button
+                  type="button"
+                  className="w-full rounded px-2 py-1 text-left hover:bg-surface-muted"
+                  onClick={() => {
+                    b.closeMenu();
+                    void b.runUi('new');
+                  }}
+                >
+                  New tab
+                </button>
+              </li>
+              <li>
+                <button
+                  type="button"
+                  className="w-full rounded px-2 py-1 text-left hover:bg-surface-muted"
+                  onClick={() => {
+                    b.closeMenu();
+                    void b.runUi('devtools');
+                  }}
+                >
+                  DevTools
+                </button>
+              </li>
             </ul>
           )}
         </div>

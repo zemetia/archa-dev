@@ -142,4 +142,47 @@ impl<T: CdpTransport> BrowserControl for CdpBrowser<T> {
         let html = self.transport.send(&dom::outer_html(root))?;
         Ok(html["outerHTML"].as_str().unwrap_or_default().to_owned())
     }
+
+    fn click_at(&self, x: f64, y: f64) -> ToolResult<()> {
+        Self::click_at(self, x, y)
+    }
+
+    fn press_key(&self, key: &str) -> ToolResult<()> {
+        Self::press_key(self, key)
+    }
+
+    fn back(&self) -> ToolResult<()> {
+        let history = self.transport.send(&page::get_navigation_history())?;
+        let idx = history["currentIndex"].as_i64().unwrap_or(0);
+        if idx <= 0 {
+            return Err(ToolError::Browser("no previous page in history".to_owned()));
+        }
+        let target = history["entries"]
+            .as_array()
+            .and_then(|arr| arr.get(usize::try_from(idx - 1).ok()?))
+            .and_then(|e| e["id"].as_i64())
+            .ok_or_else(|| ToolError::Browser("missing previous history entry".to_owned()))?;
+        self.transport
+            .send(&page::navigate_to_history_entry(target))?;
+        Ok(())
+    }
+
+    fn forward(&self) -> ToolResult<()> {
+        let history = self.transport.send(&page::get_navigation_history())?;
+        let idx = history["currentIndex"].as_i64().unwrap_or(0);
+        let next_idx = usize::try_from(idx + 1).unwrap_or(usize::MAX);
+        let target = history["entries"]
+            .as_array()
+            .and_then(|arr| arr.get(next_idx))
+            .and_then(|e| e["id"].as_i64())
+            .ok_or_else(|| ToolError::Browser("no next page in history".to_owned()))?;
+        self.transport
+            .send(&page::navigate_to_history_entry(target))?;
+        Ok(())
+    }
+
+    fn reload(&self) -> ToolResult<()> {
+        self.transport.send(&page::reload())?;
+        Ok(())
+    }
 }

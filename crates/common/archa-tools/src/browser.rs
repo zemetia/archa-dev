@@ -12,6 +12,26 @@ pub trait BrowserControl: Send + Sync {
     fn screenshot(&self, full_page: bool) -> Result<Vec<u8>>;
     /// HTML source of the current page.
     fn read_source(&self) -> Result<String>;
+    /// Left-click at viewport CSS pixels via CDP input dispatch.
+    fn click_at(&self, _x: f64, _y: f64) -> Result<()> {
+        Err(ToolError::BrowserUnavailable)
+    }
+    /// Press and release one keyboard key (`Enter`, `Tab`, `a`, ...) via CDP input dispatch.
+    fn press_key(&self, _key: &str) -> Result<()> {
+        Err(ToolError::BrowserUnavailable)
+    }
+    /// Navigate back in the active tab's history.
+    fn back(&self) -> Result<()> {
+        Err(ToolError::BrowserUnavailable)
+    }
+    /// Navigate forward in the active tab's history.
+    fn forward(&self) -> Result<()> {
+        Err(ToolError::BrowserUnavailable)
+    }
+    /// Reload the active tab.
+    fn reload(&self) -> Result<()> {
+        Err(ToolError::BrowserUnavailable)
+    }
 }
 
 /// The "not available" implementation used by the CLI and the MCP server (a headless one may come later).

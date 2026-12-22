@@ -11,6 +11,14 @@ pub const AGENT_EVENT: &str = "agent:event";
 pub const EXPORT_PROGRESS: &str = "export:progress";
 /// Payload: `PluginDownloadProgress`.
 pub const PLUGIN_PROGRESS: &str = "plugin:progress";
+/// Payload: `BrowserPanelState` matching Electron's `browser:state`.
+pub const BROWSER_STATE: &str = "browser:state";
+
+pub fn emit_browser_state<T: serde::Serialize>(app: &AppHandle, state: &T) {
+    if let Err(e) = app.emit(BROWSER_STATE, state) {
+        tracing::warn!(error = %e, "failed to emit {BROWSER_STATE}");
+    }
+}
 
 pub fn emit_document_changed(app: &AppHandle, id: &str) {
     if let Err(e) = app.emit(DOCUMENT_CHANGED, id) {
