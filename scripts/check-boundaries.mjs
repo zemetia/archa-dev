@@ -121,7 +121,33 @@ function checkRust() {
   for (const name of byName.keys()) visit(name, []);
 
   checkUnsafe(byName, dirOf);
+  checkPluginsIsolation();
   return byName.size;
+}
+
+// First-party plugins under `plugins/` are built and packaged separately; they must never enter the
+// core Rust workspace or the Tauri desktop installer bundle.
+function checkPluginsIsolation() {
+  const rootCargo = readFileSync(resolve(root, 'Cargo.toml'), 'utf8');
+  if (/["']plugins\//.test(rootCargo)) {
+    errors.push('Cargo.toml must not include plugins/ in workspace members');
+  }
+  const tauriConfPath = resolve(root, 'apps/desktop/tauri.conf.json');
+  if (existsSync(tauriConfPath)) {
+    const tauriConf = readFileSync(tauriConfPath, 'utf8');
+    if (/plugins\//.test(tauriConf)) {
+      errors.push('apps/desktop/tauri.conf.json must not bundle anything from plugins/');
+    }
+  }
+  for (const dir of ['apps/desktop/src', 'crates/common', 'crates/tauri']) {
+    if (!existsSync(resolve(root, dir))) continue;
+    for (const file of rustFiles(dir)) {
+      const text = readFileSync(resolve(root, file), 'utf8');
+      if (/\binclude_(?:str|bytes)!\s*\([^)]*plugins\//.test(text)) {
+        errors.push(`${file}: must not embed files from plugins/ into the core binary`);
+      }
+    }
+  }
 }
 
 // R11 (CLAUDE.md rule 9, ADR-0006): `unsafe` exists in exactly one file, and every block there explains itself.
