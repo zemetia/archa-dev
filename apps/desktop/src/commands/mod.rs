@@ -7,6 +7,7 @@ pub mod browser;
 pub mod documents;
 pub mod export;
 pub mod files;
+pub mod plugins;
 
 /// Serialisable error returned to the UI: `{ code, message }`.
 #[derive(Debug, Serialize)]

@@ -21,6 +21,7 @@ use crate::{ApiError, Result};
 /// Facade over storage, export, imaging, AI and tools.
 pub struct Api {
     pub(crate) storage: Storage,
+    pub(crate) data_dir: Option<PathBuf>,
     tools: ToolRegistry,
     pub(crate) browser: Arc<dyn BrowserControl>,
     /// Cancel tokens of the export jobs running right now.
@@ -30,9 +31,10 @@ pub struct Api {
 }
 
 impl Api {
-    fn from_storage(storage: Storage) -> Self {
+    fn from_storage(storage: Storage, data_dir: Option<PathBuf>) -> Self {
         Self {
             storage,
+            data_dir,
             tools: ToolRegistry::with_builtins(),
             browser: NoBrowser::shared(),
             jobs: Mutex::new(HashMap::new()),
@@ -42,18 +44,23 @@ impl Api {
 
     /// Opens (and migrates) the database at `db_path`.
     pub fn open(db_path: &Path) -> Result<Self> {
-        Ok(Self::from_storage(Storage::open(db_path)?))
+        let dir = db_path.parent().map(Path::to_path_buf);
+        Ok(Self::from_storage(Storage::open(db_path)?, dir))
     }
 
     /// Opens the database inside `dir`, creating the directory if needed.
     pub fn open_in_dir(dir: &Path) -> Result<Self> {
-        Ok(Self::from_storage(Storage::open_in_dir(dir)?))
+        Ok(Self::from_storage(
+            Storage::open_in_dir(dir)?,
+            Some(dir.to_path_buf()),
+        ))
     }
 
     /// Opens the database in the shared data directory (`ARCHA_DATA_DIR` or the per-OS default): the same file the
     /// desktop app, the CLI and the MCP server all use.
     pub fn open_default() -> Result<Self> {
-        Ok(Self::from_storage(Storage::open_default()?))
+        let dir = archa_storage::data_dir::default_data_dir()?;
+        Ok(Self::from_storage(Storage::open_in_dir(&dir)?, Some(dir)))
     }
 
     /// The shared data directory (see [`Api::open_default`]).
@@ -63,7 +70,67 @@ impl Api {
 
     /// Private in-memory database, for tests.
     pub fn in_memory() -> Result<Self> {
-        Ok(Self::from_storage(Storage::in_memory()?))
+        Ok(Self::from_storage(Storage::in_memory()?, None))
+    }
+
+    // ---- plugins
+    /// Directory where official plugins are installed (`<data_dir>/plugins`).
+    pub fn plugins_dir(&self) -> Result<PathBuf> {
+        let base = match &self.data_dir {
+            Some(dir) => dir.clone(),
+            None => Self::default_data_dir()?,
+        };
+        Ok(base.join("plugins"))
+    }
+
+    /// Lists all official plugins and their installation state.
+    pub fn list_plugins(
+        &self,
+        base_url_override: Option<&str>,
+    ) -> Result<Vec<crate::PluginStatus>> {
+        let base = crate::plugins::resolve_base_url(base_url_override);
+        Ok(crate::plugins::list_plugins(&self.plugins_dir()?, &base))
+    }
+
+    /// Returns true if a given plugin is installed locally.
+    pub fn is_plugin_installed(&self, plugin_id: &str) -> bool {
+        self.plugins_dir()
+            .is_ok_and(|dir| crate::plugins::is_plugin_installed(&dir, plugin_id))
+    }
+
+    /// Installs or updates an official plugin by id with progress, resume, and SHA-256 verification.
+    pub fn install_plugin(
+        &self,
+        plugin_id: &str,
+        include_optional: bool,
+        base_url_override: Option<&str>,
+        on_progress: &mut dyn FnMut(crate::PluginDownloadProgress),
+    ) -> Result<crate::PluginStatus> {
+        let base = crate::plugins::resolve_base_url(base_url_override);
+        let manifest = crate::plugins::builtin_manifests(&base)
+            .into_iter()
+            .find(|m| m.id == plugin_id)
+            .ok_or_else(|| ApiError::NotFound(format!("plugin {plugin_id}")))?;
+        let dir = self.plugins_dir()?;
+        crate::plugins::install_plugin(&dir, &manifest, include_optional, on_progress)?;
+        self.list_plugins(base_url_override)?
+            .into_iter()
+            .find(|s| s.id == plugin_id)
+            .ok_or_else(|| ApiError::NotFound(format!("plugin {plugin_id}")))
+    }
+
+    /// Uninstalls a plugin from `<data_dir>/plugins/<plugin_id>/`.
+    pub fn uninstall_plugin(&self, plugin_id: &str) -> Result<bool> {
+        crate::plugins::uninstall_plugin(&self.plugins_dir()?, plugin_id)
+    }
+
+    /// Runs the installed `background-remover` plugin sidecar. Fails with [`ApiError::PluginNotInstalled`]
+    /// if the plugin is missing (never auto-installs).
+    pub fn remove_background(
+        &self,
+        req: &crate::RemoveBackgroundRequest,
+    ) -> Result<crate::RemoveBackgroundResult> {
+        crate::plugins::run_bg_remove_sidecar(&self.plugins_dir()?, req)
     }
 
     /// Injects the in-app browser (the desktop shell does; CLI and MCP keep "not available") and enables the
@@ -162,7 +229,8 @@ impl Api {
     // ---- tools (shared by the in-app agent and the MCP server)
     #[must_use]
     pub fn list_tools(&self) -> Vec<ToolInfo> {
-        let mut tools = crate::documents::workspace_tools::list();
+        let bg_installed = self.is_plugin_installed(crate::PLUGIN_ID_BG_REMOVE);
+        let mut tools = crate::documents::workspace_tools::list(bg_installed);
         tools.extend(self.tools.list());
         tools
     }
