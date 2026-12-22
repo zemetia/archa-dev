@@ -481,6 +481,7 @@ fn encode_pdf_image(
                             filter: "/DCTDecode",
                             data: jpeg,
                             smask,
+                            smask_dims: None,
                         });
                     }
                 }
@@ -492,6 +493,7 @@ fn encode_pdf_image(
                     filter: "/FlateDecode",
                     data: flate,
                     smask,
+                    smask_dims: None,
                 });
             }
             let mut rgb = Vec::with_capacity((width * height * 3) as usize);
@@ -519,6 +521,7 @@ fn encode_pdf_image(
                         filter: "/DCTDecode",
                         data: jpeg,
                         smask,
+                        smask_dims: None,
                     });
                 }
             }
@@ -530,6 +533,7 @@ fn encode_pdf_image(
                 filter: "/FlateDecode",
                 data: flate,
                 smask,
+                smask_dims: None,
             });
         }
         // Electron's `jpeg-masked`: JPEG color plane + FlateDecode alpha SMask.
@@ -555,6 +559,7 @@ fn encode_pdf_image(
                 filter: "/DCTDecode",
                 data: jpeg,
                 smask: Some(deflate_level9(&alpha)),
+                smask_dims: None,
             });
         }
         let mut rgb = Vec::with_capacity((width * height * 3) as usize);
@@ -578,6 +583,7 @@ fn encode_pdf_image(
             filter: "/DCTDecode",
             data: jpeg,
             smask: Some(deflate_level9(&alpha)),
+            smask_dims: None,
         });
     }
 
@@ -603,6 +609,7 @@ fn encode_pdf_image(
                         filter: "/DCTDecode",
                         data: jpeg,
                         smask: None,
+                        smask_dims: None,
                     });
                 }
             }
@@ -614,6 +621,7 @@ fn encode_pdf_image(
                 filter: "/FlateDecode",
                 data: flate,
                 smask: None,
+                smask_dims: None,
             });
         }
         let rgb = img.to_rgb8();
@@ -636,6 +644,7 @@ fn encode_pdf_image(
                     filter: "/DCTDecode",
                     data: jpeg,
                     smask: None,
+                    smask_dims: None,
                 });
             }
         }
@@ -647,6 +656,7 @@ fn encode_pdf_image(
             filter: "/FlateDecode",
             data: flate,
             smask: None,
+            smask_dims: None,
         });
     }
 
@@ -668,6 +678,7 @@ fn encode_pdf_image(
             filter: "/DCTDecode",
             data: jpeg,
             smask: None,
+            smask_dims: None,
         })
     } else {
         let rgb = img.to_rgb8();
@@ -687,6 +698,7 @@ fn encode_pdf_image(
             filter: "/DCTDecode",
             data: jpeg,
             smask: None,
+            smask_dims: None,
         })
     }
 }

@@ -49,11 +49,11 @@ pub fn shadow_metrics(w: f64, h: f64, blur: f64, effect_dpi: u32) -> (f64, f64, 
 
     // Smooth blurs are low-frequency signals; cap resolution per preset so PDFs stay small.
     let (base_scale, max_dim) = if effect_dpi <= 96 {
-        (0.25_f64, 128.0_f64)
+        (0.18_f64, 96.0_f64)
     } else if effect_dpi <= 150 {
-        (0.45_f64, 256.0_f64)
+        (0.35_f64, 192.0_f64)
     } else if effect_dpi <= 220 {
-        (0.70_f64, 420.0_f64)
+        (0.65_f64, 384.0_f64)
     } else {
         (1.0_f64, 640.0_f64)
     };
@@ -175,35 +175,30 @@ pub fn render_soft_shadow(
     }
     let smask = deflate_level9(&mask_raw);
 
-    // 4. Constant-color RGB or Gray base image (compresses to ~tens/hundreds of bytes with FlateDecode).
+    // 4. 1x1 constant-color RGB or Gray base image; PDF maps SMask independently onto the unit square.
     let (color_space, raw_color) = if grayscale {
         let g = (crate::color::to_gray(rgb) * 255.0)
             .round()
             .clamp(0.0, 255.0) as u8;
-        ("/DeviceGray", vec![g; iw * ih])
+        ("/DeviceGray", vec![g])
     } else {
         let r = (rgb[0] * 255.0).round().clamp(0.0, 255.0) as u8;
         let g = (rgb[1] * 255.0).round().clamp(0.0, 255.0) as u8;
         let b = (rgb[2] * 255.0).round().clamp(0.0, 255.0) as u8;
-        let mut out = Vec::with_capacity(iw * ih * 3);
-        for _ in 0..(iw * ih) {
-            out.push(r);
-            out.push(g);
-            out.push(b);
-        }
-        ("/DeviceRGB", out)
+        ("/DeviceRGB", vec![r, g, b])
     };
     let data = deflate_level9(&raw_color);
 
     RasterShadow {
         image: PdfImage {
             name,
-            width: px_w,
-            height: px_h,
+            width: 1,
+            height: 1,
             color_space,
             filter: "/FlateDecode",
             data,
             smask: Some(smask),
+            smask_dims: Some((px_w, px_h)),
         },
         pad_css,
         cache_key,
@@ -304,12 +299,14 @@ mod tests {
         let smask_len = sh.image.smask.as_ref().map_or(0, Vec::len);
         // Constant color base + feathered mask should stay very small.
         assert!(
-            sh.image.data.len() < 1024,
-            "rgb len={}",
+            sh.image.data.len() < 32,
+            "1x1 base rgb len={}",
             sh.image.data.len()
         );
-        assert!(smask_len < 16_384, "smask len={smask_len}");
-        assert!(sh.image.width <= 320 && sh.image.height <= 320);
+        assert_eq!((sh.image.width, sh.image.height), (1, 1));
+        assert!(smask_len < 8_192, "smask len={smask_len}");
+        let (sw, sh_h) = sh.image.smask_dims.expect("expected smask_dims");
+        assert!(sw <= 192 && sh_h <= 192, "smask dims={sw}x{sh_h}");
     }
 
     #[test]
