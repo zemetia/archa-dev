@@ -1,6 +1,6 @@
 [package]
 name = "archa-imaging"
-description = "Pure image processing on raw RGBA buffers: chroma key, resize planning, encode-format choice."
+description = "Pure image processing: decode, encode, resize, compress, crop, flip, filters, mask compositing, and chroma key."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -11,4 +11,6 @@ publish = false
 workspace = true
 
 [dependencies]
+base64 = { workspace = true }
+image = { workspace = true }
 thiserror = { workspace = true }

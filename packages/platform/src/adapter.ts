@@ -1,6 +1,8 @@
 import type {
   AgentRunRequest,
   BrowserStatus,
+  ChromaKeyRequest,
+  ChromaKeyResponse,
   Document,
   DocumentState,
   DocumentSummary,
@@ -12,6 +14,8 @@ import type {
   OpenedDocument,
   PluginDownloadProgress,
   PluginStatus,
+  ProcessImageRequest,
+  ProcessImageResponse,
   RemoveBackgroundRequest,
   RemoveBackgroundResult,
   UpdateStatus,
@@ -150,6 +154,12 @@ export interface PluginsApi {
   onProgress(cb: (progress: PluginDownloadProgress) => void): Unsubscribe;
 }
 
+/** Pure Rust image processing (`archa-imaging`): chroma key, crop, flip, filters, resize, compress. */
+export interface ImagingApi {
+  chromaKey(request: ChromaKeyRequest): Promise<ChromaKeyResponse>;
+  process(request: ProcessImageRequest): Promise<ProcessImageResponse>;
+}
+
 /** The only door from UI code to the system. Features import this, never `window.archa` or `@tauri-apps/*`. */
 export interface PlatformAdapter {
   readonly kind: PlatformKind;
@@ -158,6 +168,7 @@ export interface PlatformAdapter {
   documents: DocumentsApi;
   files: FilesApi;
   export: ExportApi;
+  imaging: ImagingApi;
   plugins: PluginsApi;
   browser: BrowserApi;
   notifications: NotificationsApi;

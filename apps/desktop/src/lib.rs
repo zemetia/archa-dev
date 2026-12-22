@@ -43,6 +43,8 @@ pub fn run() {
             commands::plugins::install_plugin,
             commands::plugins::uninstall_plugin,
             commands::plugins::remove_background,
+            commands::imaging::chroma_key_image,
+            commands::imaging::process_image,
             commands::files::open_dialog,
             commands::files::save_dialog,
             commands::agent::run_agent,

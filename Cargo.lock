@@ -117,6 +117,7 @@ dependencies = [
  "archa-models",
  "archa-storage",
  "archa-tools",
+ "base64 0.22.1",
  "serde",
  "serde_json",
  "sha2",
@@ -202,6 +203,8 @@ dependencies = [
 name = "archa-imaging"
 version = "2.0.0"
 dependencies = [
+ "base64 0.22.1",
+ "image",
  "thiserror 2.0.21",
 ]
 

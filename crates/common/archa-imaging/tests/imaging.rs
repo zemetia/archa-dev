@@ -1,4 +1,32 @@
-use archa_imaging::{ChromaKey, EncodeFormat, ImagingError, RgbaImage, choose_format, fit_within};
+use archa_imaging::{
+    ChromaKey, CropRect, EncodeFormat, ImageFilters, ImagingError, KeyOptions, Rgb, RgbaImage,
+    apply_filters, apply_mask, choose_format, chroma_key, compress_to_fit, crop, decode,
+    decode_data_url, detect_key, encode_data_url, encode_jpeg, encode_png, fit_within, flip,
+    parse_key_color, resize, sniff_mime,
+};
+
+fn solid_rgba(w: u32, h: u32, px: [u8; 4]) -> RgbaImage {
+    let mut pixels = Vec::with_capacity((w * h * 4) as usize);
+    for _ in 0..(w * h) {
+        pixels.extend_from_slice(&px);
+    }
+    RgbaImage::new(w, h, pixels).unwrap()
+}
+
+fn green_with_red_box(w: u32, h: u32) -> RgbaImage {
+    let mut img = solid_rgba(w, h, [0, 255, 0, 255]);
+    let x0 = w / 3;
+    let x1 = (w * 2) / 3;
+    let y0 = h / 3;
+    let y1 = (h * 2) / 3;
+    for y in y0..y1 {
+        for x in x0..x1 {
+            let i = ((y * w + x) * 4) as usize;
+            img.pixels_mut()[i..i + 4].copy_from_slice(&[220, 30, 30, 255]);
+        }
+    }
+    img
+}
 
 #[test]
 fn chroma_key_clears_key_colour_and_keeps_others() {
@@ -28,4 +56,206 @@ fn transparency_forces_png() {
     let clear = RgbaImage::new(1, 1, vec![1, 2, 3, 0]).unwrap();
     assert_eq!(choose_format(&opaque), EncodeFormat::Jpeg);
     assert_eq!(choose_format(&clear), EncodeFormat::Png);
+}
+
+#[test]
+fn encode_decode_png_jpeg_and_data_url_roundtrip() {
+    let img = solid_rgba(8, 6, [120, 80, 200, 255]);
+    let png = encode_png(&img).unwrap();
+    assert_eq!(sniff_mime(&png), Some("image/png"));
+    let (decoded_png, mime) = decode(&png).unwrap();
+    assert_eq!(mime, "image/png");
+    assert_eq!(decoded_png, img);
+
+    let jpg = encode_jpeg(&img, 92).unwrap();
+    assert_eq!(sniff_mime(&jpg), Some("image/jpeg"));
+    let (decoded_jpg, mime) = decode(&jpg).unwrap();
+    assert_eq!(mime, "image/jpeg");
+    assert_eq!((decoded_jpg.width(), decoded_jpg.height()), (8, 6));
+
+    let data_url = encode_data_url(&img, EncodeFormat::Png, 90).unwrap();
+    assert!(data_url.starts_with("data:image/png;base64,"));
+    let (from_url, _) = decode_data_url(&data_url).unwrap();
+    assert_eq!(from_url, img);
+}
+
+#[test]
+fn sniff_mime_detects_svg_and_webp() {
+    assert_eq!(
+        sniff_mime(b"<svg xmlns=\"http://www.w3.org/2000/svg\"></svg>"),
+        Some("image/svg+xml")
+    );
+    assert_eq!(sniff_mime(b"RIFF\x00\x00\x00\x00WEBP"), Some("image/webp"));
+    assert_eq!(sniff_mime(b"not an image"), None);
+}
+
+#[test]
+fn crop_and_flip_preserve_expected_pixels() {
+    let mut img = RgbaImage::new(
+        2,
+        2,
+        vec![
+            10, 0, 0, 255, 20, 0, 0, 255, // top row
+            30, 0, 0, 255, 40, 0, 0, 255, // bottom row
+        ],
+    )
+    .unwrap();
+    let cropped = crop(
+        &img,
+        CropRect {
+            x: 0.5,
+            y: 0.5,
+            width: 0.5,
+            height: 0.5,
+        },
+    )
+    .unwrap();
+    assert_eq!((cropped.width(), cropped.height()), (1, 1));
+    assert_eq!(cropped.pixels(), &[40, 0, 0, 255]);
+
+    flip(&mut img, true, false);
+    assert_eq!(&img.pixels()[0..4], &[20, 0, 0, 255]);
+    assert_eq!(&img.pixels()[4..8], &[10, 0, 0, 255]);
+
+    flip(&mut img, false, true);
+    assert_eq!(&img.pixels()[0..4], &[40, 0, 0, 255]);
+    assert_eq!(&img.pixels()[4..8], &[30, 0, 0, 255]);
+}
+
+#[test]
+fn invalid_crop_returns_error() {
+    let img = solid_rgba(4, 4, [255, 0, 0, 255]);
+    assert!(matches!(
+        crop(
+            &img,
+            CropRect {
+                x: 0.0,
+                y: 0.0,
+                width: 0.0,
+                height: 1.0
+            }
+        ),
+        Err(ImagingError::InvalidCrop(_))
+    ));
+}
+
+#[test]
+fn filters_apply_grayscale_and_brightness_and_blur() {
+    let mut img = solid_rgba(4, 4, [200, 100, 50, 255]);
+    apply_filters(
+        &mut img,
+        ImageFilters {
+            grayscale: 1.0,
+            ..ImageFilters::default()
+        },
+    );
+    assert_eq!(img.pixels()[0], img.pixels()[1]);
+    assert_eq!(img.pixels()[1], img.pixels()[2]);
+
+    let mut dark = solid_rgba(2, 2, [100, 100, 100, 255]);
+    apply_filters(
+        &mut dark,
+        ImageFilters {
+            brightness: 2.0,
+            ..ImageFilters::default()
+        },
+    );
+    assert!(dark.pixels()[0] >= 195);
+
+    let mut sharp = solid_rgba(5, 5, [0, 0, 0, 255]);
+    sharp.pixels_mut()[(2 * 5 + 2) * 4] = 255;
+    apply_filters(
+        &mut sharp,
+        ImageFilters {
+            blur: 1.0,
+            ..ImageFilters::default()
+        },
+    );
+    assert!(sharp.pixels()[(2 * 5 + 2) * 4] < 255);
+    assert!(sharp.pixels()[(2 * 5 + 1) * 4] > 0);
+}
+
+#[test]
+fn resize_and_compress_to_fit_downscale_cleanly() {
+    let img = solid_rgba(400, 200, [30, 120, 200, 255]);
+    let resized = resize(&img, 100, 50).unwrap();
+    assert_eq!((resized.width(), resized.height()), (100, 50));
+
+    let (bytes, mime) = compress_to_fit(&img, 100, true, 85).unwrap();
+    assert_eq!(mime, "image/jpeg");
+    let (decoded, _) = decode(&bytes).unwrap();
+    assert_eq!((decoded.width(), decoded.height()), (100, 50));
+
+    let alpha_img = solid_rgba(400, 200, [30, 120, 200, 128]);
+    let (_bytes, mime) = compress_to_fit(&alpha_img, 100, true, 85).unwrap();
+    assert_eq!(mime, "image/png");
+}
+
+#[test]
+fn cbcr_chroma_key_removes_flat_greenscreen_and_detects_uneven_border() {
+    let mut img = green_with_red_box(24, 24);
+    let (detected, match_ratio) = detect_key(&img);
+    assert!(match_ratio > 0.99);
+    assert!(detected.g > 200.0);
+
+    let res = chroma_key(
+        &mut img,
+        &KeyOptions {
+            color: Some("green".to_owned()),
+            tolerance: Some(40.0),
+            feather: Some(1.0),
+            despill: Some(true),
+        },
+    );
+    assert!(res.ok, "expected clean key, got issues: {:?}", res.issues);
+    assert_eq!(img.pixels()[3], 0, "corner pixel should be transparent");
+    let center = ((12 * 24 + 12) * 4) as usize;
+    assert_eq!(
+        img.pixels()[center + 3],
+        255,
+        "red subject center should stay opaque"
+    );
+
+    // Uneven border (3 equally mixed colours: 33% each) must fail border_match < 0.5 and leave pixels untouched.
+    let mut uneven = solid_rgba(12, 12, [0, 255, 0, 255]);
+    for y in 0..12 {
+        for x in 0..12 {
+            let i = (y * 12 + x) * 4;
+            match (x + y) % 3 {
+                0 => uneven.pixels_mut()[i..i + 4].copy_from_slice(&[255, 0, 0, 255]),
+                1 => uneven.pixels_mut()[i..i + 4].copy_from_slice(&[0, 255, 0, 255]),
+                _ => uneven.pixels_mut()[i..i + 4].copy_from_slice(&[0, 0, 255, 255]),
+            }
+        }
+    }
+    let bad = chroma_key(&mut uneven, &KeyOptions::default());
+    assert!(!bad.ok);
+    assert!(bad.stats.border_match < 0.5);
+    assert_ne!(bad.issues, Vec::<String>::new());
+    assert_eq!(uneven.pixels()[3], 255);
+}
+
+#[test]
+fn parse_key_color_handles_named_and_hex() {
+    assert_eq!(parse_key_color(Some("green")), Some(Rgb::GREEN));
+    assert_eq!(parse_key_color(Some("MAGENTA")), Some(Rgb::MAGENTA));
+    assert_eq!(parse_key_color(Some("blue")), Some(Rgb::BLUE));
+    assert_eq!(
+        parse_key_color(Some("#f0a")),
+        Some(Rgb {
+            r: 255.0,
+            g: 0.0,
+            b: 170.0
+        })
+    );
+    assert_eq!(parse_key_color(Some("auto")), None);
+}
+
+#[test]
+fn apply_mask_multiplies_and_upscales_alpha() {
+    let mut img = solid_rgba(4, 4, [255, 255, 255, 255]);
+    let mask = [0u8, 255, 0, 255]; // 2x2: left clear, right opaque
+    apply_mask(&mut img, &mask, 2, 2).unwrap();
+    assert_eq!(img.pixels()[3], 0);
+    assert_eq!(img.pixels()[3 * 4 + 3], 255);
 }
