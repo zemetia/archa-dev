@@ -1,7 +1,9 @@
-//! Minimal, spec-compliant PDF 1.4 writer with FlateDecode compression, Base-14 fonts,
-//! vector shadings (linear/radial gradients), transparency groups, and exact xref offsets.
+//! Spec-compliant PDF 1.5 writer with FlateDecode compression, Base-14 & subsetted Type0 fonts,
+//! vector shadings (linear/radial gradients), transparency groups, content-stream compaction,
+//! Object Streams (`/ObjStm`), and compressed Cross-Reference Streams (`/XRef`).
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::fmt::Write as _;
 use std::io::Write as _;
 
 use flate2::{Compression, write::ZlibEncoder};
@@ -19,6 +21,8 @@ pub struct PdfImage {
     pub data: Vec<u8>,
     /// Optional 8-bit grayscale SMask (FlateDecode) for images with transparency.
     pub smask: Option<Vec<u8>>,
+    /// Optional explicit `(width, height)` for the SMask when it differs from the base image (e.g. 1x1 soft shadows).
+    pub smask_dims: Option<(u32, u32)>,
 }
 
 /// One gradient color stop in PDF device color space (RGB or Gray).
@@ -139,11 +143,10 @@ pub fn write_pdf(
     let mut img_obj_ids = BTreeMap::<String, usize>::new();
     for img in images {
         let smask_id = img.smask.as_ref().map(|smask| {
+            let (sw, sh) = img.smask_dims.unwrap_or((img.width, img.height));
             let id = reserve(&mut objects);
             let mut body = format!(
-                "<< /Type /XObject /Subtype /Image /Width {} /Height {} /ColorSpace /DeviceGray /BitsPerComponent 8 /Filter /FlateDecode /Length {} >>\nstream\n",
-                img.width,
-                img.height,
+                "<< /Type /XObject /Subtype /Image /Width {sw} /Height {sh} /ColorSpace /DeviceGray /BitsPerComponent 8 /Filter /FlateDecode /Length {} >>\nstream\n",
                 smask.len()
             )
             .into_bytes();
@@ -200,11 +203,12 @@ pub fn write_pdf(
     }
     for form in forms {
         let id = form_obj_ids[&form.name];
-        let compressed = deflate_level9(&form.content);
-        let (stream_data, filter_entry) = if compressed.len() < form.content.len() {
+        let compacted = compact_content_stream(&form.content);
+        let compressed = deflate_level9(&compacted);
+        let (stream_data, filter_entry) = if compressed.len() < compacted.len() {
             (compressed, " /Filter /FlateDecode")
         } else {
-            (form.content.clone(), "")
+            (compacted, "")
         };
         let resources = build_resources_dict(
             &font_dict,
@@ -234,11 +238,12 @@ pub fn write_pdf(
 
     let mut page_ids = Vec::with_capacity(pages.len());
     for page in pages {
-        let compressed = deflate_level9(&page.content);
-        let (stream_data, filter_entry) = if compressed.len() < page.content.len() {
+        let compacted = compact_content_stream(&page.content);
+        let compressed = deflate_level9(&compacted);
+        let (stream_data, filter_entry) = if compressed.len() < compacted.len() {
             (compressed, " /Filter /FlateDecode")
         } else {
-            (page.content.clone(), "")
+            (compacted, "")
         };
         let content_id = reserve(&mut objects);
         let mut cbody = format!(
@@ -292,36 +297,169 @@ pub fn write_pdf(
         Some(id)
     };
 
-    let mut out = Vec::with_capacity(64 * 1024);
-    out.extend_from_slice(b"%PDF-1.4\n%\xe2\xe3\xcf\xd3\n");
-    let mut offsets = Vec::with_capacity(objects.len());
+    // Pack all non-stream dictionaries into one PDF 1.5 compressed Object Stream (/ObjStm).
+    let mut objstm_entries: Vec<(usize, &[u8])> = Vec::new();
     for (i, body) in objects.iter().enumerate() {
-        offsets.push(out.len());
-        let _ = writeln!(out, "{} 0 obj", i + 1);
-        out.extend_from_slice(body);
-        out.extend_from_slice(b"\nendobj\n");
+        if !contains_stream(body) {
+            objstm_entries.push((i + 1, body));
+        }
     }
 
+    let objstm_id = if objstm_entries.is_empty() {
+        None
+    } else {
+        Some(objects.len() + 1)
+    };
+    let xref_id = objects.len() + 1 + usize::from(objstm_id.is_some());
+    let total_size = xref_id + 1;
+
+    let mut out = Vec::with_capacity(32 * 1024);
+    out.extend_from_slice(b"%PDF-1.5\n%\xe2\xe3\xcf\xd3\n");
+
+    // Track xref entries: (type, field1, field2) for objects 0..total_size.
+    // Type 0: free, Type 1: uncompressed offset, Type 2: compressed in ObjStm.
+    let mut xref_entries: Vec<(u8, u32, u16)> = vec![(0, 0, 0); total_size];
+    xref_entries[0] = (0, 0, u16::MAX);
+
+    // Emit top-level stream objects directly.
+    for (i, body) in objects.iter().enumerate() {
+        if contains_stream(body) {
+            let off = u32::try_from(out.len()).unwrap_or(u32::MAX);
+            xref_entries[i + 1] = (1, off, 0);
+            let _ = writeln!(out, "{} 0 obj", i + 1);
+            out.extend_from_slice(body);
+            out.extend_from_slice(b"\nendobj\n");
+        }
+    }
+
+    // Emit the single compressed /ObjStm containing all non-stream dictionary objects.
+    if let Some(os_id) = objstm_id {
+        let mut header = String::new();
+        let mut payload = Vec::new();
+        let os_num = u32::try_from(os_id).unwrap_or(u32::MAX);
+        for (idx_in_stm, &(obj_num, body)) in objstm_entries.iter().enumerate() {
+            let _ = write!(header, "{obj_num} {} ", payload.len());
+            payload.extend_from_slice(body);
+            payload.push(b'\n');
+            xref_entries[obj_num] = (2, os_num, u16::try_from(idx_in_stm).unwrap_or(u16::MAX));
+        }
+        let first_offset = header.len();
+        let mut raw_stm = header.into_bytes();
+        raw_stm.extend_from_slice(&payload);
+        let compressed = deflate_level9(&raw_stm);
+        let (stm_data, filter_entry) = if compressed.len() < raw_stm.len() {
+            (compressed, " /Filter /FlateDecode")
+        } else {
+            (raw_stm, "")
+        };
+        let off = u32::try_from(out.len()).unwrap_or(u32::MAX);
+        xref_entries[os_id] = (1, off, 0);
+        let _ = writeln!(out, "{os_id} 0 obj");
+        let _ = writeln!(
+            out,
+            "<< /Type /ObjStm /N {} /First {first_offset}{filter_entry} /Length {} >>\nstream",
+            objstm_entries.len(),
+            stm_data.len()
+        );
+        out.extend_from_slice(&stm_data);
+        out.extend_from_slice(b"\nendstream\nendobj\n");
+    }
+
+    // Emit compressed Cross-Reference Stream (/Type /XRef) with /W [1 4 2].
     let xref_offset = out.len();
-    let _ = writeln!(out, "xref");
-    let _ = writeln!(out, "0 {}", objects.len() + 1);
-    let _ = writeln!(out, "0000000000 65535 f ");
-    for off in offsets {
-        let _ = writeln!(out, "{off:010} 00000 n ");
+    xref_entries[xref_id] = (1, u32::try_from(xref_offset).unwrap_or(u32::MAX), 0);
+    let mut xref_raw = Vec::with_capacity(total_size * 7);
+    for (kind, f1, f2) in &xref_entries {
+        xref_raw.push(*kind);
+        xref_raw.extend_from_slice(&f1.to_be_bytes());
+        xref_raw.extend_from_slice(&f2.to_be_bytes());
     }
-
+    let xref_comp = deflate_level9(&xref_raw);
+    let (xref_data, xref_filter) = if xref_comp.len() < xref_raw.len() {
+        (xref_comp, " /Filter /FlateDecode")
+    } else {
+        (xref_raw, "")
+    };
     let info_entry = info_id
         .map(|id| format!(" /Info {id} 0 R"))
         .unwrap_or_default();
-    let _ = writeln!(out, "trailer");
+    let _ = writeln!(out, "{xref_id} 0 obj");
     let _ = writeln!(
         out,
-        "<< /Size {} /Root {catalog_id} 0 R{info_entry} >>",
-        objects.len() + 1
+        "<< /Type /XRef /Size {total_size} /W [1 4 2] /Root {catalog_id} 0 R{info_entry}{xref_filter} /Length {} >>\nstream",
+        xref_data.len()
     );
+    out.extend_from_slice(&xref_data);
+    out.extend_from_slice(b"\nendstream\nendobj\n");
     let _ = writeln!(out, "startxref");
     let _ = writeln!(out, "{xref_offset}");
     out.extend_from_slice(b"%%EOF\n");
+    out
+}
+
+fn contains_stream(body: &[u8]) -> bool {
+    body.windows(8).any(|w| w == b"\nstream\n")
+}
+
+/// Compacts PDF content stream operators:
+///  - rounds coordinates/dimensions to 2 decimals (0.01 pt) and strips trailing zeros
+///  - rounds color values (`rg`/`RG`/`g`/`G`) to 3 decimals and strips trailing zeros
+///  - leaves text operator lines (`BT `, `<`, `(`) untouched
+///  - drops empty `q\nQ` pairs.
+fn compact_content_stream(raw: &[u8]) -> Vec<u8> {
+    let Ok(text) = std::str::from_utf8(raw) else {
+        return raw.to_vec();
+    };
+    let mut lines: Vec<String> = Vec::with_capacity(text.lines().count());
+    for line in text.lines() {
+        let st = line.trim();
+        if st.is_empty() {
+            continue;
+        }
+        let compact = if st.starts_with("BT ") || st.contains('<') || st.contains('(') {
+            st.to_owned()
+        } else {
+            let is_color = st.ends_with(" rg")
+                || st.ends_with(" RG")
+                || st.ends_with(" g")
+                || st.ends_with(" G");
+            let max_dec = if is_color { 3 } else { 2 };
+            compact_numbers_in_line(st, max_dec)
+        };
+        if compact == "Q" && lines.last().is_some_and(|prev| prev == "q") {
+            lines.pop();
+        } else {
+            lines.push(compact);
+        }
+    }
+    let mut out = lines.join("\n").into_bytes();
+    out.push(b'\n');
+    out
+}
+
+fn compact_numbers_in_line(line: &str, max_dec: usize) -> String {
+    let mut out = String::with_capacity(line.len());
+    let mut first = true;
+    for tok in line.split_whitespace() {
+        if !first {
+            out.push(' ');
+        }
+        first = false;
+        if tok.contains('.')
+            && let Ok(val) = tok.parse::<f64>()
+            && val.is_finite()
+        {
+            let formatted = format!("{val:.max_dec$}");
+            let trimmed = formatted.trim_end_matches('0').trim_end_matches('.');
+            if trimmed.is_empty() || trimmed == "-0" {
+                out.push('0');
+            } else {
+                out.push_str(trimmed);
+            }
+        } else {
+            out.push_str(tok);
+        }
+    }
     out
 }
 

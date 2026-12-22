@@ -13,9 +13,9 @@ use std::path::Path;
 use std::sync::Arc;
 
 use base64::Engine as _;
-use image::codecs::jpeg::JpegEncoder;
 use image::imageops::FilterType;
 use image::{ColorType, DynamicImage, GenericImageView, ImageReader, Limits};
+use jpeg_encoder::{ColorType as JpegColorType, Encoder as JpegEncoder, SamplingFactor};
 use sha2::{Digest, Sha256};
 
 use crate::pdf::shadow::{ShadowShape, render_soft_shadow, shadow_cache_key, shadow_metrics};
@@ -78,6 +78,8 @@ pub struct ImageCache {
     decoded_budget: usize,
     /// Deduplication key -> index in `images`.
     index: HashMap<String, usize>,
+    /// Variant group key `(hash, crop, format, quality, grayscale)` -> indices in `images`.
+    variants: HashMap<String, Vec<usize>>,
     pub images: Vec<PdfImage>,
 }
 
@@ -93,6 +95,7 @@ impl ImageCache {
             decoded_bytes: 0,
             decoded_budget,
             index: HashMap::new(),
+            variants: HashMap::new(),
             images: Vec::new(),
         }
     }
@@ -209,21 +212,38 @@ impl ImageCache {
         }
 
         let plan = plan_image(box_w, box_h, nat_w, nat_h, fit, quality);
-        let key = format!(
-            "{hash}|c{},{},{}x{}|o{}x{}|m{:?}|q{}|g{}",
+        let group_key = format!(
+            "{hash}|c{},{},{}x{}|m{:?}|q{}|g{}",
             plan.crop_x,
             plan.crop_y,
             plan.crop_w,
             plan.crop_h,
-            plan.out_w,
-            plan.out_h,
             quality.image_format,
             quality.jpeg_quality,
             u8::from(quality.grayscale)
         );
+        let key = format!("{group_key}|o{}x{}", plan.out_w, plan.out_h);
         if let Some(&idx) = self.index.get(&key) {
             return Ok(EmbeddedImage {
                 name: self.images[idx].name.clone(),
+                dest: plan.dest,
+            });
+        }
+        // If an identical crop with identical encoding settings was already embedded at equal or
+        // higher resolution, reuse that XObject (PDF scales it cleanly on draw) instead of
+        // duplicating bytes for a smaller thumbnail.
+        if let Some(existing) = self.variants.get(&group_key)
+            && let Some(&best_idx) = existing
+                .iter()
+                .filter(|&&i| {
+                    self.images[i].width >= plan.out_w && self.images[i].height >= plan.out_h
+                })
+                .min_by_key(|&&i| {
+                    u64::from(self.images[i].width) * u64::from(self.images[i].height)
+                })
+        {
+            return Ok(EmbeddedImage {
+                name: self.images[best_idx].name.clone(),
                 dest: plan.dest,
             });
         }
@@ -253,6 +273,7 @@ impl ImageCache {
         let idx = self.images.len();
         self.images.push(pdf_img);
         self.index.insert(key, idx);
+        self.variants.entry(group_key).or_default().push(idx);
         Ok(EmbeddedImage {
             name,
             dest: plan.dest,
@@ -460,6 +481,7 @@ fn encode_pdf_image(
                             filter: "/DCTDecode",
                             data: jpeg,
                             smask,
+                            smask_dims: None,
                         });
                     }
                 }
@@ -471,6 +493,7 @@ fn encode_pdf_image(
                     filter: "/FlateDecode",
                     data: flate,
                     smask,
+                    smask_dims: None,
                 });
             }
             let mut rgb = Vec::with_capacity((width * height * 3) as usize);
@@ -498,6 +521,7 @@ fn encode_pdf_image(
                         filter: "/DCTDecode",
                         data: jpeg,
                         smask,
+                        smask_dims: None,
                     });
                 }
             }
@@ -509,6 +533,7 @@ fn encode_pdf_image(
                 filter: "/FlateDecode",
                 data: flate,
                 smask,
+                smask_dims: None,
             });
         }
         // Electron's `jpeg-masked`: JPEG color plane + FlateDecode alpha SMask.
@@ -534,6 +559,7 @@ fn encode_pdf_image(
                 filter: "/DCTDecode",
                 data: jpeg,
                 smask: Some(deflate_level9(&alpha)),
+                smask_dims: None,
             });
         }
         let mut rgb = Vec::with_capacity((width * height * 3) as usize);
@@ -557,6 +583,7 @@ fn encode_pdf_image(
             filter: "/DCTDecode",
             data: jpeg,
             smask: Some(deflate_level9(&alpha)),
+            smask_dims: None,
         });
     }
 
@@ -582,6 +609,7 @@ fn encode_pdf_image(
                         filter: "/DCTDecode",
                         data: jpeg,
                         smask: None,
+                        smask_dims: None,
                     });
                 }
             }
@@ -593,6 +621,7 @@ fn encode_pdf_image(
                 filter: "/FlateDecode",
                 data: flate,
                 smask: None,
+                smask_dims: None,
             });
         }
         let rgb = img.to_rgb8();
@@ -615,6 +644,7 @@ fn encode_pdf_image(
                     filter: "/DCTDecode",
                     data: jpeg,
                     smask: None,
+                    smask_dims: None,
                 });
             }
         }
@@ -626,6 +656,7 @@ fn encode_pdf_image(
             filter: "/FlateDecode",
             data: flate,
             smask: None,
+            smask_dims: None,
         });
     }
 
@@ -647,6 +678,7 @@ fn encode_pdf_image(
             filter: "/DCTDecode",
             data: jpeg,
             smask: None,
+            smask_dims: None,
         })
     } else {
         let rgb = img.to_rgb8();
@@ -666,6 +698,7 @@ fn encode_pdf_image(
             filter: "/DCTDecode",
             data: jpeg,
             smask: None,
+            smask_dims: None,
         })
     }
 }
@@ -678,11 +711,29 @@ fn encode_jpeg(
     color_type: ColorType,
     jpeg_quality: u8,
 ) -> Result<Vec<u8>> {
-    let mut buf = Cursor::new(Vec::new());
-    let mut enc = JpegEncoder::new_with_quality(&mut buf, jpeg_quality.clamp(1, 100));
-    enc.encode(raw, width, height, color_type.into())
+    let w = u16::try_from(width)
+        .map_err(|_| ExportError::Encode(format!("JPEG width overflow for {}", short_src(src))))?;
+    let h = u16::try_from(height)
+        .map_err(|_| ExportError::Encode(format!("JPEG height overflow for {}", short_src(src))))?;
+    let mut buf = Vec::new();
+    let mut enc = JpegEncoder::new(&mut buf, jpeg_quality.clamp(1, 100));
+    enc.set_optimized_huffman_tables(true);
+    let jpeg_color = match color_type {
+        ColorType::L8 => JpegColorType::Luma,
+        ColorType::Rgb8 => {
+            enc.set_sampling_factor(SamplingFactor::R_4_2_0);
+            JpegColorType::Rgb
+        }
+        other => {
+            return Err(ExportError::Encode(format!(
+                "unsupported JPEG color type {other:?} for {}",
+                short_src(src)
+            )));
+        }
+    };
+    enc.encode(raw, w, h, jpeg_color)
         .map_err(|e| ExportError::Encode(format!("JPEG for {}: {e}", short_src(src))))?;
-    Ok(buf.into_inner())
+    Ok(buf)
 }
 
 #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]

@@ -65,6 +65,14 @@ fn decompress_pdf_streams(pdf: &[u8]) -> String {
     out
 }
 
+/// Returns raw PDF headers/body combined with all decompressed FlateDecode streams (including PDF 1.5 `/ObjStm`).
+fn pdf_full_text(pdf: &[u8]) -> String {
+    let mut out = String::from_utf8_lossy(pdf).into_owned();
+    out.push('\n');
+    out.push_str(&decompress_pdf_streams(pdf));
+    out
+}
+
 fn doc_with_a_frame() -> Document {
     let mut doc = Document::new("d");
     let root = doc.pages[0].root_id.clone();
@@ -198,7 +206,7 @@ fn pdf_export_reports_progress_with_job_id_and_writes_valid_file() {
     assert!(out.exists());
     let bytes = std::fs::read(&out).unwrap();
     assert_eq!(outcome.bytes, bytes.len() as u64);
-    assert!(bytes.starts_with(b"%PDF-1.4"));
+    assert!(bytes.starts_with(b"%PDF-1.5"));
     assert!(bytes.ends_with(b"%%EOF\n"));
     assert!(seen.iter().all(|p| p.job_id == job.id));
     assert_eq!(seen.first().unwrap().phase, ExportPhase::Load);
@@ -259,7 +267,7 @@ fn selection_node_ids_exports_only_requested_frames() {
         },
     )
     .unwrap();
-    let text = String::from_utf8_lossy(&bytes);
+    let text = pdf_full_text(&bytes);
     assert!(text.contains("/Count 2"), "expected only 2 selected pages");
 }
 
@@ -519,7 +527,7 @@ fn pdf_renders_gradients_path_rotation_shadow_wrapping_fonts_and_group_opacity()
     )
     .unwrap();
     let bytes = report.bytes;
-    let raw = String::from_utf8_lossy(&bytes);
+    let raw = pdf_full_text(&bytes);
     let stream = decompress_pdf_streams(&bytes);
 
     assert!(
@@ -607,7 +615,7 @@ fn missing_asset_image_continues_with_placeholder_and_warning() {
     )
     .unwrap();
     assert!(
-        report.bytes.starts_with(b"%PDF-1.4") && report.bytes.ends_with(b"%%EOF\n"),
+        report.bytes.starts_with(b"%PDF-1.5") && report.bytes.ends_with(b"%%EOF\n"),
         "export must still produce a valid PDF"
     );
     assert!(
@@ -758,7 +766,7 @@ fn unknown_font_falls_back_to_base14_with_explicit_warning() {
         &ExportOptions::default(),
     )
     .unwrap();
-    let raw = String::from_utf8_lossy(&report.bytes);
+    let raw = pdf_full_text(&report.bytes);
     assert!(
         raw.contains("/BaseFont /Helvetica"),
         "expected Base-14 Helvetica fallback"
@@ -905,7 +913,7 @@ fn embedded_custom_font_is_subsetted_with_tounicode_and_stays_compact() {
     )
     .unwrap();
 
-    let raw = String::from_utf8_lossy(&report.bytes);
+    let raw = pdf_full_text(&report.bytes);
     assert!(
         raw.contains("/Subtype /Type0"),
         "expected Type0 composite font"
@@ -1008,8 +1016,8 @@ fn golden_pdf_structure_parity() {
     )
     .unwrap();
 
-    let raw = String::from_utf8_lossy(&report.bytes);
-    assert!(report.bytes.starts_with(b"%PDF-1.4\n"));
+    let raw = pdf_full_text(&report.bytes);
+    assert!(report.bytes.starts_with(b"%PDF-1.5\n"));
     assert!(report.bytes.ends_with(b"%%EOF\n"));
     assert!(raw.contains("/Count 1"));
     assert!(raw.contains("/MediaBox [0 0 446.25 631.50]"));
@@ -1018,7 +1026,10 @@ fn golden_pdf_structure_parity() {
     // Only the 1 referenced Base-14 font should be emitted (not all 12).
     assert_eq!(raw.matches("/Subtype /Type1").count(), 1);
     let stream = decompress_pdf_streams(&report.bytes);
-    assert!(stream.contains("BT /F1 12.00 Tf") || stream.contains("/F1 12.00 Tf"));
+    assert!(
+        stream.contains("/F1 12 Tf") || stream.contains("/F1 12.00 Tf"),
+        "missing font operator in stream"
+    );
     assert!(stream.contains("(Golden Parity) Tj"));
     assert_eq!(
         report.warnings.len(),
@@ -1240,9 +1251,9 @@ fn path_ellipse_polygon_hard_drop_shadows_render_as_vectors() {
         "hard (blur=0) shadows must stay pure vector with zero raster images"
     );
     let stream = decompress_pdf_streams(&bytes);
-    // 3 px -> 2.250 pt, -4 px -> -3.000 pt
+    // 3 px -> 2.25 pt, -4 px -> -3 pt
     assert!(
-        stream.contains("1 0 0 1 2.250 -3.000 cm"),
+        stream.contains("1 0 0 1 2.25 -3 cm") || stream.contains("1 0 0 1 2.250 -3.000 cm"),
         "expected vector shadow translation for path/polygon nodes"
     );
     // Also verify SVG includes filter on path & polygon.
@@ -1375,10 +1386,16 @@ fn stroke_align_inside_and_outside_emit_clip_and_double_width() {
 
     let bytes = export(&doc, ExportFormat::Pdf, QualityPreset::Standard).unwrap();
     let stream = decompress_pdf_streams(&bytes);
-    // 4 px = 3.000 pt; inside/outside stroke at 2x = 6.000 pt with clipping.
-    assert!(stream.contains("W n\n0.0000 0.0000 0.0000 RG\n6.000 w"));
-    assert!(stream.contains("W* n\n0.0000 0.0000 0.0000 RG\n6.000 w"));
-    assert!(stream.contains("3.000 w"));
+    // 4 px = 3 pt; inside/outside stroke at 2x = 6 pt with clipping.
+    assert!(
+        stream.contains("W n\n0 0 0 RG\n6 w")
+            || stream.contains("W n\n0.0000 0.0000 0.0000 RG\n6.000 w")
+    );
+    assert!(
+        stream.contains("W* n\n0 0 0 RG\n6 w")
+            || stream.contains("W* n\n0.0000 0.0000 0.0000 RG\n6.000 w")
+    );
+    assert!(stream.contains("\n3 w\n") || stream.contains("3.000 w"));
 }
 
 #[test]
@@ -1531,7 +1548,7 @@ fn bundled_app_fonts_embed_without_helvetica_fallback() {
         &ExportOptions::default(),
     )
     .unwrap();
-    let raw = String::from_utf8_lossy(&report.bytes);
+    let raw = pdf_full_text(&report.bytes);
     assert!(
         !report.warnings.iter().any(|w| w.contains("font fallback")),
         "bundled fonts must never fall back to Helvetica, warnings={:?}",
@@ -1638,4 +1655,469 @@ fn auto_image_format_prefers_jpeg_when_flate_bloats_limited_palette_texture() {
         auto_pdf.len(),
         lossless_pdf.len()
     );
+}
+
+#[test]
+fn jpeg_encoder_uses_420_chroma_subsampling_baseline() {
+    let src = make_noisy_jpeg_data_url(640, 480, 42);
+    let mut doc = Document::new("Jpeg420");
+    let root = doc.pages[0].root_id.clone();
+    let fid = Id::new();
+    let mut frame = Node::frame(fid.clone(), "Page", root.clone(), 0.0, 0.0, 640.0, 480.0);
+    let iid = Id::new();
+    let mut ib = NodeBase::new(iid.clone(), "Photo");
+    ib.parent_id = Some(fid.clone());
+    ib.width = 640.0;
+    ib.height = 480.0;
+    doc.nodes.insert(
+        iid.clone(),
+        Node::Image(ImageNode {
+            base: ib,
+            visual: Visual::default(),
+            src,
+            fit: ImageFit::Fill,
+            corner_radius: 0.0,
+        }),
+    );
+    if let Node::Frame(ref mut f) = frame {
+        f.children = vec![iid];
+    }
+    doc.nodes.insert(fid.clone(), frame);
+    if let Some(Node::Page(p)) = doc.nodes.get_mut(&root) {
+        p.children.push(fid);
+    }
+
+    let pdf = export(&doc, ExportFormat::Pdf, QualityPreset::Standard).unwrap();
+    // Locate the DCTDecode stream and verify baseline SOF0 (FF C0) with Y sampling factor 0x22 (4:2:0).
+    let marker = b"/Filter /DCTDecode";
+    let start = pdf
+        .windows(marker.len())
+        .position(|w| w == marker)
+        .expect("expected DCTDecode stream");
+    let stream_tag = b"stream\n";
+    let s_off = pdf[start..]
+        .windows(stream_tag.len())
+        .position(|w| w == stream_tag)
+        .expect("expected stream start")
+        + start
+        + stream_tag.len();
+    let e_tag = b"\nendstream";
+    let e_off = pdf[s_off..]
+        .windows(e_tag.len())
+        .position(|w| w == e_tag)
+        .expect("expected stream end")
+        + s_off;
+    let jpeg = &pdf[s_off..e_off];
+    assert!(jpeg.starts_with(&[0xFF, 0xD8]), "expected JPEG SOI");
+
+    // Walk JPEG segments to find SOF0 (0xC0).
+    let mut i = 2usize;
+    let mut found_sof0 = false;
+    while i + 4 < jpeg.len() {
+        assert_eq!(jpeg[i], 0xFF, "invalid JPEG marker at {i}");
+        let m = jpeg[i + 1];
+        if m == 0xDA {
+            break; // SOS
+        }
+        assert_ne!(m, 0xC2, "expected baseline SOF0, not progressive SOF2");
+        let len = usize::from(u16::from_be_bytes([jpeg[i + 2], jpeg[i + 3]]));
+        if m == 0xC0 {
+            let comps = jpeg[i + 9];
+            assert_eq!(comps, 3, "expected 3 components (YCbCr)");
+            let luma_sampling = jpeg[i + 11];
+            let blue_diff_sampling = jpeg[i + 14];
+            let red_diff_sampling = jpeg[i + 17];
+            assert_eq!(luma_sampling, 0x22, "expected Y sampling 2x2 (4:2:0)");
+            assert_eq!(blue_diff_sampling, 0x11, "expected Cb sampling 1x1");
+            assert_eq!(red_diff_sampling, 0x11, "expected Cr sampling 1x1");
+            found_sof0 = true;
+            break;
+        }
+        i += 2 + len;
+    }
+    assert!(found_sof0, "missing SOF0 marker in embedded JPEG");
+}
+
+#[test]
+fn pdf_size_limits_per_preset_and_strict_ordering() {
+    // Realistic page with bundled Inter font + noisy 1200x800 photo + soft drop shadow.
+    let src = make_noisy_jpeg_data_url(1200, 800, 99);
+    let mut doc = Document::new("SizeLimits");
+    let root = doc.pages[0].root_id.clone();
+    let fid = Id::new();
+    let mut frame = Node::frame(fid.clone(), "Page", root.clone(), 0.0, 0.0, 800.0, 600.0);
+
+    let iid = Id::new();
+    let mut ib = NodeBase::new(iid.clone(), "Hero");
+    ib.parent_id = Some(fid.clone());
+    ib.x = 100.0;
+    ib.y = 80.0;
+    ib.width = 600.0;
+    ib.height = 360.0;
+    let mut iv = Visual::default();
+    iv.effects.push(Effect::DropShadow(Shadow {
+        x: 0.0,
+        y: 16.0,
+        blur: 32.0,
+        color: color(0.2, 0.05, 260.0, 0.35),
+        visible: true,
+    }));
+    doc.nodes.insert(
+        iid.clone(),
+        Node::Image(ImageNode {
+            base: ib,
+            visual: iv,
+            src,
+            fit: ImageFit::Crop,
+            corner_radius: 16.0,
+        }),
+    );
+
+    let tid = Id::new();
+    let mut tb = NodeBase::new(tid.clone(), "Title");
+    tb.parent_id = Some(fid.clone());
+    tb.x = 100.0;
+    tb.y = 480.0;
+    tb.width = 600.0;
+    tb.height = 48.0;
+    let mut tv = Visual::default();
+    tv.fills.push(Paint::Solid {
+        color: color(0.15, 0.02, 250.0, 1.0),
+        visible: true,
+    });
+    doc.nodes.insert(
+        tid.clone(),
+        Node::Text(TextNode {
+            base: tb,
+            visual: tv,
+            text: "Sandpiper Preset Size Benchmark".to_owned(),
+            font_family: "Inter".to_owned(),
+            font_size: 28.0,
+            font_weight: 700,
+            font_style: FontStyle::Normal,
+            line_height: 1.2,
+            letter_spacing: 0.0,
+            text_align: TextAlign::Left,
+            text_sizing: TextSizing::Fixed,
+            underline: false,
+            strikethrough: false,
+            text_case: TextCase::None,
+            list: ListKind::None,
+            spans: Vec::new(),
+            text_effect: None,
+            curve: 0.0,
+        }),
+    );
+
+    if let Node::Frame(ref mut f) = frame {
+        f.children = vec![iid, tid];
+    }
+    doc.nodes.insert(fid.clone(), frame);
+    if let Some(Node::Page(p)) = doc.nodes.get_mut(&root) {
+        p.children.push(fid);
+    }
+
+    let draft = export(&doc, ExportFormat::Pdf, QualityPreset::Draft).unwrap();
+    let standard = export(&doc, ExportFormat::Pdf, QualityPreset::Standard).unwrap();
+    let high = export(&doc, ExportFormat::Pdf, QualityPreset::High).unwrap();
+    let print = export(&doc, ExportFormat::Pdf, QualityPreset::Print).unwrap();
+
+    assert!(
+        draft.len() <= 50 * 1024,
+        "Draft must be <= 50 KB, got {} B",
+        draft.len()
+    );
+    assert!(
+        standard.len() <= 150 * 1024,
+        "Standard must be <= 150 KB, got {} B",
+        standard.len()
+    );
+    assert!(
+        draft.len() < standard.len() && standard.len() < high.len() && high.len() < print.len(),
+        "expected strictly increasing sizes: draft={} std={} high={} print={}",
+        draft.len(),
+        standard.len(),
+        high.len(),
+        print.len()
+    );
+}
+
+#[test]
+fn same_crop_thumbnail_reuses_existing_image_xobject() {
+    let src = make_noisy_jpeg_data_url(800, 600, 7);
+    let mut doc = Document::new("ThumbReuse");
+    let root = doc.pages[0].root_id.clone();
+    let fid = Id::new();
+    let mut frame = Node::frame(fid.clone(), "Page", root.clone(), 0.0, 0.0, 800.0, 600.0);
+
+    let big_id = Id::new();
+    let mut bb = NodeBase::new(big_id.clone(), "Large");
+    bb.parent_id = Some(fid.clone());
+    bb.width = 400.0;
+    bb.height = 300.0;
+    doc.nodes.insert(
+        big_id.clone(),
+        Node::Image(ImageNode {
+            base: bb,
+            visual: Visual::default(),
+            src: src.clone(),
+            fit: ImageFit::Fill,
+            corner_radius: 0.0,
+        }),
+    );
+
+    let small_id = Id::new();
+    let mut sb = NodeBase::new(small_id.clone(), "Small");
+    sb.parent_id = Some(fid.clone());
+    sb.x = 420.0;
+    sb.width = 120.0;
+    sb.height = 90.0;
+    doc.nodes.insert(
+        small_id.clone(),
+        Node::Image(ImageNode {
+            base: sb,
+            visual: Visual::default(),
+            src,
+            fit: ImageFit::Fill,
+            corner_radius: 0.0,
+        }),
+    );
+
+    if let Node::Frame(ref mut f) = frame {
+        f.children = vec![big_id, small_id];
+    }
+    doc.nodes.insert(fid.clone(), frame);
+    if let Some(Node::Page(p)) = doc.nodes.get_mut(&root) {
+        p.children.push(fid);
+    }
+
+    let pdf = export(&doc, ExportFormat::Pdf, QualityPreset::Standard).unwrap();
+    let raw = String::from_utf8_lossy(&pdf);
+    assert_eq!(
+        raw.matches("/Subtype /Image").count(),
+        1,
+        "smaller Fill thumbnail must reuse larger XObject of the exact same crop"
+    );
+}
+
+#[test]
+#[allow(clippy::too_many_lines)]
+fn vector_multipage_size_limits_and_preset_separation() {
+    let mut doc = Document::new("VectorMultiPage");
+    let root = doc.pages[0].root_id.clone();
+
+    for page_idx in 0..10u32 {
+        let fid = Id::new();
+        let mut frame = Node::frame(
+            fid.clone(),
+            format!("Page {}", page_idx + 1),
+            root.clone(),
+            f64::from(page_idx) * 1500.0,
+            0.0,
+            1200.0,
+            900.0,
+        );
+        let mut children = Vec::new();
+        for card_idx in 0..4u32 {
+            let cid = Id::new();
+            let mut cb = NodeBase::new(cid.clone(), format!("Card-{card_idx}"));
+            cb.parent_id = Some(fid.clone());
+            cb.x = 60.0 + f64::from(card_idx) * 270.0;
+            cb.y = 80.0 + f64::from(page_idx % 3) * 120.0;
+            cb.width = 240.0 + f64::from(page_idx * 8);
+            cb.height = 180.0 + f64::from(card_idx * 10);
+            let mut cv = Visual::default();
+            cv.fills.push(Paint::Solid {
+                color: color(0.95, 0.02, 240.0, 1.0),
+                visible: true,
+            });
+            cv.effects.push(Effect::DropShadow(Shadow {
+                x: 0.0,
+                y: 12.0,
+                blur: 24.0 + f64::from(page_idx * 2),
+                color: color(0.2, 0.06, 260.0, 0.3),
+                visible: true,
+            }));
+            doc.nodes.insert(
+                cid.clone(),
+                Node::Rect(RectNode {
+                    base: cb,
+                    visual: cv,
+                    corner_radius: 16.0,
+                }),
+            );
+            children.push(cid);
+        }
+        let tid = Id::new();
+        let mut tb = NodeBase::new(tid.clone(), "Heading");
+        tb.parent_id = Some(fid.clone());
+        tb.x = 60.0;
+        tb.y = 40.0;
+        tb.width = 800.0;
+        tb.height = 40.0;
+        let mut tv = Visual::default();
+        tv.fills.push(Paint::Solid {
+            color: color(0.15, 0.02, 250.0, 1.0),
+            visible: true,
+        });
+        doc.nodes.insert(
+            tid.clone(),
+            Node::Text(TextNode {
+                base: tb,
+                visual: tv,
+                text: format!("Vector Section {}", page_idx + 1),
+                font_family: "Inter".to_owned(),
+                font_size: 24.0,
+                font_weight: 700,
+                font_style: FontStyle::Normal,
+                line_height: 1.2,
+                letter_spacing: 0.0,
+                text_align: TextAlign::Left,
+                text_sizing: TextSizing::Fixed,
+                underline: false,
+                strikethrough: false,
+                text_case: TextCase::None,
+                list: ListKind::None,
+                spans: Vec::new(),
+                text_effect: None,
+                curve: 0.0,
+            }),
+        );
+        children.push(tid);
+        if let Node::Frame(ref mut f) = frame {
+            f.children = children;
+        }
+        doc.nodes.insert(fid.clone(), frame);
+        if let Some(Node::Page(p)) = doc.nodes.get_mut(&root) {
+            p.children.push(fid);
+        }
+    }
+
+    let draft = export(&doc, ExportFormat::Pdf, QualityPreset::Draft).unwrap();
+    let standard = export(&doc, ExportFormat::Pdf, QualityPreset::Standard).unwrap();
+    let high = export(&doc, ExportFormat::Pdf, QualityPreset::High).unwrap();
+    let print = export(&doc, ExportFormat::Pdf, QualityPreset::Print).unwrap();
+
+    assert!(
+        draft.len() <= 50 * 1024,
+        "10-page vector Draft must be <= 50 KB, got {} B",
+        draft.len()
+    );
+    assert!(
+        standard.len() <= 150 * 1024,
+        "10-page vector Standard must be <= 150 KB, got {} B",
+        standard.len()
+    );
+    assert!(
+        draft.len() < standard.len() && standard.len() < high.len() && high.len() < print.len(),
+        "expected strict preset separation: draft={} std={} high={} print={}",
+        draft.len(),
+        standard.len(),
+        high.len(),
+        print.len()
+    );
+}
+
+#[test]
+fn jpeg_encoder_handles_alpha_grayscale_and_1px_image() {
+    use image::{Rgba, RgbaImage};
+
+    // 1. Alpha RGBA noisy photo -> DCTDecode + SMask
+    let mut rgba = RgbaImage::new(200, 150);
+    let mut state = 0xCAFE_BABE_1234_5678u64;
+    for (x, y, px) in rgba.enumerate_pixels_mut() {
+        state = state
+            .wrapping_mul(6_364_136_223_846_793_005)
+            .wrapping_add(1);
+        let r = ((state >> 33) & 0xFF) as u8;
+        state = state
+            .wrapping_mul(6_364_136_223_846_793_005)
+            .wrapping_add(1);
+        let g = ((state >> 33) & 0xFF) as u8;
+        state = state
+            .wrapping_mul(6_364_136_223_846_793_005)
+            .wrapping_add(1);
+        let b = ((state >> 33) & 0xFF) as u8;
+        let a = if x < 100 && y < 75 { 128 } else { 255 };
+        *px = Rgba([r, g, b, a]);
+    }
+    let mut alpha_png = Vec::new();
+    rgba.write_to(&mut Cursor::new(&mut alpha_png), image::ImageFormat::Png)
+        .unwrap();
+    let alpha_src = format!(
+        "data:image/png;base64,{}",
+        base64::engine::general_purpose::STANDARD.encode(&alpha_png)
+    );
+
+    // 2. 1x1 pixel RGB image
+    let tiny = RgbImage::from_pixel(1, 1, Rgb([42, 128, 210]));
+    let mut tiny_png = Vec::new();
+    tiny.write_to(&mut Cursor::new(&mut tiny_png), image::ImageFormat::Png)
+        .unwrap();
+    let tiny_src = format!(
+        "data:image/png;base64,{}",
+        base64::engine::general_purpose::STANDARD.encode(&tiny_png)
+    );
+
+    let mut doc = Document::new("JpegEdgeCases");
+    let root = doc.pages[0].root_id.clone();
+    let fid = Id::new();
+    let mut frame = Node::frame(fid.clone(), "Page", root.clone(), 0.0, 0.0, 400.0, 300.0);
+
+    let a_id = Id::new();
+    let mut ab = NodeBase::new(a_id.clone(), "AlphaPhoto");
+    ab.parent_id = Some(fid.clone());
+    ab.width = 200.0;
+    ab.height = 150.0;
+    doc.nodes.insert(
+        a_id.clone(),
+        Node::Image(ImageNode {
+            base: ab,
+            visual: Visual::default(),
+            src: alpha_src,
+            fit: ImageFit::Fill,
+            corner_radius: 0.0,
+        }),
+    );
+
+    let t_id = Id::new();
+    let mut tb = NodeBase::new(t_id.clone(), "Tiny1px");
+    tb.parent_id = Some(fid.clone());
+    tb.x = 220.0;
+    tb.width = 50.0;
+    tb.height = 50.0;
+    doc.nodes.insert(
+        t_id.clone(),
+        Node::Image(ImageNode {
+            base: tb,
+            visual: Visual::default(),
+            src: tiny_src,
+            fit: ImageFit::Fill,
+            corner_radius: 0.0,
+        }),
+    );
+
+    if let Node::Frame(ref mut f) = frame {
+        f.children = vec![a_id, t_id];
+    }
+    doc.nodes.insert(fid.clone(), frame);
+    if let Some(Node::Page(p)) = doc.nodes.get_mut(&root) {
+        p.children.push(fid);
+    }
+
+    // Force JPEG + Grayscale to exercise Luma JPEG + SMask + 1x1 JPEG path.
+    let opts = ExportOptions {
+        quality: Some(ExportQuality {
+            image_format: ImageFormatMode::Jpeg,
+            grayscale: true,
+            ..ExportQuality::from_preset(QualityPreset::Standard)
+        }),
+        ..ExportOptions::default()
+    };
+    let pdf = export_with_options(&doc, ExportFormat::Pdf, QualityPreset::Standard, &opts).unwrap();
+    let raw = pdf_full_text(&pdf);
+    assert!(raw.contains("/Filter /DCTDecode"));
+    assert!(raw.contains("/ColorSpace /DeviceGray"));
+    assert!(raw.contains("/SMask "));
+    assert!(raw.contains("/Width 1 /Height 1"));
 }
