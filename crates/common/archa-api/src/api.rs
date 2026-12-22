@@ -6,7 +6,9 @@ use std::{
 
 use archa_ai::agent::AgentLoop;
 use archa_core::{CancelToken, JobId};
-use archa_export::{ExportFormat, ExportJob, ExportOutcome, ExportProgress, QualityPreset};
+use archa_export::{
+    ExportFormat, ExportJob, ExportOptions, ExportOutcome, ExportProgress, QualityPreset,
+};
 use archa_imaging::{ChromaKey, RgbaImage};
 use archa_models::Document;
 use archa_storage::Storage;
@@ -84,11 +86,30 @@ impl Api {
         on_progress: &mut dyn FnMut(ExportProgress),
     ) -> Result<ExportOutcome> {
         let doc = self.get_document(&request.id)?;
+        let origin = self.with_workspace(|w| w.find(&request.id).and_then(|s| s.origin.clone()));
+        let resolver = |src: &str| -> std::result::Result<Vec<u8>, String> {
+            let Some(ref path) = origin else {
+                return Err(format!(
+                    "document {} has no .archa file to resolve {src}",
+                    request.id
+                ));
+            };
+            archa_storage::legacy::electron::read_asset(path, src).map_err(|e| e.to_string())
+        };
+        let options = ExportOptions {
+            node_ids: request.node_ids.as_deref(),
+            quality: request.quality_override,
+            asset_dir: None,
+            asset_resolver: origin
+                .as_ref()
+                .map(|_| &resolver as archa_export::AssetResolver<'_>),
+        };
         let job = self.start_job(&request.job_id)?;
-        let result = archa_export::export_to_file(
+        let result = archa_export::export_to_file_with_options(
             &doc,
             request.format,
             request.quality,
+            &options,
             Path::new(&request.path),
             &job,
             on_progress,

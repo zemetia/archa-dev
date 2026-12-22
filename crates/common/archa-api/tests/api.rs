@@ -52,6 +52,8 @@ fn request(doc: &archa_api::Document, path: &std::path::Path, job: &str) -> Expo
         quality: QualityPreset::Draft,
         path: path.display().to_string(),
         job_id: JobId::parse(job).unwrap(),
+        node_ids: None,
+        quality_override: None,
     }
 }
 

@@ -16,6 +16,9 @@ pub mod svg;
 pub use error::{ExportError, Result};
 pub use format::ExportFormat;
 pub use job::ExportJob;
-pub use pipeline::{export, export_to_file};
+pub use pipeline::{
+    AssetResolver, ExportOptions, export, export_to_file, export_to_file_with_options,
+    export_with_options,
+};
 pub use progress::{ExportOutcome, ExportPhase, ExportProgress};
-pub use quality::{ExportQuality, QualityPreset};
+pub use quality::{ExportQuality, ImageFormatMode, QualityPreset};

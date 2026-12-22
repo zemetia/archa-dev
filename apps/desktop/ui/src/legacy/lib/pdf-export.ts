@@ -7,9 +7,9 @@ import { toast, useStore } from './store';
 
 /*
  * PDF export in the app (blueprint RENDERING/05): settings remembered per document, which layers become
- * pages, and background jobs. Export snapshots the document (the core's HTML) at the click, asks where
- * to save, and queues the job; up to two print at once while the person keeps editing. Progress shows
- * in the bottom-right stack (PdfJobsStack); main sends the OS notification when one ends.
+ * pages, and background jobs. Rust renders from the saved/active document state, writes atomically, and
+ * emits `export:progress`; up to two jobs run at once while the person keeps editing. Progress shows in
+ * the bottom-right stack (PdfJobsStack); the desktop shell sends an OS notification when unfocused or >= 10s.
  */
 
 const key = (doc: ArchaDocument) => `archa.pdfExport.${doc.meta.id}`;
@@ -74,7 +74,7 @@ export async function startPdfExport(ids: string[], s: PdfSettings): Promise<voi
   pdfJobs.add(jobId, file, async ({ progress }) => {
     const off = getPlatform().archa.onPdfProgress((p) => { if (p.jobId === jobId) progress(p); }); // TAURI-PORT:
     try {
-      const r = await getPlatform().archa.exportPdf({ jobId, docId: activeDocId, html: src.html, pages: src.pages, path, title: docName, settings }); // TAURI-PORT:
+      const r = await getPlatform().archa.exportPdf({ jobId, docId: activeDocId, nodeIds: ids, html: src.html, pages: src.pages, path, title: docName, settings }); // TAURI-PORT:
       if ('error' in r) throw new Error(r.error);
       return 'cancelled' in r ? CANCELLED : r;
     } finally {

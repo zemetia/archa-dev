@@ -427,20 +427,74 @@ export function createTauriCore(docsApi: DocumentsApi, agentApi: AgentApi): Core
           bytes: number;
           alpha: boolean;
         }> = [];
+        const probeDataUrl = (src: string, fallbackW: number, fallbackH: number) => {
+          const comma = src.indexOf(';base64,');
+          if (!src.startsWith('data:') || comma < 0) {
+            return {
+              w: Math.max(1, fallbackW),
+              h: Math.max(1, fallbackH),
+              bytes: 0,
+              mime: src.toLowerCase().includes('.png') ? 'image/png' : 'image/jpeg',
+              alpha: src.toLowerCase().includes('.png'),
+            };
+          }
+          const mime = src.slice(5, comma) || 'image/jpeg';
+          const b64 = src.slice(comma + 8).trim();
+          const bytes = Math.floor((b64.length * 3) / 4);
+          let w = Math.max(1, fallbackW);
+          let h = Math.max(1, fallbackH);
+          try {
+            // Decode only the header bytes for PNG/JPEG dimensions.
+            const bin = atob(b64.slice(0, 64));
+            if (mime.includes('png') && bin.length >= 24 && bin.charCodeAt(0) === 0x89) {
+              w =
+                ((bin.charCodeAt(16) << 24) |
+                  (bin.charCodeAt(17) << 16) |
+                  (bin.charCodeAt(18) << 8) |
+                  bin.charCodeAt(19)) >>>
+                0;
+              h =
+                ((bin.charCodeAt(20) << 24) |
+                  (bin.charCodeAt(21) << 16) |
+                  (bin.charCodeAt(22) << 8) |
+                  bin.charCodeAt(23)) >>>
+                0;
+            }
+          } catch {
+            // Keep box dimensions if header cannot be parsed.
+          }
+          return {
+            w: Math.max(1, w),
+            h: Math.max(1, h),
+            bytes,
+            mime,
+            alpha: mime.includes('png') || mime.includes('webp'),
+          };
+        };
+        const pushImage = (src: string, boxW: number, boxH: number, fit: string) => {
+          const info = probeDataUrl(src, boxW, boxH);
+          images.push({
+            key: src.length > 160 ? `${src.slice(0, 80)}:${src.slice(-80)}` : src,
+            box: { w: Math.max(1, boxW), h: Math.max(1, boxH) },
+            natural: { w: info.w, h: info.h },
+            fit: fit === 'fit' ? 'contain' : fit === 'fill' ? 'fill' : 'cover',
+            mime: info.mime,
+            bytes: info.bytes,
+            alpha: info.alpha,
+          });
+        };
         const visit = (id: string) => {
           const n = slot.doc.get(id);
           if (!n?.visible) return;
           nodes += 1;
           if (n.type === 'image') {
-            images.push({
-              key: n.src.slice(0, 120),
-              box: { w: Math.max(1, n.width), h: Math.max(1, n.height) },
-              natural: { w: Math.max(1, n.width * 2), h: Math.max(1, n.height * 2) },
-              fit: n.fit === 'fit' ? 'contain' : n.fit === 'fill' ? 'fill' : 'cover',
-              mime: n.src.includes('image/png') ? 'image/png' : 'image/jpeg',
-              bytes: n.src.startsWith('data:') ? Math.round((n.src.length * 3) / 4) : 120_000,
-              alpha: n.src.includes('image/png'),
-            });
+            pushImage(n.src, n.width, n.height, n.fit);
+          } else if ('fills' in n && Array.isArray(n.fills)) {
+            for (const p of n.fills) {
+              if (p.visible && p.type === 'image') {
+                pushImage(p.src, n.width, n.height, p.fit);
+              }
+            }
           }
           if ('effects' in n) {
             for (const fx of n.effects) {

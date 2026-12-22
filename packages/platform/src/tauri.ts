@@ -95,6 +95,15 @@ export function createTauriAdapter(): PlatformAdapter {
                 : args.settings.imageDpi <= 260
                   ? 'high'
                   : 'print';
+        const qualityOverride = {
+          dpi: args.settings.imageDpi,
+          downsample_above: args.settings.downsampleAbove,
+          image_format: args.settings.imageFormat,
+          jpeg_quality: args.settings.jpegQuality,
+          effect_dpi: args.settings.effectDpi,
+          strip_metadata: args.settings.stripMetadata,
+          grayscale: args.settings.color === 'gray',
+        };
         const started = performance.now();
         try {
           const outcome = await call<{ path: string; bytes: number }>('export_document', {
@@ -104,6 +113,8 @@ export function createTauriAdapter(): PlatformAdapter {
               quality,
               path: args.path,
               job_id: args.jobId,
+              ...(args.nodeIds && args.nodeIds.length > 0 ? { node_ids: args.nodeIds } : {}),
+              quality_override: qualityOverride,
             },
           });
           return {
@@ -112,8 +123,8 @@ export function createTauriAdapter(): PlatformAdapter {
             ms: Math.round(performance.now() - started),
           };
         } catch (e) {
+          if (e instanceof PlatformError && e.code === 'cancelled') return { cancelled: true };
           const msg = e instanceof Error ? e.message : String(e);
-          if (msg.toLowerCase().includes('cancelled')) return { cancelled: true };
           return { error: msg };
         }
       },

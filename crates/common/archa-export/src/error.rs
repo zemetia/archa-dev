@@ -12,6 +12,8 @@ pub enum ExportError {
     Cancelled,
     #[error("could not write {path}: {reason}")]
     Io { path: String, reason: String },
+    #[error("failed to load image {src}: {reason}")]
+    ImageLoad { src: String, reason: String },
     #[error("failed to encode {0}")]
     Encode(String),
 }

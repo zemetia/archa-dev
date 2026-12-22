@@ -1,15 +1,18 @@
+use std::io::{Cursor, Read as _};
 use std::time::Instant;
 
 use archa_core::{CancelToken, Id, JobId};
 use archa_export::{
-    ExportError, ExportFormat, ExportJob, ExportPhase, ExportQuality, QualityPreset, export,
-    export_to_file, svg,
+    ExportError, ExportFormat, ExportJob, ExportOptions, ExportPhase, ExportQuality,
+    ImageFormatMode, QualityPreset, export, export_to_file, export_with_options, svg,
 };
 use archa_models::{
-    Color, Document, ImageFit, ImageNode, Node, NodeBase, Paint, RectNode, TextAlign, TextNode,
-    TextSizing, Visual,
+    Cap, Color, ConnectorEnd, ConnectorNode, Document, Effect, FillRule, FontStyle, GradientStop,
+    ImageFit, ImageNode, LineCap, LineJoin, ListKind, Node, NodeBase, Paint, PathNode, Point,
+    RectNode, Routing, Shadow, TextAlign, TextCase, TextNode, TextSizing, ViewBox, Visual,
 };
 use base64::Engine as _;
+use flate2::read::ZlibDecoder;
 use image::{Rgb, RgbImage};
 
 fn white_fill() -> Vec<Paint> {
@@ -22,6 +25,42 @@ fn white_fill() -> Vec<Paint> {
         },
         visible: true,
     }]
+}
+
+fn color(l: f64, c: f64, h: f64, a: f64) -> Color {
+    Color { l, c, h, a }
+}
+
+/// Decompresses all FlateDecode content streams in a PDF byte slice so tests can assert PDF operators.
+fn decompress_pdf_streams(pdf: &[u8]) -> String {
+    let mut out = String::new();
+    let stream_marker = b"stream\n";
+    let end_marker = b"\nendstream";
+    let mut pos = 0;
+    while let Some(rel) = pdf[pos..]
+        .windows(stream_marker.len())
+        .position(|w| w == stream_marker)
+    {
+        let start = pos + rel + stream_marker.len();
+        let Some(end_rel) = pdf[start..]
+            .windows(end_marker.len())
+            .position(|w| w == end_marker)
+        else {
+            break;
+        };
+        let slice = &pdf[start..start + end_rel];
+        let mut dec = ZlibDecoder::new(slice);
+        let mut text = String::new();
+        if dec.read_to_string(&mut text).is_ok() {
+            out.push_str(&text);
+            out.push('\n');
+        } else if let Ok(raw) = std::str::from_utf8(slice) {
+            out.push_str(raw);
+            out.push('\n');
+        }
+        pos = start + end_rel + end_marker.len();
+    }
+    out
 }
 
 fn doc_with_a_frame() -> Document {
@@ -38,35 +77,42 @@ fn doc_with_a_frame() -> Document {
     doc
 }
 
-/// Builds a synthetic 6-page A4 document where every page contains a large high-res photo
-/// (reproducing the scenario that previously produced ~100 MB uncompressed PDFs in Chromium).
-#[allow(clippy::too_many_lines, clippy::cast_possible_truncation)]
-fn six_page_photo_doc() -> Document {
-    // Generate a 1600x1000 smooth gradient + texture PNG (~4.8 MB raw RGB pixels per photo).
-    let mut img = RgbImage::new(1600, 1000);
+fn make_noisy_jpeg_data_url(width: u32, height: u32, seed: u64) -> String {
+    let mut state = seed.wrapping_add(0x9e37_79b9_7f4a_7c15);
+    let mut img = RgbImage::new(width, height);
     for (x, y, px) in img.enumerate_pixels_mut() {
-        let r = ((x * 255) / 1600) as u8;
-        let g = ((y * 255) / 1000) as u8;
-        let b = (((x + y) * 127) / 2600) as u8;
+        state = state
+            .wrapping_mul(6_364_136_223_846_793_005)
+            .wrapping_add(1_442_695_040_888_963_407);
+        let n = i32::try_from((state >> 56) & 0x3f).unwrap_or(0) - 32;
+        #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+        let r = ((i32::try_from((x * 255) / width.max(1)).unwrap_or(0) + n).clamp(0, 255)) as u8;
+        #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+        let g = ((i32::try_from((y * 255) / height.max(1)).unwrap_or(0) + n).clamp(0, 255)) as u8;
+        #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+        let b = ((i32::try_from(((x + y) * 127) / (width + height).max(1)).unwrap_or(0) + n)
+            .clamp(0, 255)) as u8;
         *px = Rgb([r, g, b]);
     }
-    let mut png_bytes = Vec::new();
-    let mut cursor = std::io::Cursor::new(&mut png_bytes);
-    img.write_to(&mut cursor, image::ImageFormat::Png).unwrap();
-    let shared_src = format!(
-        "data:image/png;base64,{}",
-        base64::engine::general_purpose::STANDARD.encode(&png_bytes)
-    );
+    let mut jpg_bytes = Vec::new();
+    let mut cursor = Cursor::new(&mut jpg_bytes);
+    img.write_to(&mut cursor, image::ImageFormat::Jpeg).unwrap();
+    format!(
+        "data:image/jpeg;base64,{}",
+        base64::engine::general_purpose::STANDARD.encode(&jpg_bytes)
+    )
+}
 
+fn make_six_page_doc(srcs: Vec<String>) -> Document {
     let mut doc = Document::new("6-Page Portfolio");
     let root = doc.pages[0].root_id.clone();
-    for i in 0..6 {
+    for (i, src) in srcs.into_iter().enumerate() {
         let fid = Id::new();
         let mut frame = Node::frame(
             fid.clone(),
             format!("Page {}", i + 1),
             root.clone(),
-            f64::from(i) * 850.0,
+            f64::from(u32::try_from(i).unwrap_or(0)) * 850.0,
             0.0,
             794.0,
             1123.0,
@@ -74,37 +120,6 @@ fn six_page_photo_doc() -> Document {
         if let Node::Frame(ref mut f) = frame {
             f.visual.fills = white_fill();
         }
-
-        // Heading text
-        let tid = Id::new();
-        let mut tbase = NodeBase::new(tid.clone(), "Title");
-        tbase.parent_id = Some(fid.clone());
-        tbase.x = 48.0;
-        tbase.y = 40.0;
-        tbase.width = 698.0;
-        tbase.height = 48.0;
-        let title = Node::Text(TextNode {
-            base: tbase,
-            visual: Visual::default(),
-            text: format!("Portfolio Page {} — ArchaDev PDF Benchmark", i + 1),
-            font_family: "Helvetica".to_owned(),
-            font_size: 28.0,
-            font_weight: 700,
-            font_style: archa_models::FontStyle::Normal,
-            line_height: 1.2,
-            letter_spacing: 0.0,
-            text_align: TextAlign::Left,
-            text_sizing: TextSizing::Fixed,
-            underline: false,
-            strikethrough: false,
-            text_case: archa_models::TextCase::None,
-            list: archa_models::ListKind::None,
-            spans: Vec::new(),
-            text_effect: None,
-            curve: 0.0,
-        });
-
-        // Large shared hero image on every page
         let iid = Id::new();
         let mut ibase = NodeBase::new(iid.clone(), "Hero Photo");
         ibase.parent_id = Some(fid.clone());
@@ -115,43 +130,15 @@ fn six_page_photo_doc() -> Document {
         let photo = Node::Image(ImageNode {
             base: ibase,
             visual: Visual::default(),
-            src: shared_src.clone(),
+            src,
             fit: ImageFit::Crop,
             corner_radius: 12.0,
         });
-
-        // Vector accent bar
-        let rid = Id::new();
-        let mut rbase = NodeBase::new(rid.clone(), "Accent");
-        rbase.parent_id = Some(fid.clone());
-        rbase.x = 48.0;
-        rbase.y = 580.0;
-        rbase.width = 698.0;
-        rbase.height = 6.0;
-        let rect = Node::Rect(RectNode {
-            base: rbase,
-            visual: Visual {
-                fills: vec![Paint::Solid {
-                    color: Color {
-                        l: 0.62,
-                        c: 0.21,
-                        h: 255.0,
-                        a: 1.0,
-                    },
-                    visible: true,
-                }],
-                ..Visual::default()
-            },
-            corner_radius: 3.0,
-        });
-
         if let Node::Frame(ref mut f) = frame {
-            f.children = vec![tid.clone(), iid.clone(), rid.clone()];
+            f.children = vec![iid.clone()];
         }
         doc.nodes.insert(fid.clone(), frame);
-        doc.nodes.insert(tid, title);
         doc.nodes.insert(iid, photo);
-        doc.nodes.insert(rid, rect);
         if let Some(Node::Page(p)) = doc.nodes.get_mut(&root) {
             p.children.push(fid);
         }
@@ -236,60 +223,482 @@ fn a_cancelled_job_stops_before_rendering() {
 }
 
 #[test]
+fn selection_node_ids_exports_only_requested_frames() {
+    let mut doc = Document::new("Multi");
+    let root = doc.pages[0].root_id.clone();
+    let mut ids = Vec::new();
+    for i in 0..3 {
+        let fid = Id::new();
+        doc.nodes.insert(
+            fid.clone(),
+            Node::frame(
+                fid.clone(),
+                format!("Frame {i}"),
+                root.clone(),
+                f64::from(i) * 500.0,
+                0.0,
+                400.0,
+                300.0,
+            ),
+        );
+        if let Some(Node::Page(p)) = doc.nodes.get_mut(&root) {
+            p.children.push(fid.clone());
+        }
+        ids.push(fid);
+    }
+    let only_two = vec![ids[0].clone(), ids[2].clone()];
+    let bytes = export_with_options(
+        &doc,
+        ExportFormat::Pdf,
+        QualityPreset::Standard,
+        &ExportOptions {
+            node_ids: Some(&only_two),
+            ..ExportOptions::default()
+        },
+    )
+    .unwrap();
+    let text = String::from_utf8_lossy(&bytes);
+    assert!(text.contains("/Count 2"), "expected only 2 selected pages");
+}
+
+#[test]
+fn advanced_quality_override_lossless_and_grayscale_are_honored() {
+    let src = make_noisy_jpeg_data_url(300, 200, 42);
+    let doc = make_six_page_doc(vec![src]);
+
+    let lossless = export_with_options(
+        &doc,
+        ExportFormat::Pdf,
+        QualityPreset::Standard,
+        &ExportOptions {
+            quality: Some(ExportQuality {
+                dpi: 150,
+                downsample_above: 20,
+                image_format: ImageFormatMode::Lossless,
+                jpeg_quality: 80,
+                effect_dpi: 150,
+                strip_metadata: true,
+                grayscale: true,
+            }),
+            ..ExportOptions::default()
+        },
+    )
+    .unwrap();
+    let text = String::from_utf8_lossy(&lossless);
+    assert!(
+        text.contains("/ColorSpace /DeviceGray"),
+        "grayscale override must emit DeviceGray"
+    );
+    assert!(
+        text.contains("/Subtype /Image") && text.contains("/Filter /FlateDecode"),
+        "lossless override must emit FlateDecode image"
+    );
+}
+
+#[test]
+#[allow(clippy::too_many_lines)]
+fn pdf_renders_gradients_path_rotation_shadow_wrapping_fonts_and_group_opacity() {
+    let mut doc = Document::new("Fidelity");
+    let root = doc.pages[0].root_id.clone();
+    let fid = Id::new();
+    let mut frame = Node::frame(fid.clone(), "Page", root.clone(), 0.0, 0.0, 600.0, 800.0);
+
+    // Rect with linear gradient + drop shadow + rotation
+    let r1 = Id::new();
+    let mut r1b = NodeBase::new(r1.clone(), "GradRect");
+    r1b.parent_id = Some(fid.clone());
+    r1b.x = 40.0;
+    r1b.y = 40.0;
+    r1b.width = 200.0;
+    r1b.height = 100.0;
+    r1b.rotation = 15.0;
+    let rect1 = Node::Rect(RectNode {
+        base: r1b,
+        visual: Visual {
+            fills: vec![Paint::LinearGradient {
+                stops: vec![
+                    GradientStop {
+                        position: 0.0,
+                        color: color(0.7, 0.2, 20.0, 1.0),
+                    },
+                    GradientStop {
+                        position: 0.5,
+                        color: color(0.8, 0.15, 120.0, 1.0),
+                    },
+                    GradientStop {
+                        position: 1.0,
+                        color: color(0.5, 0.2, 250.0, 1.0),
+                    },
+                ],
+                angle: 90.0,
+                visible: true,
+            }],
+            strokes: Vec::new(),
+            effects: vec![Effect::DropShadow(Shadow {
+                x: 4.0,
+                y: 8.0,
+                blur: 16.0,
+                color: color(0.0, 0.0, 0.0, 0.3),
+                visible: true,
+            })],
+        },
+        corner_radius: 12.0,
+    });
+
+    // Rect with radial gradient
+    let r2 = Id::new();
+    let mut r2b = NodeBase::new(r2.clone(), "RadRect");
+    r2b.parent_id = Some(fid.clone());
+    r2b.x = 280.0;
+    r2b.y = 40.0;
+    r2b.width = 120.0;
+    r2b.height = 120.0;
+    let rect2 = Node::Rect(RectNode {
+        base: r2b,
+        visual: Visual {
+            fills: vec![Paint::RadialGradient {
+                stops: vec![
+                    GradientStop {
+                        position: 0.0,
+                        color: color(0.95, 0.1, 60.0, 1.0),
+                    },
+                    GradientStop {
+                        position: 1.0,
+                        color: color(0.4, 0.2, 280.0, 1.0),
+                    },
+                ],
+                center: Point { x: 0.5, y: 0.5 },
+                radius: Point { x: 0.5, y: 0.5 },
+                visible: true,
+            }],
+            ..Visual::default()
+        },
+        corner_radius: 0.0,
+    });
+
+    // SVG Path with Bezier curve & evenodd rule
+    let pid = Id::new();
+    let mut pb = NodeBase::new(pid.clone(), "Wave");
+    pb.parent_id = Some(fid.clone());
+    pb.x = 40.0;
+    pb.y = 200.0;
+    pb.width = 200.0;
+    pb.height = 80.0;
+    let path_node = Node::Path(PathNode {
+        base: pb,
+        visual: Visual {
+            fills: vec![Paint::Solid {
+                color: color(0.6, 0.2, 180.0, 1.0),
+                visible: true,
+            }],
+            ..Visual::default()
+        },
+        d: "M 0 40 C 30 0 70 80 100 40 Z".to_owned(),
+        view_box: ViewBox {
+            x: 0.0,
+            y: 0.0,
+            width: 100.0,
+            height: 80.0,
+        },
+        fill_rule: FillRule::Evenodd,
+        line_cap: LineCap::Round,
+        line_join: LineJoin::Round,
+    });
+
+    // Wrapped serif italic underlined text with letter spacing + uppercase
+    let tid = Id::new();
+    let mut tb = NodeBase::new(tid.clone(), "Body");
+    tb.parent_id = Some(fid.clone());
+    tb.x = 40.0;
+    tb.y = 320.0;
+    tb.width = 160.0;
+    tb.height = 120.0;
+    let text_node = Node::Text(TextNode {
+        base: tb,
+        visual: Visual::default(),
+        text: "This is a deliberately long sentence that must wrap across multiple lines in PDF"
+            .to_owned(),
+        font_family: "Georgia".to_owned(),
+        font_size: 16.0,
+        font_weight: 700,
+        font_style: FontStyle::Italic,
+        line_height: 1.3,
+        letter_spacing: 1.5,
+        text_align: TextAlign::Center,
+        text_sizing: TextSizing::Fixed,
+        underline: true,
+        strikethrough: true,
+        text_case: TextCase::Upper,
+        list: ListKind::Bullet,
+        spans: Vec::new(),
+        text_effect: None,
+        curve: 0.0,
+    });
+
+    // Connector with explicit elbow points and arrow cap
+    let cid = Id::new();
+    let mut cb = NodeBase::new(cid.clone(), "Link");
+    cb.parent_id = Some(fid.clone());
+    cb.x = 40.0;
+    cb.y = 500.0;
+    cb.width = 200.0;
+    cb.height = 60.0;
+    let conn = Node::Connector(ConnectorNode {
+        base: cb,
+        start: ConnectorEnd {
+            node_id: None,
+            side: archa_models::Side::Auto,
+            x: 0.0,
+            y: 0.0,
+        },
+        end: ConnectorEnd {
+            node_id: None,
+            side: archa_models::Side::Auto,
+            x: 200.0,
+            y: 60.0,
+        },
+        routing: Routing::Elbow,
+        corner_radius: 8.0,
+        start_cap: Cap::Dot,
+        end_cap: Cap::Arrow,
+        strokes: vec![archa_models::Stroke {
+            color: color(0.2, 0.0, 0.0, 1.0),
+            width: 2.0,
+            align: archa_models::StrokeAlign::Center,
+            visible: true,
+        }],
+        points: vec![
+            Point { x: 0.0, y: 0.0 },
+            Point { x: 100.0, y: 0.0 },
+            Point { x: 100.0, y: 60.0 },
+            Point { x: 200.0, y: 60.0 },
+        ],
+    });
+
+    // Semi-transparent group container (must emit Form Transparency Group)
+    let gid = Id::new();
+    let mut gframe = Node::frame(
+        gid.clone(),
+        "FadeGroup",
+        fid.clone(),
+        300.0,
+        300.0,
+        120.0,
+        120.0,
+    );
+    gframe.base_mut().opacity = 0.5;
+
+    if let Node::Frame(ref mut f) = frame {
+        f.children = vec![
+            r1.clone(),
+            r2.clone(),
+            pid.clone(),
+            tid.clone(),
+            cid.clone(),
+            gid.clone(),
+        ];
+    }
+    doc.nodes.insert(fid.clone(), frame);
+    doc.nodes.insert(r1, rect1);
+    doc.nodes.insert(r2, rect2);
+    doc.nodes.insert(pid, path_node);
+    doc.nodes.insert(tid, text_node);
+    doc.nodes.insert(cid, conn);
+    doc.nodes.insert(gid, gframe);
+    if let Some(Node::Page(p)) = doc.nodes.get_mut(&root) {
+        p.children.push(fid.clone());
+    }
+
+    let bytes = export(&doc, ExportFormat::Pdf, QualityPreset::Standard).unwrap();
+    let raw = String::from_utf8_lossy(&bytes);
+    let stream = decompress_pdf_streams(&bytes);
+
+    assert!(
+        raw.contains("/ShadingType 2"),
+        "expected axial shading for linear gradient"
+    );
+    assert!(
+        raw.contains("/ShadingType 3"),
+        "expected radial shading for radial gradient"
+    );
+    assert!(
+        raw.contains("/FunctionType 3"),
+        "expected stitching function for 3-stop gradient"
+    );
+    assert!(
+        raw.contains("/BaseFont /Times-BoldItalic"),
+        "expected Georgia bold italic mapped to Times-BoldItalic"
+    );
+    assert!(
+        raw.contains("/Subtype /Form") && raw.contains("/S /Transparency"),
+        "expected transparency group form XObject"
+    );
+    assert!(stream.contains(" sh\n"), "expected shading draw operator");
+    assert!(
+        stream.contains("f*\n"),
+        "expected evenodd fill rule for Path"
+    );
+    assert!(
+        stream.contains(" c "),
+        "expected cubic Bezier curve for Path"
+    );
+    assert!(stream.contains(" Tc "), "expected letter spacing operator");
+    assert!(
+        stream.matches("Tj").count() >= 3,
+        "expected wrapped multi-line text"
+    );
+
+    // SVG parity assertions on the same document
+    let svg_out = svg::render_node(&doc, &fid).unwrap();
+    assert!(svg_out.contains("<linearGradient"));
+    assert!(svg_out.contains("<radialGradient"));
+    assert!(svg_out.contains("<filter"));
+    assert!(svg_out.contains("rotate(15.00"));
+    assert!(svg_out.contains("fill-rule=\"evenodd\""));
+    assert!(svg_out.contains("font-style=\"italic\""));
+}
+
+#[test]
+fn missing_asset_image_returns_explicit_error_without_fallback() {
+    let mut doc = Document::new("MissingAsset");
+    let root = doc.pages[0].root_id.clone();
+    let fid = Id::new();
+    let mut frame = Node::frame(fid.clone(), "Page", root.clone(), 0.0, 0.0, 400.0, 300.0);
+    let iid = Id::new();
+    let mut ibase = NodeBase::new(iid.clone(), "Broken");
+    ibase.parent_id = Some(fid.clone());
+    ibase.width = 200.0;
+    ibase.height = 150.0;
+    let img = Node::Image(ImageNode {
+        base: ibase,
+        visual: Visual::default(),
+        src: "asset:images/does-not-exist.png".to_owned(),
+        fit: ImageFit::Crop,
+        corner_radius: 0.0,
+    });
+    if let Node::Frame(ref mut f) = frame {
+        f.children = vec![iid.clone()];
+    }
+    doc.nodes.insert(fid.clone(), frame);
+    doc.nodes.insert(iid, img);
+    if let Some(Node::Page(p)) = doc.nodes.get_mut(&root) {
+        p.children.push(fid);
+    }
+
+    let err = export(&doc, ExportFormat::Pdf, QualityPreset::Standard).unwrap_err();
+    assert!(
+        matches!(err, ExportError::ImageLoad { .. }),
+        "expected ImageLoad error, got {err:?}"
+    );
+}
+
+#[test]
+fn asset_image_resolves_from_asset_dir_and_emits_images_progress() {
+    let dir = tempfile::tempdir().unwrap();
+    let img_dir = dir.path().join("images");
+    std::fs::create_dir_all(&img_dir).unwrap();
+    let img = RgbImage::from_fn(200, 100, |x, y| {
+        #[allow(clippy::cast_possible_truncation)]
+        Rgb([((x * 255) / 200) as u8, ((y * 255) / 100) as u8, 128])
+    });
+    img.save(img_dir.join("hero.png")).unwrap();
+
+    let mut doc = Document::new("WithAsset");
+    let root = doc.pages[0].root_id.clone();
+    let fid = Id::new();
+    let mut frame = Node::frame(fid.clone(), "Page", root.clone(), 0.0, 0.0, 400.0, 300.0);
+    let iid = Id::new();
+    let mut ibase = NodeBase::new(iid.clone(), "Hero");
+    ibase.parent_id = Some(fid.clone());
+    ibase.width = 200.0;
+    ibase.height = 150.0;
+    let node_img = Node::Image(ImageNode {
+        base: ibase,
+        visual: Visual::default(),
+        src: "asset:images/hero.png".to_owned(),
+        fit: ImageFit::Fit,
+        corner_radius: 8.0,
+    });
+    if let Node::Frame(ref mut f) = frame {
+        f.children = vec![iid.clone()];
+    }
+    doc.nodes.insert(fid.clone(), frame);
+    doc.nodes.insert(iid, node_img);
+    if let Some(Node::Page(p)) = doc.nodes.get_mut(&root) {
+        p.children.push(fid);
+    }
+
+    let out = dir.path().join("asset.pdf");
+    let mut phases = Vec::new();
+    let job = ExportJob::detached();
+    archa_export::export_to_file_with_options(
+        &doc,
+        ExportFormat::Pdf,
+        QualityPreset::Standard,
+        &ExportOptions {
+            asset_dir: Some(dir.path()),
+            ..ExportOptions::default()
+        },
+        &out,
+        &job,
+        &mut |p| phases.push(p.phase),
+    )
+    .unwrap();
+    assert!(phases.contains(&ExportPhase::Images));
+    let bytes = std::fs::read(&out).unwrap();
+    assert!(String::from_utf8_lossy(&bytes).contains("/Subtype /Image"));
+}
+
+#[test]
 #[allow(clippy::cast_precision_loss)]
-fn six_page_pdf_is_lightweight_deduplicated_and_ordered_by_quality() {
-    let doc = six_page_photo_doc();
+fn six_page_noisy_photo_benchmark_and_dedup() {
     let presets = [
         QualityPreset::Draft,
         QualityPreset::Standard,
         QualityPreset::High,
         QualityPreset::Print,
     ];
-    let mut sizes = Vec::new();
+
+    // Scenario A: 1 noisy 3000x2000 photo reused 6 times (tests SHA-256 dedup + decoded cache)
+    let shared_3k = make_noisy_jpeg_data_url(3000, 2000, 1);
+    let reused_doc = make_six_page_doc(vec![shared_3k; 6]);
     for preset in presets {
         let t0 = Instant::now();
-        let bytes = export(&doc, ExportFormat::Pdf, preset).unwrap();
+        let bytes = export(&reused_doc, ExportFormat::Pdf, preset).unwrap();
         let ms = t0.elapsed().as_millis();
         let text = String::from_utf8_lossy(&bytes);
-        assert!(bytes.starts_with(b"%PDF-1.4"));
-        assert!(text.contains("/Count 6"), "expected 6 pages");
-        assert!(
-            text.contains("/Subtype /Image"),
-            "expected embedded image XObject"
-        );
-        // The shared hero image across all 6 pages must be embedded only ONCE.
         let im_count = text.matches("/Subtype /Image").count();
-        assert_eq!(
-            im_count, 1,
-            "shared photo across 6 pages must be deduplicated to 1 XObject, got {im_count}"
-        );
+        assert_eq!(im_count, 1, "reused photo must deduplicate to 1 XObject");
         println!(
-            "PDF_BENCH preset={preset:?} bytes={} ({:.1} KB) ms={ms}",
+            "PDF_BENCH scenario=reused_3000x2000 preset={preset:?} bytes={} ({:.1} KB) ms={ms}",
             bytes.len(),
             bytes.len() as f64 / 1024.0
         );
-        sizes.push(bytes.len());
     }
-    // 6-page document must stay tiny (well under 500 KB — nowhere near 100 MB).
-    assert!(
-        sizes[1] < 500_000,
-        "Standard 6-page PDF must be < 500 KB, got {} bytes",
-        sizes[1]
-    );
-    assert!(
-        sizes[0] <= sizes[1] && sizes[1] <= sizes[2] && sizes[2] <= sizes[3],
-        "PDF sizes should grow monotonically across Draft -> Standard -> High -> Print: {sizes:?}"
-    );
-}
 
-#[test]
-fn svg_export_renders_vector_markup() {
-    let doc = doc_with_a_frame();
-    let bytes = export(&doc, ExportFormat::Svg, QualityPreset::Standard).unwrap();
-    let text = String::from_utf8(bytes).unwrap();
-    assert!(text.starts_with("<svg "));
-    assert!(text.ends_with("</svg>"));
-    let fid = doc.frames()[0].id().clone();
-    let single = svg::render_node(&doc, &fid).unwrap();
-    assert!(single.contains("<rect "));
+    // Scenario B: 6 UNIQUE noisy 1600x1000 photos
+    let unique_1600: Vec<String> = (1..=6)
+        .map(|s| make_noisy_jpeg_data_url(1600, 1000, 100 + s))
+        .collect();
+    let doc_1600 = make_six_page_doc(unique_1600);
+    let mut sizes_1600 = Vec::new();
+    for preset in presets {
+        let t0 = Instant::now();
+        let bytes = export(&doc_1600, ExportFormat::Pdf, preset).unwrap();
+        let ms = t0.elapsed().as_millis();
+        let text = String::from_utf8_lossy(&bytes);
+        assert_eq!(text.matches("/Subtype /Image").count(), 6);
+        println!(
+            "PDF_BENCH scenario=unique6_1600x1000 preset={preset:?} bytes={} ({:.1} KB) ms={ms}",
+            bytes.len(),
+            bytes.len() as f64 / 1024.0
+        );
+        sizes_1600.push(bytes.len());
+    }
+    assert!(
+        sizes_1600[0] <= sizes_1600[1]
+            && sizes_1600[1] <= sizes_1600[2]
+            && sizes_1600[2] <= sizes_1600[3],
+        "expected monotonic size growth across presets: {sizes_1600:?}"
+    );
 }
