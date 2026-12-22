@@ -285,11 +285,36 @@ export function firstFillHex(node: SlideNode, fallback = '#ffffff'): string {
   return fill.color ?? fallback;
 }
 
+const BLOCKED_EMBED_HOSTS = new Set(['tauri.localhost']);
+
+/** Returns true only for http(s) URLs whose host is not the Tauri app origin. */
+export function isSafeEmbedUrl(raw: string | undefined | null): boolean {
+  if (!raw) return false;
+  try {
+    const parsed = new URL(raw.trim());
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return false;
+    return !BLOCKED_EMBED_HOSTS.has(parsed.hostname.toLowerCase());
+  } catch {
+    return false;
+  }
+}
+
+/** Normalizes user-entered embed URLs; returns '' for any non-http(s) scheme or Tauri origin. */
 export function normalizeEmbedUrl(raw: string): string {
   const v = raw.trim();
   if (!v) return '';
-  if (/^(localhost|127(\.\d+){3}|0\.0\.0\.0|\[::1\])(:\d+)?([/?#]|$)/i.test(v)) return `http://${v}`;
+  // Reject raw Windows/UNC/POSIX paths immediately.
+  if (/^[a-zA-Z]:[\\/]/.test(v) || v.startsWith('\\\\') || /^\/(?!\/)/.test(v)) return '';
+  if (/^(localhost|127(\.\d+){3}|0\.0\.0\.0|\[::1\])(:\d+)?([/?#]|$)/i.test(v)) {
+    const candidate = `http://${v}`;
+    return isSafeEmbedUrl(candidate) ? candidate : '';
+  }
   const m = /^([a-z][a-z0-9+.-]*):(.*)$/i.exec(v);
-  if (m && !/^\d+([/?#]|$)/.test(m[2] ?? '')) return v;
-  return `https://${v}`;
+  if (m && !/^\d+([/?#]|$)/.test(m[2] ?? '')) {
+    const scheme = (m[1] ?? '').toLowerCase();
+    if (scheme !== 'http' && scheme !== 'https') return '';
+    return isSafeEmbedUrl(v) ? v : '';
+  }
+  const candidate = `https://${v}`;
+  return isSafeEmbedUrl(candidate) ? candidate : '';
 }

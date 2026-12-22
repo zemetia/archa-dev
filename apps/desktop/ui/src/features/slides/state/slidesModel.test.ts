@@ -4,6 +4,7 @@ import {
   DEFAULT_SLIDE_SIZE,
   duplicateSlideOps,
   firstFillHex,
+  isSafeEmbedUrl,
   moveSlideOps,
   newSlideOps,
   normalizeEmbedUrl,
@@ -154,11 +155,29 @@ describe('slidesModel', () => {
     expect(resizeSlideOps(s1, { width: 1080, height: 1080 })).toHaveLength(1);
   });
 
-  it('normalizes embed URLs and resolves fills', () => {
+  it('normalizes embed URLs, blocks unsafe schemes/tauri origin, and resolves fills', () => {
     expect(normalizeEmbedUrl('localhost:3000')).toBe('http://localhost:3000');
     expect(normalizeEmbedUrl('example.com')).toBe('https://example.com');
     expect(normalizeEmbedUrl('https://archa.dev')).toBe('https://archa.dev');
     expect(normalizeEmbedUrl('   ')).toBe('');
+    for (const bad of [
+      'javascript:alert(1)',
+      'JaVaScRiPt:alert(1)',
+      'tauri://localhost',
+      'http://tauri.localhost/index.html',
+      'https://tauri.localhost/',
+      'file:///C:/Windows/System32',
+      'C:\\Windows\\System32',
+      'data:text/html,<script>alert(1)</script>',
+      'chrome://settings',
+      'edge://settings',
+      'about:blank',
+    ]) {
+      expect(normalizeEmbedUrl(bad)).toBe('');
+      expect(isSafeEmbedUrl(bad)).toBe(false);
+    }
+    expect(isSafeEmbedUrl('https://example.com')).toBe(true);
+    expect(isSafeEmbedUrl('http://localhost:3000')).toBe(true);
     const [, s2] = slideFrames(makeDoc(), 'root');
     expect(s2).toBeDefined();
     if (!s2) return;

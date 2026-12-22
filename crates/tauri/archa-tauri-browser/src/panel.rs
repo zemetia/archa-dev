@@ -4,7 +4,7 @@ use serde::{Deserialize, Serialize};
 use tauri::webview::WebviewBuilder;
 use tauri::{AppHandle, LogicalPosition, LogicalSize, Manager, Runtime, Webview, WebviewUrl};
 
-use crate::url::{address_to_url, normalize_url};
+use crate::url::{address_to_url, normalize_navigation_url};
 use crate::{BrowserError, BrowserProfile, Result, TauriBrowser};
 
 /// Where the browser sits inside the main window, in logical (CSS) pixels measured from the window's client area,
@@ -60,6 +60,44 @@ struct TabRecord {
     label: String,
     url: String,
     title: String,
+    loading: bool,
+    can_go_back: bool,
+    can_go_forward: bool,
+}
+
+impl TabRecord {
+    fn new(id: String, label: String, url: String) -> Self {
+        Self {
+            id,
+            label,
+            url,
+            title: String::new(),
+            loading: false,
+            can_go_back: false,
+            can_go_forward: false,
+        }
+    }
+
+    fn to_state(&self, live_url: Option<String>) -> BrowserTabState {
+        let url = live_url.unwrap_or_else(|| self.url.clone());
+        let title = if self.title.is_empty() {
+            if url == "about:blank" || url.is_empty() {
+                "New tab".to_owned()
+            } else {
+                url.clone()
+            }
+        } else {
+            self.title.clone()
+        };
+        BrowserTabState {
+            id: self.id.clone(),
+            title,
+            url,
+            loading: self.loading,
+            can_go_back: self.can_go_back,
+            can_go_forward: self.can_go_forward,
+        }
+    }
 }
 
 #[derive(Default)]
@@ -68,6 +106,33 @@ struct PanelInner {
     active_id: Option<String>,
     bounds: Option<PanelBounds>,
     seq: u64,
+}
+
+impl PanelInner {
+    /// Allocates a monotonically unique tab id and webview label so closing tab 1 never collides with a later tab.
+    fn next_tab_identity(&mut self) -> (String, String) {
+        self.seq += 1;
+        let id = format!("t{}", self.seq);
+        let label = format!("browser-{id}");
+        (id, label)
+    }
+
+    fn active_label(&self) -> Option<&str> {
+        let active = self.active_id.as_deref()?;
+        self.tabs
+            .iter()
+            .find(|t| t.id == active)
+            .map(|t| t.label.as_str())
+    }
+
+    fn state_snapshot(&self) -> BrowserPanelState {
+        BrowserPanelState {
+            tabs: self.tabs.iter().map(|t| t.to_state(None)).collect(),
+            active_id: self.active_id.clone(),
+            agent: None,
+            emulated: None,
+        }
+    }
 }
 
 /// The in-app browser as one or more child webviews inside the main window, all sharing the same persistent
@@ -106,14 +171,10 @@ impl<R: Runtime> BrowserPanel<R> {
     #[must_use]
     pub fn active_label(&self) -> String {
         let guard = self.inner.lock().unwrap_or_else(PoisonError::into_inner);
-        guard
-            .active_id
-            .as_deref()
-            .and_then(|id| guard.tabs.iter().find(|t| t.id == id))
-            .map_or_else(
-                || TauriBrowser::<R>::WEBVIEW_LABEL.to_owned(),
-                |t| t.label.clone(),
-            )
+        guard.active_label().map_or_else(
+            || TauriBrowser::<R>::WEBVIEW_LABEL.to_owned(),
+            ToOwned::to_owned,
+        )
     }
 
     /// The active browser webview if it was created already.
@@ -133,28 +194,12 @@ impl<R: Runtime> BrowserPanel<R> {
             .tabs
             .iter()
             .map(|t| {
-                let url = self
+                let live_url = self
                     .app
                     .get_webview(&t.label)
                     .and_then(|w| w.url().ok())
-                    .map_or_else(|| t.url.clone(), |u| u.to_string());
-                let title = if t.title.is_empty() {
-                    if url == "about:blank" || url.is_empty() {
-                        "New tab".to_owned()
-                    } else {
-                        url.clone()
-                    }
-                } else {
-                    t.title.clone()
-                };
-                BrowserTabState {
-                    id: t.id.clone(),
-                    title,
-                    url,
-                    loading: false,
-                    can_go_back: true,
-                    can_go_forward: true,
-                }
+                    .map(|u| u.to_string());
+                t.to_state(live_url)
             })
             .collect();
         BrowserPanelState {
@@ -176,26 +221,20 @@ impl<R: Runtime> BrowserPanel<R> {
             .get_window(Self::HOST_WINDOW)
             .ok_or_else(|| panel_error("main window not found"))?;
         std::fs::create_dir_all(&self.profile.data_dir).map_err(panel_error)?;
-        let normalized = if url.trim().is_empty() {
+        let trimmed = url.trim();
+        let normalized = if trimmed.is_empty() || trimmed.eq_ignore_ascii_case("about:blank") {
             "about:blank".to_owned()
         } else {
-            normalize_url(url).map_err(panel_error)?
+            normalize_navigation_url(trimmed).map_err(panel_error)?
         };
         let parsed = normalized.parse().map_err(panel_error)?;
-        inner.seq += 1;
-        let id = format!("t{}", inner.seq);
-        let label = if inner.seq == 1
-            && self
-                .app
-                .get_webview(TauriBrowser::<R>::WEBVIEW_LABEL)
-                .is_none()
-        {
-            TauriBrowser::<R>::WEBVIEW_LABEL.to_owned()
-        } else {
-            format!("{}-{id}", TauriBrowser::<R>::WEBVIEW_LABEL)
-        };
+        let (id, label) = inner.next_tab_identity();
         let builder = WebviewBuilder::new(label.clone(), WebviewUrl::External(parsed))
-            .data_directory(self.profile.data_dir.clone());
+            .data_directory(self.profile.data_dir.clone())
+            .on_navigation(|target| {
+                let s = target.as_str();
+                s == "about:blank" || normalize_navigation_url(s).is_ok()
+            });
         let webview = window
             .add_child(
                 builder,
@@ -203,12 +242,9 @@ impl<R: Runtime> BrowserPanel<R> {
                 LogicalSize::new(bounds.width, bounds.height),
             )
             .map_err(panel_error)?;
-        inner.tabs.push(TabRecord {
-            id: id.clone(),
-            label,
-            url: normalized,
-            title: String::new(),
-        });
+        inner
+            .tabs
+            .push(TabRecord::new(id.clone(), label, normalized));
         inner.active_id = Some(id);
         Ok(webview)
     }
@@ -233,10 +269,12 @@ impl<R: Runtime> BrowserPanel<R> {
         Ok(())
     }
 
-    /// Creates the first webview at `bounds` showing `url` (or returns the active one).
-    /// Its data directory is the profile's, so cookies and logins live apart from the UI webview and survive restarts.
-    pub fn ensure(&self, bounds: &PanelBounds, url: &str) -> Result<Webview<R>> {
-        let mut inner = self.inner.lock().unwrap_or_else(PoisonError::into_inner);
+    fn ensure_locked(
+        &self,
+        inner: &mut PanelInner,
+        bounds: &PanelBounds,
+        url: &str,
+    ) -> Result<Webview<R>> {
         inner.bounds = Some(*bounds);
         if let Some(active_id) = inner.active_id.clone()
             && let Some(tab) = inner.tabs.iter().find(|t| t.id == active_id)
@@ -247,25 +285,31 @@ impl<R: Runtime> BrowserPanel<R> {
         if let Some(existing) = self.app.get_webview(TauriBrowser::<R>::WEBVIEW_LABEL) {
             if inner.tabs.is_empty() {
                 inner.seq = inner.seq.max(1);
-                inner.tabs.push(TabRecord {
-                    id: "t1".to_owned(),
-                    label: TauriBrowser::<R>::WEBVIEW_LABEL.to_owned(),
-                    url: existing
+                inner.tabs.push(TabRecord::new(
+                    "t1".to_owned(),
+                    TauriBrowser::<R>::WEBVIEW_LABEL.to_owned(),
+                    existing
                         .url()
                         .map_or_else(|_| url.to_owned(), |u| u.to_string()),
-                    title: String::new(),
-                });
+                ));
                 inner.active_id = Some("t1".to_owned());
             }
             return Ok(existing);
         }
-        self.create_tab_inner(&mut inner, bounds, url)
+        self.create_tab_inner(inner, bounds, url)
     }
 
-    /// Moves and resizes the active webview (creating it on first use) and shows it.
-    pub fn set_bounds(&self, bounds: &PanelBounds, url: &str) -> Result<()> {
-        let _ = self.ensure(bounds, url)?;
+    /// Creates the first webview at `bounds` showing `url` (or returns the active one).
+    /// Its data directory is the profile's, so cookies and logins live apart from the UI webview and survive restarts.
+    pub fn ensure(&self, bounds: &PanelBounds, url: &str) -> Result<Webview<R>> {
         let mut inner = self.inner.lock().unwrap_or_else(PoisonError::into_inner);
+        self.ensure_locked(&mut inner, bounds, url)
+    }
+
+    /// Moves and resizes the active webview (creating it on first use) and shows it atomically under one lock.
+    pub fn set_bounds(&self, bounds: &PanelBounds, url: &str) -> Result<()> {
+        let mut inner = self.inner.lock().unwrap_or_else(PoisonError::into_inner);
+        let _ = self.ensure_locked(&mut inner, bounds, url)?;
         inner.bounds = Some(*bounds);
         self.apply_layout(&inner)
     }
@@ -301,7 +345,7 @@ impl<R: Runtime> BrowserPanel<R> {
     pub fn close_tab(&self, id: &str) -> Result<BrowserPanelState> {
         let mut inner = self.inner.lock().unwrap_or_else(PoisonError::into_inner);
         let Some(pos) = inner.tabs.iter().position(|t| t.id == id) else {
-            return Ok(Self::state_from(&inner));
+            return Ok(inner.state_snapshot());
         };
         let removed = inner.tabs.remove(pos);
         if let Some(wv) = self.app.get_webview(&removed.label) {
@@ -315,35 +359,6 @@ impl<R: Runtime> BrowserPanel<R> {
         Ok(self.state())
     }
 
-    fn state_from(inner: &PanelInner) -> BrowserPanelState {
-        let tabs = inner
-            .tabs
-            .iter()
-            .map(|t| BrowserTabState {
-                id: t.id.clone(),
-                title: if t.title.is_empty() {
-                    if t.url == "about:blank" || t.url.is_empty() {
-                        "New tab".to_owned()
-                    } else {
-                        t.url.clone()
-                    }
-                } else {
-                    t.title.clone()
-                },
-                url: t.url.clone(),
-                loading: false,
-                can_go_back: true,
-                can_go_forward: true,
-            })
-            .collect();
-        BrowserPanelState {
-            tabs,
-            active_id: inner.active_id.clone(),
-            agent: None,
-            emulated: None,
-        }
-    }
-
     /// Updates the stored URL for the active tab (after navigation).
     pub fn record_active_url(&self, url: &str) {
         let mut inner = self.inner.lock().unwrap_or_else(PoisonError::into_inner);
@@ -351,6 +366,33 @@ impl<R: Runtime> BrowserPanel<R> {
             && let Some(tab) = inner.tabs.iter_mut().find(|t| t.id == active_id)
         {
             url.clone_into(&mut tab.url);
+        }
+    }
+
+    /// Updates tab navigation metadata (called from navigation/title/history hooks or tests).
+    pub fn update_active_meta(
+        &self,
+        title: Option<&str>,
+        loading: Option<bool>,
+        can_go_back: Option<bool>,
+        can_go_forward: Option<bool>,
+    ) {
+        let mut inner = self.inner.lock().unwrap_or_else(PoisonError::into_inner);
+        if let Some(active_id) = inner.active_id.clone()
+            && let Some(tab) = inner.tabs.iter_mut().find(|t| t.id == active_id)
+        {
+            if let Some(t) = title {
+                t.clone_into(&mut tab.title);
+            }
+            if let Some(l) = loading {
+                tab.loading = l;
+            }
+            if let Some(b) = can_go_back {
+                tab.can_go_back = b;
+            }
+            if let Some(f) = can_go_forward {
+                tab.can_go_forward = f;
+            }
         }
     }
 
@@ -387,7 +429,7 @@ impl<R: Runtime> BrowserPanel<R> {
                 if raw.is_empty() {
                     return Ok(self.state());
                 }
-                let url = address_to_url(raw);
+                let url = address_to_url(raw).map_err(panel_error)?;
                 if self.webview().is_none() {
                     self.new_tab(&url)?;
                 } else {
@@ -432,5 +474,43 @@ impl<R: Runtime> BrowserPanel<R> {
                 .map_err(panel_error)?;
         }
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn multi_tab_identities_never_collide_after_close_and_defaults_are_honest() {
+        let mut inner = PanelInner::default();
+        let (id1, lbl1) = inner.next_tab_identity();
+        let (id2, lbl2) = inner.next_tab_identity();
+        inner.tabs.push(TabRecord::new(
+            id1.clone(),
+            lbl1.clone(),
+            "about:blank".into(),
+        ));
+        inner.tabs.push(TabRecord::new(
+            id2.clone(),
+            lbl2.clone(),
+            "https://example.com".into(),
+        ));
+        inner.active_id = Some(id2);
+
+        // Close first tab, open third tab -> label must NEVER collide with lbl1 or lbl2.
+        inner.tabs.retain(|t| t.id != id1);
+        let (id3, lbl3) = inner.next_tab_identity();
+        assert_ne!(lbl3, lbl1);
+        assert_ne!(lbl3, lbl2);
+        inner
+            .tabs
+            .push(TabRecord::new(id3, lbl3, "https://archa.dev".into()));
+
+        let snap = inner.state_snapshot();
+        assert_eq!(snap.tabs.len(), 2);
+        assert!(!snap.tabs[0].loading);
+        assert!(!snap.tabs[0].can_go_back);
+        assert!(!snap.tabs[0].can_go_forward);
     }
 }

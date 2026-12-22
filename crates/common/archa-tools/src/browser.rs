@@ -32,6 +32,12 @@ pub trait BrowserControl: Send + Sync {
     fn reload(&self) -> Result<()> {
         Err(ToolError::BrowserUnavailable)
     }
+    /// Runs any Electron-compatible `browser` action (`open`, `search`, `back`, `forward`, `reload`,
+    /// `snapshot`, `screenshot`, `images`, `element`, `console`, `download`, `click`, `hover`, `type`,
+    /// `press`, `scroll`, `select`, `drag`, `upload`, `wait`, `evaluate`, `resize`, `tabs`, `cdp`, `source`).
+    fn run_action(&self, _action: &str, _input: &serde_json::Value) -> Result<serde_json::Value> {
+        Err(ToolError::BrowserUnavailable)
+    }
 }
 
 /// The "not available" implementation used by the CLI and the MCP server (a headless one may come later).

@@ -154,8 +154,9 @@ impl<T: CdpTransport> BrowserControl for CdpBrowser<T> {
     fn back(&self) -> ToolResult<()> {
         let history = self.transport.send(&page::get_navigation_history())?;
         let idx = history["currentIndex"].as_i64().unwrap_or(0);
+        // At history boundary (index 0): no-op, not an error.
         if idx <= 0 {
-            return Err(ToolError::Browser("no previous page in history".to_owned()));
+            return Ok(());
         }
         let target = history["entries"]
             .as_array()
@@ -171,11 +172,14 @@ impl<T: CdpTransport> BrowserControl for CdpBrowser<T> {
         let history = self.transport.send(&page::get_navigation_history())?;
         let idx = history["currentIndex"].as_i64().unwrap_or(0);
         let next_idx = usize::try_from(idx + 1).unwrap_or(usize::MAX);
-        let target = history["entries"]
+        // At history end: no-op, not an error.
+        let Some(target) = history["entries"]
             .as_array()
             .and_then(|arr| arr.get(next_idx))
             .and_then(|e| e["id"].as_i64())
-            .ok_or_else(|| ToolError::Browser("no next page in history".to_owned()))?;
+        else {
+            return Ok(());
+        };
         self.transport
             .send(&page::navigate_to_history_entry(target))?;
         Ok(())
@@ -184,5 +188,214 @@ impl<T: CdpTransport> BrowserControl for CdpBrowser<T> {
     fn reload(&self) -> ToolResult<()> {
         self.transport.send(&page::reload())?;
         Ok(())
+    }
+
+    #[allow(clippy::too_many_lines)]
+    fn run_action(&self, action: &str, input: &Value) -> ToolResult<Value> {
+        match action {
+            "hover" => {
+                let (x, y) = if let Some(sel) = input.get("selector").and_then(Value::as_str) {
+                    self.center_of(sel)?
+                } else if let (Some(x), Some(y)) = (
+                    input.get("x").and_then(Value::as_f64),
+                    input.get("y").and_then(Value::as_f64),
+                ) {
+                    (x, y)
+                } else {
+                    return Err(ToolError::Browser(
+                        "hover requires selector or x/y".to_owned(),
+                    ));
+                };
+                self.transport.send(&crate::cdp::CdpCommand {
+                    method: "Input.dispatchMouseEvent",
+                    params: serde_json::json!({ "type": "mouseMoved", "x": x, "y": y }),
+                })?;
+                Ok(serde_json::json!({ "ok": true, "x": x, "y": y }))
+            }
+            "scroll" => {
+                let dx = input.get("dx").and_then(Value::as_f64).unwrap_or(0.0);
+                let dy = input.get("dy").and_then(Value::as_f64).unwrap_or(0.0);
+                if let Some(edge) = input.get("edge").and_then(Value::as_str) {
+                    let expr = match edge {
+                        "top" => "window.scrollTo(0, 0)",
+                        "bottom" => "window.scrollTo(0, document.documentElement.scrollHeight)",
+                        "left" => "window.scrollTo(0, window.scrollY)",
+                        "right" => {
+                            "window.scrollTo(document.documentElement.scrollWidth, window.scrollY)"
+                        }
+                        _ => {
+                            return Err(ToolError::Browser(format!("unknown scroll edge: {edge}")));
+                        }
+                    };
+                    self.eval(expr)?;
+                } else {
+                    self.eval(&format!("window.scrollBy({dx}, {dy})"))?;
+                }
+                Ok(serde_json::json!({ "ok": true }))
+            }
+            "evaluate" => {
+                let expr = input
+                    .get("expression")
+                    .and_then(Value::as_str)
+                    .ok_or_else(|| ToolError::Browser("evaluate requires expression".to_owned()))?;
+                let value = self.eval(expr)?;
+                Ok(serde_json::json!({ "value": value }))
+            }
+            "wait" => {
+                let ms = input.get("ms").and_then(Value::as_u64).unwrap_or(0);
+                if ms > 0 {
+                    std::thread::sleep(Duration::from_millis(ms.min(60_000)));
+                }
+                Ok(serde_json::json!({ "ok": true }))
+            }
+            "resize" => {
+                if input.get("reset").and_then(Value::as_bool) == Some(true) {
+                    self.transport.send(&crate::cdp::CdpCommand {
+                        method: "Emulation.clearDeviceMetricsOverride",
+                        params: serde_json::json!({}),
+                    })?;
+                    return Ok(serde_json::json!({ "ok": true, "reset": true }));
+                }
+                let w = input
+                    .get("width")
+                    .and_then(Value::as_u64)
+                    .ok_or_else(|| ToolError::Browser("resize requires width".to_owned()))?;
+                let h = input
+                    .get("height")
+                    .and_then(Value::as_u64)
+                    .ok_or_else(|| ToolError::Browser("resize requires height".to_owned()))?;
+                let mobile = input
+                    .get("mobile")
+                    .and_then(Value::as_bool)
+                    .unwrap_or(false);
+                self.transport.send(&crate::cdp::CdpCommand {
+                    method: "Emulation.setDeviceMetricsOverride",
+                    params: serde_json::json!({
+                        "width": w,
+                        "height": h,
+                        "deviceScaleFactor": 1,
+                        "mobile": mobile
+                    }),
+                })?;
+                Ok(serde_json::json!({ "ok": true, "width": w, "height": h, "mobile": mobile }))
+            }
+            "select" => {
+                let sel = input
+                    .get("selector")
+                    .and_then(Value::as_str)
+                    .ok_or_else(|| ToolError::Browser("select requires selector".to_owned()))?;
+                let val = input
+                    .get("value")
+                    .and_then(Value::as_str)
+                    .ok_or_else(|| ToolError::Browser("select requires value".to_owned()))?;
+                let ok = self.eval(&format!(
+                    "(() => {{ const e = document.querySelector({}); if (!e) return false; e.value = {}; e.dispatchEvent(new Event('change', {{ bubbles: true }})); return true; }})()",
+                    quoted(sel),
+                    quoted(val)
+                ))?;
+                if ok != Value::Bool(true) {
+                    return Err(ToolError::Browser(format!("no element matches {sel}")));
+                }
+                Ok(serde_json::json!({ "ok": true }))
+            }
+            "drag" => {
+                let (x1, y1) = if let Some(sel) = input.get("selector").and_then(Value::as_str) {
+                    self.center_of(sel)?
+                } else if let (Some(x), Some(y)) = (
+                    input.get("x").and_then(Value::as_f64),
+                    input.get("y").and_then(Value::as_f64),
+                ) {
+                    (x, y)
+                } else {
+                    return Err(ToolError::Browser(
+                        "drag requires source selector or x/y".to_owned(),
+                    ));
+                };
+                let (x2, y2) = if let Some(sel) = input.get("toSelector").and_then(Value::as_str) {
+                    self.center_of(sel)?
+                } else if let (Some(x), Some(y)) = (
+                    input.get("toX").and_then(Value::as_f64),
+                    input.get("toY").and_then(Value::as_f64),
+                ) {
+                    (x, y)
+                } else {
+                    return Err(ToolError::Browser(
+                        "drag requires toSelector or toX/toY".to_owned(),
+                    ));
+                };
+                for (kind, x, y, btn) in [
+                    ("mouseMoved", x1, y1, "none"),
+                    ("mousePressed", x1, y1, "left"),
+                    ("mouseMoved", x2, y2, "left"),
+                    ("mouseReleased", x2, y2, "left"),
+                ] {
+                    self.transport.send(&crate::cdp::CdpCommand {
+                        method: "Input.dispatchMouseEvent",
+                        params: serde_json::json!({ "type": kind, "x": x, "y": y, "button": btn, "clickCount": 1 }),
+                    })?;
+                }
+                Ok(serde_json::json!({ "ok": true }))
+            }
+            "snapshot" => {
+                let text =
+                    self.eval("document.body ? document.body.innerText.slice(0, 8000) : ''")?;
+                Ok(serde_json::json!({ "text": text }))
+            }
+            "element" => {
+                let sel = input
+                    .get("selector")
+                    .and_then(Value::as_str)
+                    .ok_or_else(|| ToolError::Browser("element requires selector".to_owned()))?;
+                let info = self.eval(&format!(
+                    "(() => {{ const e = document.querySelector({}); if (!e) return null; const r = e.getBoundingClientRect(); return {{ html: e.outerHTML.slice(0, 4000), x: r.x, y: r.y, width: r.width, height: r.height }}; }})()",
+                    quoted(sel)
+                ))?;
+                Ok(info)
+            }
+            "images" => {
+                let min_size = input.get("minSize").and_then(Value::as_u64).unwrap_or(48);
+                let imgs = self.eval(&format!(
+                    "[...document.querySelectorAll('img')].map(i => {{ const r = i.getBoundingClientRect(); return {{ src: i.currentSrc || i.src, alt: i.alt, w: Math.round(r.width), h: Math.round(r.height), nw: i.naturalWidth, nh: i.naturalHeight }}; }}).filter(i => Math.max(i.w, i.h) >= {min_size}).slice(0, 100)"
+                ))?;
+                Ok(serde_json::json!({ "images": imgs }))
+            }
+            "console" => {
+                let entries: Vec<Value> = self
+                    .transport
+                    .events()
+                    .map(|log| {
+                        log.since(0)
+                            .into_iter()
+                            .filter(|e| {
+                                e.method == "Runtime.consoleAPICalled"
+                                    || e.method == "Runtime.exceptionThrown"
+                            })
+                            .map(|e| serde_json::json!({ "method": e.method, "params": e.params }))
+                            .collect()
+                    })
+                    .unwrap_or_default();
+                Ok(serde_json::json!({ "entries": entries }))
+            }
+            "cdp" => {
+                let method = input
+                    .get("method")
+                    .and_then(Value::as_str)
+                    .ok_or_else(|| ToolError::Browser("cdp requires method".to_owned()))?;
+                let params = input
+                    .get("params")
+                    .cloned()
+                    .unwrap_or_else(|| serde_json::json!({}));
+                // Leak not allowed: cdp() takes &'static str on CdpCommand; forward via unsupported for arbitrary runtime names.
+                Err(ToolError::Browser(format!(
+                    "dynamic cdp method `{method}` ({params}) requires host dispatch"
+                )))
+            }
+            "upload" | "download" | "tabs" => Err(ToolError::Browser(format!(
+                "action `{action}` must be handled by the browser panel host"
+            ))),
+            other => Err(ToolError::Browser(format!(
+                "unsupported browser action `{other}`"
+            ))),
+        }
     }
 }

@@ -4,6 +4,7 @@ import { useSlides } from '../hooks/useSlides';
 import {
   defaultSizeAt,
   firstFillHex,
+  isSafeEmbedUrl,
   normalizeEmbedUrl,
   parseSize,
   SLIDE_PRESETS,
@@ -317,6 +318,9 @@ export function SlidesPanel() {
                   : 'border-line hover:border-ink-muted'
               } ${dragSlide?.id === sl.id ? 'opacity-40' : ''}`}
             >
+              {dragSlide && dragSlide.over === i && dragSlide.id !== sl.id && (
+                <div className="pointer-events-none absolute -left-2 inset-y-1 w-[3px] rounded-full bg-accent" />
+              )}
               <button
                 type="button"
                 onClick={() => {
@@ -462,19 +466,28 @@ function EditableElement({
   onCommit: (patch: Record<string, unknown>) => void;
 }) {
   const textRef = useRef<HTMLTextAreaElement>(null);
+  const dragCleanupRef = useRef<(() => void) | null>(null);
   useEffect(() => {
     if (editing) textRef.current?.focus();
   }, [editing]);
+  useEffect(() => () => dragCleanupRef.current?.(), []);
 
   const startDrag = (e: ReactPointerEvent, mode: 'move' | 'resize') => {
     e.stopPropagation();
     onSelect();
     if (editing) return;
+    dragCleanupRef.current?.();
     const startX = e.clientX;
     const startY = e.clientY;
     const orig = { x: node.x, y: node.y, width: node.width, height: node.height };
-    const up = (ev: PointerEvent) => {
+    const cleanup = () => {
       window.removeEventListener('pointerup', up);
+      window.removeEventListener('pointercancel', cancel);
+      dragCleanupRef.current = null;
+    };
+    const cancel = () => cleanup();
+    const up = (ev: PointerEvent) => {
+      cleanup();
       const dx = Math.round((ev.clientX - startX) / scale);
       const dy = Math.round((ev.clientY - startY) / scale);
       if (dx === 0 && dy === 0) return;
@@ -487,7 +500,9 @@ function EditableElement({
         });
       }
     };
+    dragCleanupRef.current = cleanup;
     window.addEventListener('pointerup', up);
+    window.addEventListener('pointercancel', cancel);
   };
 
   return (
@@ -550,14 +565,20 @@ function EditableElement({
           className="size-full object-cover"
         />
       )}
-      {node.type === 'embed' && node.url && (
-        <iframe
-          src={node.url}
-          title={node.name}
-          sandbox="allow-scripts allow-same-origin allow-forms"
-          className="pointer-events-none size-full border-0 bg-white"
-        />
-      )}
+      {node.type === 'embed' &&
+        (isSafeEmbedUrl(node.url) ? (
+          <iframe
+            src={node.url}
+            title={node.name}
+            sandbox="allow-scripts allow-forms"
+            referrerPolicy="no-referrer"
+            className="pointer-events-none size-full border-0 bg-white"
+          />
+        ) : (
+          <div className="flex size-full items-center justify-center bg-surface-muted p-2 text-center text-xs text-danger">
+            Blocked unsafe embed URL
+          </div>
+        ))}
       {selected && (
         <button
           type="button"
@@ -645,26 +666,44 @@ function Presenter({
   onClose: (at: number) => void;
 }) {
   const [i, setI] = useState(start);
+  const dialogRef = useRef<HTMLDialogElement>(null);
   const atRef = useRef(start);
   atRef.current = i;
 
   useEffect(() => {
+    void dialogRef.current?.requestFullscreen?.().catch(() => {
+      /* windowed fallback is fine */
+    });
     const onKey = (e: KeyboardEvent) => {
       if (['ArrowRight', 'ArrowDown', 'PageDown', ' ', 'Enter'].includes(e.key)) {
+        e.preventDefault();
         setI((n) => Math.min(slides.length - 1, n + 1));
       } else if (['ArrowLeft', 'ArrowUp', 'PageUp', 'Backspace'].includes(e.key)) {
+        e.preventDefault();
         setI((n) => Math.max(0, n - 1));
       } else if (e.key === 'Home') {
+        e.preventDefault();
         setI(0);
       } else if (e.key === 'End') {
+        e.preventDefault();
         setI(slides.length - 1);
       } else if (e.key === 'Escape') {
+        e.preventDefault();
         onClose(atRef.current);
       }
-      e.preventDefault();
+    };
+    const onFullscreenChange = () => {
+      if (!document.fullscreenElement) onClose(atRef.current);
     };
     window.addEventListener('keydown', onKey, true);
-    return () => window.removeEventListener('keydown', onKey, true);
+    document.addEventListener('fullscreenchange', onFullscreenChange);
+    return () => {
+      window.removeEventListener('keydown', onKey, true);
+      document.removeEventListener('fullscreenchange', onFullscreenChange);
+      if (document.fullscreenElement) {
+        void document.exitFullscreen?.().catch(() => undefined);
+      }
+    };
   }, [slides.length, onClose]);
 
   const active = slides[i];
@@ -672,6 +711,7 @@ function Presenter({
 
   return (
     <dialog
+      ref={dialogRef}
       open
       aria-label="Presentation"
       className="fixed inset-0 z-[200] m-0 flex size-full max-h-none max-w-none items-center justify-center border-0 bg-black p-8"

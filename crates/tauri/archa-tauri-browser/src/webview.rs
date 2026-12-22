@@ -30,6 +30,7 @@ pub struct WebviewCdp<R: Runtime> {
     webview: Webview<R>,
     log: Arc<EventLog>,
     timeout: Mutex<Duration>,
+    tokens: Mutex<Vec<(&'static str, i64)>>,
 }
 
 impl<R: Runtime> WebviewCdp<R> {
@@ -37,11 +38,14 @@ impl<R: Runtime> WebviewCdp<R> {
     pub fn attach(webview: Webview<R>) -> Result<Self> {
         let log = Arc::new(EventLog::default());
         #[cfg(windows)]
-        crate::native::subscribe(&webview, WATCHED_EVENTS, &log)?;
+        let tokens = crate::native::subscribe(&webview, WATCHED_EVENTS, &log)?;
+        #[cfg(not(windows))]
+        let tokens = Vec::new();
         Ok(Self {
             webview,
             log,
             timeout: Mutex::new(DEFAULT_TIMEOUT),
+            tokens: Mutex::new(tokens),
         })
     }
 
@@ -88,6 +92,20 @@ impl<R: Runtime> WebviewCdp<R> {
                 "native CDP is implemented for WebView2 (Windows) only",
             ))
         }
+    }
+}
+
+impl<R: Runtime> Drop for WebviewCdp<R> {
+    fn drop(&mut self) {
+        let tokens = std::mem::take(
+            self.tokens
+                .get_mut()
+                .unwrap_or_else(PoisonError::into_inner),
+        );
+        #[cfg(windows)]
+        crate::native::unsubscribe(&self.webview, tokens);
+        #[cfg(not(windows))]
+        let _ = tokens;
     }
 }
 
@@ -205,5 +223,9 @@ impl<R: Runtime> BrowserControl for TauriBrowser<R> {
 
     fn reload(&self) -> ToolResult<()> {
         self.control()?.reload()
+    }
+
+    fn run_action(&self, action: &str, input: &Value) -> ToolResult<Value> {
+        self.control()?.run_action(action, input)
     }
 }
