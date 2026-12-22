@@ -25,12 +25,27 @@ pub fn export_document(
 }
 
 /// Exports frames as a static responsive website directory (and optional `.zip`), emitting `export:progress`.
+/// Refuses arbitrary paths not returned by the native `pick_folder` dialog in this session.
 #[tauri::command(async)]
 pub fn export_website(
     app: AppHandle,
     state: State<'_, AppState>,
     request: ExportWebsiteRequest,
 ) -> Result<WebsiteWriteOutcome, CommandError> {
+    let canon = std::fs::canonicalize(&request.dir)
+        .unwrap_or_else(|_| std::path::PathBuf::from(&request.dir));
+    let allowed = state
+        .picked_dirs
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .contains(&canon);
+    if !allowed {
+        return Err(archa_api::ToolError::BadInput {
+            tool: "export_website",
+            reason: "export folder must be selected through the folder picker dialog".to_owned(),
+        }
+        .into());
+    }
     let mut on_progress = events::export_progress_sink(app);
     Ok(state
         .api

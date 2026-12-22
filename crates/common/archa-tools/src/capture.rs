@@ -824,7 +824,7 @@ fn convert_box_child(
             Ok(())
         }
         CaptureNode::Svg(sv) => {
-            if let Some(d) = extract_first_svg_path(&sv.svg) {
+            if let Some((d, view_box, fill_hex)) = extract_svg_geometry(&sv.svg, sv.w, sv.h) {
                 ctx.counts.vectors += 1;
                 let id = Id::new();
                 let mut base = NodeBase::new(id.clone(), "Vector");
@@ -834,16 +834,29 @@ fn convert_box_child(
                 base.width = round2(sv.w.max(1.0));
                 base.height = round2(sv.h.max(1.0));
                 base.opacity = round2((sv.opacity * parent_opacity).clamp(0.0, 1.0));
+                // Keep sanitized SVG markup in metadata for full fidelity downstream.
+                let safe_svg = sanitize_html(&sv.svg);
+                if safe_svg.len() <= 120_000 {
+                    base.meta.insert("svg".to_owned(), Value::String(safe_svg));
+                }
+                let fills = fill_hex
+                    .as_deref()
+                    .and_then(parse_css_color)
+                    .map(|color| {
+                        vec![Paint::Solid {
+                            color,
+                            visible: true,
+                        }]
+                    })
+                    .unwrap_or_default();
                 ctx.nodes.push(Node::Path(archa_models::PathNode {
                     base,
-                    visual: Visual::default(),
-                    d,
-                    view_box: archa_models::ViewBox {
-                        x: 0.0,
-                        y: 0.0,
-                        width: sv.w.max(1.0),
-                        height: sv.h.max(1.0),
+                    visual: Visual {
+                        fills,
+                        ..Visual::default()
                     },
+                    d,
+                    view_box,
                     fill_rule: FillRule::Nonzero,
                     line_cap: LineCap::Round,
                     line_join: LineJoin::Round,
@@ -1569,16 +1582,68 @@ fn resolve_relative(url: &str, base_url: Option<&str>) -> Option<String> {
     Some(trimmed.to_owned())
 }
 
-fn extract_first_svg_path(svg: &str) -> Option<String> {
-    let idx = find_ascii_ci(svg, "<path")?;
+/// Extracts all `<path d="...">` commands, optional `viewBox`, and first `fill` color from SVG.
+fn extract_svg_geometry(
+    svg: &str,
+    fallback_w: f64,
+    fallback_h: f64,
+) -> Option<(String, archa_models::ViewBox, Option<String>)> {
+    let mut combined = Vec::new();
+    let mut first_fill: Option<String> = None;
+    let mut cursor = 0;
+    while let Some(rel) = find_ascii_ci(&svg[cursor..], "<path") {
+        let start = cursor + rel;
+        let rest = &svg[start..];
+        let Some(gt) = rest.find('>') else { break };
+        let attrs = parse_attrs(&rest[5..gt]);
+        for (k, v) in attrs {
+            if k.eq_ignore_ascii_case("d") && !v.trim().is_empty() {
+                combined.push(v.trim().to_owned());
+            } else if k.eq_ignore_ascii_case("fill")
+                && first_fill.is_none()
+                && !v.eq_ignore_ascii_case("none")
+            {
+                first_fill = Some(v);
+            }
+        }
+        cursor = start + gt + 1;
+    }
+    if combined.is_empty() {
+        return None;
+    }
+    let view_box = parse_svg_view_box(svg).unwrap_or(archa_models::ViewBox {
+        x: 0.0,
+        y: 0.0,
+        width: fallback_w.max(1.0),
+        height: fallback_h.max(1.0),
+    });
+    Some((combined.join(" "), view_box, first_fill))
+}
+
+fn parse_svg_view_box(svg: &str) -> Option<archa_models::ViewBox> {
+    let idx = find_ascii_ci(svg, "<svg")?;
     let rest = &svg[idx..];
     let gt = rest.find('>')?;
-    let attrs = parse_attrs(&rest[5..gt]);
-    attrs
+    let attrs = parse_attrs(&rest[4..gt]);
+    let raw = attrs
         .into_iter()
-        .find(|(k, _)| k.eq_ignore_ascii_case("d"))
-        .map(|(_, v)| v)
-        .filter(|d| !d.trim().is_empty())
+        .find(|(k, _)| k.eq_ignore_ascii_case("viewbox"))?
+        .1;
+    let nums: Vec<f64> = raw
+        .split([',', ' ', '\t', '\n', '\r'])
+        .filter(|s| !s.is_empty())
+        .filter_map(|s| s.parse::<f64>().ok())
+        .collect();
+    if nums.len() == 4 && nums[2] > 0.0 && nums[3] > 0.0 {
+        Some(archa_models::ViewBox {
+            x: nums[0],
+            y: nums[1],
+            width: nums[2],
+            height: nums[3],
+        })
+    } else {
+        None
+    }
 }
 
 /// Parses `#rgb`, `#rrggbb`, `#rrggbbaa`, `rgb(...)`, and `rgba(...)` into OKLCH [`Color`].
@@ -1759,11 +1824,13 @@ fn eval_result_value(v: Value) -> Value {
 /// Navigates `browser` to a validated `http(s)` URL, resizes to `viewport`, runs the Electron
 /// `SCROLL_THROUGH` + `CAPTURE_PAGE` measurement scripts, enforces [`MAX_CAPTURE_HTML_BYTES`]
 /// **before** reading the serialized JSON, and resets the viewport override afterwards.
+#[allow(clippy::too_many_lines)]
 pub fn measure_page_via_browser(
     browser: &dyn crate::BrowserControl,
     raw_url: &str,
     viewport: &str,
 ) -> Result<PageCaptureData> {
+    const CHUNK_BYTES: usize = 512 * 1024;
     let url = normalize_navigation_url(raw_url).map_err(|reason| ToolError::BadInput {
         tool: "capture",
         reason,
@@ -1782,52 +1849,86 @@ pub fn measure_page_via_browser(
         return Err(err);
     }
     let _ = browser.run_action("evaluate", &json!({ "expression": CAPTURE_SCROLL_JS }));
-    let len_val = match browser.run_action("evaluate", &json!({ "expression": CAPTURE_PAGE_JS })) {
-        Ok(v) => v,
-        Err(err) => {
-            let _ = browser.run_action("resize", &json!({ "reset": true }));
-            return Err(err);
-        }
-    };
-    let payload_len = eval_result_value(len_val)
-        .as_u64()
-        .and_then(|n| usize::try_from(n).ok())
-        .unwrap_or(0);
-    if payload_len > MAX_CAPTURE_HTML_BYTES {
-        let _ = browser.run_action(
-            "evaluate",
-            &json!({ "expression": "delete window.__archaCapture" }),
-        );
+    if let Err(err) = browser.run_action("evaluate", &json!({ "expression": CAPTURE_PAGE_JS })) {
         let _ = browser.run_action("resize", &json!({ "reset": true }));
-        return Err(ToolError::BadInput {
-            tool: "capture",
-            reason: format!(
-                "captured layout exceeds limit ({payload_len} bytes > {MAX_CAPTURE_HTML_BYTES} bytes)"
-            ),
-        });
+        return Err(err);
     }
-    let raw_json_val = browser.run_action(
-        "evaluate",
-        &json!({ "expression": "window.__archaCapture || ''" }),
-    );
+    // Read `window.__archaCapture` in bounded chunks instead of trusting a page-reported length.
+    // A malicious page cannot trigger huge pre-allocation by returning a fake number.
+    let mut json_str = String::new();
+    let mut offset = 0_usize;
+    loop {
+        let expr = format!(
+            "(typeof window.__archaCapture === 'string' ? window.__archaCapture.slice({offset}, {}) : '')",
+            offset + CHUNK_BYTES
+        );
+        let chunk_val = match browser.run_action("evaluate", &json!({ "expression": expr })) {
+            Ok(v) => v,
+            Err(err) => {
+                let _ = browser.run_action(
+                    "evaluate",
+                    &json!({ "expression": "delete window.__archaCapture" }),
+                );
+                let _ = browser.run_action("resize", &json!({ "reset": true }));
+                return Err(err);
+            }
+        };
+        let chunk = eval_result_value(chunk_val)
+            .as_str()
+            .unwrap_or_default()
+            .to_owned();
+        if chunk.is_empty() {
+            break;
+        }
+        if json_str.len().saturating_add(chunk.len()) > MAX_CAPTURE_HTML_BYTES {
+            let _ = browser.run_action(
+                "evaluate",
+                &json!({ "expression": "delete window.__archaCapture" }),
+            );
+            let _ = browser.run_action("resize", &json!({ "reset": true }));
+            return Err(ToolError::BadInput {
+                tool: "capture",
+                reason: format!("captured layout exceeds limit (> {MAX_CAPTURE_HTML_BYTES} bytes)"),
+            });
+        }
+        // Handle mock browsers that return the full payload on offset 0 without slicing.
+        let chunk_len = chunk.len();
+        json_str.push_str(&chunk);
+        if offset == 0 && chunk_len < CHUNK_BYTES {
+            break;
+        }
+        // Guard against a mock returning the exact same string forever.
+        if chunk_len > CHUNK_BYTES {
+            let _ = browser.run_action(
+                "evaluate",
+                &json!({ "expression": "delete window.__archaCapture" }),
+            );
+            let _ = browser.run_action("resize", &json!({ "reset": true }));
+            return Err(ToolError::BadInput {
+                tool: "capture",
+                reason: format!(
+                    "browser evaluate returned oversized chunk ({chunk_len} > {CHUNK_BYTES} bytes)"
+                ),
+            });
+        }
+        offset += chunk_len;
+        if offset > MAX_CAPTURE_HTML_BYTES {
+            let _ = browser.run_action(
+                "evaluate",
+                &json!({ "expression": "delete window.__archaCapture" }),
+            );
+            let _ = browser.run_action("resize", &json!({ "reset": true }));
+            return Err(ToolError::BadInput {
+                tool: "capture",
+                reason: format!("captured layout exceeds limit (> {MAX_CAPTURE_HTML_BYTES} bytes)"),
+            });
+        }
+    }
     let _ = browser.run_action(
         "evaluate",
         &json!({ "expression": "delete window.__archaCapture" }),
     );
     let _ = browser.run_action("resize", &json!({ "reset": true }));
-    let json_str = eval_result_value(raw_json_val?)
-        .as_str()
-        .unwrap_or_default()
-        .to_owned();
-    if json_str.len() > MAX_CAPTURE_HTML_BYTES {
-        return Err(ToolError::BadInput {
-            tool: "capture",
-            reason: format!(
-                "captured layout exceeds limit ({} bytes > {MAX_CAPTURE_HTML_BYTES} bytes)",
-                json_str.len()
-            ),
-        });
-    }
     let data: PageCaptureData =
         serde_json::from_str(&json_str).map_err(|e| ToolError::BadInput {
             tool: "capture",
@@ -1955,13 +2056,19 @@ impl Tool for CaptureTool {
             "properties": {
                 "url": { "type": "string", "minLength": 1, "maxLength": 4000, "description": "Page URL to capture (http/https only)." },
                 "section": { "type": "integer", "minimum": 1, "maximum": 200, "description": "Optional 1-based section index." },
-                "viewport": { "type": "string", "enum": ["desktop", "mobile"], "description": "Viewport width preset (default desktop 1440x900)." }
+                "part": { "type": "string", "enum": ["overview", "section", "copy", "tokens", "html", "layout"], "description": "overview (default) | section | copy | tokens | html | layout." },
+                "viewport": { "type": "string", "enum": ["desktop", "mobile"], "description": "Viewport width preset (default desktop 1440x900)." },
+                "offset": { "type": "integer", "minimum": 0, "description": "Character offset for paginating html/layout output." },
+                "refresh": { "type": "boolean", "description": "Bypass cache and re-capture." }
             },
             "required": ["url"]
         })
     }
 
+    #[allow(clippy::too_many_lines)]
     fn call(&self, ctx: &mut ToolContext, input: Value) -> Result<Value> {
+        use base64::Engine as _;
+
         let raw_url =
             input
                 .get("url")
@@ -1978,39 +2085,101 @@ impl Tool for CaptureTool {
             .get("section")
             .and_then(Value::as_u64)
             .and_then(|n| usize::try_from(n).ok());
+        let part = input
+            .get("part")
+            .and_then(Value::as_str)
+            .unwrap_or(if section.is_some() {
+                "section"
+            } else {
+                "overview"
+            });
+        let offset = input
+            .get("offset")
+            .and_then(Value::as_u64)
+            .and_then(|n| usize::try_from(n).ok())
+            .unwrap_or(0);
         let data = measure_page_via_browser(ctx.browser.as_ref(), raw_url, viewport)?;
-        if let Some(sec_idx) = section {
-            let sec = sec_idx
-                .checked_sub(1)
-                .and_then(|i| data.sections.get(i))
-                .ok_or_else(|| ToolError::BadInput {
-                    tool: self.name(),
-                    reason: format!(
-                        "section {sec_idx}: the {viewport} capture has {} sections",
-                        data.sections.len()
-                    ),
-                })?;
-            return Ok(json!({
+        match part {
+            "section" => {
+                let sec_idx = section.unwrap_or(1);
+                let sec = sec_idx
+                    .checked_sub(1)
+                    .and_then(|i| data.sections.get(i))
+                    .ok_or_else(|| ToolError::BadInput {
+                        tool: self.name(),
+                        reason: format!(
+                            "section {sec_idx}: the {viewport} capture has {} sections",
+                            data.sections.len()
+                        ),
+                    })?;
+                Ok(json!({
+                    "ok": true,
+                    "url": data.url,
+                    "title": data.title,
+                    "viewport": data.viewport,
+                    "section": sec,
+                }))
+            }
+            "tokens" => Ok(json!({
                 "ok": true,
                 "url": data.url,
-                "title": data.title,
-                "viewport": data.viewport,
-                "section": sec,
-            }));
+                "tokens": data.tokens,
+            })),
+            "copy" => Ok(json!({
+                "ok": true,
+                "url": data.url,
+                "copy": data.sections.iter().map(|s| json!({
+                    "section": s.i + 1,
+                    "name": s.name,
+                    "items": s.copy,
+                })).collect::<Vec<_>>(),
+            })),
+            "html" => {
+                let html = ctx.browser.read_source().unwrap_or_default();
+                let safe_html = sanitize_html(&html);
+                let slice: String = safe_html.chars().skip(offset).take(30_000).collect();
+                Ok(json!({
+                    "ok": true,
+                    "url": data.url,
+                    "offset": offset,
+                    "total": safe_html.chars().count(),
+                    "html": slice,
+                }))
+            }
+            "layout" => {
+                let serialized = serde_json::to_string(&data.layout).unwrap_or_default();
+                let slice: String = serialized.chars().skip(offset).take(30_000).collect();
+                Ok(json!({
+                    "ok": true,
+                    "url": data.url,
+                    "offset": offset,
+                    "total": serialized.chars().count(),
+                    "layout": slice,
+                }))
+            }
+            _ => {
+                let screenshot_b64 = ctx
+                    .browser
+                    .screenshot(false)
+                    .ok()
+                    .filter(|b| !b.is_empty())
+                    .map(|b| base64::engine::general_purpose::STANDARD.encode(b));
+                Ok(json!({
+                    "ok": true,
+                    "url": data.url,
+                    "title": data.title,
+                    "description": data.description,
+                    "viewport": data.viewport,
+                    "height": data.height,
+                    "tokens": data.tokens,
+                    "sections": data.sections,
+                    "assetsCount": data.assets.len(),
+                    "boxes": data.boxes,
+                    "truncated": data.truncated,
+                    "screenshot": screenshot_b64,
+                }))
+            }
         }
-        Ok(json!({
-            "ok": true,
-            "url": data.url,
-            "title": data.title,
-            "description": data.description,
-            "viewport": data.viewport,
-            "height": data.height,
-            "tokens": data.tokens,
-            "sections": data.sections,
-            "assetsCount": data.assets.len(),
-            "boxes": data.boxes,
-            "truncated": data.truncated,
-        }))
     }
 }
 
@@ -2131,8 +2300,23 @@ mod tests {
                         .get("expression")
                         .and_then(Value::as_str)
                         .unwrap_or_default();
-                    if expr.contains("window.__archaCapture || ''") {
-                        Ok(json!({ "result": { "value": self.payload } }))
+                    if expr.contains("window.__archaCapture.slice(") {
+                        let after = expr.split(".slice(").nth(1).unwrap_or_default();
+                        let args = after.split(')').next().unwrap_or_default();
+                        let mut nums = args
+                            .split(',')
+                            .map(|s| s.trim().parse::<usize>().unwrap_or(0));
+                        let start = nums.next().unwrap_or(0).min(self.payload.len());
+                        let end = nums
+                            .next()
+                            .unwrap_or(self.payload.len())
+                            .min(self.payload.len());
+                        let slice = if start < end {
+                            &self.payload[start..end]
+                        } else {
+                            ""
+                        };
+                        Ok(json!({ "result": { "value": slice } }))
                     } else if expr.contains("delete window.__archaCapture") {
                         Ok(json!({ "result": { "value": true } }))
                     } else if expr.contains("__archaCapture = __out") {

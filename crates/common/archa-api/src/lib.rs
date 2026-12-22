@@ -7,6 +7,7 @@ mod documents;
 mod error;
 mod export_tools;
 mod imaging_tools;
+pub mod safe_fetch;
 
 pub mod dto;
 pub mod ipc;

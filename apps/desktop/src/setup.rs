@@ -46,6 +46,7 @@ pub fn init(app: &mut App) -> Result<(), Box<dyn Error>> {
         panel: BrowserPanel::new(app.handle().clone(), profile),
         browser,
         ipc,
+        picked_dirs: std::sync::Mutex::default(),
     });
     windows::focus_main(app.handle());
     spike::start_if_requested(app.handle());

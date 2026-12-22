@@ -36,8 +36,23 @@ impl BrowserControl for MockBrowser {
                     .get("expression")
                     .and_then(Value::as_str)
                     .unwrap_or_default();
-                if expr.contains("window.__archaCapture || ''") {
-                    Ok(json!({ "result": { "value": self.payload } }))
+                if expr.contains("window.__archaCapture.slice(") {
+                    let after = expr.split(".slice(").nth(1).unwrap_or_default();
+                    let args = after.split(')').next().unwrap_or_default();
+                    let mut nums = args
+                        .split(',')
+                        .map(|s| s.trim().parse::<usize>().unwrap_or(0));
+                    let start = nums.next().unwrap_or(0).min(self.payload.len());
+                    let end = nums
+                        .next()
+                        .unwrap_or(self.payload.len())
+                        .min(self.payload.len());
+                    let slice = if start < end {
+                        &self.payload[start..end]
+                    } else {
+                        ""
+                    };
+                    Ok(json!({ "result": { "value": slice } }))
                 } else if expr.contains("delete window.__archaCapture") {
                     Ok(json!({ "result": { "value": true } }))
                 } else if expr.contains("__archaCapture = __out") {
@@ -130,9 +145,8 @@ fn export_website_roundtrips_electron_all_nodes_fixture_into_slug_subdir() {
     assert!(entry_names.iter().any(|n| n == "styles.css"));
 }
 
-#[test]
-fn import_capture_and_capture_mcp_tools_use_measured_layout_path() {
-    let payload = json!({
+fn sample_capture_payload() -> String {
+    json!({
         "url": "https://example.com",
         "title": "Captured",
         "viewport": { "width": 1440, "height": 900 },
@@ -186,11 +200,14 @@ fn import_capture_and_capture_mcp_tools_use_measured_layout_path() {
         "boxes": 4,
         "truncated": false
     })
-    .to_string();
+    .to_string()
+}
 
+#[test]
+fn import_capture_and_capture_mcp_tools_use_measured_layout_path() {
     let browser = Arc::new(MockBrowser {
         last_url: Mutex::new(None),
-        payload,
+        payload: sample_capture_payload(),
     });
     let api = Api::in_memory().unwrap().with_browser(browser.clone());
 

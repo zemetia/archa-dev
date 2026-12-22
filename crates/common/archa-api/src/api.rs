@@ -291,85 +291,48 @@ impl Api {
     }
 
     /// Captures an `http(s)` URL via the in-app browser's CDP measurement script, downloads safe
-    /// remote `http(s)` images into `data:` URLs (validated, size-capped, timeout-bounded), and
-    /// inserts measured canvas layers using the typed `archa_tools::capture` API.
-    #[allow(clippy::too_many_lines)]
+    /// remote `http(s)` images into `data:` URLs (manual redirect validation, private/loopback
+    /// blocked, size-capped, timeout-bounded), and inserts measured canvas layers using the typed
+    /// `archa_tools::capture` API. Shared by both the UI command and MCP `import_capture`.
     pub fn import_capture_url(
         &self,
         request: &crate::dto::ImportCaptureRequest,
     ) -> Result<crate::dto::ImportCaptureOutcome> {
-        use base64::Engine as _;
-        use std::io::Read;
-        use ureq::ResponseExt as _;
-
-        const MAX_IMAGE_BYTES: u64 = 5 * 1024 * 1024;
+        const MAX_REMOTE_IMAGES: usize = 64;
+        const MAX_TOTAL_FETCH_SECS: u64 = 30;
 
         let doc_ref = request.doc_id.as_ref().map(archa_core::Id::as_str);
         let doc_id = self.resolve_document(doc_ref)?;
         let viewport = request.viewport.as_deref().unwrap_or("desktop").to_owned();
         let section = request.section.and_then(|n| usize::try_from(n).ok());
         let cache = Mutex::new(HashMap::<String, Option<String>>::new());
+        let fetched_count = Mutex::new(0_usize);
+        let deadline = std::time::Instant::now() + Duration::from_secs(MAX_TOTAL_FETCH_SECS);
         let image_for = |raw_src: &str| -> Option<String> {
             let trimmed = raw_src.trim();
-            if trimmed.starts_with("data:image/png;")
-                || trimmed.starts_with("data:image/jpeg;")
-                || trimmed.starts_with("data:image/webp;")
-                || trimmed.starts_with("data:image/gif;")
-            {
-                return Some(trimmed.to_owned());
-            }
-            let safe_url = archa_tools::url::normalize_navigation_url(trimmed).ok()?;
             if let Some(hit) = cache
                 .lock()
                 .unwrap_or_else(PoisonError::into_inner)
-                .get(&safe_url)
+                .get(trimmed)
                 .cloned()
             {
                 return hit;
             }
-            let fetched = (|| -> Option<String> {
-                let agent = ureq::Agent::config_builder()
-                    .timeout_global(Some(Duration::from_secs(10)))
-                    .max_redirects(3)
-                    .build()
-                    .new_agent();
-                let resp = agent.get(&safe_url).call().ok()?;
-                let final_uri = resp.get_uri().to_string();
-                archa_tools::url::normalize_navigation_url(&final_uri).ok()?;
-                let content_type = resp
-                    .headers()
-                    .get("content-type")
-                    .and_then(|v| v.to_str().ok())
-                    .unwrap_or("")
-                    .split(';')
-                    .next()
-                    .unwrap_or("")
-                    .trim()
-                    .to_ascii_lowercase();
-                if !matches!(
-                    content_type.as_str(),
-                    "image/png" | "image/jpeg" | "image/webp" | "image/gif" | "image/svg+xml"
-                ) {
+            if !trimmed.starts_with("data:image/") {
+                if std::time::Instant::now() >= deadline {
                     return None;
                 }
-                let mut bytes = Vec::new();
-                resp.into_body()
-                    .into_reader()
-                    .take(MAX_IMAGE_BYTES + 1)
-                    .read_to_end(&mut bytes)
-                    .ok()?;
-                if bytes.is_empty() || bytes.len() as u64 > MAX_IMAGE_BYTES {
+                let mut count = fetched_count.lock().unwrap_or_else(PoisonError::into_inner);
+                if *count >= MAX_REMOTE_IMAGES {
                     return None;
                 }
-                Some(format!(
-                    "data:{content_type};base64,{}",
-                    base64::engine::general_purpose::STANDARD.encode(bytes)
-                ))
-            })();
+                *count += 1;
+            }
+            let fetched = crate::safe_fetch::fetch_safe_image_data_url(trimmed);
             cache
                 .lock()
                 .unwrap_or_else(PoisonError::into_inner)
-                .insert(safe_url, fetched.clone());
+                .insert(trimmed.to_owned(), fetched.clone());
             fetched
         };
         let captured = Mutex::new(None::<archa_tools::capture::ImportCaptureResult>);
@@ -491,6 +454,48 @@ impl Api {
         }
         if crate::ai_tools::is_ai_tool(name) {
             return self.call_ai_tool(name, &input);
+        }
+        // Unify MCP `import_capture` with the UI path so both download remote images safely.
+        if name == "import_capture" {
+            let url =
+                input
+                    .get("url")
+                    .and_then(Value::as_str)
+                    .ok_or_else(|| ToolError::BadInput {
+                        tool: "import_capture",
+                        reason: "missing string argument `url`".to_owned(),
+                    })?;
+            let req = crate::dto::ImportCaptureRequest {
+                doc_id: doc.and_then(|d| archa_core::Id::parse(d).ok()),
+                url: url.to_owned(),
+                section: input
+                    .get("section")
+                    .and_then(Value::as_u64)
+                    .and_then(|n| u32::try_from(n).ok()),
+                viewport: input
+                    .get("viewport")
+                    .and_then(Value::as_str)
+                    .map(ToOwned::to_owned),
+                name: input
+                    .get("name")
+                    .and_then(Value::as_str)
+                    .map(ToOwned::to_owned),
+                x: input.get("x").and_then(Value::as_f64),
+                y: input.get("y").and_then(Value::as_f64),
+            };
+            let out = self.import_capture_url(&req)?;
+            return Ok(serde_json::json!({
+                "ok": true,
+                "url": out.url,
+                "rootId": out.root_id,
+                "counts": {
+                    "frames": out.frames,
+                    "texts": out.texts,
+                    "images": out.images,
+                    "vectors": out.vectors
+                },
+                "dropped": out.dropped
+            }));
         }
         let scope = self
             .tools

@@ -1,4 +1,6 @@
-use std::sync::Arc;
+use std::collections::HashSet;
+use std::path::PathBuf;
+use std::sync::{Arc, Mutex};
 
 use archa_api::Api;
 use archa_api::ipc::IpcServer;
@@ -12,4 +14,7 @@ pub struct AppState {
     pub panel: BrowserPanel<Wry>,
     pub browser: Arc<TauriBrowser<Wry>>,
     pub ipc: Option<IpcServer>,
+    /// Folders explicitly returned by the native `pick_folder` dialog in this session.
+    /// `export_website` refuses arbitrary webview-supplied directories not in this set.
+    pub picked_dirs: Mutex<HashSet<PathBuf>>,
 }
