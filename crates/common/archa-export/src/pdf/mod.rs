@@ -1,23 +1,26 @@
 //! Pure-Rust PDF renderer: vector shapes, vector gradients (axial/radial shadings),
-//! selectable wrapped text with Base-14 family/style variants, SVG path geometry, rotation,
-//! shadows, transparency groups, deduplicated & aspect-preserving downsampled images,
+//! selectable wrapped text with subsetted embedded Type0/CID fonts (and Base-14 fallback with warnings),
+//! SVG path geometry, rotation, shadows, transparency groups, deduplicated & aspect-preserving downsampled images,
 //! FlateDecode level-9 content streams, exact xref table, progress events, and cooperative cancellation.
 
 mod draw;
+pub mod fonts;
 mod images;
 mod path;
 pub(crate) mod text;
 mod writer;
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use archa_core::Id;
-use archa_models::{Document, Node, Paint};
+use archa_models::{Document, FontStyle, Node, Paint};
 
-use crate::pipeline::AssetResolver;
+use crate::pipeline::{AssetResolver, ExportReport};
 use crate::{ExportError, ExportJob, ExportPhase, ExportProgress, ExportQuality, Result};
 use draw::PageBuilder;
+use fonts::{FontRegistry, FontResolver};
 use images::ImageCache;
+use text::display_lines;
 use writer::{PdfFormGroup, PdfPage, PdfShading, write_pdf};
 
 const PX_TO_PT: f64 = 72.0 / 96.0;
@@ -41,27 +44,18 @@ pub fn render_with_resolver(
     job: &ExportJob,
     on_progress: &mut dyn FnMut(ExportProgress),
 ) -> Result<Vec<u8>> {
-    let frames = doc.frames();
-    if frames.is_empty() {
-        return Err(ExportError::EmptyDocument);
-    }
-    let ids: Vec<Id> = frames
-        .into_iter()
-        .filter(|f| f.base().visible)
-        .map(|f| f.id().clone())
-        .collect();
-    if ids.is_empty() {
-        return Err(ExportError::EmptyDocument);
-    }
-    render_nodes_with_resolver(
+    render_with_report(
         doc,
-        &ids,
+        None,
         quality,
         asset_dir,
         asset_resolver,
+        &[],
+        None,
         job,
         on_progress,
     )
+    .map(|r| r.bytes)
 }
 
 /// Renders the specified `node_ids` (in order) as PDF pages.
@@ -86,18 +80,70 @@ pub fn render_nodes_with_resolver(
     job: &ExportJob,
     on_progress: &mut dyn FnMut(ExportProgress),
 ) -> Result<Vec<u8>> {
-    if node_ids.is_empty() {
-        return Err(ExportError::EmptyDocument);
-    }
-    let total_pages = u32::try_from(node_ids.len()).unwrap_or(u32::MAX);
-    let total_images = count_images(doc, node_ids);
+    render_with_report(
+        doc,
+        Some(node_ids),
+        quality,
+        asset_dir,
+        asset_resolver,
+        &[],
+        None,
+        job,
+        on_progress,
+    )
+    .map(|r| r.bytes)
+}
+
+/// Renders PDF pages with custom font directories/resolver and returns both bytes and non-fatal warnings.
+#[allow(clippy::too_many_arguments)]
+pub fn render_with_report(
+    doc: &Document,
+    node_ids: Option<&[Id]>,
+    quality: &ExportQuality,
+    asset_dir: Option<&Path>,
+    asset_resolver: Option<AssetResolver<'_>>,
+    font_dirs: &[PathBuf],
+    font_resolver: Option<FontResolver<'_>>,
+    job: &ExportJob,
+    on_progress: &mut dyn FnMut(ExportProgress),
+) -> Result<ExportReport> {
+    let owned_ids: Vec<Id>;
+    let target_ids: &[Id] = if let Some(ids) = node_ids {
+        if ids.is_empty() {
+            return Err(ExportError::EmptyDocument);
+        }
+        ids
+    } else {
+        let frames = doc.frames();
+        if frames.is_empty() {
+            return Err(ExportError::EmptyDocument);
+        }
+        owned_ids = frames
+            .into_iter()
+            .filter(|f| f.base().visible)
+            .map(|f| f.id().clone())
+            .collect();
+        if owned_ids.is_empty() {
+            return Err(ExportError::EmptyDocument);
+        }
+        &owned_ids
+    };
+
+    let total_pages = u32::try_from(target_ids.len()).unwrap_or(u32::MAX);
+    let total_images = count_images(doc, target_ids);
     let mut cache = ImageCache::new();
+    let mut fonts = FontRegistry::new(font_dirs, font_resolver);
+    let mut warnings: Vec<String> = Vec::new();
     let mut shadings: Vec<PdfShading> = Vec::new();
     let mut forms: Vec<PdfFormGroup> = Vec::new();
     let mut images_done = 0u32;
-    let mut pages = Vec::with_capacity(node_ids.len());
+    let mut pages = Vec::with_capacity(target_ids.len());
 
-    for (idx, node_id) in node_ids.iter().enumerate() {
+    // Pre-pass: register every character used across selected nodes so exact glyph subsets are built upfront.
+    collect_font_chars(doc, target_ids, &mut fonts);
+    fonts.finalize();
+
+    for (idx, node_id) in target_ids.iter().enumerate() {
         job.check()?;
         let node = doc
             .node(node_id)
@@ -112,6 +158,8 @@ pub fn render_nodes_with_resolver(
             asset_dir,
             asset_resolver,
             cache: &mut cache,
+            fonts: &mut fonts,
+            warnings: &mut warnings,
             shadings: &mut shadings,
             forms: &mut forms,
             job,
@@ -153,13 +201,63 @@ pub fn render_nodes_with_resolver(
     on_progress(ExportProgress::new(&job.id, ExportPhase::Finish, 0, 1));
     let bytes = write_pdf(
         &pages,
+        fonts.embedded_fonts(),
+        &fonts.used_base14,
         &cache.images,
         &shadings,
         &forms,
         Some(&doc.meta.name),
         quality.strip_metadata,
     );
-    Ok(bytes)
+    let mut all_warnings = fonts.warnings;
+    all_warnings.extend(warnings);
+    Ok(ExportReport {
+        bytes,
+        warnings: all_warnings,
+    })
+}
+
+fn collect_font_chars(doc: &Document, node_ids: &[Id], fonts: &mut FontRegistry<'_>) {
+    fn visit(doc: &Document, id: &Id, fonts: &mut FontRegistry<'_>) {
+        let Some(node) = doc.node(id) else {
+            return;
+        };
+        if !node.base().visible {
+            return;
+        }
+        match node {
+            Node::Text(t) => {
+                let paras = display_lines(&t.text, t.text_case, t.list);
+                for p in &paras {
+                    fonts.register_text(&t.font_family, t.font_weight, t.font_style, p);
+                }
+            }
+            Node::Sticky(s) => {
+                if !s.text.is_empty() {
+                    fonts.register_text("Inter", 400, FontStyle::Normal, &s.text);
+                }
+            }
+            Node::Frame(f) => {
+                for c in &f.children {
+                    visit(doc, c, fonts);
+                }
+            }
+            Node::Group(g) => {
+                for c in &g.children {
+                    visit(doc, c, fonts);
+                }
+            }
+            Node::Page(p) => {
+                for c in &p.children {
+                    visit(doc, c, fonts);
+                }
+            }
+            _ => {}
+        }
+    }
+    for id in node_ids {
+        visit(doc, id, fonts);
+    }
 }
 
 fn count_images(doc: &Document, node_ids: &[Id]) -> u32 {

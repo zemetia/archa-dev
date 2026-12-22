@@ -40,9 +40,10 @@ impl PdfFont {
                 || fam.contains("georgia")
                 || fam.contains("merriweather")
                 || fam.contains("playfair")
+                || fam.contains("fraunces")
                 || fam.contains("garamond")
                 || fam.contains("lora")
-                || fam.contains("libre baskerville")
+                || fam.contains("baskerville")
                 || fam.contains("crimson")
                 || fam.contains("palatino"));
 
@@ -242,90 +243,4 @@ pub fn display_lines(text: &str, case: TextCase, list: ListKind) -> Vec<String> 
             ListKind::Number => format!("{}. {line}", i + 1),
         })
         .collect()
-}
-
-/// Word-wraps paragraphs to fit within `max_width_pt`. Hard-breaks single words wider than the box.
-#[must_use]
-pub fn wrap_lines(
-    paragraphs: &[String],
-    max_width_pt: f64,
-    font: PdfFont,
-    font_size_pt: f64,
-    letter_spacing_pt: f64,
-) -> Vec<String> {
-    if max_width_pt <= font_size_pt {
-        return paragraphs.to_vec();
-    }
-    let mut result = Vec::new();
-    for para in paragraphs {
-        if para.trim().is_empty() {
-            result.push(String::new());
-            continue;
-        }
-        let mut current = String::new();
-        for word in para.split_whitespace() {
-            if current.is_empty() {
-                if measure_text_pt(word, font, font_size_pt, letter_spacing_pt) <= max_width_pt {
-                    current.push_str(word);
-                } else {
-                    let broken =
-                        break_long_word(word, max_width_pt, font, font_size_pt, letter_spacing_pt);
-                    for (idx, chunk) in broken.into_iter().enumerate() {
-                        if idx > 0 {
-                            result.push(std::mem::take(&mut current));
-                        }
-                        current = chunk;
-                    }
-                }
-                continue;
-            }
-            let candidate = format!("{current} {word}");
-            if measure_text_pt(&candidate, font, font_size_pt, letter_spacing_pt) <= max_width_pt {
-                current = candidate;
-            } else {
-                result.push(std::mem::take(&mut current));
-                if measure_text_pt(word, font, font_size_pt, letter_spacing_pt) <= max_width_pt {
-                    current.push_str(word);
-                } else {
-                    let broken =
-                        break_long_word(word, max_width_pt, font, font_size_pt, letter_spacing_pt);
-                    for (idx, chunk) in broken.into_iter().enumerate() {
-                        if idx > 0 {
-                            result.push(std::mem::take(&mut current));
-                        }
-                        current = chunk;
-                    }
-                }
-            }
-        }
-        if !current.is_empty() {
-            result.push(current);
-        }
-    }
-    result
-}
-
-fn break_long_word(
-    word: &str,
-    max_width_pt: f64,
-    font: PdfFont,
-    font_size_pt: f64,
-    letter_spacing_pt: f64,
-) -> Vec<String> {
-    let mut chunks = Vec::new();
-    let mut cur = String::new();
-    for ch in word.chars() {
-        let mut next = cur.clone();
-        next.push(ch);
-        if !cur.is_empty()
-            && measure_text_pt(&next, font, font_size_pt, letter_spacing_pt) > max_width_pt
-        {
-            chunks.push(std::mem::take(&mut cur));
-        }
-        cur.push(ch);
-    }
-    if !cur.is_empty() {
-        chunks.push(cur);
-    }
-    chunks
 }

@@ -3,4 +3,8 @@
 /**
  * Result of an export that wrote a file.
  */
-export type ExportOutcome = { path: string, bytes: number, };
+export type ExportOutcome = { path: string, bytes: number, 
+/**
+ * Non-fatal warnings emitted during export (for example font fallbacks, unrenderable glyphs, or skipped corrupt images).
+ */
+warnings: Array<string>, };

@@ -7,7 +7,7 @@
 //!  - full SHA-256 cache for decoded sources (1 decode per unique image) and encoded XObjects
 //!  - strict errors on missing/unsupported/corrupt images (no silent skip, no retry/fallback).
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::io::Cursor;
 use std::path::Path;
 use std::sync::Arc;
@@ -24,6 +24,8 @@ use crate::{ExportError, ExportJob, ExportQuality, ImageFormatMode, Result};
 
 const MAX_IMAGE_DIM: u32 = 16_384;
 const MAX_IMAGE_ALLOC_BYTES: u64 = 128 * 1024 * 1024;
+/// Default total byte budget for keeping decoded images alive in memory during one export run.
+pub const DEFAULT_DECODE_CACHE_BUDGET_BYTES: usize = 128 * 1024 * 1024;
 
 /// How an image fits inside its box (matches Electron `ImageFit` / `PaintFit`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -61,9 +63,18 @@ pub struct EmbeddedImage {
     pub dest: ImagePlacement,
 }
 
+struct CachedDecoded {
+    image: Arc<DynamicImage>,
+    bytes: usize,
+}
+
 pub struct ImageCache {
-    /// Full SHA-256 hex -> decoded image (kept only for this export run).
-    decoded: HashMap<String, Arc<DynamicImage>>,
+    /// Full SHA-256 hex -> decoded image (bounded by `decoded_budget`, LRU evicted).
+    decoded: HashMap<String, CachedDecoded>,
+    /// Least-recently-used at front, most-recently-used at back.
+    lru: VecDeque<String>,
+    decoded_bytes: usize,
+    decoded_budget: usize,
     /// Deduplication key -> index in `images`.
     index: HashMap<String, usize>,
     pub images: Vec<PdfImage>,
@@ -71,11 +82,63 @@ pub struct ImageCache {
 
 impl ImageCache {
     pub fn new() -> Self {
+        Self::with_budget(DEFAULT_DECODE_CACHE_BUDGET_BYTES)
+    }
+
+    pub fn with_budget(decoded_budget: usize) -> Self {
         Self {
             decoded: HashMap::new(),
+            lru: VecDeque::new(),
+            decoded_bytes: 0,
+            decoded_budget,
             index: HashMap::new(),
             images: Vec::new(),
         }
+    }
+
+    /// Current total decoded bytes retained in cache.
+    #[cfg(test)]
+    pub fn decoded_bytes(&self) -> usize {
+        self.decoded_bytes
+    }
+
+    /// Number of decoded images currently retained in cache.
+    #[cfg(test)]
+    pub fn decoded_len(&self) -> usize {
+        self.decoded.len()
+    }
+
+    fn touch_lru(&mut self, hash: &str) {
+        if let Some(pos) = self.lru.iter().position(|k| k == hash) {
+            self.lru.remove(pos);
+        }
+        self.lru.push_back(hash.to_owned());
+    }
+
+    fn insert_decoded(&mut self, hash: &str, image: Arc<DynamicImage>) {
+        let entry_bytes = image.as_bytes().len();
+        if self.decoded_budget == 0 || entry_bytes > self.decoded_budget {
+            return;
+        }
+        while self.decoded_bytes.saturating_add(entry_bytes) > self.decoded_budget {
+            let Some(oldest) = self.lru.pop_front() else {
+                break;
+            };
+            if let Some(removed) = self.decoded.remove(&oldest) {
+                self.decoded_bytes = self.decoded_bytes.saturating_sub(removed.bytes);
+            }
+        }
+        if let Some(prev) = self.decoded.insert(
+            hash.to_owned(),
+            CachedDecoded {
+                image,
+                bytes: entry_bytes,
+            },
+        ) {
+            self.decoded_bytes = self.decoded_bytes.saturating_sub(prev.bytes);
+        }
+        self.decoded_bytes = self.decoded_bytes.saturating_add(entry_bytes);
+        self.touch_lru(hash);
     }
 
     /// Loads, plans (`cover`/`contain`/`fill`), crops, downsamples (if above threshold), compresses,
@@ -97,11 +160,13 @@ impl ImageCache {
         let hash = sha256_hex(&raw_bytes);
 
         let img = if let Some(cached) = self.decoded.get(&hash) {
-            Arc::clone(cached)
+            let arc = Arc::clone(&cached.image);
+            self.touch_lru(&hash);
+            arc
         } else {
             let decoded = decode_with_limits(src, &raw_bytes)?;
             let arc = Arc::new(decoded);
-            self.decoded.insert(hash.clone(), Arc::clone(&arc));
+            self.insert_decoded(&hash, Arc::clone(&arc));
             arc
         };
 
@@ -587,10 +652,67 @@ fn sha256_hex(bytes: &[u8]) -> String {
     out
 }
 
-fn short_src(src: &str) -> String {
-    if src.len() > 80 {
-        format!("{}...", &src[..77])
+pub fn short_src(src: &str) -> String {
+    let mut chars = src.char_indices();
+    let Some((cut_idx, _)) = chars.nth(77) else {
+        return src.to_owned();
+    };
+    if chars.nth(2).is_some() {
+        format!("{}...", &src[..cut_idx])
     } else {
         src.to_owned()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use image::{Rgb, RgbImage};
+
+    #[test]
+    fn short_src_truncates_utf8_on_char_boundaries_without_panic() {
+        // Each emoji/CJK char is multi-byte; byte index 77 falls mid-character.
+        let cjk = "日本語のとても長いファイル名".repeat(8);
+        let out = short_src(&cjk);
+        assert!(out.ends_with("..."));
+        assert_eq!(out.chars().count(), 80);
+
+        let emoji = "😀".repeat(85);
+        let out_emoji = short_src(&emoji);
+        assert!(out_emoji.ends_with("..."));
+        assert_eq!(out_emoji.chars().count(), 80);
+
+        let exact_80 = "é".repeat(80);
+        assert_eq!(short_src(&exact_80), exact_80);
+    }
+
+    #[test]
+    fn decode_cache_evicts_lru_entries_when_budget_exceeded() {
+        // 10x10 RGB = 300 bytes per decoded image; budget fits exactly 2 images.
+        let mut cache = ImageCache::with_budget(600);
+        let make_img = |r: u8| {
+            let img = RgbImage::from_pixel(10, 10, Rgb([r, 0, 0]));
+            Arc::new(DynamicImage::ImageRgb8(img))
+        };
+
+        cache.insert_decoded("a", make_img(1));
+        cache.insert_decoded("b", make_img(2));
+        assert_eq!(cache.decoded_len(), 2);
+        assert_eq!(cache.decoded_bytes(), 600);
+
+        // Touch 'a' so 'b' becomes least-recently-used.
+        cache.touch_lru("a");
+        cache.insert_decoded("c", make_img(3));
+        assert_eq!(cache.decoded_len(), 2);
+        assert_eq!(cache.decoded_bytes(), 600);
+        assert!(cache.decoded.contains_key("a"));
+        assert!(!cache.decoded.contains_key("b"));
+        assert!(cache.decoded.contains_key("c"));
+
+        // Single image bigger than budget is not cached at all.
+        let huge = Arc::new(DynamicImage::ImageRgb8(RgbImage::new(20, 20)));
+        cache.insert_decoded("huge", huge);
+        assert!(!cache.decoded.contains_key("huge"));
+        assert_eq!(cache.decoded_bytes(), 600);
     }
 }

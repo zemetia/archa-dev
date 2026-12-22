@@ -1,11 +1,12 @@
 //! Minimal, spec-compliant PDF 1.4 writer with FlateDecode compression, Base-14 fonts,
 //! vector shadings (linear/radial gradients), transparency groups, and exact xref offsets.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::io::Write as _;
 
 use flate2::{Compression, write::ZlibEncoder};
 
+use crate::pdf::fonts::{EmbeddedPdfFont, build_tounicode_cmap};
 use crate::pdf::text::PdfFont;
 
 /// Encoded image payload ready to embed as a PDF Image XObject.
@@ -88,10 +89,13 @@ pub struct PdfPage {
     pub forms: Vec<String>,
 }
 
-/// Serializes pages, deduplicated images, shadings, and transparency groups into a PDF byte vector.
-#[allow(clippy::too_many_lines)]
+/// Serializes pages, fonts (Base-14 + subsetted embedded Type0), deduplicated images, shadings,
+/// and transparency groups into a PDF byte vector.
+#[allow(clippy::too_many_arguments, clippy::too_many_lines)]
 pub fn write_pdf(
     pages: &[PdfPage],
+    embedded_fonts: &[EmbeddedPdfFont],
+    used_base14: &BTreeSet<String>,
     images: &[PdfImage],
     shadings: &[PdfShading],
     forms: &[PdfFormGroup],
@@ -108,24 +112,28 @@ pub fn write_pdf(
     let catalog_id = reserve(&mut objects);
     let pages_id = reserve(&mut objects);
 
-    // Base-14 font dictionary (only emit fonts actually referenced by any page or form).
-    let mut used_fonts = BTreeMap::<&'static str, usize>::new();
+    // Emit only referenced Base-14 fonts plus every subsetted embedded Type0 font.
+    let mut font_entries = Vec::new();
     for font in PdfFont::ALL {
+        let res_name = font.resource_name();
+        if !used_base14.contains(res_name) {
+            continue;
+        }
         let id = reserve(&mut objects);
         objects[id - 1] = format!(
             "<< /Type /Font /Subtype /Type1 /BaseFont /{} /Encoding /WinAnsiEncoding >>",
             font.base_font_name()
         )
         .into_bytes();
-        used_fonts.insert(font.resource_name(), id);
+        font_entries.push(format!("/{res_name} {id} 0 R"));
     }
-    let font_dict = {
-        let entries: Vec<String> = used_fonts
-            .iter()
-            .map(|(name, id)| format!("/{name} {id} 0 R"))
-            .collect();
-        format!("/Font << {} >>", entries.join(" "))
-    };
+
+    for ef in embedded_fonts {
+        let type0_id = emit_embedded_font(&mut objects, ef);
+        font_entries.push(format!("/{} {type0_id} 0 R", ef.resource_name));
+    }
+
+    let font_dict = format!("/Font << {} >>", font_entries.join(" "));
 
     // Embed each unique image ONCE across the entire document.
     let mut img_obj_ids = BTreeMap::<String, usize>::new();
@@ -325,6 +333,104 @@ fn ensure_gs(objects: &mut Vec<Vec<u8>>, gs_obj_ids: &mut BTreeMap<u8, usize>, a
         objects[id - 1] = format!("<< /Type /ExtGState /ca {a:.3} /CA {a:.3} >>").into_bytes();
         e.insert(id);
     }
+}
+
+fn emit_embedded_font(objects: &mut Vec<Vec<u8>>, ef: &EmbeddedPdfFont) -> usize {
+    let push_obj = |objs: &mut Vec<Vec<u8>>, body: Vec<u8>| -> usize {
+        objs.push(body);
+        objs.len()
+    };
+
+    // 1. Subset font stream (/FontFile2 for TrueType, /FontFile3 for OpenType CFF)
+    let font_file_entry = if ef.is_cff {
+        let mut body = format!(
+            "<< /Subtype /CIDFontType0C /Filter /FlateDecode /Length {} >>\nstream\n",
+            ef.subset_data.len()
+        )
+        .into_bytes();
+        body.extend_from_slice(&ef.subset_data);
+        body.extend_from_slice(b"\nendstream");
+        let id = push_obj(objects, body);
+        format!("/FontFile3 {id} 0 R")
+    } else {
+        let mut body = format!(
+            "<< /Filter /FlateDecode /Length {} >>\nstream\n",
+            ef.subset_data.len()
+        )
+        .into_bytes();
+        body.extend_from_slice(&ef.subset_data);
+        body.extend_from_slice(b"\nendstream");
+        let id = push_obj(objects, body);
+        format!("/FontFile2 {id} 0 R")
+    };
+
+    // 2. FontDescriptor
+    let desc_id = push_obj(
+        objects,
+        format!(
+            "<< /Type /FontDescriptor /FontName /{} /Flags {} /FontBBox [{} {} {} {}] /ItalicAngle {:.1} /Ascent {} /Descent {} /CapHeight {} /StemV {} {font_file_entry} >>",
+            ef.base_font_name,
+            ef.flags,
+            ef.bbox[0],
+            ef.bbox[1],
+            ef.bbox[2],
+            ef.bbox[3],
+            ef.italic_angle,
+            ef.ascent,
+            ef.descent,
+            ef.cap_height,
+            ef.stem_v
+        )
+        .into_bytes(),
+    );
+
+    // 3. CIDFont widths array /W [ gid [w] ... ]
+    let w_entries: Vec<String> = ef
+        .widths
+        .iter()
+        .map(|(gid, w)| format!("{gid} [{w:.1}]"))
+        .collect();
+    let cid_subtype = if ef.is_cff {
+        "/CIDFontType0"
+    } else {
+        "/CIDFontType2"
+    };
+    let cid_to_gid = if ef.is_cff {
+        ""
+    } else {
+        " /CIDToGIDMap /Identity"
+    };
+    let cid_id = push_obj(
+        objects,
+        format!(
+            "<< /Type /Font /Subtype {cid_subtype} /BaseFont /{} /CIDSystemInfo << /Registry (Adobe) /Ordering (Identity) /Supplement 0 >> /FontDescriptor {desc_id} 0 R /DW 1000 /W [{}]{cid_to_gid} >>",
+            ef.base_font_name,
+            w_entries.join(" ")
+        )
+        .into_bytes(),
+    );
+
+    // 4. ToUnicode CMap stream
+    let cmap_raw = build_tounicode_cmap(&ef.to_unicode);
+    let cmap_compressed = deflate_level9(&cmap_raw);
+    let mut cmap_body = format!(
+        "<< /Filter /FlateDecode /Length {} >>\nstream\n",
+        cmap_compressed.len()
+    )
+    .into_bytes();
+    cmap_body.extend_from_slice(&cmap_compressed);
+    cmap_body.extend_from_slice(b"\nendstream");
+    let tounicode_id = push_obj(objects, cmap_body);
+
+    // 5. Type0 composite font
+    push_obj(
+        objects,
+        format!(
+            "<< /Type /Font /Subtype /Type0 /BaseFont /{} /Encoding /Identity-H /DescendantFonts [{cid_id} 0 R] /ToUnicode {tounicode_id} 0 R >>",
+            ef.base_font_name
+        )
+        .into_bytes(),
+    )
 }
 
 #[allow(clippy::too_many_arguments)]
