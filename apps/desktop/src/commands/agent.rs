@@ -1,13 +1,15 @@
 use archa_api::dto::AgentRunRequest;
 use archa_api::{
-    AdapterInfo, Capability, ChatMessage, ChatRequest, DecisionRequest, DecisionResponse,
-    DelegateRequest, ImageRequest, ImageResponse, LlmResponse, MemoryEntry, ModelOption,
-    OrchestraWorker, ProviderModelsResult, ProviderTestResult, ProvidersOverview, TellWorkerResult,
+    AdapterInfo, Capability, ChatMessage, ChatRequest, CliRunConfig, CliRunOutcome,
+    DecisionRequest, DecisionResponse, DelegateRequest, ImageRequest, ImageResponse, LlmResponse,
+    MemoryEntry, ModelOption, OrchestraWorker, ProviderModelsResult, ProviderTestResult,
+    ProvidersOverview, TellWorkerResult, WaitWorkersResult,
 };
 use serde::Serialize;
-use tauri::State;
+use tauri::{AppHandle, State};
 
 use super::CommandError;
+use crate::events;
 use crate::state::AppState;
 
 /// Snapshot of the local IPC endpoint used by `archa-mcp` proxies.
@@ -24,6 +26,17 @@ pub fn run_agent(
     request: AgentRunRequest,
 ) -> Result<String, CommandError> {
     Ok(state.api.run_agent(&request)?)
+}
+
+#[tauri::command(async)]
+pub fn run_agent_cli(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    config: CliRunConfig,
+) -> Result<CliRunOutcome, CommandError> {
+    Ok(state
+        .api
+        .run_agent_cli(&config, |ev| events::emit_agent_event(&app, ev))?)
 }
 
 #[tauri::command]
@@ -193,12 +206,16 @@ pub fn orchestra_tell(
     Ok(state.api.orchestra_tell(&worker, &message)?)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn orchestra_wait(
     state: State<'_, AppState>,
     workers: Option<Vec<String>>,
-) -> Vec<OrchestraWorker> {
-    state.api.orchestra_wait(workers.as_deref())
+    timeout_sec: Option<u64>,
+) -> WaitWorkersResult {
+    let timeout = timeout_sec.map(|s| std::time::Duration::from_secs(s.clamp(5, 600)));
+    state
+        .api
+        .orchestra_wait_blocking(workers.as_deref(), timeout)
 }
 
 #[tauri::command]

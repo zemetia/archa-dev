@@ -5,8 +5,10 @@ use std::{
 };
 
 use archa_ai::agent::{
-    AdapterId, AdapterInfo, ChatMessage, ChatStore, DelegateRequest, MemoryEntry, MemoryStore,
-    ModelOption, OrchestraHub, OrchestraWorker, TellWorkerResult, default_models, list_adapters,
+    AdapterId, AdapterInfo, AgentEvent, ChatMessage, ChatStore, CliRunConfig, CliRunOutcome,
+    DEFAULT_WAIT_TIMEOUT, DelegateRequest, MemoryEntry, MemoryStore, ModelOption, OrchestraHub,
+    OrchestraWorker, TellWorkerResult, WaitWorkersResult, default_models, list_adapters,
+    spawn_and_stream,
 };
 use archa_ai::providers::Capability;
 use archa_ai::providers::store::{
@@ -27,6 +29,7 @@ use archa_tools::{
     BrowserControl, NoBrowser, ToolContext, ToolError, ToolInfo, ToolRegistry, ToolScope,
 };
 use serde_json::Value;
+use std::time::Duration;
 
 use crate::dto::{AgentRunRequest, ExportDocumentRequest};
 use crate::{ApiError, Result};
@@ -414,8 +417,57 @@ impl Api {
         self.memory_store.recall(query, scope)
     }
 
+    /// Spawns a real agent CLI subprocess (`claude`, `agy`, or `codex`) and streams parsed events live.
+    #[allow(clippy::unused_self)]
+    pub fn run_agent_cli<F>(&self, cfg: &CliRunConfig, on_event: F) -> Result<CliRunOutcome>
+    where
+        F: FnMut(&AgentEvent),
+    {
+        Ok(spawn_and_stream(cfg, on_event)?)
+    }
+
     pub fn orchestra_delegate(&self, req: DelegateRequest) -> Result<OrchestraWorker> {
-        Ok(self.orchestra.delegate(req)?)
+        let agent_cfg = self
+            .list_agent_adapters()
+            .into_iter()
+            .find(|a| a.available)
+            .map(|a| a.id);
+        let data_dir = self.data_dir.clone();
+        Ok(self.orchestra.delegate_and_spawn(req, move |_wid, task| {
+            if let Some(adapter) = agent_cfg {
+                let cfg = CliRunConfig {
+                    adapter,
+                    bin: None,
+                    prompt: task.to_owned(),
+                    model: None,
+                    session_id: None,
+                    effort: None,
+                    cwd: None,
+                    env: Vec::new(),
+                    extra_args: Vec::new(),
+                    timeout_ms: Some(240_000),
+                };
+                match spawn_and_stream(&cfg, |_| {}) {
+                    Ok(out) if !out.failed => return Ok(out.final_text),
+                    Ok(out) => {
+                        let detail = if out.stderr.trim().is_empty() {
+                            out.final_text
+                        } else {
+                            out.stderr
+                        };
+                        return Err(format!("worker CLI failed: {detail}"));
+                    }
+                    Err(e) => return Err(e.to_string()),
+                }
+            }
+            let store = ProviderStore::open(data_dir.as_deref());
+            match store.complete(&ChatRequest::new("", vec![Message::user(task.to_owned())])) {
+                Ok(resp) => Ok(resp.text),
+                Err(e) => Err(format!(
+                    "No agent CLI (claude/agy/codex) or configured LLM provider available: {e}"
+                )),
+            }
+        })?)
     }
 
     pub fn orchestra_tell(&self, worker: &str, message: &str) -> Result<TellWorkerResult> {
@@ -425,6 +477,17 @@ impl Api {
     #[must_use]
     pub fn orchestra_wait(&self, workers: Option<&[String]>) -> Vec<OrchestraWorker> {
         self.orchestra.wait_snapshot(workers)
+    }
+
+    /// Blocks until matching workers complete or `timeout` elapses (default 240s, matching Electron).
+    #[must_use]
+    pub fn orchestra_wait_blocking(
+        &self,
+        workers: Option<&[String]>,
+        timeout: Option<Duration>,
+    ) -> WaitWorkersResult {
+        let dur = timeout.unwrap_or(DEFAULT_WAIT_TIMEOUT);
+        self.orchestra.wait_blocking(workers, dur)
     }
 
     #[must_use]

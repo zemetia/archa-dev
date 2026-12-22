@@ -7,6 +7,7 @@ mod events;
 mod memory;
 mod orchestra;
 mod plan;
+mod runner;
 
 pub use adapters::{
     AdapterId, AdapterInfo, AgyParser, ClaudeParser, CodexParser, ModelOption, StreamParser,
@@ -20,6 +21,11 @@ pub use events::{
 };
 pub use memory::{MemoryEntry, MemoryStore};
 pub use orchestra::{
-    DelegateRequest, MAX_WORKERS, OrchestraHub, OrchestraWorker, TellWorkerResult, WorkerStatus,
+    DEFAULT_WAIT_TIMEOUT, DelegateRequest, MAX_WORKERS, OrchestraHub, OrchestraWorker,
+    TellWorkerResult, WaitWorkersResult, WorkerStatus,
 };
 pub use plan::{Plan, PlanStep};
+pub use runner::{
+    BuiltCliCommand, CliRunConfig, CliRunOutcome, build_cli_command, spawn_and_stream,
+    spawn_built_and_stream,
+};

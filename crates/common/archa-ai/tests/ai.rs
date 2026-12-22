@@ -2,9 +2,10 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use archa_ai::agent::{
-    AdapterId, AgentEvent, AgentLoop, ChatMessage, ChatRole, ChatStore, DelegateRequest,
-    MAX_WORKERS, MemoryStore, OrchestraHub, Phase, Plan, StepOutcome, TaskSize, WorkerStatus,
-    classify_task, normalize_plan_steps, parser_for, tool_summary,
+    AdapterId, AgentEvent, AgentLoop, BuiltCliCommand, ChatMessage, ChatRole, ChatStore,
+    CliRunConfig, DelegateRequest, MAX_WORKERS, MemoryStore, OrchestraHub, Phase, Plan,
+    StepOutcome, TaskSize, WorkerStatus, build_cli_command, classify_task, normalize_plan_steps,
+    parser_for, spawn_built_and_stream, tool_summary,
 };
 use archa_ai::providers::store::ProviderStore;
 use archa_ai::providers::{
@@ -441,4 +442,167 @@ fn stream_parser_throughput_benchmark() {
         "BENCH rust_stream_parser lines=500 first_us={} total_ms={total_ms:.3}",
         first_ms.unwrap()
     );
+}
+
+#[test]
+fn cli_command_builder_is_injection_safe() {
+    let malicious = "hello; rm -rf / && $(whoami) \"quoted\" `id`";
+    let fake_bin = std::path::PathBuf::from("/usr/bin/fake-cli");
+
+    let claude = build_cli_command(&CliRunConfig {
+        adapter: AdapterId::Claude,
+        bin: Some(fake_bin.clone()),
+        prompt: malicious.to_owned(),
+        model: Some("claude-sonnet-4-6".to_owned()),
+        session_id: Some("sess-1".to_owned()),
+        effort: Some("high".to_owned()),
+        cwd: None,
+        env: Vec::new(),
+        extra_args: Vec::new(),
+        timeout_ms: None,
+    })
+    .unwrap();
+    assert_eq!(claude.bin, fake_bin);
+    assert_eq!(claude.stdin.as_deref(), Some(malicious));
+    assert!(!claude.args.iter().any(|a| a.contains("rm -rf")));
+    assert!(!claude.args.iter().any(|a| a == "-c" || a == "/c"));
+
+    let agy = build_cli_command(&CliRunConfig {
+        adapter: AdapterId::Agy,
+        bin: Some(fake_bin.clone()),
+        prompt: malicious.to_owned(),
+        model: Some("gemini-2.5-pro".to_owned()),
+        session_id: Some("conv-2".to_owned()),
+        effort: None,
+        cwd: None,
+        env: Vec::new(),
+        extra_args: Vec::new(),
+        timeout_ms: None,
+    })
+    .unwrap();
+    let p_idx = agy.args.iter().position(|a| a == "-p").unwrap();
+    assert_eq!(agy.args[p_idx + 1], malicious);
+    assert!(agy.stdin.is_none());
+
+    let codex = build_cli_command(&CliRunConfig {
+        adapter: AdapterId::Codex,
+        bin: Some(fake_bin),
+        prompt: malicious.to_owned(),
+        model: None,
+        session_id: Some("thr-3".to_owned()),
+        effort: Some("medium".to_owned()),
+        cwd: None,
+        env: Vec::new(),
+        extra_args: Vec::new(),
+        timeout_ms: None,
+    })
+    .unwrap();
+    assert_eq!(codex.stdin.as_deref(), Some(malicious));
+    assert!(codex.args.contains(&"resume".to_owned()));
+}
+
+#[test]
+fn spawn_and_stream_runs_real_subprocess_and_enforces_timeout() {
+    let Some(node) = archa_ai::agent::find_bin("node") else {
+        return;
+    };
+    let script = r#"
+console.log(JSON.stringify({type:"system",session_id:"live-1"}));
+console.log(JSON.stringify({type:"stream_event",event:{type:"content_block_delta",delta:{type:"thinking_delta",thinking:"Analyzing "}}}));
+console.log(JSON.stringify({type:"stream_event",event:{type:"content_block_stop"}}));
+console.log(JSON.stringify({type:"assistant",message:{content:[{type:"tool_use",id:"t1",name:"mcp__archadev__set_plan",input:{steps:["A","B"],why:"Order work",phase:"plan",step:1}}]}}));
+console.log(JSON.stringify({type:"result",is_error:false,result:"Done streaming",total_cost_usd:0.01}));
+"#;
+    let mut streamed = Vec::new();
+    let built = BuiltCliCommand {
+        bin: node.clone(),
+        args: vec!["-e".to_owned(), script.to_owned()],
+        stdin: None,
+    };
+    let outcome = spawn_built_and_stream(
+        AdapterId::Claude,
+        &built,
+        None,
+        &[],
+        Some(10_000),
+        &mut |ev| streamed.push(ev.clone()),
+    )
+    .unwrap();
+    assert!(!outcome.failed, "stderr: {}", outcome.stderr);
+    assert!(!outcome.timed_out);
+    assert_eq!(outcome.session_id.as_deref(), Some("live-1"));
+    assert_eq!(outcome.final_text, "Done streaming");
+    assert!(
+        streamed
+            .iter()
+            .any(|e| matches!(e, AgentEvent::Thought { text, .. } if text == "Analyzing "))
+    );
+    assert!(
+        streamed
+            .iter()
+            .any(|e| matches!(e, AgentEvent::Tool { meta: Some(m), .. } if m.why.as_deref() == Some("Order work")))
+    );
+
+    // Timeout enforcement kills a hanging subprocess.
+    let hang = BuiltCliCommand {
+        bin: node,
+        args: vec!["-e".to_owned(), "setTimeout(() => {}, 10000);".to_owned()],
+        stdin: None,
+    };
+    let timed_out =
+        spawn_built_and_stream(AdapterId::Claude, &hang, None, &[], Some(250), &mut |_| {})
+            .unwrap();
+    assert!(timed_out.timed_out);
+    assert!(timed_out.failed);
+}
+
+#[test]
+fn orchestra_delegate_and_spawn_executes_and_wait_blocking_respects_timeout() {
+    let hub = OrchestraHub::new();
+    let w = hub
+        .delegate_and_spawn(
+            DelegateRequest {
+                parent_thread_id: "lead-fast".to_owned(),
+                name: "fast".to_owned(),
+                task: "compute".to_owned(),
+            },
+            |_wid, task| {
+                std::thread::sleep(Duration::from_millis(40));
+                Ok(format!("completed:{task}"))
+            },
+        )
+        .unwrap();
+    assert_eq!(w.status, WorkerStatus::Working);
+
+    let done = hub.wait_blocking(
+        Some(std::slice::from_ref(&w.thread_id)),
+        Duration::from_secs(2),
+    );
+    assert!(!done.timed_out);
+    assert_eq!(done.workers[0].status, WorkerStatus::Done);
+    assert_eq!(done.workers[0].report.as_deref(), Some("completed:compute"));
+
+    let slow = hub
+        .delegate_and_spawn(
+            DelegateRequest {
+                parent_thread_id: "lead-slow".to_owned(),
+                name: "slow".to_owned(),
+                task: "wait".to_owned(),
+            },
+            |_wid, _task| {
+                std::thread::sleep(Duration::from_millis(300));
+                Ok("late".to_owned())
+            },
+        )
+        .unwrap();
+    let early = hub.wait_blocking(
+        Some(std::slice::from_ref(&slow.thread_id)),
+        Duration::from_millis(50),
+    );
+    assert!(early.timed_out);
+    assert_eq!(early.workers[0].status, WorkerStatus::Working);
+
+    let finished = hub.wait_blocking(Some(&[slow.thread_id]), Duration::from_secs(2));
+    assert!(!finished.timed_out);
+    assert_eq!(finished.workers[0].status, WorkerStatus::Done);
 }

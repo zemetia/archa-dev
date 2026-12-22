@@ -255,8 +255,15 @@ impl Api {
                             .map(str::to_owned)
                             .collect()
                     });
-                let workers = self.orchestra_wait(filter.as_deref());
-                Ok(serde_json::to_value(workers)?)
+                let timeout_sec = input
+                    .get("timeoutSec")
+                    .and_then(Value::as_u64)
+                    .map(|s| s.clamp(5, 600));
+                let res = self.orchestra_wait_blocking(
+                    filter.as_deref(),
+                    timeout_sec.map(std::time::Duration::from_secs),
+                );
+                Ok(serde_json::to_value(res)?)
             }
             "tell_worker" => {
                 let worker = str_arg(input, "worker").ok_or_else(|| ToolError::BadInput {

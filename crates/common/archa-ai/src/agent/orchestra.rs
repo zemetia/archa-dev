@@ -1,7 +1,10 @@
 //! Orchestrate mode / worker delegation hub (matching Electron's `delegate`, `wait_workers`, `tell_worker`).
+//! Workers execute on real background threads and `wait_blocking` waits on a `Condvar` until completion or timeout.
 
 use std::collections::HashMap;
-use std::sync::{Mutex, PoisonError};
+use std::sync::{Arc, Condvar, Mutex, PoisonError};
+use std::thread;
+use std::time::{Duration, Instant};
 
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
@@ -11,6 +14,9 @@ use crate::{AiError, Result};
 /// Maximum concurrent workers one orchestrate lead may spawn (matching Electron `MAX_WORKERS`).
 pub const MAX_WORKERS: usize = 8;
 
+/// Default wait timeout matching Electron (`timeoutSec` default 240).
+pub const DEFAULT_WAIT_TIMEOUT: Duration = Duration::from_secs(240);
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum WorkerStatus {
@@ -18,6 +24,13 @@ pub enum WorkerStatus {
     Working,
     Done,
     Failed,
+}
+
+impl WorkerStatus {
+    #[must_use]
+    pub const fn is_terminal(self) -> bool {
+        matches!(self, Self::Done | Self::Failed)
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -49,15 +62,39 @@ pub struct TellWorkerResult {
     pub queued: bool,
 }
 
-#[derive(Default)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WaitWorkersResult {
+    pub workers: Vec<OrchestraWorker>,
+    pub timed_out: bool,
+}
+
+struct HubState {
+    workers: HashMap<String, OrchestraWorker>,
+}
+
+#[derive(Clone)]
 pub struct OrchestraHub {
-    workers: Mutex<HashMap<String, OrchestraWorker>>,
+    inner: Arc<(Mutex<HubState>, Condvar)>,
+}
+
+impl Default for OrchestraHub {
+    fn default() -> Self {
+        Self::new()
+    }
 }
 
 impl OrchestraHub {
     #[must_use]
     pub fn new() -> Self {
-        Self::default()
+        Self {
+            inner: Arc::new((
+                Mutex::new(HubState {
+                    workers: HashMap::new(),
+                }),
+                Condvar::new(),
+            )),
+        }
     }
 
     pub fn delegate(&self, req: DelegateRequest) -> Result<OrchestraWorker> {
@@ -68,13 +105,11 @@ impl OrchestraHub {
                 "delegate requires non-empty `name` and `task`".to_owned(),
             ));
         }
-        let mut map = self.workers.lock().unwrap_or_else(PoisonError::into_inner);
-        let active = map
+        let mut state = self.inner.0.lock().unwrap_or_else(PoisonError::into_inner);
+        let active = state
+            .workers
             .values()
-            .filter(|w| {
-                w.parent_thread_id == req.parent_thread_id
-                    && matches!(w.status, WorkerStatus::Queued | WorkerStatus::Working)
-            })
+            .filter(|w| w.parent_thread_id == req.parent_thread_id && !w.status.is_terminal())
             .count();
         if active >= MAX_WORKERS {
             return Err(AiError::Agent(format!(
@@ -90,8 +125,44 @@ impl OrchestraHub {
             report: None,
             inbox: Vec::new(),
         };
-        map.insert(worker.thread_id.clone(), worker.clone());
+        state
+            .workers
+            .insert(worker.thread_id.clone(), worker.clone());
         Ok(worker)
+    }
+
+    /// Registers a worker and executes `runner` on a background thread.
+    /// Transitions `Queued` → `Working` → `Done`/`Failed` and wakes any `wait_blocking` caller.
+    pub fn delegate_and_spawn<F>(&self, req: DelegateRequest, runner: F) -> Result<OrchestraWorker>
+    where
+        F: FnOnce(&str, &str) -> std::result::Result<String, String> + Send + 'static,
+    {
+        let worker = self.delegate(req)?;
+        let worker_id = worker.thread_id.clone();
+        let worker_task = worker.task.clone();
+        let hub = self.clone();
+        {
+            let mut state = self.inner.0.lock().unwrap_or_else(PoisonError::into_inner);
+            if let Some(w) = state.workers.get_mut(&worker_id) {
+                w.status = WorkerStatus::Working;
+            }
+        }
+        let started_snapshot = {
+            let state = self.inner.0.lock().unwrap_or_else(PoisonError::into_inner);
+            state.workers.get(&worker_id).cloned().unwrap_or(worker)
+        };
+        thread::spawn(move || {
+            let outcome = runner(&worker_id, &worker_task);
+            match outcome {
+                Ok(report) => {
+                    let _ = hub.complete(&worker_id, report, false);
+                }
+                Err(err) => {
+                    let _ = hub.complete(&worker_id, err, true);
+                }
+            }
+        });
+        Ok(started_snapshot)
     }
 
     pub fn tell(&self, worker_ref: &str, message: &str) -> Result<TellWorkerResult> {
@@ -102,12 +173,13 @@ impl OrchestraHub {
                 "tell_worker message cannot be empty".to_owned(),
             ));
         }
-        let mut map = self.workers.lock().unwrap_or_else(PoisonError::into_inner);
-        let worker = map
+        let mut state = self.inner.0.lock().unwrap_or_else(PoisonError::into_inner);
+        let worker = state
+            .workers
             .values_mut()
             .find(|w| w.thread_id == target || w.name.eq_ignore_ascii_case(target))
             .ok_or_else(|| AiError::Agent(format!("unknown worker \"{target}\"")))?;
-        let queued = matches!(worker.status, WorkerStatus::Queued | WorkerStatus::Working);
+        let queued = !worker.status.is_terminal();
         worker.inbox.push(msg.to_owned());
         Ok(TellWorkerResult {
             thread_id: worker.thread_id.clone(),
@@ -122,8 +194,9 @@ impl OrchestraHub {
         failed: bool,
     ) -> Result<OrchestraWorker> {
         let target = worker_ref.trim();
-        let mut map = self.workers.lock().unwrap_or_else(PoisonError::into_inner);
-        let worker = map
+        let mut state = self.inner.0.lock().unwrap_or_else(PoisonError::into_inner);
+        let worker = state
+            .workers
             .values_mut()
             .find(|w| w.thread_id == target || w.name.eq_ignore_ascii_case(target))
             .ok_or_else(|| AiError::Agent(format!("unknown worker \"{target}\"")))?;
@@ -133,27 +206,73 @@ impl OrchestraHub {
             WorkerStatus::Done
         };
         worker.report = Some(report);
-        Ok(worker.clone())
+        let snapshot = worker.clone();
+        self.inner.1.notify_all();
+        Ok(snapshot)
     }
 
     pub fn list_workers(&self, parent_thread_id: Option<&str>) -> Vec<OrchestraWorker> {
-        let map = self.workers.lock().unwrap_or_else(PoisonError::into_inner);
-        map.values()
+        let state = self.inner.0.lock().unwrap_or_else(PoisonError::into_inner);
+        state
+            .workers
+            .values()
             .filter(|w| parent_thread_id.is_none_or(|p| w.parent_thread_id == p))
             .cloned()
             .collect()
     }
 
     pub fn wait_snapshot(&self, filter: Option<&[String]>) -> Vec<OrchestraWorker> {
-        let map = self.workers.lock().unwrap_or_else(PoisonError::into_inner);
-        map.values()
-            .filter(|w| match filter {
-                None | Some([]) => true,
-                Some(list) => list
-                    .iter()
-                    .any(|f| w.thread_id == *f || w.name.eq_ignore_ascii_case(f)),
-            })
-            .cloned()
-            .collect()
+        let state = self.inner.0.lock().unwrap_or_else(PoisonError::into_inner);
+        matching_workers(&state.workers, filter)
     }
+
+    /// Blocks until all matching workers finish (`Done` or `Failed`) or `timeout` elapses.
+    #[must_use]
+    pub fn wait_blocking(&self, filter: Option<&[String]>, timeout: Duration) -> WaitWorkersResult {
+        let deadline = Instant::now() + timeout;
+        let (lock, cvar) = &*self.inner;
+        let mut state = lock.lock().unwrap_or_else(PoisonError::into_inner);
+        loop {
+            let workers = matching_workers(&state.workers, filter);
+            if workers.is_empty() || workers.iter().all(|w| w.status.is_terminal()) {
+                return WaitWorkersResult {
+                    workers,
+                    timed_out: false,
+                };
+            }
+            let Some(remaining) = deadline.checked_duration_since(Instant::now()) else {
+                return WaitWorkersResult {
+                    workers,
+                    timed_out: true,
+                };
+            };
+            let (guard, timeout_res) = cvar
+                .wait_timeout(state, remaining)
+                .unwrap_or_else(PoisonError::into_inner);
+            state = guard;
+            if timeout_res.timed_out() {
+                let workers = matching_workers(&state.workers, filter);
+                let still_running = workers.iter().any(|w| !w.status.is_terminal());
+                return WaitWorkersResult {
+                    workers,
+                    timed_out: still_running,
+                };
+            }
+        }
+    }
+}
+
+fn matching_workers(
+    map: &HashMap<String, OrchestraWorker>,
+    filter: Option<&[String]>,
+) -> Vec<OrchestraWorker> {
+    map.values()
+        .filter(|w| match filter {
+            None | Some([]) => true,
+            Some(list) => list
+                .iter()
+                .any(|f| w.thread_id == *f || w.name.eq_ignore_ascii_case(f)),
+        })
+        .cloned()
+        .collect()
 }

@@ -46,6 +46,7 @@ pub fn run() {
             commands::files::open_dialog,
             commands::files::save_dialog,
             commands::agent::run_agent,
+            commands::agent::run_agent_cli,
             commands::agent::ipc_status,
             commands::agent::providers_overview,
             commands::agent::providers_set_key,

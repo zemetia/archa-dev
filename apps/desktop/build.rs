@@ -24,6 +24,7 @@ const COMMANDS: &[&str] = &[
     "open_dialog",
     "save_dialog",
     "run_agent",
+    "run_agent_cli",
     "ipc_status",
     "providers_overview",
     "providers_set_key",

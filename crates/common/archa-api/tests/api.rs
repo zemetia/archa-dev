@@ -222,8 +222,15 @@ fn electron_named_ai_tools_are_registered_and_callable() {
         )
         .unwrap();
     assert_eq!(told["queued"], true);
-    let waited = api.call_tool(None, "wait_workers", json!({})).unwrap();
-    assert_eq!(waited.as_array().unwrap().len(), 1);
+    let waited = api
+        .call_tool(None, "wait_workers", json!({ "timeoutSec": 5 }))
+        .unwrap();
+    assert_eq!(waited["workers"].as_array().unwrap().len(), 1);
+    let status = waited["workers"][0]["status"].as_str().unwrap();
+    assert!(
+        status == "done" || status == "failed",
+        "expected delegated worker to reach terminal state, got {status}"
+    );
 }
 
 #[test]

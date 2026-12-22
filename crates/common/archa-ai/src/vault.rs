@@ -309,7 +309,7 @@ fn os_secret_read(service: &str, account: &str) -> Result<Option<String>> {
     if !output.status.success() {
         return Ok(None);
     }
-    let s = String::from_utf8_lossy(&output.stdout).to_owned();
+    let s = String::from_utf8_lossy(&output.stdout).into_owned();
     Ok(if s.is_empty() { None } else { Some(s) })
 }
 

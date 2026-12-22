@@ -1,10 +1,12 @@
-use archa_api::{ExportProgress, PluginDownloadProgress};
+use archa_api::{AgentEvent, ExportProgress, PluginDownloadProgress};
 use tauri::{AppHandle, Emitter};
 
 /// Event names are the contract with `packages/platform/src/tauri.ts`. Keep in sync.
 pub const DOCUMENT_CHANGED: &str = "document:changed";
 /// Payload: number of connected local IPC clients (MCP proxies).
 pub const AGENTS_CHANGED: &str = "agents:changed";
+/// Payload: `AgentEvent` streamed live from CLI runs (`claude`, `agy`, `codex`).
+pub const AGENT_EVENT: &str = "agent:event";
 /// Payload: `ExportProgress` (carries `job_id`, so the UI can show one bar per running export).
 pub const EXPORT_PROGRESS: &str = "export:progress";
 /// Payload: `PluginDownloadProgress`.
@@ -19,6 +21,12 @@ pub fn emit_document_changed(app: &AppHandle, id: &str) {
 pub fn emit_agents_changed(app: &AppHandle, count: usize) {
     if let Err(e) = app.emit(AGENTS_CHANGED, count) {
         tracing::warn!(error = %e, "failed to emit {AGENTS_CHANGED}");
+    }
+}
+
+pub fn emit_agent_event(app: &AppHandle, event: &AgentEvent) {
+    if let Err(e) = app.emit(AGENT_EVENT, event) {
+        tracing::warn!(error = %e, "failed to emit {AGENT_EVENT}");
     }
 }
 

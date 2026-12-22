@@ -127,6 +127,8 @@ export interface IpcStatus {
 
 export interface AgentApi {
   run(request: AgentRunRequest): Promise<string>;
+  runCli(config: unknown): Promise<unknown>;
+  onEvent(cb: (event: unknown) => void): Unsubscribe;
   getIpcStatus(): Promise<IpcStatus>;
   onChanged(cb: (connectedAgents: number) => void): Unsubscribe;
   providersOverview(): Promise<unknown>;

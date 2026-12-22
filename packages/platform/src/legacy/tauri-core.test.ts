@@ -118,6 +118,8 @@ describe('createTauriCore', () => {
 
     const agentApi: AgentApi = {
       run: vi.fn(async () => ''),
+      runCli: vi.fn(async () => ({})),
+      onEvent: vi.fn(() => () => {}),
       getIpcStatus: vi.fn(async () => ({ listening: true, connectedAgents: 1 })),
       onChanged: vi.fn((cb) => {
         onAgentsChanged = cb;

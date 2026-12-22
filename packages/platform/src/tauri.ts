@@ -21,6 +21,7 @@ import { unsupportedAdapter } from './unsupported';
 /** Event names emitted by `apps/desktop/src/events.rs`. Keep in sync. */
 const EVENT_DOCUMENT_CHANGED = 'document:changed';
 const EVENT_AGENTS_CHANGED = 'agents:changed';
+const EVENT_AGENT_EVENT = 'agent:event';
 const EVENT_EXPORT_PROGRESS = 'export:progress';
 const EVENT_PLUGIN_PROGRESS = 'plugin:progress';
 
@@ -68,6 +69,8 @@ export function createTauriAdapter(): PlatformAdapter {
   };
   const agent: PlatformAdapter['agent'] = {
     run: (request: AgentRunRequest) => call<string>('run_agent', { request }),
+    runCli: (config) => call('run_agent_cli', { config }),
+    onEvent: (cb) => subscribe<unknown>(EVENT_AGENT_EVENT, cb),
     getIpcStatus: () => call<IpcStatus>('ipc_status'),
     onChanged: (cb) => subscribe<number>(EVENT_AGENTS_CHANGED, cb),
     providersOverview: () => call('providers_overview'),
