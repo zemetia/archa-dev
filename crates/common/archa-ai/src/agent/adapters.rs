@@ -1,0 +1,558 @@
+//! CLI launch-mode adapters and JSON stream parsers (ported from Electron `agent-adapters.ts`).
+
+use std::path::PathBuf;
+use std::time::Instant;
+
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+
+use super::events::{AgentEvent, ToolImage, extract_step_meta, tool_summary};
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum AdapterId {
+    Claude,
+    Agy,
+    Codex,
+}
+
+impl AdapterId {
+    #[must_use]
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Claude => "claude",
+            Self::Agy => "agy",
+            Self::Codex => "codex",
+        }
+    }
+
+    #[must_use]
+    pub const fn label(self) -> &'static str {
+        match self {
+            Self::Claude => "Claude Code",
+            Self::Agy => "Antigravity",
+            Self::Codex => "Codex",
+        }
+    }
+
+    #[must_use]
+    pub const fn bin(self) -> &'static str {
+        self.as_str()
+    }
+
+    #[must_use]
+    pub fn parse(raw: &str) -> Option<Self> {
+        match raw.trim().to_ascii_lowercase().as_str() {
+            "claude" => Some(Self::Claude),
+            "agy" => Some(Self::Agy),
+            "codex" => Some(Self::Codex),
+            _ => None,
+        }
+    }
+
+    pub const ALL: [Self; 3] = [Self::Claude, Self::Agy, Self::Codex];
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AdapterInfo {
+    pub id: AdapterId,
+    pub label: String,
+    pub available: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub bin: Option<String>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ModelOption {
+    pub id: String,
+    pub label: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub description: Option<String>,
+}
+
+/// Discovers whether a CLI binary exists on `PATH`.
+#[must_use]
+pub fn find_bin(name: &str) -> Option<PathBuf> {
+    let path_var = std::env::var_os("PATH")?;
+    let exts: &[&str] = if cfg!(windows) {
+        &[".exe", ".cmd", ".bat", ""]
+    } else {
+        &[""]
+    };
+    for dir in std::env::split_paths(&path_var) {
+        for ext in exts {
+            let candidate = dir.join(format!("{name}{ext}"));
+            if candidate.is_file() {
+                return Some(candidate);
+            }
+        }
+    }
+    None
+}
+
+/// Lists all supported agent CLIs and whether they are currently installed.
+#[must_use]
+pub fn list_adapters() -> Vec<AdapterInfo> {
+    AdapterId::ALL
+        .iter()
+        .map(|&id| {
+            let found = find_bin(id.bin());
+            AdapterInfo {
+                id,
+                label: id.label().to_owned(),
+                available: found.is_some(),
+                bin: found.map(|p| p.to_string_lossy().into_owned()),
+            }
+        })
+        .collect()
+}
+
+/// Default model options per CLI adapter (fallback when CLI cannot be queried live).
+#[must_use]
+pub fn default_models(id: AdapterId) -> Vec<ModelOption> {
+    match id {
+        AdapterId::Claude => vec![
+            ModelOption {
+                id: "claude-sonnet-4-6".to_owned(),
+                label: "Claude Sonnet 4.6".to_owned(),
+                description: Some("Fast balanced design & coding".to_owned()),
+            },
+            ModelOption {
+                id: "claude-opus-4-6".to_owned(),
+                label: "Claude Opus 4.6".to_owned(),
+                description: Some("Deep reasoning for complex layouts".to_owned()),
+            },
+            ModelOption {
+                id: "claude-haiku-4-5".to_owned(),
+                label: "Claude Haiku 4.5".to_owned(),
+                description: Some("Quick edits & low latency".to_owned()),
+            },
+        ],
+        AdapterId::Agy => vec![
+            ModelOption {
+                id: "gemini-2.5-pro".to_owned(),
+                label: "Gemini 2.5 Pro".to_owned(),
+                description: Some("Antigravity default".to_owned()),
+            },
+            ModelOption {
+                id: "gemini-2.5-flash".to_owned(),
+                label: "Gemini 2.5 Flash".to_owned(),
+                description: Some("Fast turns".to_owned()),
+            },
+        ],
+        AdapterId::Codex => vec![
+            ModelOption {
+                id: "o4-mini".to_owned(),
+                label: "o4-mini".to_owned(),
+                description: Some("Codex default".to_owned()),
+            },
+            ModelOption {
+                id: "gpt-5".to_owned(),
+                label: "GPT-5".to_owned(),
+                description: Some("High reasoning".to_owned()),
+            },
+        ],
+    }
+}
+
+/// Line-oriented NDJSON stream parser for agent CLIs.
+pub trait StreamParser: Send {
+    fn line(&mut self, line: &str) -> Vec<AgentEvent>;
+}
+
+/// Factory returning the parser for a given adapter.
+#[must_use]
+pub fn parser_for(id: AdapterId) -> Box<dyn StreamParser> {
+    match id {
+        AdapterId::Claude => Box::new(ClaudeParser::default()),
+        AdapterId::Agy => Box::new(AgyParser::default()),
+        AdapterId::Codex => Box::new(CodexParser),
+    }
+}
+
+fn clip(s: &str, max_chars: usize) -> String {
+    if s.chars().count() <= max_chars {
+        s.to_owned()
+    } else {
+        let mut out: String = s.chars().take(max_chars).collect();
+        out.push('…');
+        out
+    }
+}
+
+fn extract_result_images(content: &Value) -> Vec<ToolImage> {
+    let mut out = Vec::new();
+    let Some(arr) = content.as_array() else {
+        return out;
+    };
+    for block in arr {
+        if block.get("type").and_then(Value::as_str) == Some("image")
+            && let Some(src) = block.get("source")
+            && let (Some(mime), Some(data)) = (
+                src.get("media_type").and_then(Value::as_str),
+                src.get("data").and_then(Value::as_str),
+            )
+        {
+            out.push(ToolImage {
+                mime: mime.to_owned(),
+                data: data.to_owned(),
+            });
+        }
+    }
+    out
+}
+
+fn extract_result_text(content: &Value) -> String {
+    match content {
+        Value::String(s) => s.clone(),
+        Value::Array(arr) => arr
+            .iter()
+            .filter(|b| b.get("type").and_then(Value::as_str) == Some("text"))
+            .filter_map(|b| b.get("text").and_then(Value::as_str))
+            .collect::<Vec<_>>()
+            .join("\n"),
+        other => other.to_string(),
+    }
+}
+
+/// Parser for Claude Code `--output-format stream-json --include-partial-messages`.
+#[derive(Default)]
+pub struct ClaudeParser {
+    thinking_buf: String,
+    thinking_started: Option<Instant>,
+    text_buf: String,
+}
+
+impl StreamParser for ClaudeParser {
+    #[allow(clippy::too_many_lines)]
+    fn line(&mut self, line: &str) -> Vec<AgentEvent> {
+        let Ok(v) = serde_json::from_str::<Value>(line) else {
+            return Vec::new();
+        };
+        let mut events = Vec::new();
+        match v.get("type").and_then(Value::as_str) {
+            Some("system") => {
+                if let Some(sid) = v.get("session_id").and_then(Value::as_str) {
+                    events.push(AgentEvent::Session { id: sid.to_owned() });
+                }
+            }
+            Some("stream_event") => {
+                let ev = v.get("event").unwrap_or(&Value::Null);
+                match ev.get("type").and_then(Value::as_str) {
+                    Some("content_block_delta") => {
+                        let delta = ev.get("delta").unwrap_or(&Value::Null);
+                        match delta.get("type").and_then(Value::as_str) {
+                            Some("thinking_delta") => {
+                                if let Some(t) = delta.get("thinking").and_then(Value::as_str) {
+                                    if self.thinking_started.is_none() {
+                                        self.thinking_started = Some(Instant::now());
+                                    }
+                                    self.thinking_buf.push_str(t);
+                                    events.push(AgentEvent::Thinking {
+                                        text: self.thinking_buf.clone(),
+                                    });
+                                }
+                            }
+                            Some("text_delta") => {
+                                if let Some(t) = delta.get("text").and_then(Value::as_str) {
+                                    self.text_buf.push_str(t);
+                                    events.push(AgentEvent::Delta {
+                                        text: self.text_buf.clone(),
+                                    });
+                                }
+                            }
+                            _ => {}
+                        }
+                    }
+                    Some("content_block_stop") => {
+                        if let Some(started) = self.thinking_started.take() {
+                            let ms = u64::try_from(started.elapsed().as_millis()).unwrap_or(0);
+                            if self.thinking_buf.trim().is_empty() {
+                                self.thinking_buf.clear();
+                            } else {
+                                events.push(AgentEvent::Thought {
+                                    text: std::mem::take(&mut self.thinking_buf),
+                                    ms,
+                                });
+                            }
+                        }
+                    }
+                    _ => {}
+                }
+            }
+            Some("assistant") => {
+                if let Some(content) = v.pointer("/message/content").and_then(Value::as_array) {
+                    for block in content {
+                        match block.get("type").and_then(Value::as_str) {
+                            Some("thinking") => {
+                                let text = block
+                                    .get("thinking")
+                                    .and_then(Value::as_str)
+                                    .unwrap_or("")
+                                    .trim();
+                                if !text.is_empty() && self.thinking_buf.is_empty() {
+                                    events.push(AgentEvent::Thought {
+                                        text: text.to_owned(),
+                                        ms: 0,
+                                    });
+                                }
+                            }
+                            Some("text") => {
+                                let text = block.get("text").and_then(Value::as_str).unwrap_or("");
+                                if !text.trim().is_empty() {
+                                    self.text_buf.clear();
+                                    events.push(AgentEvent::Text {
+                                        text: text.to_owned(),
+                                    });
+                                }
+                            }
+                            Some("tool_use") => {
+                                let name =
+                                    block.get("name").and_then(Value::as_str).unwrap_or("tool");
+                                let input = block.get("input").unwrap_or(&Value::Null);
+                                let call_id =
+                                    block.get("id").and_then(Value::as_str).map(str::to_owned);
+                                let detail = serde_json::to_string_pretty(input)
+                                    .ok()
+                                    .map(|s| clip(&s, 2000));
+                                events.push(AgentEvent::Tool {
+                                    text: tool_summary(name, input),
+                                    detail,
+                                    call_id,
+                                    meta: extract_step_meta(name, input),
+                                });
+                            }
+                            _ => {}
+                        }
+                    }
+                }
+            }
+            Some("user") => {
+                if let Some(content) = v.pointer("/message/content").and_then(Value::as_array) {
+                    for block in content {
+                        if block.get("type").and_then(Value::as_str) == Some("tool_result")
+                            && let Some(call_id) = block.get("tool_use_id").and_then(Value::as_str)
+                        {
+                            let failed = block
+                                .get("is_error")
+                                .and_then(Value::as_bool)
+                                .unwrap_or(false);
+                            let inner = block.get("content").unwrap_or(&Value::Null);
+                            events.push(AgentEvent::Result {
+                                call_id: call_id.to_owned(),
+                                text: clip(&extract_result_text(inner), 4000),
+                                failed,
+                                images: extract_result_images(inner),
+                            });
+                        }
+                    }
+                }
+            }
+            Some("result") => {
+                let is_err = v.get("is_error").and_then(Value::as_bool).unwrap_or(false);
+                if let Some(text) = v.get("result").and_then(Value::as_str) {
+                    if is_err {
+                        events.push(AgentEvent::Error {
+                            text: text.to_owned(),
+                        });
+                    } else if !text.trim().is_empty() {
+                        events.push(AgentEvent::Final {
+                            text: text.to_owned(),
+                        });
+                    }
+                }
+                events.push(AgentEvent::Turn {
+                    ok: !is_err,
+                    cost_usd: v.get("total_cost_usd").and_then(Value::as_f64),
+                });
+            }
+            _ => {}
+        }
+        events
+    }
+}
+
+/// Parser for Antigravity (`agy`) `--output-format stream-json`.
+#[derive(Default)]
+pub struct AgyParser {
+    thinking_buf: String,
+    thinking_started: Option<Instant>,
+}
+
+impl StreamParser for AgyParser {
+    #[allow(clippy::too_many_lines)]
+    fn line(&mut self, line: &str) -> Vec<AgentEvent> {
+        let Ok(v) = serde_json::from_str::<Value>(line) else {
+            return Vec::new();
+        };
+        let mut events = Vec::new();
+        if let Some(cid) = v.get("conversation_id").and_then(Value::as_str) {
+            events.push(AgentEvent::Session { id: cid.to_owned() });
+        }
+        match v.get("event").and_then(Value::as_str) {
+            Some("thinking") => {
+                if let Some(t) = v.get("text").and_then(Value::as_str) {
+                    if self.thinking_started.is_none() {
+                        self.thinking_started = Some(Instant::now());
+                    }
+                    self.thinking_buf.push_str(t);
+                    events.push(AgentEvent::Thinking {
+                        text: self.thinking_buf.clone(),
+                    });
+                }
+            }
+            Some("thought") => {
+                let text = v
+                    .get("text")
+                    .and_then(Value::as_str)
+                    .unwrap_or(&self.thinking_buf)
+                    .to_owned();
+                let ms = v.get("ms").and_then(Value::as_u64).unwrap_or_else(|| {
+                    self.thinking_started
+                        .take()
+                        .and_then(|s| u64::try_from(s.elapsed().as_millis()).ok())
+                        .unwrap_or(0)
+                });
+                self.thinking_buf.clear();
+                if !text.trim().is_empty() {
+                    events.push(AgentEvent::Thought { text, ms });
+                }
+            }
+            Some("text" | "assistant") => {
+                if let Some(t) = v
+                    .get("text")
+                    .or_else(|| v.pointer("/message/content"))
+                    .and_then(Value::as_str)
+                    && !t.trim().is_empty()
+                {
+                    events.push(AgentEvent::Text { text: t.to_owned() });
+                }
+            }
+            Some("tool_call") => {
+                let name = v.get("name").and_then(Value::as_str).unwrap_or("tool");
+                let input = v.get("input").unwrap_or(&Value::Null);
+                let call_id = v.get("id").and_then(Value::as_str).map(str::to_owned);
+                let detail = serde_json::to_string_pretty(input)
+                    .ok()
+                    .map(|s| clip(&s, 2000));
+                events.push(AgentEvent::Tool {
+                    text: tool_summary(name, input),
+                    detail,
+                    call_id,
+                    meta: extract_step_meta(name, input),
+                });
+            }
+            Some("tool_result") => {
+                if let Some(call_id) = v.get("id").and_then(Value::as_str) {
+                    let failed = v.get("is_error").and_then(Value::as_bool).unwrap_or(false);
+                    let text = v
+                        .get("output")
+                        .or_else(|| v.get("text"))
+                        .map(extract_result_text)
+                        .unwrap_or_default();
+                    events.push(AgentEvent::Result {
+                        call_id: call_id.to_owned(),
+                        text: clip(&text, 4000),
+                        failed,
+                        images: Vec::new(),
+                    });
+                }
+            }
+            Some("error") => {
+                if let Some(t) = v
+                    .get("error")
+                    .or_else(|| v.get("message"))
+                    .and_then(Value::as_str)
+                {
+                    events.push(AgentEvent::Error { text: t.to_owned() });
+                }
+            }
+            Some("done" | "turn_end") => {
+                let ok = v.get("ok").and_then(Value::as_bool).unwrap_or(true);
+                events.push(AgentEvent::Turn { ok, cost_usd: None });
+            }
+            _ => {}
+        }
+        events
+    }
+}
+
+/// Parser for OpenAI Codex CLI `--json`.
+#[derive(Default)]
+pub struct CodexParser;
+
+impl StreamParser for CodexParser {
+    #[allow(clippy::too_many_lines)]
+    fn line(&mut self, line: &str) -> Vec<AgentEvent> {
+        let Ok(v) = serde_json::from_str::<Value>(line) else {
+            return Vec::new();
+        };
+        let mut events = Vec::new();
+        match v.get("type").and_then(Value::as_str) {
+            Some("thread.started") => {
+                if let Some(id) = v.get("thread_id").and_then(Value::as_str) {
+                    events.push(AgentEvent::Session { id: id.to_owned() });
+                }
+            }
+            Some("item.completed") => {
+                let item = v.get("item").unwrap_or(&Value::Null);
+                match item.get("type").and_then(Value::as_str) {
+                    Some("reasoning") => {
+                        if let Some(t) = item.get("text").and_then(Value::as_str)
+                            && !t.trim().is_empty()
+                        {
+                            events.push(AgentEvent::Thought {
+                                text: t.to_owned(),
+                                ms: 0,
+                            });
+                        }
+                    }
+                    Some("agent_message") => {
+                        if let Some(t) = item.get("text").and_then(Value::as_str)
+                            && !t.trim().is_empty()
+                        {
+                            events.push(AgentEvent::Text { text: t.to_owned() });
+                        }
+                    }
+                    Some("mcp_tool_call") => {
+                        let name = item.get("tool").and_then(Value::as_str).unwrap_or("tool");
+                        let input = item.get("arguments").unwrap_or(&Value::Null);
+                        let call_id = item.get("id").and_then(Value::as_str).map(str::to_owned);
+                        events.push(AgentEvent::Tool {
+                            text: tool_summary(name, input),
+                            detail: serde_json::to_string_pretty(input)
+                                .ok()
+                                .map(|s| clip(&s, 2000)),
+                            call_id,
+                            meta: extract_step_meta(name, input),
+                        });
+                    }
+                    _ => {}
+                }
+            }
+            Some("turn.completed") => {
+                events.push(AgentEvent::Turn {
+                    ok: true,
+                    cost_usd: None,
+                });
+            }
+            Some("turn.failed") => {
+                let msg = v
+                    .pointer("/error/message")
+                    .and_then(Value::as_str)
+                    .unwrap_or("turn failed");
+                events.push(AgentEvent::Error {
+                    text: msg.to_owned(),
+                });
+                events.push(AgentEvent::Turn {
+                    ok: false,
+                    cost_usd: None,
+                });
+            }
+            _ => {}
+        }
+        events
+    }
+}

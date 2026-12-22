@@ -1,6 +1,104 @@
-use archa_ai::agent::{AgentLoop, Plan, StepOutcome};
-use archa_ai::providers::{Provider, openrouter::OpenRouter};
-use archa_ai::{AiError, ChatRequest, Message};
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
+
+use archa_ai::agent::{
+    AdapterId, AgentEvent, AgentLoop, ChatMessage, ChatRole, ChatStore, DelegateRequest,
+    MAX_WORKERS, MemoryStore, OrchestraHub, Phase, Plan, StepOutcome, TaskSize, WorkerStatus,
+    classify_task, normalize_plan_steps, parser_for, tool_summary,
+};
+use archa_ai::providers::store::ProviderStore;
+use archa_ai::providers::{
+    Capability, HttpResponse, HttpTransport, Provider, ProviderRegistry, openrouter::OpenRouter,
+};
+use archa_ai::{
+    AiError, ChatRequest, DecisionOption, DecisionRequest, ImageRequest, MemoryVault, Message,
+    Result, SecretVault, home_tag,
+};
+use serde_json::{Value, json};
+
+#[derive(Default)]
+struct MockTransport {
+    calls: Mutex<Vec<String>>,
+    next_get: Mutex<Option<HttpResponse>>,
+    next_post: Mutex<Option<HttpResponse>>,
+}
+
+impl HttpTransport for MockTransport {
+    fn get(
+        &self,
+        url: &str,
+        _headers: &[(String, String)],
+        _timeout: Duration,
+    ) -> Result<HttpResponse> {
+        self.calls.lock().unwrap().push(format!("GET {url}"));
+        if let Some(r) = self.next_get.lock().unwrap().take() {
+            return Ok(r);
+        }
+        if url.ends_with("/key") {
+            return Ok(HttpResponse {
+                status: 200,
+                body: json!({
+                    "data": { "label": "dev-key", "usage": 1.25, "limit_remaining": 8.75, "is_free_tier": false }
+                })
+                .to_string(),
+            });
+        }
+        if url.ends_with("/models") {
+            return Ok(HttpResponse {
+                status: 200,
+                body: json!({
+                    "data": [
+                        { "id": "anthropic/claude-sonnet-4.5", "name": "Claude Sonnet 4.5", "architecture": { "output_modalities": ["text"] } },
+                        { "id": "google/gemini-2.5-flash-image", "name": "Gemini Flash Image", "architecture": { "output_modalities": ["image", "text"] } },
+                        { "id": "openrouter/auto", "name": "Auto", "architecture": { "output_modalities": ["image"] } }
+                    ]
+                })
+                .to_string(),
+            });
+        }
+        Ok(HttpResponse {
+            status: 404,
+            body: "{}".to_owned(),
+        })
+    }
+
+    fn post_json(
+        &self,
+        url: &str,
+        _headers: &[(String, String)],
+        body: &Value,
+        _timeout: Duration,
+    ) -> Result<HttpResponse> {
+        self.calls.lock().unwrap().push(format!("POST {url}"));
+        if let Some(r) = self.next_post.lock().unwrap().take() {
+            return Ok(r);
+        }
+        if body.get("modalities").is_some() {
+            return Ok(HttpResponse {
+                status: 200,
+                body: json!({
+                    "model": "google/gemini-2.5-flash-image",
+                    "choices": [{
+                        "message": {
+                            "content": "Here is your image",
+                            "images": [{ "type": "image_url", "image_url": { "url": "data:image/png;base64,aGk=" } }]
+                        }
+                    }]
+                })
+                .to_string(),
+            });
+        }
+        Ok(HttpResponse {
+            status: 200,
+            body: json!({
+                "model": body["model"],
+                "choices": [{ "message": { "content": "{\"choice\":\"a\",\"reason\":\"fastest\",\"confidence\":0.92}" } }],
+                "usage": { "prompt_tokens": 12, "completion_tokens": 18 }
+            })
+            .to_string(),
+        })
+    }
+}
 
 #[test]
 fn openrouter_builds_a_chat_completion_request() {
@@ -44,4 +142,303 @@ fn plan_advances() {
     assert_eq!(p.next_pending().unwrap().title, "a");
     assert!(p.complete_next() && p.complete_next() && !p.complete_next());
     assert!(p.next_pending().is_none());
+}
+
+#[test]
+fn provider_store_keeps_keys_in_vault_never_in_json() {
+    let tmp = tempfile::tempdir().unwrap();
+    let settings_file = tmp.path().join("providers.json");
+    let vault = Arc::new(MemoryVault::new());
+    let transport = Arc::new(MockTransport::default());
+    let store = ProviderStore::with_deps(
+        ProviderRegistry::with_builtins(),
+        vault.clone(),
+        transport.clone(),
+        Some(settings_file.clone()),
+    );
+
+    let secret = "sk-or-v1-super-secret-value-1234";
+    let overview = store.set_key("openrouter", Some(secret)).unwrap();
+    assert!(overview.providers[0].has_key);
+
+    store
+        .select(
+            Capability::Llm,
+            Some("openrouter"),
+            Some("anthropic/claude-sonnet-4.5"),
+        )
+        .unwrap();
+    store
+        .select(Capability::Image, Some("openrouter"), None)
+        .unwrap();
+    store
+        .select(Capability::Decision, Some("openrouter"), None)
+        .unwrap();
+
+    // Key must NEVER appear in providers.json.
+    let on_disk = std::fs::read_to_string(&settings_file).unwrap();
+    assert!(!on_disk.contains(secret));
+    assert!(on_disk.contains("openrouter"));
+
+    // Verify key check, model split & caching.
+    let first_models = store.models("openrouter", Capability::Llm, false).unwrap();
+    assert!(!first_models.cached);
+    assert_eq!(first_models.models.len(), 2);
+    let cached_models = store.models("openrouter", Capability::Llm, false).unwrap();
+    assert!(cached_models.cached);
+
+    let test_res = store.test(
+        "openrouter",
+        None,
+        Some(Capability::Llm),
+        Some("anthropic/claude-sonnet-4.5"),
+    );
+    assert!(test_res.ok, "got: {}", test_res.message);
+    assert!(test_res.message.contains("dev-key"));
+
+    // Image list excludes openrouter/auto router models.
+    let img_models = store
+        .models("openrouter", Capability::Image, false)
+        .unwrap();
+    assert_eq!(img_models.models.len(), 1);
+    assert_eq!(img_models.models[0].id, "google/gemini-2.5-flash-image");
+
+    // LLM complete, image generate, decision.
+    let llm = store
+        .complete(&ChatRequest::new("", vec![Message::user("hi")]))
+        .unwrap();
+    assert_eq!(llm.usage.unwrap().output_tokens, Some(18));
+
+    let img = store
+        .generate_image(&ImageRequest {
+            model: String::new(),
+            prompt: "a logo".to_owned(),
+            aspect_ratio: Some("1:1".to_owned()),
+            input_images: Vec::new(),
+        })
+        .unwrap();
+    assert_eq!(img.images[0].mime, "image/png");
+
+    let dec = store
+        .decide(&DecisionRequest {
+            model: String::new(),
+            question: "Which option?".to_owned(),
+            options: vec![
+                DecisionOption {
+                    id: "a".to_owned(),
+                    description: Some("First".to_owned()),
+                },
+                DecisionOption {
+                    id: "b".to_owned(),
+                    description: Some("Second".to_owned()),
+                },
+            ],
+            context: None,
+        })
+        .unwrap();
+    assert_eq!(dec.choice, "a");
+    assert_eq!(dec.reason, "fastest");
+
+    // Auth failure maps cleanly to PROVIDER_AUTH.
+    *transport.next_get.lock().unwrap() = Some(HttpResponse {
+        status: 401,
+        body: "{}".to_owned(),
+    });
+    let err = store
+        .models("openrouter", Capability::Llm, true)
+        .unwrap_err();
+    assert_eq!(err.code(), "PROVIDER_AUTH");
+
+    // Delete key removes it from vault.
+    let after = store.set_key("openrouter", None).unwrap();
+    assert!(!after.providers[0].has_key);
+    assert!(vault.get("provider:openrouter").unwrap().is_none());
+}
+
+#[test]
+fn home_tag_is_stable_and_scoped() {
+    assert_eq!(home_tag(None), "");
+    let a = home_tag(Some(std::path::Path::new("C:\\data-a")));
+    let b = home_tag(Some(std::path::Path::new("C:\\data-b")));
+    assert_ne!(a, b);
+    assert!(a.starts_with('-'));
+}
+
+#[test]
+fn claude_stream_parser_extracts_thinking_step_meta_and_images() {
+    let mut p = parser_for(AdapterId::Claude);
+    let session = p.line(r#"{"type":"system","session_id":"sess-42"}"#);
+    assert!(matches!(session.as_slice(), [AgentEvent::Session { id }] if id == "sess-42"));
+
+    let t1 = p.line(r#"{"type":"stream_event","event":{"type":"content_block_delta","delta":{"type":"thinking_delta","thinking":"Planning "}}}"#);
+    assert!(matches!(t1.as_slice(), [AgentEvent::Thinking { text }] if text == "Planning "));
+
+    let t2 = p.line(r#"{"type":"stream_event","event":{"type":"content_block_stop"}}"#);
+    assert!(matches!(t2.as_slice(), [AgentEvent::Thought { text, .. }] if text == "Planning "));
+
+    let tool = p.line(r#"{"type":"assistant","message":{"content":[{"type":"tool_use","id":"c1","name":"mcp__archadev__set_plan","input":{"steps":["Inspect","Build","Check"],"why":"Break down task","phase":"plan","step":1}}]}}"#);
+    match tool.as_slice() {
+        [
+            AgentEvent::Tool {
+                text,
+                call_id,
+                meta,
+                ..
+            },
+        ] => {
+            assert_eq!(text, "plan · 3 steps");
+            assert_eq!(call_id.as_deref(), Some("c1"));
+            let m = meta.as_ref().unwrap();
+            assert_eq!(m.why.as_deref(), Some("Break down task"));
+            assert_eq!(m.phase, Some(Phase::Plan));
+            assert_eq!(m.step, Some(1));
+            assert_eq!(m.plan.as_ref().unwrap().len(), 3);
+        }
+        other => panic!("unexpected: {other:?}"),
+    }
+
+    let res = p.line(r#"{"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"c1","is_error":false,"content":[{"type":"text","text":"ok"},{"type":"image","source":{"media_type":"image/png","data":"aGk="}}]}]}}"#);
+    match res.as_slice() {
+        [
+            AgentEvent::Result {
+                call_id,
+                text,
+                failed,
+                images,
+            },
+        ] => {
+            assert_eq!(call_id, "c1");
+            assert_eq!(text, "ok");
+            assert!(!failed);
+            assert_eq!(images.len(), 1);
+            assert_eq!(images[0].mime, "image/png");
+        }
+        other => panic!("unexpected: {other:?}"),
+    }
+}
+
+#[test]
+fn agy_and_codex_parsers_emit_thinking_and_turns() {
+    let mut agy = parser_for(AdapterId::Agy);
+    assert!(matches!(
+        agy.line(r#"{"conversation_id":"agy-1","event":"thought","text":"Checking contrast","ms":42}"#).as_slice(),
+        [AgentEvent::Session { .. }, AgentEvent::Thought { text, ms: 42 }] if text == "Checking contrast"
+    ));
+
+    let mut codex = parser_for(AdapterId::Codex);
+    assert!(matches!(
+        codex.line(r#"{"type":"item.completed","item":{"type":"reasoning","text":"Use grid"}}"#).as_slice(),
+        [AgentEvent::Thought { text, .. }] if text == "Use grid"
+    ));
+    assert!(matches!(
+        codex.line(r#"{"type":"turn.completed"}"#).as_slice(),
+        [AgentEvent::Turn { ok: true, .. }]
+    ));
+}
+
+#[test]
+fn chat_store_memory_store_and_orchestra_work_end_to_end() {
+    let tmp = tempfile::tempdir().unwrap();
+    let chats = ChatStore::open(Some(tmp.path()));
+    chats
+        .append(
+            "doc-1",
+            ChatMessage {
+                id: "m1".to_owned(),
+                doc_id: "doc-1".to_owned(),
+                run_id: "r1".to_owned(),
+                thread_id: Some("t1".to_owned()),
+                ts: 100,
+                role: ChatRole::User,
+                agent: "claude".to_owned(),
+                persona: Some("Aria".to_owned()),
+                text: "Design a hero".to_owned(),
+                detail: None,
+                call_id: None,
+                result: None,
+                failed: None,
+                why: None,
+                phase: Some(Phase::Understand),
+                step: Some(1),
+                plan: None,
+                elapsed_ms: None,
+                size: Some(TaskSize::Standard),
+            },
+        )
+        .unwrap();
+    let reopened = ChatStore::open(Some(tmp.path()));
+    assert_eq!(reopened.list("doc-1").len(), 1);
+    reopened.delete_thread("doc-1", "t1");
+    assert_eq!(reopened.list("doc-1"), []);
+
+    let memory = MemoryStore::open(Some(tmp.path()));
+    memory
+        .remember("brand-color", "#4F46E5", Some("global"))
+        .unwrap();
+    assert_eq!(memory.recall(Some("4f46"), None).len(), 1);
+    assert!(memory.forget("brand-color").unwrap());
+    assert_eq!(memory.list(None), []);
+
+    let hub = OrchestraHub::new();
+    for i in 0..MAX_WORKERS {
+        hub.delegate(DelegateRequest {
+            parent_thread_id: "lead-1".to_owned(),
+            name: format!("w{i}"),
+            task: "build section".to_owned(),
+        })
+        .unwrap();
+    }
+    assert!(
+        hub.delegate(DelegateRequest {
+            parent_thread_id: "lead-1".to_owned(),
+            name: "overflow".to_owned(),
+            task: "too many".to_owned(),
+        })
+        .is_err()
+    );
+    let told = hub.tell("w0", "use dark header").unwrap();
+    assert!(told.queued);
+    let done = hub.complete("w0", "Hero ready".to_owned(), false).unwrap();
+    assert_eq!(done.status, WorkerStatus::Done);
+}
+
+#[test]
+fn task_classification_and_tool_summary_match_electron() {
+    assert_eq!(classify_task("rename frame").size, TaskSize::Quick);
+    assert_eq!(
+        classify_task("Build a landing page in parallel").size,
+        TaskSize::Complex
+    );
+    assert_eq!(
+        tool_summary(
+            "mcp__archadev__browser",
+            &json!({ "action": "open", "url": "https://example.com" })
+        ),
+        "browser · open https://example.com"
+    );
+    assert_eq!(normalize_plan_steps(&json!(["a", "b", "c"])).len(), 3);
+}
+
+#[test]
+fn stream_parser_throughput_benchmark() {
+    let mut parser = parser_for(AdapterId::Claude);
+    let line = r#"{"type":"stream_event","event":{"type":"content_block_delta","delta":{"type":"thinking_delta","thinking":"step "}}}"#;
+    let started = Instant::now();
+    let mut first_ms = None;
+    for _ in 0..500 {
+        let evs = parser.line(line);
+        if first_ms.is_none() && !evs.is_empty() {
+            first_ms = Some(started.elapsed().as_micros());
+        }
+    }
+    let total_ms = started.elapsed().as_secs_f64() * 1000.0;
+    assert!(first_ms.is_some());
+    assert!(
+        total_ms < 500.0,
+        "expected fast parsing, took {total_ms:.2}ms"
+    );
+    println!(
+        "BENCH rust_stream_parser lines=500 first_us={} total_ms={total_ms:.3}",
+        first_ms.unwrap()
+    );
 }

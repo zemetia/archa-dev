@@ -74,7 +74,7 @@ fn unported_features_report_not_implemented() {
         model: None,
         document: None,
     };
-    assert_eq!(api.run_agent(&req).unwrap_err().code(), "not_implemented");
+    assert_eq!(api.run_agent(&req).unwrap_err().code(), "ai");
 }
 
 #[test]
@@ -152,6 +152,78 @@ fn injecting_a_browser_enables_the_browser_tools() {
             .iter()
             .any(|t| t.name == "browser_navigate")
     );
+    assert!(
+        api.list_tools().iter().any(|t| t.name == "browser"),
+        "unified Electron `browser` tool must be registered when browser is injected"
+    );
+}
+
+#[test]
+fn electron_named_ai_tools_are_registered_and_callable() {
+    let api = Api::in_memory().unwrap();
+    let names: Vec<_> = api.list_tools().into_iter().map(|t| t.name).collect();
+    for expected in [
+        "get_state",
+        "list_documents",
+        "open_document",
+        "new_document",
+        "save_document",
+        "export_svg",
+        "inspect",
+        "say",
+        "set_plan",
+        "done",
+        "remember",
+        "forget",
+        "recall",
+        "delegate",
+        "wait_workers",
+        "tell_worker",
+        "generate_image",
+    ] {
+        assert!(names.contains(&expected), "missing MCP tool `{expected}`");
+    }
+
+    let plan = api
+        .call_tool(
+            None,
+            "set_plan",
+            json!({ "steps": ["Inspect", "Build", "Verify"] }),
+        )
+        .unwrap();
+    assert_eq!(plan["steps"].as_array().unwrap().len(), 3);
+
+    api.call_tool(
+        None,
+        "remember",
+        json!({ "key": "tone", "text": "minimal" }),
+    )
+    .unwrap();
+    let recalled = api
+        .call_tool(None, "recall", json!({ "query": "mini" }))
+        .unwrap();
+    assert_eq!(recalled.as_array().unwrap().len(), 1);
+    api.call_tool(None, "forget", json!({ "key": "tone" }))
+        .unwrap();
+
+    let worker = api
+        .call_tool(
+            None,
+            "delegate",
+            json!({ "name": "hero", "task": "design hero" }),
+        )
+        .unwrap();
+    let wid = worker["threadId"].as_str().unwrap().to_owned();
+    let told = api
+        .call_tool(
+            None,
+            "tell_worker",
+            json!({ "worker": wid, "message": "use indigo" }),
+        )
+        .unwrap();
+    assert_eq!(told["queued"], true);
+    let waited = api.call_tool(None, "wait_workers", json!({})).unwrap();
+    assert_eq!(waited.as_array().unwrap().len(), 1);
 }
 
 #[test]

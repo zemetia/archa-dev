@@ -398,6 +398,108 @@ export function createTauriCore(docsApi: DocumentsApi, agentApi: AgentApi): Core
         return { handled: true, result: cachedAgents };
       }
 
+      case 'agents.models': {
+        const agentId = typeof params.agent === 'string' ? params.agent : String(params.agentId ?? 'claude');
+        const models = await agentApi.listModels(agentId);
+        return { handled: true, result: { models, source: 'tauri' } };
+      }
+
+      case 'providers.overview': {
+        return { handled: true, result: await agentApi.providersOverview() };
+      }
+
+      case 'providers.setKey': {
+        const provider = String(params.provider ?? '');
+        const key = typeof params.key === 'string' ? params.key : null;
+        return { handled: true, result: await agentApi.providersSetKey(provider, key) };
+      }
+
+      case 'providers.select': {
+        const capability = String(params.capability ?? 'llm');
+        const provider = typeof params.provider === 'string' ? params.provider : null;
+        const model = typeof params.model === 'string' ? params.model : null;
+        return { handled: true, result: await agentApi.providersSelect(capability, provider, model) };
+      }
+
+      case 'providers.models': {
+        const provider = String(params.provider ?? '');
+        const capability = String(params.capability ?? 'llm');
+        const refresh = Boolean(params.refresh);
+        return { handled: true, result: await agentApi.providersModels(provider, capability, refresh) };
+      }
+
+      case 'providers.test': {
+        const provider = String(params.provider ?? '');
+        const key = typeof params.key === 'string' ? params.key : undefined;
+        const capability = typeof params.capability === 'string' ? params.capability : undefined;
+        const model = typeof params.model === 'string' ? params.model : undefined;
+        return { handled: true, result: await agentApi.providersTest(provider, key, capability, model) };
+      }
+
+      case 'ai.complete': {
+        return { handled: true, result: await agentApi.aiComplete(params) };
+      }
+
+      case 'ai.decide': {
+        return { handled: true, result: await agentApi.aiDecide(params) };
+      }
+
+      case 'chat.list': {
+        const docId = typeof params.docId === 'string' ? params.docId : activeDocId ?? '';
+        return { handled: true, result: await agentApi.chatList(docId) };
+      }
+
+      case 'chat.delete': {
+        const docId = typeof params.docId === 'string' ? params.docId : activeDocId ?? '';
+        const threadId = String(params.threadId ?? '');
+        await agentApi.chatDeleteThread(docId, threadId);
+        return { handled: true, result: undefined };
+      }
+
+      case 'memory.list': {
+        const scope = typeof params.scope === 'string' ? params.scope : undefined;
+        return { handled: true, result: await agentApi.memoryList(scope) };
+      }
+
+      case 'memory.remember': {
+        const key = String(params.key ?? '');
+        const text = String(params.text ?? '');
+        const scope = typeof params.scope === 'string' ? params.scope : undefined;
+        return { handled: true, result: await agentApi.memoryRemember(key, text, scope) };
+      }
+
+      case 'memory.forget': {
+        const key = String(params.key ?? params.id ?? '');
+        return { handled: true, result: await agentApi.memoryForget(key) };
+      }
+
+      case 'memory.recall': {
+        const query = typeof params.query === 'string' ? params.query : undefined;
+        const scope = typeof params.scope === 'string' ? params.scope : undefined;
+        return { handled: true, result: await agentApi.memoryRecall(query, scope) };
+      }
+
+      case 'orchestra.delegate': {
+        return { handled: true, result: await agentApi.orchestraDelegate(params) };
+      }
+
+      case 'orchestra.tell': {
+        const worker = String(params.worker ?? '');
+        const message = String(params.message ?? '');
+        return { handled: true, result: await agentApi.orchestraTell(worker, message) };
+      }
+
+      case 'orchestra.wait': {
+        const workers = Array.isArray(params.workers) ? params.workers.map(String) : undefined;
+        return { handled: true, result: await agentApi.orchestraWait(workers) };
+      }
+
+      case 'orchestra.list': {
+        const parentThreadId =
+          typeof params.parentThreadId === 'string' ? params.parentThreadId : undefined;
+        return { handled: true, result: await agentApi.orchestraList(parentThreadId) };
+      }
+
       case 'export.pdfSource': {
         const docId = String(params.docId ?? activeDocId ?? '');
         const slot = slots.get(docId);

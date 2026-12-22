@@ -4,7 +4,18 @@ use std::{
     sync::{Arc, Mutex, PoisonError},
 };
 
-use archa_ai::agent::AgentLoop;
+use archa_ai::agent::{
+    AdapterId, AdapterInfo, ChatMessage, ChatStore, DelegateRequest, MemoryEntry, MemoryStore,
+    ModelOption, OrchestraHub, OrchestraWorker, TellWorkerResult, default_models, list_adapters,
+};
+use archa_ai::providers::Capability;
+use archa_ai::providers::store::{
+    ProviderModelsResult, ProviderStore, ProviderTestResult, ProvidersOverview,
+};
+use archa_ai::{
+    ChatRequest, DecisionRequest, DecisionResponse, ImageRequest, ImageResponse, LlmResponse,
+    Message,
+};
 use archa_core::{CancelToken, JobId};
 use archa_export::{
     ExportFormat, ExportJob, ExportOptions, ExportOutcome, ExportProgress, QualityPreset,
@@ -30,10 +41,21 @@ pub struct Api {
     jobs: Mutex<HashMap<JobId, CancelToken>>,
     /// Open documents and the active one.
     pub(crate) workspace: Mutex<crate::documents::Workspace>,
+    /// Model API settings, key vault (OS credential store), and catalog cache.
+    pub(crate) providers: ProviderStore,
+    /// Persistent chat thread store.
+    pub(crate) chat_store: ChatStore,
+    /// Persistent agent memory store (`remember` / `forget` / `recall`).
+    pub(crate) memory_store: MemoryStore,
+    /// Orchestrate mode worker delegation hub (`delegate` / `wait_workers` / `tell_worker`).
+    pub(crate) orchestra: OrchestraHub,
 }
 
 impl Api {
     fn from_storage(storage: Storage, data_dir: Option<PathBuf>) -> Self {
+        let providers = ProviderStore::open(data_dir.as_deref());
+        let chat_store = ChatStore::open(data_dir.as_deref());
+        let memory_store = MemoryStore::open(data_dir.as_deref());
         Self {
             storage,
             data_dir,
@@ -41,6 +63,10 @@ impl Api {
             browser: NoBrowser::shared(),
             jobs: Mutex::new(HashMap::new()),
             workspace: Mutex::default(),
+            providers,
+            chat_store,
+            memory_store,
+            orchestra: OrchestraHub::new(),
         }
     }
 
@@ -254,6 +280,7 @@ impl Api {
         let bg_installed = self.is_plugin_installed(crate::PLUGIN_ID_BG_REMOVE);
         let mut tools = crate::documents::workspace_tools::list(bg_installed);
         tools.extend(crate::export_tools::list());
+        tools.extend(crate::ai_tools::list());
         tools.extend(self.tools.list());
         tools
     }
@@ -267,6 +294,9 @@ impl Api {
         if crate::export_tools::is_export_tool(name) {
             return self.call_export_tool(name, &input, doc);
         }
+        if crate::ai_tools::is_ai_tool(name) {
+            return self.call_ai_tool(name, &input);
+        }
         let scope = self
             .tools
             .scope_of(name)
@@ -279,12 +309,135 @@ impl Api {
         self.with_document_tool(&id, |ctx| Ok(self.tools.call(name, input, ctx)?))
     }
 
+    // ---- Model APIs (providers, OS keyring vault, catalog cache)
+    #[must_use]
+    pub fn providers_overview(&self) -> ProvidersOverview {
+        self.providers.overview()
+    }
+
+    pub fn providers_set_key(
+        &self,
+        provider: &str,
+        key: Option<&str>,
+    ) -> Result<ProvidersOverview> {
+        Ok(self.providers.set_key(provider, key)?)
+    }
+
+    pub fn providers_select(
+        &self,
+        capability: Capability,
+        provider: Option<&str>,
+        model: Option<&str>,
+    ) -> Result<ProvidersOverview> {
+        Ok(self.providers.select(capability, provider, model)?)
+    }
+
+    pub fn providers_models(
+        &self,
+        provider: &str,
+        capability: Capability,
+        refresh: bool,
+    ) -> Result<ProviderModelsResult> {
+        Ok(self.providers.models(provider, capability, refresh)?)
+    }
+
+    #[must_use]
+    pub fn providers_test(
+        &self,
+        provider: &str,
+        key_override: Option<&str>,
+        capability: Option<Capability>,
+        model: Option<&str>,
+    ) -> ProviderTestResult {
+        self.providers
+            .test(provider, key_override, capability, model)
+    }
+
+    pub fn ai_complete(&self, req: &ChatRequest) -> Result<LlmResponse> {
+        Ok(self.providers.complete(req)?)
+    }
+
+    pub fn ai_generate_image(&self, req: &ImageRequest) -> Result<ImageResponse> {
+        Ok(self.providers.generate_image(req)?)
+    }
+
+    pub fn ai_decide(&self, req: &DecisionRequest) -> Result<DecisionResponse> {
+        Ok(self.providers.decide(req)?)
+    }
+
+    // ---- agent adapters, chat store, memory & orchestrate hub
+    #[must_use]
+    pub fn list_agent_adapters(&self) -> Vec<AdapterInfo> {
+        list_adapters()
+    }
+
+    pub fn list_agent_models(&self, agent_id: &str) -> Result<Vec<ModelOption>> {
+        let id = AdapterId::parse(agent_id).ok_or_else(|| {
+            archa_ai::AiError::Unsupported(format!("Unknown agent \"{agent_id}\""))
+        })?;
+        Ok(default_models(id))
+    }
+
+    #[must_use]
+    pub fn chat_list(&self, doc_id: &str) -> Vec<ChatMessage> {
+        self.chat_store.list(doc_id)
+    }
+
+    pub fn chat_append(&self, doc_id: &str, msg: ChatMessage) -> Result<()> {
+        Ok(self.chat_store.append(doc_id, msg)?)
+    }
+
+    pub fn chat_delete_thread(&self, doc_id: &str, thread_id: &str) {
+        self.chat_store.delete_thread(doc_id, thread_id);
+    }
+
+    #[must_use]
+    pub fn memory_list(&self, scope: Option<&str>) -> Vec<MemoryEntry> {
+        self.memory_store.list(scope)
+    }
+
+    pub fn memory_remember(
+        &self,
+        key: &str,
+        text: &str,
+        scope: Option<&str>,
+    ) -> Result<MemoryEntry> {
+        Ok(self.memory_store.remember(key, text, scope)?)
+    }
+
+    pub fn memory_forget(&self, key_or_id: &str) -> Result<bool> {
+        Ok(self.memory_store.forget(key_or_id)?)
+    }
+
+    #[must_use]
+    pub fn memory_recall(&self, query: Option<&str>, scope: Option<&str>) -> Vec<MemoryEntry> {
+        self.memory_store.recall(query, scope)
+    }
+
+    pub fn orchestra_delegate(&self, req: DelegateRequest) -> Result<OrchestraWorker> {
+        Ok(self.orchestra.delegate(req)?)
+    }
+
+    pub fn orchestra_tell(&self, worker: &str, message: &str) -> Result<TellWorkerResult> {
+        Ok(self.orchestra.tell(worker, message)?)
+    }
+
+    #[must_use]
+    pub fn orchestra_wait(&self, workers: Option<&[String]>) -> Vec<OrchestraWorker> {
+        self.orchestra.wait_snapshot(workers)
+    }
+
+    #[must_use]
+    pub fn orchestra_list(&self, parent_thread_id: Option<&str>) -> Vec<OrchestraWorker> {
+        self.orchestra.list_workers(parent_thread_id)
+    }
+
     // ---- agent
-    /// Starts an agent run. The loop driver lands in migration phase 2 (docs/blueprint/04-porting-order.md).
-    #[allow(clippy::unused_self)] // will use self once the loop driver lands
+    /// Runs a single direct-API agent turn using the configured LLM provider.
     pub fn run_agent(&self, request: &AgentRunRequest) -> Result<String> {
-        let _policy = AgentLoop::default();
-        let _ = request;
-        Err(archa_ai::AiError::NotImplemented.into())
+        let model = request.model.clone().unwrap_or_default();
+        let req = ChatRequest::new(model, vec![Message::user(request.prompt.clone())]);
+        let resp = self.providers.complete(&req)?;
+        Ok(resp.text)
     }
 }
