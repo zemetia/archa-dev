@@ -61,6 +61,15 @@ must_use_candidate = "allow"
 return_self_not_must_use = "allow"
 doc_markdown = "allow"
 
+# Slim down target/debug (PDB/DWARF bloat on local disks and CI cache).
+# Keeps file:line backtraces for workspace crates; `[profile.test]` inherits these.
+[profile.dev]
+debug = "line-tables-only"
+
+# Drop debug symbols for third-party deps (e.g. windows, tauri) to save gigabytes.
+[profile.dev.package."*"]
+debug = false
+
 [profile.release]
 lto = "thin"
 codegen-units = 1
