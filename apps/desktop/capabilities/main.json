@@ -23,6 +23,8 @@
     "allow-install-plugin",
     "allow-uninstall-plugin",
     "allow-remove-background",
+    "allow-chroma-key-image",
+    "allow-process-image",
     "allow-open-dialog",
     "allow-save-dialog",
     "allow-run-agent",

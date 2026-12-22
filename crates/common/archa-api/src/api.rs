@@ -283,6 +283,7 @@ impl Api {
         let bg_installed = self.is_plugin_installed(crate::PLUGIN_ID_BG_REMOVE);
         let mut tools = crate::documents::workspace_tools::list(bg_installed);
         tools.extend(crate::export_tools::list());
+        tools.extend(crate::imaging_tools::list());
         tools.extend(crate::ai_tools::list());
         tools.extend(self.tools.list());
         tools
@@ -296,6 +297,9 @@ impl Api {
         }
         if crate::export_tools::is_export_tool(name) {
             return self.call_export_tool(name, &input, doc);
+        }
+        if crate::imaging_tools::is_imaging_tool(name) {
+            return self.call_imaging_tool(name, &input, doc);
         }
         if crate::ai_tools::is_ai_tool(name) {
             return self.call_ai_tool(name, &input);

@@ -1,10 +1,12 @@
 import type {
   AgentRunRequest,
   BrowserStatus,
+  ChromaKeyResponse,
   ExportProgress,
   Id,
   PluginDownloadProgress,
   PluginStatus,
+  ProcessImageResponse,
   QualityPreset,
   RemoveBackgroundResult,
   UpdateStatus,
@@ -42,6 +44,46 @@ function subscribe<T>(event: string, cb: (payload: T) => void): Unsubscribe {
   return () => {
     void stop.then((unlisten) => unlisten());
   };
+}
+
+const SEGMENT_SIZE = 1024;
+
+/** Converts a packed 1024×1024 RGB buffer from the legacy renderer into a PNG data URL. */
+function rgbToPngDataUrl(rgb: Uint8Array, size: number): string {
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) throw new Error('Could not acquire 2D canvas context for background removal');
+  const rgba = ctx.createImageData(size, size);
+  for (let i = 0, j = 0; i < rgb.length && j < rgba.data.length; i += 3, j += 4) {
+    rgba.data[j] = rgb[i] ?? 0;
+    rgba.data[j + 1] = rgb[i + 1] ?? 0;
+    rgba.data[j + 2] = rgb[i + 2] ?? 0;
+    rgba.data[j + 3] = 255;
+  }
+  ctx.putImageData(rgba, 0, 0);
+  return canvas.toDataURL('image/png');
+}
+
+/** Decodes a PNG grayscale/RGBA mask data URL (or raw base64) into a `size × size` byte mask. */
+async function decodeMaskBase64(b64: string, size: number): Promise<Uint8Array> {
+  const src = b64.startsWith('data:') ? b64 : `data:image/png;base64,${b64}`;
+  const img = new Image();
+  img.src = src;
+  await img.decode();
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d', { willReadFrequently: true });
+  if (!ctx) throw new Error('Could not acquire 2D canvas context to read mask');
+  ctx.drawImage(img, 0, 0, size, size);
+  const data = ctx.getImageData(0, 0, size, size).data;
+  const mask = new Uint8Array(size * size);
+  for (let i = 0, j = 0; i < mask.length; i += 1, j += 4) {
+    mask[i] = data[j] ?? 0;
+  }
+  return mask;
 }
 
 /**
@@ -169,6 +211,29 @@ export function createTauriAdapter(): PlatformAdapter {
         subscribe<ExportProgress>(EVENT_EXPORT_PROGRESS, (p) =>
           cb({ jobId: p.job_id, phase: p.phase, done: p.done, total: p.total }),
         ),
+      segment: async (rgb) => {
+        try {
+          const imageBase64 = rgbToPngDataUrl(rgb, SEGMENT_SIZE);
+          const result = await call<RemoveBackgroundResult>('remove_background', {
+            request: { imageBase64 },
+          });
+          if (!result.maskBase64) {
+            return { error: 'Background-remover plugin returned no mask' };
+          }
+          const mask = await decodeMaskBase64(result.maskBase64, SEGMENT_SIZE);
+          return { mask };
+        } catch (e) {
+          const msg = e instanceof Error ? e.message : String(e);
+          return { error: msg };
+        }
+      },
+      onModelProgress: (cb) =>
+        subscribe<PluginDownloadProgress>(EVENT_PLUGIN_PROGRESS, (p) =>
+          cb({
+            received: Number(p.overallTotal > 0n ? p.overallReceived : p.received),
+            total: Number(p.overallTotal > 0n ? p.overallTotal : p.total),
+          }),
+        ),
     },
     documents,
     files,
@@ -177,6 +242,10 @@ export function createTauriAdapter(): PlatformAdapter {
       document: (request) => call('export_document', { request }),
       cancel: (jobId) => call<boolean>('cancel_export', { jobId }),
       onProgress: (cb) => subscribe<ExportProgress>(EVENT_EXPORT_PROGRESS, cb),
+    },
+    imaging: {
+      chromaKey: (request) => call<ChromaKeyResponse>('chroma_key_image', { request }),
+      process: (request) => call<ProcessImageResponse>('process_image', { request }),
     },
     plugins: {
       list: (baseUrl) => call<PluginStatus[]>('list_plugins', { baseUrl: baseUrl ?? null }),

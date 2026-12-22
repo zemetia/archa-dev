@@ -21,6 +21,8 @@ const COMMANDS: &[&str] = &[
     "install_plugin",
     "uninstall_plugin",
     "remove_background",
+    "chroma_key_image",
+    "process_image",
     "open_dialog",
     "save_dialog",
     "run_agent",
