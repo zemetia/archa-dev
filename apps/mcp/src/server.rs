@@ -23,8 +23,18 @@ enum Backend {
     Auto(Box<AutoBackend>),
 }
 
+/// Optional default document and caller identity bound to an [`McpServer`] instance
+/// (via CLI flags `--doc` / `--agent` / `--thread` or env vars `ARCHA_DOC_ID` / `ARCHA_AGENT` / `ARCHA_THREAD_ID`).
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct ServerBinding {
+    pub doc: Option<String>,
+    pub agent: Option<String>,
+    pub thread_id: Option<String>,
+}
+
 pub struct McpServer {
     backend: Backend,
+    binding: ServerBinding,
 }
 
 impl McpServer {
@@ -33,6 +43,7 @@ impl McpServer {
     pub fn new(api: Arc<Api>) -> Self {
         Self {
             backend: Backend::Direct(api),
+            binding: ServerBinding::default(),
         }
     }
 
@@ -46,7 +57,21 @@ impl McpServer {
                 pipe: Mutex::new(None),
                 headless: Mutex::new(None),
             })),
+            binding: ServerBinding::default(),
         }
+    }
+
+    /// Binds a default document and worker identity to this server.
+    #[must_use]
+    pub fn with_binding(mut self, binding: ServerBinding) -> Self {
+        self.binding = binding;
+        self
+    }
+
+    /// Returns the document/agent/thread binding configured on this server.
+    #[must_use]
+    pub fn binding(&self) -> &ServerBinding {
+        &self.binding
     }
 
     /// Handles one JSON-RPC message. Notifications (no `id`) return `None`.
@@ -85,16 +110,30 @@ impl McpServer {
             .get("name")
             .and_then(Value::as_str)
             .unwrap_or_default();
-        let args = params
+        let mut args = params
             .get("arguments")
             .cloned()
             .unwrap_or_else(|| json!({}));
-        // `doc` is optional (default: active document). Accept legacy `document` as fallback.
+        // `doc` is optional: explicit argument wins, then bound `--doc`/`ARCHA_DOC_ID`, else active document.
         let doc = args
             .get("doc")
             .or_else(|| args.get("document"))
             .and_then(Value::as_str)
-            .map(str::to_owned);
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(str::to_owned)
+            .or_else(|| self.binding.doc.clone());
+        // Supply bound worker/thread identity as default `parentThreadId` for `delegate`.
+        if name == "delegate"
+            && let Some(ref tid) = self.binding.thread_id
+            && let Some(obj) = args.as_object_mut()
+            && obj
+                .get("parentThreadId")
+                .and_then(Value::as_str)
+                .is_none_or(|s| s.trim().is_empty())
+        {
+            obj.insert("parentThreadId".to_owned(), Value::String(tid.clone()));
+        }
         match self.backend.call_tool(doc.as_deref(), name, args) {
             Ok(v) => json!({ "content": format_content(name, v), "isError": false }),
             Err(e) => json!({ "content": [{ "type": "text", "text": e }], "isError": true }),
@@ -254,10 +293,20 @@ pub fn serve_stdio(api: Api) -> Result<()> {
 /// Serves MCP on stdin/stdout: proxies to the running desktop for `data_dir` (default: [`Api::default_data_dir`])
 /// when available, or falls back to headless mode on the shared database.
 pub fn serve_stdio_in_dir(data_dir: Option<&Path>) -> Result<()> {
+    serve_stdio_in_dir_with_binding(data_dir, ServerBinding::default())
+}
+
+/// Like [`serve_stdio_in_dir`], but binds default document and worker identity for this MCP session.
+pub fn serve_stdio_in_dir_with_binding(
+    data_dir: Option<&Path>,
+    binding: ServerBinding,
+) -> Result<()> {
     use std::io::{stdin, stdout};
     let dir = match data_dir {
         Some(d) => d.to_path_buf(),
         None => Api::default_data_dir()?,
     };
-    McpServer::in_data_dir(dir).serve(stdin().lock(), stdout().lock())
+    McpServer::in_data_dir(dir)
+        .with_binding(binding)
+        .serve(stdin().lock(), stdout().lock())
 }

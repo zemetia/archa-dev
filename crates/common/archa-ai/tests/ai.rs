@@ -465,6 +465,7 @@ fn cli_command_builder_is_injection_safe() {
         timeout_ms: None,
         mcp: None,
         include_designer_prompt: false,
+        research: false,
     })
     .unwrap();
     assert_eq!(claude.bin, claude_bin);
@@ -486,6 +487,7 @@ fn cli_command_builder_is_injection_safe() {
         timeout_ms: None,
         mcp: None,
         include_designer_prompt: false,
+        research: false,
     })
     .unwrap();
     assert!(!agy.args.iter().any(|a| a.contains("%PATH%")));
@@ -505,10 +507,17 @@ fn cli_command_builder_is_injection_safe() {
         timeout_ms: None,
         mcp: None,
         include_designer_prompt: false,
+        research: false,
     })
     .unwrap();
     assert_eq!(codex.stdin.as_deref(), Some(malicious));
     assert!(codex.args.contains(&"resume".to_owned()));
+    assert!(
+        codex
+            .args
+            .contains(&"model_reasoning_effort=\"medium\"".to_owned()),
+        "codex model_reasoning_effort must be TOML-quoted"
+    );
 }
 
 #[test]
@@ -544,6 +553,7 @@ fn cli_request_security_validations_reject_unsafe_inputs() {
             timeout_ms: None,
             mcp: None,
             include_designer_prompt: false,
+            research: false,
         })
         .is_err()
     );
@@ -842,6 +852,7 @@ fn build_cli_command_wires_mcp_and_designer_prompt_for_all_adapters() {
         timeout_ms: None,
         mcp: Some(mcp.clone()),
         include_designer_prompt: true,
+        research: false,
     })
     .unwrap();
     assert!(claude.args.contains(&"--mcp-config".to_owned()));
@@ -877,8 +888,9 @@ fn build_cli_command_wires_mcp_and_designer_prompt_for_all_adapters() {
         env: vec![],
         extra_args: vec![],
         timeout_ms: None,
-        mcp: None,
+        mcp: Some(mcp.clone()),
         include_designer_prompt: true,
+        research: false,
     })
     .unwrap();
     let fresh_json: serde_json::Value =
@@ -887,6 +899,14 @@ fn build_cli_command_wires_mcp_and_designer_prompt_for_all_adapters() {
     assert!(fresh_content.contains(DESIGNER_PROMPT));
     assert!(fresh_content.contains(CORE_GUIDES));
     assert!(fresh_content.contains(EXECUTE_API_DOC));
+    assert!(
+        fresh_content.contains("never a shell, Python, web browser, or file tools"),
+        "default research=false agy_tools_note must forbid web browser"
+    );
+    assert!(
+        fresh_content.contains("execute { code }"),
+        "agy_tools_note must include registered tools from mcp.allowed_tools"
+    );
 
     let agy_resume = build_cli_command(&CliRunConfig {
         adapter: AdapterId::Agy,
@@ -901,6 +921,7 @@ fn build_cli_command_wires_mcp_and_designer_prompt_for_all_adapters() {
         timeout_ms: None,
         mcp: None,
         include_designer_prompt: true,
+        research: false,
     })
     .unwrap();
     let resume_json: serde_json::Value =
@@ -924,6 +945,7 @@ fn build_cli_command_wires_mcp_and_designer_prompt_for_all_adapters() {
         timeout_ms: None,
         mcp: Some(mcp),
         include_designer_prompt: true,
+        research: false,
     })
     .unwrap();
     assert!(
@@ -1093,6 +1115,8 @@ fn mcp_config_file_has_mode_0600_on_unix() {
         .mode()
         & 0o777;
     assert_eq!(mode, 0o600, "MCP config must be owner-only (0600)");
+    let dir_mode = std::fs::metadata(tmp.path()).unwrap().permissions().mode() & 0o777;
+    assert_eq!(dir_mode, 0o700, "MCP config dir must be owner-only (0700)");
 }
 
 #[cfg(unix)]
@@ -1116,16 +1140,32 @@ setTimeout(() => {{}}, 30000);
         args: vec!["-e".to_owned(), script],
         stdin: None,
     };
-    let outcome =
-        spawn_built_and_stream(AdapterId::Claude, &built, None, &[], Some(400), &mut |_| {})
-            .unwrap();
+    let outcome = spawn_built_and_stream(
+        AdapterId::Claude,
+        &built,
+        None,
+        &[],
+        Some(2_000),
+        &mut |_| {},
+    )
+    .unwrap();
     assert!(outcome.timed_out);
     assert!(outcome.failed);
-    let gc_pid: i32 = std::fs::read_to_string(&pid_path)
-        .unwrap()
-        .trim()
-        .parse()
-        .unwrap();
+    let wait_deadline = std::time::Instant::now() + Duration::from_secs(2);
+    let gc_pid: Option<i32> = loop {
+        if let Ok(raw) = std::fs::read_to_string(&pid_path)
+            && let Ok(pid) = raw.trim().parse::<i32>()
+        {
+            break Some(pid);
+        }
+        if std::time::Instant::now() >= wait_deadline {
+            break None;
+        }
+        std::thread::sleep(Duration::from_millis(25));
+    };
+    let Some(gc_pid) = gc_pid else {
+        panic!("grandchild pid file was not written before deadline");
+    };
     std::thread::sleep(Duration::from_millis(200));
     let still_alive = std::process::Command::new("kill")
         .args(["-0", &gc_pid.to_string()])
@@ -1136,6 +1176,27 @@ setTimeout(() => {{}}, 30000);
         !still_alive,
         "grandchild pid {gc_pid} should have been killed with its process group"
     );
+}
+
+#[test]
+fn agy_tools_note_variants_and_registry_list() {
+    use archa_ai::agent::agy_tools_note;
+    let tools = vec![
+        "get_state".to_owned(),
+        "say".to_owned(),
+        "browser".to_owned(),
+        "custom_tool".to_owned(),
+    ];
+    let no_research = agy_tools_note(false, &tools);
+    assert!(no_research.contains("get_state {}"));
+    assert!(no_research.contains("say { text }"));
+    assert!(no_research.contains("custom_tool { … }"));
+    assert!(!no_research.contains("browser { action"));
+    assert!(no_research.contains("never a shell, Python, web browser, or file tools"));
+
+    let with_research = agy_tools_note(true, &tools);
+    assert!(with_research.contains("browser { action, … }"));
+    assert!(with_research.contains("capture reads a whole web page"));
 }
 
 #[test]

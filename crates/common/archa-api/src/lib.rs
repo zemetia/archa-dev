@@ -12,7 +12,7 @@ pub mod dto;
 pub mod ipc;
 pub mod plugins;
 
-pub use api::Api;
+pub use api::{Api, WorkerRunner};
 pub use error::{ApiError, Result};
 pub use imaging_tools::{
     ChromaKeyRequest, ChromaKeyResponse, ProcessImageRequest, ProcessImageResponse,

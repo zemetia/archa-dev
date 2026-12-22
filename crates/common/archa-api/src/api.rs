@@ -34,6 +34,9 @@ use std::time::Duration;
 use crate::dto::{AgentRunRequest, ExportDocumentRequest};
 use crate::{ApiError, Result};
 
+/// Injectable worker execution function for [`Api::orchestra_delegate`] (used in hermetic tests).
+pub type WorkerRunner = dyn Fn(&str, &str) -> std::result::Result<String, String> + Send + Sync;
+
 /// Facade over storage, export, imaging, AI and tools.
 pub struct Api {
     pub(crate) storage: Storage,
@@ -52,6 +55,8 @@ pub struct Api {
     pub(crate) memory_store: MemoryStore,
     /// Orchestrate mode worker delegation hub (`delegate` / `wait_workers` / `tell_worker`).
     pub(crate) orchestra: OrchestraHub,
+    /// Optional injected worker runner so tests never spawn real agent CLIs.
+    worker_runner: Option<Arc<WorkerRunner>>,
 }
 
 impl Api {
@@ -70,7 +75,21 @@ impl Api {
             chat_store,
             memory_store,
             orchestra: OrchestraHub::new(),
+            worker_runner: None,
         }
+    }
+
+    /// Injects a custom worker runner for [`Api::orchestra_delegate`] (for hermetic tests).
+    #[must_use]
+    pub fn with_worker_runner(mut self, runner: Arc<WorkerRunner>) -> Self {
+        self.worker_runner = Some(runner);
+        self
+    }
+
+    /// Removes stale orphaned per-run MCP config JSON files from `<temp_dir>/archadev-mcp`.
+    pub fn cleanup_orphan_mcp_configs() {
+        let dir = archa_ai::agent::mcp_temp_dir();
+        archa_ai::agent::cleanup_orphan_mcp_configs(&dir);
     }
 
     /// Opens (and migrates) the database at `db_path`.
@@ -447,9 +466,17 @@ impl Api {
             env.push(("ARCHA_DATA_DIR".to_owned(), dir_str));
         }
         if let Some(doc) = doc_id.map(str::trim).filter(|s| !s.is_empty()) {
+            args.push("--doc".to_owned());
+            args.push(doc.to_owned());
             env.push(("ARCHA_DOC_ID".to_owned(), doc.to_owned()));
         }
+        if adapter != AdapterId::Agy {
+            args.push("--agent".to_owned());
+            args.push(adapter.bin().to_owned());
+        }
         if let Some(tid) = thread_id.map(str::trim).filter(|s| !s.is_empty()) {
+            args.push("--thread".to_owned());
+            args.push(tid.to_owned());
             env.push(("ARCHA_THREAD_ID".to_owned(), tid.to_owned()));
         }
         Ok(McpRunConfig {
@@ -485,6 +512,11 @@ impl Api {
     }
 
     pub fn orchestra_delegate(&self, req: DelegateRequest) -> Result<OrchestraWorker> {
+        if let Some(runner) = self.worker_runner.clone() {
+            return Ok(self
+                .orchestra
+                .delegate_and_spawn(req, move |wid, task| runner(wid, task))?);
+        }
         let agent_cfg = self
             .list_agent_adapters()
             .into_iter()
@@ -531,6 +563,7 @@ impl Api {
                     timeout_ms: Some(240_000),
                     mcp: Some(mcp),
                     include_designer_prompt: true,
+                    research: false,
                 };
                 match spawn_and_stream(&cfg, |_| {}) {
                     Ok(out) if !out.failed => return Ok(out.final_text),

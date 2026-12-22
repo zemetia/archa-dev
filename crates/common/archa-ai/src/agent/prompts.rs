@@ -177,12 +177,132 @@ pub const GUIDE_INDEX: &str = r"  rebuild — Rebuild from a reference (PDF, moc
   web-app — Web app and dashboard (dashboards, admin, SaaS screens, tables, forms)
   mobile — Mobile app (phone screens, onboarding flows)";
 
-/// Tool list and execute API note handed to `agy` (and `codex`) up front so they do not spend minutes probing.
+/// Compact parameter hint for a registered MCP tool name.
+fn tool_hint(name: &str) -> Option<&'static str> {
+    Some(match name {
+        "get_state" => "get_state {}",
+        "list_documents" => "list_documents {}",
+        "open_document" => "open_document { path }",
+        "new_document" => "new_document { name? }",
+        "save_document" => "save_document { path? }",
+        "execute" => "execute { code } or { editId, edits }",
+        "place_svg" => "place_svg { svg, parent?, x?, y?, width?, height?, name?, mode? }",
+        "inspect" => "inspect { node?, depth? }",
+        "list_frames" => "list_frames {}",
+        "get_node" => "get_node { id }",
+        "create_node" => "create_node { parent?, node }",
+        "update_node" => "update_node { id, patch }",
+        "move_node" => "move_node { id, parent, index? }",
+        "delete_node" => "delete_node { id }",
+        "duplicate_node" => "duplicate_node { id }",
+        "read_guide" => "read_guide { topic }",
+        "read_skill" => "read_skill { name, file? }",
+        "screenshot" => "screenshot { node }",
+        "reference" => "reference { path, page? }",
+        "compare" => "compare { node, reference, page? }",
+        "export_svg" => "export_svg { node }",
+        "export_document" => "export_document { format, path?, quality?, nodeIds? }",
+        "remove_background" => "remove_background { inputPath, outputPath? }",
+        "chroma_key" => "chroma_key { inputPath, outputPath?, key, tolerance? }",
+        "process_image" => "process_image { inputPath, outputPath?, ... }",
+        "say" => "say { text }",
+        "remember" => "remember { key, text, scope?: \"global\"|\"document\" }",
+        "forget" => "forget { key }",
+        "recall" => "recall { query?, scope? }",
+        "set_plan" => {
+            "set_plan { steps } (sections/pages only: emit in the SAME turn as your first execute call, never alone)"
+        }
+        "done" => "done { summary? } (call once when finished)",
+        "delegate" => "delegate { name, task, parentThreadId? }",
+        "wait_workers" => "wait_workers { workers?, timeoutSec? }",
+        "tell_worker" => "tell_worker { worker, message }",
+        "generate_image" => "generate_image { prompt, model?, aspectRatio? }",
+        "browser" => "browser { action, … }",
+        "browser_navigate" => "browser_navigate { url }",
+        "browser_click" => "browser_click { selector }",
+        "browser_type" => "browser_type { selector, text }",
+        "browser_screenshot" => "browser_screenshot { fullPage? }",
+        "browser_read_source" => "browser_read_source {}",
+        "capture" => "capture { url }",
+        "place_image" => {
+            "place_image { url | ref, parent? | fillOf?, x?, y?, width?, height?, fit? }"
+        }
+        _ => return None,
+    })
+}
+
+/// Formats a comma-separated tool list for `agy` from the registered tool names.
+/// Falls back to a minimal default list when `registered_tools` is empty.
 #[must_use]
-pub fn agy_tools_note() -> String {
-    let tools = r#"get_state {}, list_documents {}, open_document { path }, new_document { name? }, save_document { path? }, execute { code } or { editId, edits }, place_svg { svg, parent?, x?, y?, width?, height?, name?, mode? }, inspect { node?, depth? }, read_guide { topic }, read_skill { name, file? } (a skill's SKILL.md and file list, or one of its files — the only way to read skills), screenshot { node }, reference { path, page? } (read a PDF/image mockup into numbers), compare { node, reference, page? } (visual diff against it), export_svg { node }, say { text }, remember { text, scope: "global"|"document", replaces? } (keep a preference, correction or lesson for later chats), forget { id }, recall {}, set_plan { steps } (sections/pages only: emit in the SAME turn as your first execute call, never alone), done { summary? } (call once when finished — it puts your canvas cursor away), browser { action, … } (the built-in web browser: search, open, screenshot, images, download), place_image { url | ref, parent? | fillOf?, x?, y?, width?, height?, fit? } (a real photo or logo onto the canvas; fillOf puts it into a frame's fills as a background). Every tool also takes why (one line: why this call), phase (understand|plan|build|check|report) and step (the plan step it serves)."#;
+pub fn format_agy_tool_list(registered_tools: &[String], research: bool) -> String {
+    let mut parts: Vec<String> = Vec::new();
+    for name in registered_tools {
+        if !research && (name == "browser" || name.starts_with("browser_") || name == "capture") {
+            continue;
+        }
+        if let Some(hint) = tool_hint(name) {
+            parts.push(hint.to_owned());
+        } else {
+            parts.push(format!("{name} {{ … }}"));
+        }
+    }
+    if parts.is_empty() {
+        let defaults = [
+            "get_state",
+            "list_documents",
+            "open_document",
+            "new_document",
+            "save_document",
+            "list_frames",
+            "inspect",
+            "get_node",
+            "create_node",
+            "update_node",
+            "move_node",
+            "delete_node",
+            "duplicate_node",
+            "export_svg",
+            "say",
+            "set_plan",
+            "done",
+            "remember",
+            "forget",
+            "recall",
+            "delegate",
+            "wait_workers",
+            "tell_worker",
+            "generate_image",
+        ];
+        for name in defaults {
+            if let Some(hint) = tool_hint(name) {
+                parts.push(hint.to_owned());
+            }
+        }
+        if research {
+            parts.push(
+                tool_hint("browser")
+                    .unwrap_or("browser { action, … }")
+                    .to_owned(),
+            );
+        }
+    }
+    parts.join(", ")
+}
+
+/// Tool list and execute API note handed to `agy` (and `codex`) up front so they do not spend minutes probing.
+///
+/// Matches Electron's `agyToolsNote(research)`: when `research` is `false` (default), instructs the agent
+/// NOT to use web browser/research tools, aligning with `DESIGNER_PROMPT`'s no-research rule.
+#[must_use]
+pub fn agy_tools_note(research: bool, registered_tools: &[String]) -> String {
+    let tools = format_agy_tool_list(registered_tools, research);
+    let media_hint = if research {
+        "capture reads a whole web page you design from (HTML, CSS, exact copy, section screenshots), browser drives a live page (click, type, scroll, screenshot, source), place_image puts photos in, generate_image makes a new picture from a prompt — never a shell, Python or file tools (read_file only to view a screenshot PNG a reply names): every tool and its parameters are listed here."
+    } else {
+        "stock photos go into the build call with execute image(url, parent, { width, height }) (or place_image) — never a shell, Python, web browser, or file tools (read_file only to view a screenshot PNG a reply names): every tool and its parameters are listed here."
+    };
     format!(
-        "Tools: use ONLY the \"archadev\" MCP server (call_mcp_tool, ServerName \"archadev\"): {tools} Every document tool also takes doc (id, .archa path or name). The canvas state is at the end of this message, so start designing right away; use browser and place_image for web research and pictures — never a shell, Python or file tools (read_file only to view a screenshot PNG a reply names): every tool and its parameters are listed here.\n\nexecute tool documentation:\n{EXECUTE_API_DOC}"
+        "Tools: use ONLY the \"archadev\" MCP server (call_mcp_tool, ServerName \"archadev\"): {tools}. Every document tool also takes doc (id, .archa path or name). The canvas state is at the end of this message, so start designing right away; {media_hint}\n\nexecute tool documentation:\n{EXECUTE_API_DOC}"
     )
 }
 
