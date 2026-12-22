@@ -57,6 +57,7 @@ pub struct ApplyResult {
 }
 
 /// Applies `ops` atomically. On error, every earlier op in the batch is rolled back.
+/// Runs [`crate::run_layout`] after settling so stored and MCP-visible auto-layout coordinates stay fresh.
 pub fn apply_ops(doc: &mut Document, ops: &[Op]) -> Result<ApplyResult, ModelError> {
     let mut inverse: Vec<Op> = Vec::new();
     let mut touched: Vec<String> = Vec::new();
@@ -71,12 +72,18 @@ pub fn apply_ops(doc: &mut Document, ops: &[Op]) -> Result<ApplyResult, ModelErr
             Err(err) => {
                 let mut rollback_touched = Vec::new();
                 for inv_op in &inverse {
-                    let _ = apply_one(doc, inv_op, &mut rollback_touched);
+                    let rollback_res = apply_one(doc, inv_op, &mut rollback_touched);
+                    debug_assert!(
+                        rollback_res.is_ok(),
+                        "apply_ops rollback failed: {rollback_res:?}"
+                    );
                 }
+                crate::layout::run_layout(doc);
                 return Err(ModelError::InvalidOp(format!("op[{idx}]: {err}")));
             }
         }
     }
+    crate::layout::run_layout(doc);
     Ok(ApplyResult { inverse, touched })
 }
 

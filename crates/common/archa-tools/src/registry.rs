@@ -19,6 +19,8 @@ pub enum ToolScope {
 pub struct ToolContext {
     /// Present for [`ToolScope::Document`] tools, `None` for global ones.
     pub document: Option<Document>,
+    /// Currently selected node ids (used by `inspect` when `node` is omitted, matching Electron).
+    pub selection: Vec<archa_core::Id>,
     /// Inverse ops recorded by [`ToolContext::apply_ops`] (in apply order) for undo history.
     pub inverse_ops: Vec<Op>,
     /// The in-app browser, or [`NoBrowser`] when the host has none.
@@ -31,6 +33,7 @@ impl ToolContext {
     pub fn new(document: Document) -> Self {
         Self {
             document: Some(document),
+            selection: Vec::new(),
             inverse_ops: Vec::new(),
             browser: NoBrowser::shared(),
         }
@@ -41,9 +44,16 @@ impl ToolContext {
     pub fn global() -> Self {
         Self {
             document: None,
+            selection: Vec::new(),
             inverse_ops: Vec::new(),
             browser: NoBrowser::shared(),
         }
+    }
+
+    #[must_use]
+    pub fn with_selection(mut self, selection: Vec<archa_core::Id>) -> Self {
+        self.selection = selection;
+        self
     }
 
     /// The document of a document-scoped call.

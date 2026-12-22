@@ -1,5 +1,8 @@
 //! Stage 3 canvas inspection and mutation tools shared by MCP and the in-app agent.
-//! `inspect` uses the exact name from the Electron app's MCP server (`packages/protocol/src/tools.ts`).
+//! `inspect` uses the exact name and output shape from the Electron app's MCP server (`packages/protocol/src/tools.ts`).
+//! `get_node`, `create_node`, `update_node`, `move_node`, `delete_node`, and `duplicate_node` are additive v2 tools
+//! (they do not rename or replace any Electron tool; `execute` will arrive in a later stage). See
+//! `docs/knowledge/mcp-tools-stage3.md`.
 
 use std::fmt::Write as _;
 
@@ -54,6 +57,166 @@ fn num_fmt(n: f64) -> String {
     }
 }
 
+fn format_padding(p: archa_models::Padding) -> String {
+    if (p.top - p.bottom).abs() < 1e-6 && (p.left - p.right).abs() < 1e-6 {
+        if (p.top - p.left).abs() < 1e-6 {
+            num_fmt(p.top)
+        } else {
+            format!("{} {}", num_fmt(p.top), num_fmt(p.left))
+        }
+    } else {
+        format!(
+            "{} {} {} {}",
+            num_fmt(p.top),
+            num_fmt(p.right),
+            num_fmt(p.bottom),
+            num_fmt(p.left)
+        )
+    }
+}
+
+fn format_sizing(s: archa_models::SizingMode) -> &'static str {
+    match s {
+        archa_models::SizingMode::Fixed => "fixed",
+        archa_models::SizingMode::Hug => "hug",
+        archa_models::SizingMode::Fill => "fill",
+    }
+}
+
+fn format_align(a: archa_models::Align) -> &'static str {
+    match a {
+        archa_models::Align::Start => "start",
+        archa_models::Align::Center => "center",
+        archa_models::Align::End => "end",
+    }
+}
+
+fn format_justify(j: archa_models::Justify) -> &'static str {
+    match j {
+        archa_models::Justify::Start => "start",
+        archa_models::Justify::Center => "center",
+        archa_models::Justify::End => "end",
+        archa_models::Justify::SpaceBetween => "space-between",
+        archa_models::Justify::SpaceAround => "space-around",
+    }
+}
+
+fn context_of(node: &Node) -> Option<String> {
+    let raw = node.base().meta.get("context")?.as_str()?.trim();
+    if raw.is_empty() {
+        return None;
+    }
+    let normalized = raw.split_whitespace().collect::<Vec<_>>().join(" ");
+    if normalized.chars().count() > 400 {
+        let truncated: String = normalized.chars().take(399).collect();
+        Some(format!("{truncated}…"))
+    } else {
+        Some(normalized)
+    }
+}
+
+fn node_detail_parts(doc: &Document, node: &Node) -> Vec<String> {
+    let b = node.base();
+    let parent_is_flow = b
+        .parent_id
+        .as_ref()
+        .and_then(|pid| doc.node(pid))
+        .is_some_and(|p| matches!(p, Node::Frame(f) if f.layout != archa_models::Layout::None))
+        && !b.absolute;
+    let mut parts = Vec::new();
+    if !parent_is_flow && !matches!(node, Node::Page(_)) {
+        parts.push(format!("at ({}, {})", num_fmt(b.x), num_fmt(b.y)));
+    }
+    if b.absolute {
+        parts.push("absolute".to_owned());
+    }
+    if b.sizing.horizontal != archa_models::SizingMode::Fixed
+        || b.sizing.vertical != archa_models::SizingMode::Fixed
+    {
+        parts.push(format!(
+            "size {}/{}",
+            format_sizing(b.sizing.horizontal),
+            format_sizing(b.sizing.vertical)
+        ));
+    }
+    match node {
+        Node::Frame(f) => push_frame_parts(f, &mut parts),
+        Node::Text(t) => {
+            let preview: String = t.text.chars().take(40).collect();
+            let more = if t.text.chars().count() > 40 {
+                "…"
+            } else {
+                ""
+            };
+            parts.push(format!(
+                "\"{}{}\" {} {}px w{}",
+                preview.replace('\n', "\\n"),
+                more,
+                t.font_family,
+                num_fmt(t.font_size),
+                t.font_weight
+            ));
+        }
+        Node::Rect(r) => {
+            if r.corner_radius > 0.0 {
+                parts.push(format!("r={}", num_fmt(r.corner_radius)));
+            }
+            if !r.visual.fills.is_empty() {
+                parts.push(format!("fills={}", r.visual.fills.len()));
+            }
+            if !r.visual.strokes.is_empty() {
+                parts.push(format!("strokes={}", r.visual.strokes.len()));
+            }
+        }
+        Node::Image(i) => parts.push(format!("src={}", i.src)),
+        _ => {}
+    }
+    parts
+}
+
+fn push_frame_parts(f: &archa_models::FrameNode, parts: &mut Vec<String>) {
+    match f.layout {
+        archa_models::Layout::None => {}
+        archa_models::Layout::Row | archa_models::Layout::Column => {
+            let dir = if f.layout == archa_models::Layout::Row {
+                "row"
+            } else {
+                "col"
+            };
+            parts.push(format!(
+                "{dir} gap {} pad {} align {} justify {}",
+                num_fmt(f.gap),
+                format_padding(f.padding),
+                format_align(f.align),
+                format_justify(f.justify)
+            ));
+            if f.wrap > 0 {
+                let lg = f
+                    .line_gap
+                    .map_or_else(String::new, |v| format!(" lineGap {}", num_fmt(v)));
+                let axis = if f.layout == archa_models::Layout::Row {
+                    "row"
+                } else {
+                    "column"
+                };
+                parts.push(format!("grid {} per {axis}{lg}", f.wrap));
+            }
+        }
+    }
+    if !f.clip {
+        parts.push("no clip".to_owned());
+    }
+    if !f.visual.fills.is_empty() {
+        parts.push(format!("fills={}", f.visual.fills.len()));
+    }
+    if !f.visual.strokes.is_empty() {
+        parts.push(format!("strokes={}", f.visual.strokes.len()));
+    }
+    if !f.visual.effects.is_empty() {
+        parts.push(format!("effects={}", f.visual.effects.len()));
+    }
+}
+
 fn outline_node(doc: &Document, id: &Id, depth: usize, max_depth: usize, out: &mut String) {
     let Some(node) = doc.node(id) else {
         return;
@@ -70,82 +233,29 @@ fn outline_node(doc: &Document, id: &Id, depth: usize, max_depth: usize, out: &m
     if (b.opacity - 1.0).abs() > 1e-4 {
         flags.push(format!("opacity={:.2}", b.opacity));
     }
-    let extra = match node {
-        Node::Frame(f) => {
-            let mut parts = Vec::new();
-            match f.layout {
-                archa_models::Layout::None => {}
-                archa_models::Layout::Row => {
-                    parts.push(format!("row gap={}", num_fmt(f.gap)));
-                }
-                archa_models::Layout::Column => {
-                    parts.push(format!("col gap={}", num_fmt(f.gap)));
-                }
-            }
-            if !f.visual.fills.is_empty() {
-                parts.push(format!("fills={}", f.visual.fills.len()));
-            }
-            if !f.visual.strokes.is_empty() {
-                parts.push(format!("strokes={}", f.visual.strokes.len()));
-            }
-            if !f.visual.effects.is_empty() {
-                parts.push(format!("effects={}", f.visual.effects.len()));
-            }
-            parts.join(" ")
-        }
-        Node::Text(t) => {
-            let preview: String = t.text.chars().take(40).collect();
-            let more = if t.text.chars().count() > 40 {
-                "…"
-            } else {
-                ""
-            };
-            format!(
-                "\"{}{}\" {} {}px w{}",
-                preview.replace('\n', "\\n"),
-                more,
-                t.font_family,
-                num_fmt(t.font_size),
-                t.font_weight
-            )
-        }
-        Node::Rect(r) => {
-            let mut parts = Vec::new();
-            if r.corner_radius > 0.0 {
-                parts.push(format!("r={}", num_fmt(r.corner_radius)));
-            }
-            if !r.visual.fills.is_empty() {
-                parts.push(format!("fills={}", r.visual.fills.len()));
-            }
-            if !r.visual.strokes.is_empty() {
-                parts.push(format!("strokes={}", r.visual.strokes.len()));
-            }
-            parts.join(" ")
-        }
-        Node::Image(i) => format!("src={}", i.src),
-        _ => String::new(),
-    };
+    let parts = node_detail_parts(doc, node);
     let flag_str = if flags.is_empty() {
         String::new()
     } else {
         format!(" [{}]", flags.join(", "))
     };
-    let extra_str = if extra.is_empty() {
+    let extra_str = if parts.is_empty() {
         String::new()
     } else {
-        format!(" · {extra}")
+        format!(" · {}", parts.join(" · "))
     };
     let _ = writeln!(
         out,
-        "{indent}{} \"{}\" ({}) {}×{} at ({}, {}){flag_str}{extra_str}",
+        "{indent}{} \"{}\" ({}) {}×{}{flag_str}{extra_str}",
         node.type_name(),
         b.name,
         b.id,
         num_fmt(b.width),
-        num_fmt(b.height),
-        num_fmt(b.x),
-        num_fmt(b.y)
+        num_fmt(b.height)
     );
+    if let Some(note) = context_of(node) {
+        let _ = writeln!(out, "{indent}  context: {note}");
+    }
     if depth < max_depth {
         for child in node.children() {
             outline_node(doc, child, depth + 1, max_depth, out);
@@ -155,7 +265,7 @@ fn outline_node(doc: &Document, id: &Id, depth: usize, max_depth: usize, out: &m
     }
 }
 
-/// Exact Electron MCP tool name: compact layer outline of a node or the first page.
+/// Exact Electron MCP tool name: compact layer outline of a node, the current selection, or the first page.
 pub struct Inspect;
 
 impl Tool for Inspect {
@@ -164,14 +274,14 @@ impl Tool for Inspect {
     }
 
     fn description(&self) -> &'static str {
-        "Compact outline of layers as the design panel shows them: type, id, name, size, position, visibility/lock, auto-layout, fills, strokes, effects and text. No node = first page root."
+        "Compact outline of layers as the design panel shows them: type, size, sizing, auto layout (gap/padding/align/justify), fills, strokes, effects, text and context notes people left on layers. No node = the current selection (else the page)."
     }
 
     fn input_schema(&self) -> Value {
         json!({
             "type": "object",
             "properties": {
-                "node": { "type": "string", "description": "Node id or unique name (default: page root)" },
+                "node": { "type": "string", "description": "Node id or unique name" },
                 "depth": { "type": "integer", "minimum": 0, "maximum": 12, "description": "Levels of children (default 3)" }
             }
         })
@@ -179,14 +289,20 @@ impl Tool for Inspect {
 
     fn call(&self, ctx: &mut ToolContext, input: Value) -> Result<Value> {
         let doc = ctx.document()?;
-        let root_id = match input
+        let targets: Vec<Id> = match input
             .get("node")
             .and_then(Value::as_str)
             .map(str::trim)
             .filter(|s| !s.is_empty())
         {
-            Some(r) => resolve_node_ref(doc, r, "inspect")?,
-            None => default_parent(doc)?,
+            Some(r) => vec![resolve_node_ref(doc, r, "inspect")?],
+            None if !ctx.selection.is_empty() => ctx
+                .selection
+                .iter()
+                .filter(|id| doc.node(id).is_some())
+                .cloned()
+                .collect(),
+            None => vec![default_parent(doc)?],
         };
         let depth = input
             .get("depth")
@@ -194,7 +310,9 @@ impl Tool for Inspect {
             .and_then(|d| usize::try_from(d.min(12)).ok())
             .unwrap_or(3);
         let mut out = String::new();
-        outline_node(doc, &root_id, 0, depth, &mut out);
+        for root_id in targets {
+            outline_node(doc, &root_id, 0, depth, &mut out);
+        }
         Ok(Value::String(out))
     }
 }

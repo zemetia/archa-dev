@@ -1,5 +1,6 @@
 //! The document / workspace tools every MCP client sees, with the same names as the Electron app's MCP server:
 //! `list_documents`, `open_document`, `new_document` (global) and `get_state`, `save_document` (document-bound).
+//! `undo` and `redo` are additive v2 tools documented in `docs/knowledge/mcp-tools-stage3.md`.
 //! They need the workspace, so they live here and not in `archa-tools`.
 
 use std::fmt::Write as _;

@@ -245,3 +245,54 @@ fn canvas_tools_create_inspect_update_move_duplicate_delete() {
     archa_models::apply_ops(ctx.document.as_mut().unwrap(), &ctx.inverse_ops).unwrap();
     assert_eq!(ctx.document.as_ref().unwrap().nodes.len(), 1);
 }
+
+#[test]
+fn inspect_includes_sizing_layout_notes_and_uses_selection() {
+    let registry = ToolRegistry::with_builtins();
+    let mut ctx = ToolContext::new(Document::new("InspectParity"));
+
+    let card = registry
+        .call(
+            "create_node",
+            json!({
+                "node": {
+                    "type": "frame",
+                    "name": "HeroCard",
+                    "width": 400,
+                    "height": 200,
+                    "layout": "row",
+                    "gap": 16,
+                    "padding": { "top": 12, "right": 24, "bottom": 12, "left": 24 },
+                    "align": "center",
+                    "justify": "space-between",
+                    "sizing": { "horizontal": "fill", "vertical": "hug" },
+                    "meta": { "context": "  Keep headline short  " }
+                }
+            }),
+            &mut ctx,
+        )
+        .unwrap();
+    let card_id = card["id"].as_str().unwrap().to_owned();
+
+    // Add a sibling frame that must NOT appear when selection targets HeroCard.
+    registry
+        .call(
+            "create_node",
+            json!({ "node": { "type": "frame", "name": "OtherFrame", "width": 100, "height": 100 } }),
+            &mut ctx,
+        )
+        .unwrap();
+
+    ctx.selection = vec![Id::parse(&card_id).unwrap()];
+    let out = registry.call("inspect", json!({}), &mut ctx).unwrap();
+    let text = out.as_str().unwrap();
+
+    assert!(text.contains("HeroCard"), "got: {text}");
+    assert!(!text.contains("OtherFrame"), "got: {text}");
+    assert!(text.contains("size fill/hug"), "got: {text}");
+    assert!(
+        text.contains("row gap 16 pad 12 24 align center justify space-between"),
+        "got: {text}"
+    );
+    assert!(text.contains("context: Keep headline short"), "got: {text}");
+}

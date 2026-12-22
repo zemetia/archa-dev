@@ -5,6 +5,7 @@
 
 mod document;
 mod error;
+mod layout;
 mod node;
 mod ops;
 mod report;
@@ -17,6 +18,7 @@ pub use document::{
     Document, DocumentMeta, DocumentSource, DocumentSummary, FORMAT_VERSION, PageRef, created_with,
 };
 pub use error::ModelError;
+pub use layout::run_layout;
 pub use node::{
     Align, Cap, ConnectorEnd, ConnectorNode, EllipseNode, EmbedNode, FillRule, FrameNode,
     GroupNode, ImageFit, ImageNode, Justify, Layout, LineCap, LineJoin, ListKind, Node, NodeBase,

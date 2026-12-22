@@ -193,3 +193,94 @@ fn atomic_rollback_and_invariants() {
     );
     assert_eq!(doc, snapshot);
 }
+
+#[test]
+fn apply_ops_computes_row_fill_and_center_layout() {
+    let mut doc = Document::new("RowLayout");
+    let root = doc.pages[0].root_id.clone();
+    let (row_id, a_id, b_id) = (Id::new(), Id::new(), Id::new());
+    apply_ops(
+        &mut doc,
+        &[
+            Op::Insert {
+                node: json!({
+                    "id": row_id, "type": "frame", "name": "Row", "width": 300, "height": 100,
+                    "layout": "row", "gap": 10, "align": "center",
+                    "padding": { "top": 10, "right": 10, "bottom": 10, "left": 10 }
+                }),
+                parent_id: root,
+                index: None,
+            },
+            Op::Insert {
+                node: json!({ "id": a_id, "type": "rect", "name": "A", "width": 80, "height": 40 }),
+                parent_id: row_id.clone(),
+                index: None,
+            },
+            Op::Insert {
+                node: json!({
+                    "id": b_id, "type": "rect", "name": "B", "width": 50, "height": 20,
+                    "sizing": { "horizontal": "fill", "vertical": "fixed" }
+                }),
+                parent_id: row_id,
+                index: None,
+            },
+        ],
+    )
+    .unwrap();
+    // Row inner width = 280; A=80, gap=10 -> B fill = 190. Inner height = 80; centered.
+    let (a, b) = (
+        doc.node(&a_id).unwrap().base(),
+        doc.node(&b_id).unwrap().base(),
+    );
+    assert_eq!((a.x, a.y), (10.0, 30.0));
+    assert_eq!((b.x, b.y, b.width), (100.0, 40.0, 190.0));
+}
+
+#[test]
+fn apply_ops_computes_column_hug_layout() {
+    let mut doc = Document::new("HugLayout");
+    let root = doc.pages[0].root_id.clone();
+    let (col_id, c_id, d_id) = (Id::new(), Id::new(), Id::new());
+    apply_ops(
+        &mut doc,
+        &[
+            Op::Insert {
+                node: json!({
+                    "id": col_id, "type": "frame", "name": "HugCol", "width": 200, "height": 10,
+                    "layout": "column", "gap": 8,
+                    "padding": { "top": 12, "right": 12, "bottom": 12, "left": 12 },
+                    "sizing": { "horizontal": "fixed", "vertical": "hug" }
+                }),
+                parent_id: root,
+                index: None,
+            },
+            Op::Insert {
+                node: json!({ "id": c_id, "type": "rect", "name": "C", "width": 100, "height": 30 }),
+                parent_id: col_id.clone(),
+                index: None,
+            },
+            Op::Insert {
+                node: json!({ "id": d_id, "type": "rect", "name": "D", "width": 100, "height": 50 }),
+                parent_id: col_id.clone(),
+                index: None,
+            },
+        ],
+    )
+    .unwrap();
+    // HugCol height = 12 + 30 + 8 + 50 + 12 = 112.
+    assert_eq!(doc.node(&col_id).unwrap().base().height, 112.0);
+    assert_eq!(
+        (
+            doc.node(&c_id).unwrap().base().x,
+            doc.node(&c_id).unwrap().base().y
+        ),
+        (12.0, 12.0)
+    );
+    assert_eq!(
+        (
+            doc.node(&d_id).unwrap().base().x,
+            doc.node(&d_id).unwrap().base().y
+        ),
+        (12.0, 50.0)
+    );
+}

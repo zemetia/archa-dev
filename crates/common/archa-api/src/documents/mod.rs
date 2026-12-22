@@ -331,22 +331,26 @@ impl Api {
     }
 
     /// Applies canvas operations atomically to an open document, updates undo/redo history, and persists store docs.
+    /// Persistence happens inside the workspace lock *before* mutating session state so a save failure (e.g. full disk)
+    /// leaves Rust memory and undo/redo history completely unchanged and concurrent writers cannot reorder saves.
     pub fn apply_ops(&self, id: &Id, ops: &[Op]) -> Result<AppliedOps> {
         self.ensure_open(id)?;
-        let (doc_after, source, revision, touched, dirty) = self.with_workspace(|w| {
+        let (revision, touched, dirty) = self.with_workspace(|w| {
             let s = w
                 .find_mut(id)
                 .ok_or_else(|| ApiError::NotFound(id.to_string()))?;
-            let res = apply_ops(&mut s.doc, ops)?;
+            let mut next = s.doc.clone();
+            let res = apply_ops(&mut next, ops)?;
+            if s.source == DocumentSource::Store {
+                self.storage.documents().save(&next)?;
+            }
+            s.doc = next;
             s.revision = s.revision.saturating_add(1);
             s.modified_at = now();
             s.dirty = s.source != DocumentSource::Store;
             s.push_undo(res.inverse);
-            Ok::<_, ApiError>((s.doc.clone(), s.source, s.revision, res.touched, s.dirty))
+            Ok::<_, ApiError>((s.revision, res.touched, s.dirty))
         })?;
-        if source == DocumentSource::Store {
-            self.storage.documents().save(&doc_after)?;
-        }
         Ok(AppliedOps {
             doc_id: id.clone(),
             revision,
@@ -357,41 +361,32 @@ impl Api {
     }
 
     /// Undoes the last mutation on an open document. Returns `None` when the undo stack is empty.
+    /// Saves inside the workspace lock before mutating session state so a save failure never diverges memory and disk.
     pub fn undo_document(&self, id: &Id) -> Result<Option<AppliedOps>> {
         self.ensure_open(id)?;
         let outcome = self.with_workspace(|w| {
             let s = w
                 .find_mut(id)
                 .ok_or_else(|| ApiError::NotFound(id.to_string()))?;
-            let Some(inv) = s.undo_stack.pop() else {
+            let Some(inv) = s.undo_stack.last().cloned() else {
                 return Ok::<_, ApiError>(None);
             };
-            let res = match apply_ops(&mut s.doc, &inv) {
-                Ok(r) => r,
-                Err(e) => {
-                    s.undo_stack.push(inv);
-                    return Err(e.into());
-                }
-            };
+            let mut next = s.doc.clone();
+            let res = apply_ops(&mut next, &inv)?;
+            if s.source == DocumentSource::Store {
+                self.storage.documents().save(&next)?;
+            }
+            let _ = s.undo_stack.pop();
             s.redo_stack.push(res.inverse);
+            s.doc = next;
             s.revision = s.revision.saturating_add(1);
             s.modified_at = now();
             s.dirty = s.source != DocumentSource::Store;
-            Ok(Some((
-                s.doc.clone(),
-                s.source,
-                s.revision,
-                inv,
-                res.touched,
-                s.dirty,
-            )))
+            Ok(Some((s.revision, inv, res.touched, s.dirty)))
         })?;
-        let Some((doc_after, source, revision, ops, touched, dirty)) = outcome else {
+        let Some((revision, ops, touched, dirty)) = outcome else {
             return Ok(None);
         };
-        if source == DocumentSource::Store {
-            self.storage.documents().save(&doc_after)?;
-        }
         Ok(Some(AppliedOps {
             doc_id: id.clone(),
             revision,
@@ -402,41 +397,32 @@ impl Api {
     }
 
     /// Redoes the last undone mutation on an open document. Returns `None` when the redo stack is empty.
+    /// Saves inside the workspace lock before mutating session state so a save failure never diverges memory and disk.
     pub fn redo_document(&self, id: &Id) -> Result<Option<AppliedOps>> {
         self.ensure_open(id)?;
         let outcome = self.with_workspace(|w| {
             let s = w
                 .find_mut(id)
                 .ok_or_else(|| ApiError::NotFound(id.to_string()))?;
-            let Some(redo_ops) = s.redo_stack.pop() else {
+            let Some(redo_ops) = s.redo_stack.last().cloned() else {
                 return Ok::<_, ApiError>(None);
             };
-            let res = match apply_ops(&mut s.doc, &redo_ops) {
-                Ok(r) => r,
-                Err(e) => {
-                    s.redo_stack.push(redo_ops);
-                    return Err(e.into());
-                }
-            };
+            let mut next = s.doc.clone();
+            let res = apply_ops(&mut next, &redo_ops)?;
+            if s.source == DocumentSource::Store {
+                self.storage.documents().save(&next)?;
+            }
+            let _ = s.redo_stack.pop();
             s.undo_stack.push(res.inverse);
+            s.doc = next;
             s.revision = s.revision.saturating_add(1);
             s.modified_at = now();
             s.dirty = s.source != DocumentSource::Store;
-            Ok(Some((
-                s.doc.clone(),
-                s.source,
-                s.revision,
-                redo_ops,
-                res.touched,
-                s.dirty,
-            )))
+            Ok(Some((s.revision, redo_ops, res.touched, s.dirty)))
         })?;
-        let Some((doc_after, source, revision, ops, touched, dirty)) = outcome else {
+        let Some((revision, ops, touched, dirty)) = outcome else {
             return Ok(None);
         };
-        if source == DocumentSource::Store {
-            self.storage.documents().save(&doc_after)?;
-        }
         Ok(Some(AppliedOps {
             doc_id: id.clone(),
             revision,
@@ -446,61 +432,63 @@ impl Api {
         }))
     }
 
-    /// Renames an open (or stored) document and persists store documents immediately.
+    /// Renames an open (or stored) document and persists store documents immediately inside the workspace lock.
     pub fn rename_document(&self, id: &Id, name: &str) -> Result<DocumentSummary> {
         let trimmed = name.trim();
         if trimmed.is_empty() {
             return Err(archa_models::ModelError::EmptyName.into());
         }
         self.ensure_open(id)?;
-        let (doc_after, source, summary) = self.with_workspace(|w| {
+        self.with_workspace(|w| {
             let s = w
                 .find_mut(id)
                 .ok_or_else(|| ApiError::NotFound(id.to_string()))?;
-            trimmed.clone_into(&mut s.doc.meta.name);
+            let mut next = s.doc.clone();
+            trimmed.clone_into(&mut next.meta.name);
+            if s.source == DocumentSource::Store {
+                self.storage.documents().save(&next)?;
+            }
+            s.doc.meta.name = next.meta.name;
             s.modified_at = now();
             s.dirty = s.source != DocumentSource::Store;
-            Ok::<_, ApiError>((s.doc.clone(), s.source, s.summary()))
-        })?;
-        if source == DocumentSource::Store {
-            self.storage.documents().save(&doc_after)?;
-        }
-        Ok(summary)
+            Ok(s.summary())
+        })
     }
 
-    /// Runs a document-scoped tool on the open copy. Store documents are saved right after a change; an opened `.archa`
-    /// stays unsaved (`dirty`) until [`Api::save_document`] copies it into the store.
+    /// Runs a document-scoped tool on the open copy. Store documents are saved inside the workspace lock right before
+    /// committing the mutated document so concurrent UI/MCP edits never overwrite each other; an opened `.archa` stays
+    /// unsaved (`dirty`) until [`Api::save_document`] copies it into the store.
     pub(crate) fn with_document_tool(
         &self,
         id: &Id,
         run: impl FnOnce(&mut archa_tools::ToolContext) -> Result<Value>,
     ) -> Result<Value> {
         self.ensure_open(id)?;
-        let before = self.get_document(id)?;
-        let mut ctx =
-            archa_tools::ToolContext::new(before.clone()).with_browser(self.browser.clone());
-        let out = run(&mut ctx)?;
-        let inverse = ctx.inverse_ops;
-        if let Some(after) = ctx.document
-            && after != before
-        {
-            let source = self.with_workspace(|w| w.find(id).map(|s| s.source));
-            if source == Some(DocumentSource::Store) {
-                self.storage.documents().save(&after)?;
-            }
-            self.with_workspace(|w| {
-                if let Some(s) = w.find_mut(id) {
-                    s.dirty = s.source != DocumentSource::Store;
-                    s.revision = s.revision.saturating_add(1);
-                    s.modified_at = now();
-                    if !inverse.is_empty() {
-                        s.push_undo(inverse);
-                    }
-                    s.doc = after;
+        self.with_workspace(|w| {
+            let s = w
+                .find_mut(id)
+                .ok_or_else(|| ApiError::NotFound(id.to_string()))?;
+            let before = s.doc.clone();
+            let mut ctx =
+                archa_tools::ToolContext::new(before.clone()).with_browser(self.browser.clone());
+            let out = run(&mut ctx)?;
+            let inverse = ctx.inverse_ops;
+            if let Some(after) = ctx.document
+                && after != before
+            {
+                if s.source == DocumentSource::Store {
+                    self.storage.documents().save(&after)?;
                 }
-            });
-        }
-        Ok(out)
+                s.dirty = s.source != DocumentSource::Store;
+                s.revision = s.revision.saturating_add(1);
+                s.modified_at = now();
+                if !inverse.is_empty() {
+                    s.push_undo(inverse);
+                }
+                s.doc = after;
+            }
+            Ok(out)
+        })
     }
 
     pub(crate) fn with_workspace<T>(&self, f: impl FnOnce(&mut Workspace) -> T) -> T {
