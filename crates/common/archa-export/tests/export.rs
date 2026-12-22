@@ -1466,3 +1466,176 @@ fn text_vertical_baseline_and_span_colors_match_canvas_formula() {
     assert_eq!(stream.matches("(First) Tj").count(), 2);
     assert_eq!(stream.matches("(Second) Tj").count(), 2);
 }
+
+#[test]
+fn bundled_app_fonts_embed_without_helvetica_fallback() {
+    let mut doc = Document::new("BundledFonts");
+    let root = doc.pages[0].root_id.clone();
+    let fid = Id::new();
+    let mut frame = Node::frame(fid.clone(), "Page", root.clone(), 0.0, 0.0, 600.0, 300.0);
+    let mut children = Vec::new();
+    for (idx, (family, weight, text)) in [
+        ("Inter", 800, "Sandpiper Catering Menu"),
+        ("Outfit", 400, "Freshly roasted daily for events."),
+        ("Geist Mono", 500, "ORDER-2026-042"),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let tid = Id::new();
+        let mut tb = NodeBase::new(tid.clone(), family);
+        tb.parent_id = Some(fid.clone());
+        #[allow(clippy::cast_precision_loss)]
+        {
+            tb.y = 20.0 + idx as f64 * 60.0;
+        }
+        tb.width = 500.0;
+        tb.height = 40.0;
+        doc.nodes.insert(
+            tid.clone(),
+            Node::Text(TextNode {
+                base: tb,
+                visual: Visual::default(),
+                text: text.to_owned(),
+                font_family: family.to_owned(),
+                font_size: 20.0,
+                font_weight: weight,
+                font_style: FontStyle::Normal,
+                line_height: 1.2,
+                letter_spacing: 0.0,
+                text_align: TextAlign::Left,
+                text_sizing: TextSizing::AutoWidth,
+                underline: false,
+                strikethrough: false,
+                text_case: TextCase::None,
+                list: ListKind::None,
+                spans: Vec::new(),
+                text_effect: None,
+                curve: 0.0,
+            }),
+        );
+        children.push(tid);
+    }
+    if let Node::Frame(ref mut f) = frame {
+        f.children = children;
+    }
+    doc.nodes.insert(fid.clone(), frame);
+    if let Some(Node::Page(p)) = doc.nodes.get_mut(&root) {
+        p.children.push(fid);
+    }
+
+    let report = export_with_report(
+        &doc,
+        ExportFormat::Pdf,
+        QualityPreset::Standard,
+        &ExportOptions::default(),
+    )
+    .unwrap();
+    let raw = String::from_utf8_lossy(&report.bytes);
+    assert!(
+        !report.warnings.iter().any(|w| w.contains("font fallback")),
+        "bundled fonts must never fall back to Helvetica, warnings={:?}",
+        report.warnings
+    );
+    assert!(
+        !raw.contains("/BaseFont /Helvetica"),
+        "expected no Helvetica BaseFont fallback"
+    );
+    assert_eq!(
+        raw.matches("/Subtype /Type0").count(),
+        3,
+        "expected 3 subsetted Type0 fonts (Inter, Outfit, Geist Mono)"
+    );
+    assert!(raw.contains("/FontFile2"));
+    assert!(raw.contains("/ToUnicode"));
+    assert!(
+        report.bytes.len() < 64 * 1024,
+        "3 subsetted bundled fonts should stay compact, got {} B",
+        report.bytes.len()
+    );
+}
+
+#[test]
+fn auto_image_format_prefers_jpeg_when_flate_bloats_limited_palette_texture() {
+    // Smooth limited-palette waves (`r`/`g`/`b` each span only ~16 values, so quantized `>> 2`
+    // distinct color ratio is << 0.25 and `is_photographic` is false), yet raw RGB FlateDecode
+    // is dramatically larger than JPEG.
+    let (w, h) = (800u32, 500u32);
+    let mut img = RgbImage::new(w, h);
+    for (x, y, px) in img.enumerate_pixels_mut() {
+        let fx = f64::from(x) * 0.035;
+        let fy = f64::from(y) * 0.035;
+        let wave = f64::midpoint(fx.sin() * fy.cos(), (fx * 0.5 - fy * 0.7).sin());
+        #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+        let d = (wave * 7.5 + 7.5).round().clamp(0.0, 15.0) as u8;
+        let dx = i64::from(x) - i64::from(w) / 2;
+        let dy = i64::from(y) - i64::from(h) / 2;
+        let rgb = if dx * dx + dy * dy < 130 * 130 {
+            [248, 224 + d / 2, 108]
+        } else {
+            [236 + d, 226 + d, 212 + d]
+        };
+        *px = Rgb(rgb);
+    }
+    let mut png_bytes = Vec::new();
+    img.write_to(&mut Cursor::new(&mut png_bytes), image::ImageFormat::Png)
+        .unwrap();
+    let src = format!(
+        "data:image/png;base64,{}",
+        base64::engine::general_purpose::STANDARD.encode(&png_bytes)
+    );
+
+    let mut doc = Document::new("AutoImageSize");
+    let root = doc.pages[0].root_id.clone();
+    let fid = Id::new();
+    let mut frame = Node::frame(fid.clone(), "Page", root.clone(), 0.0, 0.0, 600.0, 400.0);
+    let iid = Id::new();
+    let mut ib = NodeBase::new(iid.clone(), "Card");
+    ib.parent_id = Some(fid.clone());
+    ib.width = 600.0;
+    ib.height = 400.0;
+    doc.nodes.insert(
+        iid.clone(),
+        Node::Image(ImageNode {
+            base: ib,
+            visual: Visual::default(),
+            src,
+            fit: ImageFit::Crop,
+            corner_radius: 0.0,
+        }),
+    );
+    if let Node::Frame(ref mut f) = frame {
+        f.children = vec![iid];
+    }
+    doc.nodes.insert(fid.clone(), frame);
+    if let Some(Node::Page(p)) = doc.nodes.get_mut(&root) {
+        p.children.push(fid);
+    }
+
+    let auto_pdf = export(&doc, ExportFormat::Pdf, QualityPreset::Standard).unwrap();
+    let lossless_opts = ExportOptions {
+        quality: Some(ExportQuality {
+            image_format: ImageFormatMode::Lossless,
+            ..ExportQuality::from_preset(QualityPreset::Standard)
+        }),
+        ..ExportOptions::default()
+    };
+    let lossless_pdf = export_with_options(
+        &doc,
+        ExportFormat::Pdf,
+        QualityPreset::Standard,
+        &lossless_opts,
+    )
+    .unwrap();
+    let auto_raw = String::from_utf8_lossy(&auto_pdf);
+    assert!(
+        auto_raw.contains("/Filter /DCTDecode"),
+        "Auto mode must choose DCTDecode when FlateDecode bloats"
+    );
+    assert!(
+        auto_pdf.len() < lossless_pdf.len(),
+        "Auto ({} B) should be smaller than Lossless ({} B)",
+        auto_pdf.len(),
+        lossless_pdf.len()
+    );
+}
