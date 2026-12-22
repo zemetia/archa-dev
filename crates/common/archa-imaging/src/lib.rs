@@ -22,8 +22,8 @@ pub use chroma::{
     ChromaKey, KeyOptions, KeyResult, KeyStats, Rgb, chroma_key, detect_key, parse_key_color,
 };
 pub use codec::{
-    DEFAULT_JPEG_QUALITY, EMBED_SIDE, PREVIEW_SIDE, compress_to_fit, decode, decode_data_url,
-    encode_data_url, encode_jpeg, encode_png, parse_data_url, sniff_mime,
+    DEFAULT_JPEG_QUALITY, EMBED_SIDE, MAX_PIXELS, PREVIEW_SIDE, compress_to_fit, decode,
+    decode_data_url, encode_data_url, encode_jpeg, encode_png, parse_data_url, sniff_mime,
 };
 pub use compress::{EncodeFormat, choose_format};
 pub use crop::{CropRect, crop, flip};

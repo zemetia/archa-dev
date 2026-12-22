@@ -101,50 +101,66 @@ pub fn apply_filters(image: &mut RgbaImage, filters: ImageFilters) {
     }
 }
 
-/// Separable box blur over RGBA channels (run twice to approximate Gaussian smoothing).
+/// Separable O(1)-per-pixel sliding-window box blur over RGBA channels
+/// (run twice to approximate Gaussian smoothing).
 fn box_blur_rgba(image: &mut RgbaImage, radius: usize) {
     if radius == 0 || image.width() == 0 || image.height() == 0 {
         return;
     }
     let w = image.width() as usize;
     let h = image.height() as usize;
-    let d = (2 * radius + 1) as f32;
+    let r = radius.min(64);
+    let d = (2 * r + 1) as f32;
     let mut tmp = vec![0u8; w * h * 4];
     let pixels = image.pixels_mut();
 
     for _pass in 0..2 {
-        // Horizontal pass.
+        // Horizontal sliding window.
         for y in 0..h {
             let row = y * w * 4;
-            for x in 0..w {
-                let mut acc = [0.0f32; 4];
-                for k in 0..=(2 * radius) {
-                    let sx = (x + k).saturating_sub(radius).min(w - 1);
-                    let idx = row + sx * 4;
-                    for c in 0..4 {
-                        acc[c] += f32::from(pixels[idx + c]);
-                    }
+            let mut acc = [0.0f32; 4];
+            for k in 0..=(2 * r) {
+                let sx = k.saturating_sub(r).min(w - 1);
+                let idx = row + sx * 4;
+                for c in 0..4 {
+                    acc[c] += f32::from(pixels[idx + c]);
                 }
+            }
+            for x in 0..w {
                 let out_idx = row + x * 4;
                 for c in 0..4 {
                     tmp[out_idx + c] = (acc[c] / d).round().clamp(0.0, 255.0) as u8;
                 }
+                let old_x = x.saturating_sub(r);
+                let new_x = (x + r + 1).min(w - 1);
+                let old_idx = row + old_x * 4;
+                let new_idx = row + new_x * 4;
+                for c in 0..4 {
+                    acc[c] += f32::from(pixels[new_idx + c]) - f32::from(pixels[old_idx + c]);
+                }
             }
         }
-        // Vertical pass.
+        // Vertical sliding window.
         for x in 0..w {
-            for y in 0..h {
-                let mut acc = [0.0f32; 4];
-                for k in 0..=(2 * radius) {
-                    let sy = (y + k).saturating_sub(radius).min(h - 1);
-                    let idx = (sy * w + x) * 4;
-                    for c in 0..4 {
-                        acc[c] += f32::from(tmp[idx + c]);
-                    }
+            let mut acc = [0.0f32; 4];
+            for k in 0..=(2 * r) {
+                let sy = k.saturating_sub(r).min(h - 1);
+                let idx = (sy * w + x) * 4;
+                for c in 0..4 {
+                    acc[c] += f32::from(tmp[idx + c]);
                 }
+            }
+            for y in 0..h {
                 let out_idx = (y * w + x) * 4;
                 for c in 0..4 {
                     pixels[out_idx + c] = (acc[c] / d).round().clamp(0.0, 255.0) as u8;
+                }
+                let old_y = y.saturating_sub(r);
+                let new_y = (y + r + 1).min(h - 1);
+                let old_idx = (old_y * w + x) * 4;
+                let new_idx = (new_y * w + x) * 4;
+                for c in 0..4 {
+                    acc[c] += f32::from(tmp[new_idx + c]) - f32::from(tmp[old_idx + c]);
                 }
             }
         }

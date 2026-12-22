@@ -19,6 +19,9 @@ pub const PREVIEW_SIDE: u32 = 1024;
 /// Default JPEG quality when encoding opaque photos for canvas embedding (matches Electron `toJPEG(90)`).
 pub const DEFAULT_JPEG_QUALITY: u8 = 90;
 
+/// Maximum decoded image pixel count (64 MP) to protect against decompression bombs.
+pub const MAX_PIXELS: u64 = 64 * 1024 * 1024;
+
 /// Sniffs the MIME type from the leading magic bytes of an image buffer.
 #[must_use]
 pub fn sniff_mime(bytes: &[u8]) -> Option<&'static str> {
@@ -48,7 +51,8 @@ pub fn sniff_mime(bytes: &[u8]) -> Option<&'static str> {
     None
 }
 
-/// Decodes PNG, JPEG, or WebP bytes into a straight-alpha [`RgbaImage`].
+/// Decodes PNG, JPEG, or WebP bytes into a straight-alpha [`RgbaImage`], enforcing [`MAX_PIXELS`]
+/// and `image::Limits` against decompression bombs.
 pub fn decode(bytes: &[u8]) -> Result<(RgbaImage, &'static str)> {
     let format = image::guess_format(bytes).map_err(|e| ImagingError::Codec(e.to_string()))?;
     let mime = match format {
@@ -61,11 +65,33 @@ pub fn decode(bytes: &[u8]) -> Result<(RgbaImage, &'static str)> {
             )));
         }
     };
-    let dyn_img = image::load_from_memory_with_format(bytes, format)
+    let mut reader = image::ImageReader::with_format(Cursor::new(bytes), format);
+    let mut limits = image::Limits::default();
+    limits.max_image_width = Some(16_384);
+    limits.max_image_height = Some(16_384);
+    limits.max_alloc = Some(MAX_PIXELS * 4);
+    reader.limits(limits);
+    let (w, h) = reader
+        .into_dimensions()
+        .map_err(|e| ImagingError::Codec(e.to_string()))?;
+    let pixels = u64::from(w).saturating_mul(u64::from(h));
+    if w == 0 || h == 0 || pixels > MAX_PIXELS {
+        return Err(ImagingError::Codec(format!(
+            "image dimensions {w}x{h} exceed maximum allowed {MAX_PIXELS} pixels"
+        )));
+    }
+    let mut reader = image::ImageReader::with_format(Cursor::new(bytes), format);
+    let mut limits = image::Limits::default();
+    limits.max_image_width = Some(16_384);
+    limits.max_image_height = Some(16_384);
+    limits.max_alloc = Some(MAX_PIXELS * 4);
+    reader.limits(limits);
+    let dyn_img = reader
+        .decode()
         .map_err(|e| ImagingError::Codec(e.to_string()))?;
     let rgba = dyn_img.to_rgba8();
-    let (w, h) = rgba.dimensions();
-    Ok((RgbaImage::new(w, h, rgba.into_raw())?, mime))
+    let (dw, dh) = rgba.dimensions();
+    Ok((RgbaImage::new(dw, dh, rgba.into_raw())?, mime))
 }
 
 /// Parses a `data:image/...;base64,...` URL into raw bytes and optional declared MIME type.

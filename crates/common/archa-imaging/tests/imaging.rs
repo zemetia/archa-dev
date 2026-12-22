@@ -259,3 +259,87 @@ fn apply_mask_multiplies_and_upscales_alpha() {
     assert_eq!(img.pixels()[3], 0);
     assert_eq!(img.pixels()[3 * 4 + 3], 255);
 }
+
+#[test]
+fn corrupt_and_truncated_images_fail_cleanly() {
+    assert!(decode(b"").is_err());
+    assert!(decode(b"not an image at all").is_err());
+    let valid_png = encode_png(&solid_rgba(4, 4, [10, 20, 30, 255])).unwrap();
+    let truncated = &valid_png[..valid_png.len() / 2];
+    assert!(decode(truncated).is_err());
+}
+
+#[test]
+fn one_by_one_image_handles_codec_crop_flip_blur_and_key() {
+    let mut img = solid_rgba(1, 1, [0, 255, 0, 255]);
+    let png = encode_png(&img).unwrap();
+    let (decoded, mime) = decode(&png).unwrap();
+    assert_eq!(mime, "image/png");
+    assert_eq!((decoded.width(), decoded.height()), (1, 1));
+
+    let cropped = crop(&img, CropRect::default()).unwrap();
+    assert_eq!((cropped.width(), cropped.height()), (1, 1));
+    flip(&mut img, true, true);
+    apply_filters(
+        &mut img,
+        ImageFilters {
+            blur: 3.0,
+            ..ImageFilters::default()
+        },
+    );
+    let res = chroma_key(&mut img, &KeyOptions::default());
+    assert!(res.stats.border_match > 0.9);
+}
+
+#[test]
+fn nan_and_infinite_crop_values_are_rejected() {
+    let img = solid_rgba(4, 4, [255, 0, 0, 255]);
+    assert!(matches!(
+        crop(
+            &img,
+            CropRect {
+                x: f64::NAN,
+                y: 0.0,
+                width: 0.5,
+                height: 0.5
+            }
+        ),
+        Err(ImagingError::InvalidCrop(_))
+    ));
+    assert!(matches!(
+        crop(
+            &img,
+            CropRect {
+                x: 0.0,
+                y: 0.0,
+                width: f64::INFINITY,
+                height: 0.5
+            }
+        ),
+        Err(ImagingError::InvalidCrop(_))
+    ));
+}
+
+#[test]
+fn oversized_png_dimensions_are_rejected_by_decode() {
+    // Minimal PNG header claiming 20000x20000 (> 16384 limit / 64 MP).
+    let mut fake = vec![
+        0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, // signature
+        0x00, 0x00, 0x00, 0x0D, // IHDR length
+        b'I', b'H', b'D', b'R',
+    ];
+    fake.extend_from_slice(&20_000u32.to_be_bytes());
+    fake.extend_from_slice(&20_000u32.to_be_bytes());
+    fake.extend_from_slice(&[8, 6, 0, 0, 0, 0, 0, 0, 0]);
+    assert!(decode(&fake).is_err());
+}
+
+#[test]
+fn detect_key_tie_break_is_deterministic() {
+    // 2x1 border: one pure red pixel, one pure blue pixel (exact 1-to-1 tie).
+    let img = RgbaImage::new(2, 1, vec![255, 0, 0, 255, 0, 0, 255, 255]).unwrap();
+    let first = detect_key(&img).0;
+    for _ in 0..10 {
+        assert_eq!(detect_key(&img).0, first);
+    }
+}

@@ -228,7 +228,10 @@ pub fn detect_key(image: &RgbaImage) -> (Rgb, f32) {
         entry.2 += f32::from(green);
         entry.3 += f32::from(blue);
     }
-    let Some((_, best)) = buckets.into_iter().max_by_key(|(_, entry)| entry.0) else {
+    let Some((_, best)) = buckets
+        .into_iter()
+        .max_by_key(|(bucket, entry)| (entry.0, std::cmp::Reverse(*bucket)))
+    else {
         return (Rgb::GREEN, 0.0);
     };
     let count = best.0 as f32;
@@ -241,30 +244,40 @@ pub fn detect_key(image: &RgbaImage) -> (Rgb, f32) {
     (key, match_ratio)
 }
 
-/// Box blur of one alpha plane (radius `radius`, edges clamped).
+/// O(1)-per-pixel sliding-window box blur of one alpha plane (radius capped to 8, edges clamped).
 fn blur_alpha(alpha: &[f32], width: usize, height: usize, radius: usize) -> Vec<f32> {
     let mut tmp = vec![0.0f32; width * height];
     let mut out = vec![0.0f32; width * height];
-    let denom = (2 * radius + 1) as f32;
+    let rad = radius.min(8);
+    if rad == 0 || width == 0 || height == 0 {
+        return alpha.to_vec();
+    }
+    let denom = (2 * rad + 1) as f32;
     for row in 0..height {
         let row_start = row * width;
+        let mut sum = 0.0f32;
+        for step in 0..=(2 * rad) {
+            let sample_x = step.saturating_sub(rad).min(width - 1);
+            sum += alpha[row_start + sample_x];
+        }
         for col in 0..width {
-            let mut sum = 0.0f32;
-            for step in 0..=(2 * radius) {
-                let sample_x = (col + step).saturating_sub(radius).min(width - 1);
-                sum += alpha[row_start + sample_x];
-            }
             tmp[row_start + col] = sum / denom;
+            let old_x = col.saturating_sub(rad);
+            let new_x = (col + rad + 1).min(width - 1);
+            sum += alpha[row_start + new_x] - alpha[row_start + old_x];
         }
     }
     for col in 0..width {
+        let mut sum = 0.0f32;
+        for step in 0..=(2 * rad) {
+            let sample_y = step.saturating_sub(rad).min(height - 1);
+            sum += tmp[sample_y * width + col];
+        }
         for row in 0..height {
-            let mut sum = 0.0f32;
-            for step in 0..=(2 * radius) {
-                let sample_y = (row + step).saturating_sub(radius).min(height - 1);
-                sum += tmp[sample_y * width + col];
-            }
             out[row * width + col] = sum / denom;
+            let old_y = row.saturating_sub(rad);
+            let new_y = (row + rad + 1).min(height - 1);
+            sum += tmp[new_y * width + col] - tmp[old_y * width + col];
         }
     }
     out

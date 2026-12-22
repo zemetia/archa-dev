@@ -359,13 +359,10 @@ impl Api {
 
         let max_side = req.max_side.unwrap_or(EMBED_SIDE).max(1);
         let quality = req.jpeg_quality.unwrap_or(DEFAULT_JPEG_QUALITY);
-        let (bytes, mime) = compress_to_fit(&img, max_side, true, quality)?;
-        let out_w = img.width().min(max_side);
-        let out_h = img.height().min(max_side);
         let (final_w, final_h) =
             archa_imaging::fit_within(img.width(), img.height(), max_side, max_side);
+        let (bytes, mime) = compress_to_fit(&img, max_side, true, quality)?;
         let data_url = format!("data:{mime};base64,{}", STANDARD.encode(&bytes));
-        let _ = (out_w, out_h);
 
         Ok(ProcessImageResponse {
             data_url,
@@ -425,28 +422,43 @@ impl Api {
                 ));
             } else if self.is_plugin_installed(crate::PLUGIN_ID_BG_REMOVE) {
                 let b64 = format!("data:{mime};base64,{}", STANDARD.encode(raw_bytes));
-                let bg_res = self.remove_background(&crate::RemoveBackgroundRequest {
+                match self.remove_background(&crate::RemoveBackgroundRequest {
                     image_base64: Some(b64),
                     ..crate::RemoveBackgroundRequest::default()
-                })?;
-                if let Some(rgba_b64) = bg_res.rgba_base64 {
-                    let data_url = if rgba_b64.starts_with("data:") {
-                        rgba_b64
-                    } else {
-                        format!("data:image/png;base64,{rgba_b64}")
-                    };
-                    let (cut, _) = decode_data_url(&data_url)?;
-                    img = cut;
-                    notes.push(
-                        "Transparent background: chroma key failed → removed with background-remover plugin."
-                            .to_owned(),
-                    );
+                }) {
+                    Ok(bg_res) => {
+                        if let Some(rgba_b64) = bg_res.rgba_base64 {
+                            // `plugins/background-remover` returns raw base64-encoded PNG bytes (no data: prefix).
+                            let data_url = if rgba_b64.starts_with("data:") {
+                                rgba_b64
+                            } else {
+                                format!("data:image/png;base64,{rgba_b64}")
+                            };
+                            let (cut, _) = decode_data_url(&data_url)?;
+                            img = cut;
+                            notes.push(
+                                "Transparent background: chroma key failed → removed with background-remover plugin."
+                                    .to_owned(),
+                            );
+                        } else {
+                            notes.push(format!(
+                                "Transparent background: chroma key failed ({}) and background-remover plugin returned no rgbaBase64 image; placed original image.",
+                                key_res.issues.join("; ")
+                            ));
+                        }
+                    }
+                    Err(err) => {
+                        notes.push(format!(
+                            "Transparent background: chroma key failed ({}) and background-remover plugin failed ({err}); placed original image.",
+                            key_res.issues.join("; ")
+                        ));
+                    }
                 }
             } else {
-                return Err(ApiError::Unsupported(format!(
-                    "chroma key failed: {}. Install the background-remover plugin from Settings → Plugin for model fallback.",
+                notes.push(format!(
+                    "Transparent background: chroma key failed ({}). Install the background-remover plugin from Settings → Plugin for on-device model fallback; placed original image.",
                     key_res.issues.join("; ")
-                )));
+                ));
             }
         }
         let (nat_w, nat_h) =
@@ -556,7 +568,24 @@ impl Api {
         } else {
             1.0
         };
-        let (width, height) = match (f64_arg(input, "width"), f64_arg(input, "height")) {
+        let validate_dim = |key: &str| -> Result<Option<f64>> {
+            let Some(val) = input.get(key) else {
+                return Ok(None);
+            };
+            let n = val.as_f64().ok_or_else(|| ToolError::BadInput {
+                tool: PLACE_IMAGE,
+                reason: format!("`{key}` must be a finite positive number <= 20000"),
+            })?;
+            if !n.is_finite() || n <= 0.0 || n > 20_000.0 {
+                return Err(ToolError::BadInput {
+                    tool: PLACE_IMAGE,
+                    reason: format!("`{key}` must be a finite number in (0, 20000], got {n}"),
+                }
+                .into());
+            }
+            Ok(Some(n))
+        };
+        let (width, height) = match (validate_dim("width")?, validate_dim("height")?) {
             (Some(w), Some(h)) => (w, h),
             (Some(w), None) => (w, (w / aspect).max(1.0)),
             (None, Some(h)) => ((h * aspect).max(1.0), h),

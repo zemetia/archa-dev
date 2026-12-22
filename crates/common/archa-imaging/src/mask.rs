@@ -28,8 +28,8 @@ pub fn apply_mask(image: &mut RgbaImage, mask: &[u8], mask_w: u32, mask_h: u32) 
         if mask_w == w && mask_h == h {
             return f32::from(mask[y as usize * mask_w as usize + x as usize]) / 255.0;
         }
-        let fx = (f32::from(x as u16) + 0.5) * (mask_w as f32 / w as f32) - 0.5;
-        let fy = (f32::from(y as u16) + 0.5) * (mask_h as f32 / h as f32) - 0.5;
+        let fx = (x as f32 + 0.5) * (mask_w as f32 / w as f32) - 0.5;
+        let fy = (y as f32 + 0.5) * (mask_h as f32 / h as f32) - 0.5;
         let x0 = fx.floor().clamp(0.0, (mask_w - 1) as f32) as usize;
         let y0 = fy.floor().clamp(0.0, (mask_h - 1) as f32) as usize;
         let x1 = (x0 + 1).min(mask_w as usize - 1);
