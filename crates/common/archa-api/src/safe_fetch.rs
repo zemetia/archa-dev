@@ -77,12 +77,17 @@ fn parse_obfuscated_ipv4(host: &str) -> Option<Ipv4Addr> {
 }
 
 fn is_forbidden_ipv4(ip: Ipv4Addr) -> bool {
+    let o = ip.octets();
+    let is_cgnat = o[0] == 100 && (64..=127).contains(&o[1]); // 100.64.0.0/10 (Tailscale/CGNAT)
+    let is_ietf_proto = o[0] == 192 && o[1] == 0 && o[2] == 0; // 192.0.0.0/24
     ip.is_loopback()
         || ip.is_private()
         || ip.is_link_local()
         || ip.is_unspecified()
         || ip.is_broadcast()
         || ip.is_multicast()
+        || is_cgnat
+        || is_ietf_proto
 }
 
 fn is_forbidden_ipv6(ip: Ipv6Addr) -> bool {

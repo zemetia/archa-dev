@@ -36,22 +36,24 @@ impl BrowserControl for MockBrowser {
                     .get("expression")
                     .and_then(Value::as_str)
                     .unwrap_or_default();
-                if expr.contains("window.__archaCapture.slice(") {
-                    let after = expr.split(".slice(").nth(1).unwrap_or_default();
-                    let args = after.split(')').next().unwrap_or_default();
-                    let mut nums = args
-                        .split(',')
-                        .map(|s| s.trim().parse::<usize>().unwrap_or(0));
-                    let start = nums.next().unwrap_or(0).min(self.payload.len());
-                    let end = nums
+                if let Some(after_o) = expr.split("const o = ").nth(1) {
+                    let start: usize = after_o
+                        .split(';')
                         .next()
-                        .unwrap_or(self.payload.len())
-                        .min(self.payload.len());
-                    let slice = if start < end {
-                        &self.payload[start..end]
-                    } else {
-                        ""
-                    };
+                        .unwrap_or("0")
+                        .trim()
+                        .parse()
+                        .unwrap_or(0);
+                    let utf16: Vec<u16> = self.payload.encode_utf16().collect();
+                    let start = start.min(utf16.len());
+                    let mut end = (start + 256 * 1024).min(utf16.len());
+                    if end > start
+                        && end < utf16.len()
+                        && (0xD800..=0xDBFF).contains(&utf16[end - 1])
+                    {
+                        end -= 1;
+                    }
+                    let slice = String::from_utf16(&utf16[start..end]).unwrap_or_default();
                     Ok(json!({ "result": { "value": slice } }))
                 } else if expr.contains("delete window.__archaCapture") {
                     Ok(json!({ "result": { "value": true } }))
