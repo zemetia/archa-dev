@@ -546,13 +546,22 @@ fn execute_method(
             if let Some(notify) = on_change
                 && matches!(
                     name.as_str(),
-                    "new_document" | "open_document" | "save_document"
+                    "new_document"
+                        | "open_document"
+                        | "save_document"
+                        | "create_node"
+                        | "update_node"
+                        | "move_node"
+                        | "delete_node"
+                        | "duplicate_node"
+                        | "undo"
+                        | "redo"
                 )
             {
-                let target = if name == "save_document" {
-                    doc.as_deref()
-                } else {
+                let target = if matches!(name.as_str(), "new_document" | "open_document") {
                     None
+                } else {
+                    doc.as_deref()
                 };
                 if let Ok(changed_id) = api.resolve_document(target) {
                     notify(changed_id.as_str());

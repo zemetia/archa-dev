@@ -1,10 +1,21 @@
 import { ASSET_SCHEME } from '@archa/schema';
 import { getPlatform } from '@archa/platform'; // TAURI-PORT:
-import { setImageResolver } from '@archa/render';
+import { notifyImagesChanged, setImageResolver } from '@archa/render';
 import { useStore } from './store';
 
 // TAURI-PORT: cache blob URLs loaded through @archa/platform documents.readAsset().
 const tauriAssetCache = new Map<string, string>();
+const tauriAssetInFlight = new Map<string, Promise<string>>();
+
+function mimeForAsset(src: string): string {
+  const clean = src.split(/[?#]/)[0]?.toLowerCase() ?? '';
+  if (clean.endsWith('.svg')) return 'image/svg+xml';
+  if (clean.endsWith('.jpg') || clean.endsWith('.jpeg')) return 'image/jpeg';
+  if (clean.endsWith('.webp')) return 'image/webp';
+  if (clean.endsWith('.gif')) return 'image/gif';
+  if (clean.endsWith('.avif')) return 'image/avif';
+  return 'image/png';
+}
 
 /** Reads an `asset:` image through Stage 2 `read_asset` when running in Tauri. */
 export async function resolveAssetUrl(src: string, docId?: string | null): Promise<string> {
@@ -16,10 +27,21 @@ export async function resolveAssetUrl(src: string, docId?: string | null): Promi
   const key = `${targetDoc}::${src}`;
   const cached = tauriAssetCache.get(key);
   if (cached) return cached;
-  const bytes = await getPlatform().documents.readAsset(targetDoc, src);
-  const url = URL.createObjectURL(new Blob([bytes]));
-  tauriAssetCache.set(key, url);
-  return url;
+  const pending = tauriAssetInFlight.get(key);
+  if (pending) return pending;
+  const job = (async () => {
+    try {
+      const bytes = await getPlatform().documents.readAsset(targetDoc, src);
+      const url = URL.createObjectURL(new Blob([bytes], { type: mimeForAsset(src) }));
+      tauriAssetCache.set(key, url);
+      notifyImagesChanged();
+      return url;
+    } finally {
+      tauriAssetInFlight.delete(key);
+    }
+  })();
+  tauriAssetInFlight.set(key, job);
+  return job;
 }
 
 /*

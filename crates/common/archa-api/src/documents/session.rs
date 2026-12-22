@@ -4,7 +4,9 @@
 use std::path::{Path, PathBuf};
 
 use archa_core::Id;
-use archa_models::{Document, DocumentSource, DocumentSummary, ImportReport};
+use archa_models::{Document, DocumentSource, DocumentSummary, ImportReport, Op};
+
+pub(crate) const MAX_HISTORY: usize = 200;
 
 pub(crate) struct Session {
     pub doc: Document,
@@ -15,9 +17,23 @@ pub(crate) struct Session {
     pub modified_at: i64,
     pub dirty: bool,
     pub report: Option<ImportReport>,
+    pub revision: u64,
+    pub undo_stack: Vec<Vec<Op>>,
+    pub redo_stack: Vec<Vec<Op>>,
 }
 
 impl Session {
+    pub fn push_undo(&mut self, inverse: Vec<Op>) {
+        if inverse.is_empty() {
+            return;
+        }
+        self.undo_stack.push(inverse);
+        if self.undo_stack.len() > MAX_HISTORY {
+            self.undo_stack.remove(0);
+        }
+        self.redo_stack.clear();
+    }
+
     pub fn summary(&self) -> DocumentSummary {
         let mut s = self.doc.summary(
             self.source,

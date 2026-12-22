@@ -1,5 +1,5 @@
 import type { Document, DocumentSummary } from '@archa/bindings';
-import { applyOps, ArchaDocument } from '@archa/core';
+import { applyOps, ArchaDocument, runLayout } from '@archa/core';
 import type { AgentClient, DocSummary, Message, ProjectFile } from '@archa/protocol';
 import type { DocumentData, Op } from '@archa/schema';
 import type { AgentApi, DocumentsApi } from '../adapter';
@@ -10,8 +10,8 @@ interface LocalSlot {
   doc: ArchaDocument;
   summary: DocumentSummary;
   dirty: boolean;
-  undo: Op[][];
-  redo: Op[][];
+  /** Number of echoed `document:changed` events expected from this window's own mutations. */
+  suppressEcho: number;
 }
 
 function toDocSummary(summary: DocumentSummary, revision: number, dirty: boolean): DocSummary {
@@ -82,12 +82,16 @@ export function createTauriCore(docsApi: DocumentsApi, agentApi: AgentApi): Core
     const nextRev = bumpForResync && existing ? existing.doc.revision + 2 : (existing?.doc.revision ?? 0);
     // Rust `Document` matches Electron `DocumentData` JSON shape (flat `nodes` map, `meta`, `pages`, `variables`, `comments`).
     const parsed = new ArchaDocument(doc as unknown as DocumentData, nextRev);
+    try {
+      runLayout(parsed);
+    } catch {
+      // Keep document loadable even if a legacy node has unexpected layout fields.
+    }
     const slot: LocalSlot = {
       doc: parsed,
       summary,
       dirty: summary.dirty,
-      undo: existing && !bumpForResync ? existing.undo : [],
-      redo: existing && !bumpForResync ? existing.redo : [],
+      suppressEcho: existing && !bumpForResync ? existing.suppressEcho : 0,
     };
     slots.set(summary.id, slot);
     return slot;
@@ -105,12 +109,17 @@ export function createTauriCore(docsApi: DocumentsApi, agentApi: AgentApi): Core
     docsApi.onChanged((changedId) => {
       void (async () => {
         try {
+          const existing = slots.get(changedId);
+          if (existing && existing.suppressEcho > 0) {
+            existing.suppressEcho -= 1;
+            return;
+          }
           const list = await refreshList();
           const summary = latestSummaries.find((s) => s.id === changedId);
           if (summary && !closedIds.has(changedId)) {
             const fresh = await docsApi.get(changedId);
-            const existing = slots.get(changedId);
-            const slot = cacheDocument(fresh, summary, Boolean(existing));
+            const prevSlot = slots.get(changedId);
+            const slot = cacheDocument(fresh, summary, Boolean(prevSlot));
             if (activeDocId === changedId) {
               emitEvent('doc.applied', {
                 docId: changedId,
@@ -265,11 +274,18 @@ export function createTauriCore(docsApi: DocumentsApi, agentApi: AgentApi): Core
         if (!slot) return { handled: false };
         const ops = (Array.isArray(params.ops) ? params.ops : []) as Op[];
         const label = typeof params.label === 'string' ? params.label : 'Edit';
+        // Apply locally first for immediate layout/fitGroups/validation, then persist to Rust.
         const { inverse, touched } = applyOps(slot.doc, ops);
+        slot.suppressEcho += 1;
+        try {
+          const res = await docsApi.applyOps(docId, ops);
+          slot.dirty = res.dirty;
+        } catch (err) {
+          slot.suppressEcho = Math.max(0, slot.suppressEcho - 1);
+          applyOps(slot.doc, inverse);
+          throw err;
+        }
         slot.doc.revision += 1;
-        slot.dirty = true;
-        slot.undo.push(inverse);
-        slot.redo.length = 0;
         const txnId = `tauri-txn-${txnSeq++}`;
         emitEvent('doc.applied', {
           docId,
@@ -287,18 +303,26 @@ export function createTauriCore(docsApi: DocumentsApi, agentApi: AgentApi): Core
         const docId = String(params.docId ?? '');
         const slot = slots.get(docId);
         if (!slot) return { handled: false };
-        const inv = slot.undo.pop();
-        if (!inv) return { handled: true, result: null };
-        const { inverse, touched } = applyOps(slot.doc, inv);
+        slot.suppressEcho += 1;
+        const res = await docsApi.undo(docId).catch((err) => {
+          slot.suppressEcho = Math.max(0, slot.suppressEcho - 1);
+          throw err;
+        });
+        if (!res) {
+          slot.suppressEcho = Math.max(0, slot.suppressEcho - 1);
+          return { handled: true, result: null };
+        }
+        const ops = res.ops as Op[];
+        const { touched } = applyOps(slot.doc, ops);
+        slot.dirty = res.dirty;
         slot.doc.revision += 1;
-        slot.redo.push(inverse);
         emitEvent('doc.applied', {
           docId,
           revision: slot.doc.revision,
           txnId: `tauri-txn-${txnSeq++}`,
           author: { kind: 'human', id: 'local', name: 'Designer' },
           label: 'Undo',
-          ops: inv,
+          ops,
           touched: [...touched],
         });
         return { handled: true, result: { revision: slot.doc.revision } };
@@ -308,18 +332,26 @@ export function createTauriCore(docsApi: DocumentsApi, agentApi: AgentApi): Core
         const docId = String(params.docId ?? '');
         const slot = slots.get(docId);
         if (!slot) return { handled: false };
-        const redoOps = slot.redo.pop();
-        if (!redoOps) return { handled: true, result: null };
-        const { inverse, touched } = applyOps(slot.doc, redoOps);
+        slot.suppressEcho += 1;
+        const res = await docsApi.redo(docId).catch((err) => {
+          slot.suppressEcho = Math.max(0, slot.suppressEcho - 1);
+          throw err;
+        });
+        if (!res) {
+          slot.suppressEcho = Math.max(0, slot.suppressEcho - 1);
+          return { handled: true, result: null };
+        }
+        const ops = res.ops as Op[];
+        const { touched } = applyOps(slot.doc, ops);
+        slot.dirty = res.dirty;
         slot.doc.revision += 1;
-        slot.undo.push(inverse);
         emitEvent('doc.applied', {
           docId,
           revision: slot.doc.revision,
           txnId: `tauri-txn-${txnSeq++}`,
           author: { kind: 'human', id: 'local', name: 'Designer' },
           label: 'Redo',
-          ops: redoOps,
+          ops,
           touched: [...touched],
         });
         return { handled: true, result: { revision: slot.doc.revision } };
@@ -330,9 +362,15 @@ export function createTauriCore(docsApi: DocumentsApi, agentApi: AgentApi): Core
         const slot = slots.get(docId);
         if (!slot) return { handled: false };
         const nextName = String(params.name ?? slot.doc.meta.name);
-        slot.doc.meta.name = nextName;
-        slot.summary = { ...slot.summary, name: nextName };
-        slot.dirty = true;
+        slot.suppressEcho += 1;
+        const summary = await docsApi.rename(docId, nextName).catch((err) => {
+          slot.suppressEcho = Math.max(0, slot.suppressEcho - 1);
+          throw err;
+        });
+        slot.doc.meta.name = summary.name;
+        slot.summary = summary;
+        slot.dirty = summary.dirty;
+        latestSummaries = await docsApi.list();
         emitEvent('workspace.changed', buildSummaries());
         return { handled: true, result: undefined };
       }

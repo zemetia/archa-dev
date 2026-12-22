@@ -1,5 +1,6 @@
 //! The document / workspace tools every MCP client sees, with the same names as the Electron app's MCP server:
 //! `list_documents`, `open_document`, `new_document` (global) and `get_state`, `save_document` (document-bound).
+//! `undo` and `redo` are additive v2 tools documented in `docs/knowledge/mcp-tools-stage3.md`.
 //! They need the workspace, so they live here and not in `archa-tools`.
 
 use std::fmt::Write as _;
@@ -66,6 +67,18 @@ pub(crate) fn list(bg_remove_installed: bool) -> Vec<ToolInfo> {
             }),
             ToolScope::Document,
         ),
+        info(
+            "undo",
+            "Undo the last document mutation (from UI or MCP).",
+            json!({ "type": "object", "properties": { "doc": doc_property() } }),
+            ToolScope::Document,
+        ),
+        info(
+            "redo",
+            "Redo the last undone document mutation.",
+            json!({ "type": "object", "properties": { "doc": doc_property() } }),
+            ToolScope::Document,
+        ),
     ];
     if bg_remove_installed {
         tools.push(info(
@@ -101,6 +114,8 @@ pub(crate) fn is_workspace_tool(name: &str) -> bool {
             | "open_document"
             | "new_document"
             | "save_document"
+            | "undo"
+            | "redo"
             | "remove_background"
     )
 }
@@ -165,6 +180,26 @@ impl Api {
                     "Saved \"{}\" → ArchaDev store (doc \"{}\")",
                     saved.name, saved.id
                 )
+            }
+            "undo" => {
+                let id = self.resolve_document(doc)?;
+                match self.undo_document(&id)? {
+                    Some(res) => format!(
+                        "Undid change on doc \"{}\" (rev {})",
+                        res.doc_id, res.revision
+                    ),
+                    None => "Nothing to undo.".to_owned(),
+                }
+            }
+            "redo" => {
+                let id = self.resolve_document(doc)?;
+                match self.redo_document(&id)? {
+                    Some(res) => format!(
+                        "Redid change on doc \"{}\" (rev {})",
+                        res.doc_id, res.revision
+                    ),
+                    None => "Nothing to redo.".to_owned(),
+                }
             }
             "get_state" => self.get_state(doc)?.to_text(),
             "remove_background" => {

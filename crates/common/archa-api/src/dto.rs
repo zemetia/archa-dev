@@ -2,7 +2,7 @@
 
 use archa_core::JobId;
 use archa_export::{ExportFormat, QualityPreset};
-use archa_models::{DocumentSummary, ImportReport};
+use archa_models::{DocumentSummary, ImportReport, Op};
 use serde::{Deserialize, Serialize};
 
 use crate::Id;
@@ -108,4 +108,15 @@ pub struct DocumentState {
 pub struct OpenedDocument {
     pub summary: DocumentSummary,
     pub report: Option<ImportReport>,
+}
+
+/// Result of applying a mutation batch (or undo/redo) to a live document session.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AppliedOps {
+    pub doc_id: Id,
+    pub revision: u64,
+    pub ops: Vec<Op>,
+    pub touched: Vec<String>,
+    pub dirty: bool,
 }

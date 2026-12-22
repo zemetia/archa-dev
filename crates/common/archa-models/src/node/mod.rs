@@ -52,6 +52,23 @@ impl Node {
         }
     }
 
+    pub fn base_mut(&mut self) -> &mut NodeBase {
+        match self {
+            Self::Page(n) => &mut n.base,
+            Self::Frame(n) => &mut n.base,
+            Self::Group(n) => &mut n.base,
+            Self::Rect(n) => &mut n.base,
+            Self::Ellipse(n) => &mut n.base,
+            Self::Text(n) => &mut n.base,
+            Self::Polygon(n) => &mut n.base,
+            Self::Path(n) => &mut n.base,
+            Self::Image(n) => &mut n.base,
+            Self::Sticky(n) => &mut n.base,
+            Self::Embed(n) => &mut n.base,
+            Self::Connector(n) => &mut n.base,
+        }
+    }
+
     #[must_use]
     pub fn id(&self) -> &Id {
         &self.base().id
@@ -65,6 +82,16 @@ impl Node {
             Self::Frame(n) => &n.children,
             Self::Group(n) => &n.children,
             _ => &[],
+        }
+    }
+
+    /// Mutable child ids for container types (`page`, `frame`, `group`).
+    pub fn children_mut(&mut self) -> Option<&mut Vec<Id>> {
+        match self {
+            Self::Page(n) => Some(&mut n.children),
+            Self::Frame(n) => Some(&mut n.children),
+            Self::Group(n) => Some(&mut n.children),
+            _ => None,
         }
     }
 

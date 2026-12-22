@@ -1,6 +1,6 @@
 use std::{collections::BTreeMap, sync::Arc};
 
-use archa_models::Document;
+use archa_models::{ApplyResult, Document, Op};
 use serde::Serialize;
 use serde_json::{Value, json};
 
@@ -19,6 +19,10 @@ pub enum ToolScope {
 pub struct ToolContext {
     /// Present for [`ToolScope::Document`] tools, `None` for global ones.
     pub document: Option<Document>,
+    /// Currently selected node ids (used by `inspect` when `node` is omitted, matching Electron).
+    pub selection: Vec<archa_core::Id>,
+    /// Inverse ops recorded by [`ToolContext::apply_ops`] (in apply order) for undo history.
+    pub inverse_ops: Vec<Op>,
     /// The in-app browser, or [`NoBrowser`] when the host has none.
     pub browser: Arc<dyn BrowserControl>,
 }
@@ -29,6 +33,8 @@ impl ToolContext {
     pub fn new(document: Document) -> Self {
         Self {
             document: Some(document),
+            selection: Vec::new(),
+            inverse_ops: Vec::new(),
             browser: NoBrowser::shared(),
         }
     }
@@ -38,13 +44,31 @@ impl ToolContext {
     pub fn global() -> Self {
         Self {
             document: None,
+            selection: Vec::new(),
+            inverse_ops: Vec::new(),
             browser: NoBrowser::shared(),
         }
+    }
+
+    #[must_use]
+    pub fn with_selection(mut self, selection: Vec<archa_core::Id>) -> Self {
+        self.selection = selection;
+        self
     }
 
     /// The document of a document-scoped call.
     pub fn document(&self) -> Result<&Document> {
         self.document.as_ref().ok_or(ToolError::NeedsDocument)
+    }
+
+    /// Applies `ops` atomically to the document and prepends their inverse ops onto [`Self::inverse_ops`].
+    pub fn apply_ops(&mut self, ops: &[Op]) -> Result<ApplyResult> {
+        let doc = self.document.as_mut().ok_or(ToolError::NeedsDocument)?;
+        let res = archa_models::apply_ops(doc, ops)?;
+        let mut combined = res.inverse.clone();
+        combined.append(&mut self.inverse_ops);
+        self.inverse_ops = combined;
+        Ok(res)
     }
 
     #[must_use]
@@ -112,6 +136,13 @@ impl ToolRegistry {
     pub fn with_builtins() -> Self {
         let mut r = Self::default();
         r.register(Box::new(builtin::frames::ListFrames));
+        r.register(Box::new(builtin::canvas::Inspect));
+        r.register(Box::new(builtin::canvas::GetNode));
+        r.register(Box::new(builtin::canvas::CreateNode));
+        r.register(Box::new(builtin::canvas::UpdateNode));
+        r.register(Box::new(builtin::canvas::MoveNode));
+        r.register(Box::new(builtin::canvas::DeleteNode));
+        r.register(Box::new(builtin::canvas::DuplicateNode));
         r
     }
 

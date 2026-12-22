@@ -409,3 +409,47 @@ fn desktop_tool_error_is_returned_once_without_retry_or_headless_fallback() {
         "tool-level error must not be retried or fall back to headless"
     );
 }
+
+#[test]
+fn canvas_tools_work_and_return_errors_without_headless_fallback() {
+    let data_dir = tempfile::tempdir().unwrap();
+    let api = Arc::new(Api::open_in_dir(data_dir.path()).unwrap());
+    let _ipc = IpcServer::start_in_dir(api.clone(), data_dir.path()).unwrap();
+
+    let mcp = McpServer::in_data_dir(data_dir.path().to_path_buf());
+    let created = call(&mcp, "new_document", &json!({ "name": "MCP Canvas" }));
+    assert_eq!(created["isError"], false);
+
+    let frame = call(
+        &mcp,
+        "create_node",
+        &json!({ "node": { "type": "frame", "name": "Board", "width": 500, "height": 400 } }),
+    );
+    assert_eq!(frame["isError"], false);
+    let parsed: Value =
+        serde_json::from_str(frame["content"][0]["text"].as_str().unwrap()).unwrap();
+    let frame_id = parsed["id"].as_str().unwrap().to_owned();
+
+    let outline = call(&mcp, "inspect", &json!({}));
+    assert_eq!(outline["isError"], false);
+    assert!(
+        outline["content"][0]["text"]
+            .as_str()
+            .unwrap()
+            .contains("Board")
+    );
+
+    // Invalid canvas call over pipe returns isError: true without falling back.
+    let bad = call(
+        &mcp,
+        "update_node",
+        &json!({ "id": frame_id, "patch": { "id": "forbidden" } }),
+    );
+    assert_eq!(bad["isError"], true);
+    assert!(
+        bad["content"][0]["text"]
+            .as_str()
+            .unwrap()
+            .contains("cannot be changed")
+    );
+}

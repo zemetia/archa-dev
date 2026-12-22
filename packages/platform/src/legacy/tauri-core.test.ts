@@ -88,6 +88,28 @@ describe('createTauriCore', () => {
       }),
       listProjectFiles: vi.fn(async () => [makeSummary('proj-1', 'Home', 'C:\\proj\\.design\\Home.archa')]),
       readAsset: vi.fn(async () => new ArrayBuffer(0)),
+      applyOps: vi.fn(async (doc, ops) => ({
+        docId: doc,
+        revision: 1,
+        ops,
+        touched: [],
+        dirty: false,
+      })),
+      undo: vi.fn(async (doc) => ({
+        docId: doc,
+        revision: 2,
+        ops: [],
+        touched: [],
+        dirty: false,
+      })),
+      redo: vi.fn(async (doc) => ({
+        docId: doc,
+        revision: 3,
+        ops: [],
+        touched: [],
+        dirty: false,
+      })),
+      rename: vi.fn(async (doc, name) => makeSummary(doc, name, null, false)),
       onChanged: vi.fn((cb) => {
         onDocChanged = cb;
         return () => {};
@@ -137,5 +159,62 @@ describe('createTauriCore', () => {
 
     expect(appliedEvents.some((e) => e.docId === 'legacy-1')).toBe(true);
     expect(agentEvents).toContain(0);
+
+    // Stage 3: doc.apply persists via docsApi.applyOps and suppresses its own echo.
+    await client.call('doc.snapshot', { docId: 'legacy-1' });
+    const countBefore = appliedEvents.length;
+    await client.call('doc.apply', {
+      docId: 'legacy-1',
+      baseRevision: 0,
+      label: 'Add Frame',
+      ops: [
+        {
+          op: 'insert',
+          parentId: 'root-legacy-1',
+          node: {
+            type: 'frame',
+            id: 'frame-1',
+            name: 'Hero',
+            parentId: 'root-legacy-1',
+            x: 0,
+            y: 0,
+            width: 300,
+            height: 200,
+            visible: true,
+            locked: false,
+            opacity: 1,
+            rotation: 0,
+            sizing: { horizontal: 'fixed', vertical: 'fixed' },
+            absolute: false,
+            meta: {},
+            fills: [],
+            strokes: [],
+            effects: [],
+            children: [],
+            cornerRadius: 0,
+            clip: true,
+            layout: 'none',
+            gap: 0,
+            padding: { top: 0, right: 0, bottom: 0, left: 0 },
+            align: 'start',
+            justify: 'start',
+            wrap: 0,
+            lineGap: null,
+          },
+        },
+      ],
+    });
+    expect(docsApi.applyOps).toHaveBeenCalledTimes(1);
+    onDocChanged?.('legacy-1');
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(appliedEvents.length).toBe(countBefore + 1);
+
+    // Stage 3: undo/redo/rename route to Rust backend.
+    await client.call('doc.undo', { docId: 'legacy-1' });
+    expect(docsApi.undo).toHaveBeenCalledWith('legacy-1');
+    await client.call('doc.redo', { docId: 'legacy-1' });
+    expect(docsApi.redo).toHaveBeenCalledWith('legacy-1');
+    await client.call('doc.rename', { docId: 'legacy-1', name: 'Renamed Deck' });
+    expect(docsApi.rename).toHaveBeenCalledWith('legacy-1', 'Renamed Deck');
   });
 });

@@ -122,6 +122,56 @@ impl Document {
         self.nodes.get(id)
     }
 
+    pub fn node_mut(&mut self, id: &Id) -> Option<&mut Node> {
+        self.nodes.get_mut(id)
+    }
+
+    /// Returns `true` when `ancestor` is strictly above `id` in the parent chain.
+    #[must_use]
+    pub fn is_ancestor(&self, ancestor: &Id, id: &Id) -> bool {
+        let mut cursor = self.nodes.get(id).and_then(|n| n.base().parent_id.as_ref());
+        let mut guard = self.nodes.len();
+        while let Some(parent) = cursor {
+            if parent == ancestor {
+                return true;
+            }
+            if guard == 0 {
+                break;
+            }
+            guard -= 1;
+            cursor = self
+                .nodes
+                .get(parent)
+                .and_then(|n| n.base().parent_id.as_ref());
+        }
+        false
+    }
+
+    /// Nodes in the subtree rooted at `id` in pre-order (parent before children).
+    #[must_use]
+    pub fn walk_subtree(&self, id: &Id) -> Vec<Id> {
+        let mut out = Vec::new();
+        let mut stack = vec![id.clone()];
+        while let Some(next) = stack.pop() {
+            if let Some(node) = self.nodes.get(&next) {
+                out.push(next);
+                for child in node.children().iter().rev() {
+                    stack.push(child.clone());
+                }
+            }
+        }
+        out
+    }
+
+    /// All nodes whose layer name matches `name` exactly.
+    #[must_use]
+    pub fn find_by_name(&self, name: &str) -> Vec<&Node> {
+        self.nodes
+            .values()
+            .filter(|n| n.base().name == name)
+            .collect()
+    }
+
     /// The top-level nodes of a page (children of its root) that are frames: artboards / slides.
     #[must_use]
     pub fn frames(&self) -> Vec<&Node> {
