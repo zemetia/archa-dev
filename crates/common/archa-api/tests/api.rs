@@ -160,7 +160,10 @@ fn injecting_a_browser_enables_the_browser_tools() {
 
 #[test]
 fn electron_named_ai_tools_are_registered_and_callable() {
-    let api = Api::in_memory().unwrap();
+    // Inject a fake worker runner so `delegate` never spawns a real agent CLI on PATH.
+    let api = Api::in_memory()
+        .unwrap()
+        .with_worker_runner(Arc::new(|_wid, task| Ok(format!("done: {task}"))));
     let names: Vec<_> = api.list_tools().into_iter().map(|t| t.name).collect();
     for expected in [
         "get_state",

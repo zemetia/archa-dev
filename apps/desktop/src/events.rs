@@ -11,6 +11,14 @@ pub const AGENT_EVENT: &str = "agent:event";
 pub const EXPORT_PROGRESS: &str = "export:progress";
 /// Payload: `PluginDownloadProgress`.
 pub const PLUGIN_PROGRESS: &str = "plugin:progress";
+/// Payload: `BrowserPanelState` matching Electron's `browser:state`.
+pub const BROWSER_STATE: &str = "browser:state";
+
+pub fn emit_browser_state<T: serde::Serialize>(app: &AppHandle, state: &T) {
+    if let Err(e) = app.emit(BROWSER_STATE, state) {
+        tracing::warn!(error = %e, "failed to emit {BROWSER_STATE}");
+    }
+}
 
 pub fn emit_document_changed(app: &AppHandle, id: &str) {
     if let Err(e) = app.emit(DOCUMENT_CHANGED, id) {
@@ -24,8 +32,23 @@ pub fn emit_agents_changed(app: &AppHandle, count: usize) {
     }
 }
 
-pub fn emit_agent_event(app: &AppHandle, event: &AgentEvent) {
-    if let Err(e) = app.emit(AGENT_EVENT, event) {
+pub fn emit_agent_event(app: &AppHandle, run_id: Option<&str>, event: &AgentEvent) {
+    let payload = match serde_json::to_value(event) {
+        Ok(mut val) => {
+            if let (Some(rid), Some(obj)) = (run_id, val.as_object_mut()) {
+                obj.insert(
+                    "runId".to_owned(),
+                    serde_json::Value::String(rid.to_owned()),
+                );
+            }
+            val
+        }
+        Err(e) => {
+            tracing::warn!(error = %e, "failed to serialize {AGENT_EVENT}");
+            return;
+        }
+    };
+    if let Err(e) = app.emit(AGENT_EVENT, payload) {
         tracing::warn!(error = %e, "failed to emit {AGENT_EVENT}");
     }
 }

@@ -1,32 +1,59 @@
 //! Real CLI subprocess runner for Claude Code, Antigravity (`agy`), and Codex.
 //!
 //! Security guarantees:
-//! - Webview IPC accepts only [`AgentCliRequest`] (no `bin`, `env`, `extra_args`, or free `cwd`).
+//! - Webview IPC accepts only [`AgentCliRequest`] (no `bin`, `env`, `extra_args`, `mcp`, or free `cwd`).
 //! - Binaries are resolved strictly on the Rust side from the fixed allowlist (`claude`/`agy`/`codex`).
-//! - `env` keys and `extra_args` are allowlisted; `cwd` is canonicalized and confined to `allowed_root`.
+//! - `env` keys and `mcp.env` keys are strictly allowlisted so API keys never leak into MCP configs.
+//! - `extra_args` are forbidden; `cwd` is canonicalized and confined to `allowed_root`.
 //! - Commands spawn directly via `std::process::Command` with separate argv elements (no shell).
+//! - Host IDE `ORCA_*` variables are stripped (matching Electron's `runEnv`).
 //! - All three adapters (`claude`, `agy`, `codex`) receive prompts via **stdin** (never argv),
 //!   avoiding Windows `.cmd` `%VAR%` expansion and argv length limits.
 //! - `stdin` is written on a dedicated thread so large prompts cannot deadlock against `stdout`/`stderr`.
-//! - On timeout, the entire process tree is killed (`taskkill /PID <pid> /T /F` on Windows) and
-//!   stdout/stderr reader threads are joined with a bounded timeout so grandchildren cannot hang us.
+//! - On timeout, the entire process tree is killed (`taskkill /PID <pid> /T /F` on Windows;
+//!   `process_group(0)` + `kill -KILL -- -<pgid>` on Unix).
+//! - The reader loop checks `child.try_wait()` so a grandchild holding stdout/stderr open after
+//!   the child exits cannot trigger a false timeout.
 
 use std::io::{BufRead, BufReader, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
-use std::sync::mpsc;
+use std::sync::{Mutex, PoisonError, mpsc};
 use std::thread;
 use std::time::{Duration, Instant};
 
 use serde::{Deserialize, Serialize};
-use serde_json::json;
+use serde_json::{Map, Value, json};
+use uuid::Uuid;
 
 use super::adapters::{AdapterId, find_bin, parser_for};
 use super::events::AgentEvent;
+use super::prompts::{
+    CORE_GUIDES, DESIGNER_PROMPT, EXECUTE_API_DOC, agy_tools_note, claude_design_system,
+};
 use crate::{AiError, Result};
 
 const PIPE_JOIN_TIMEOUT: Duration = Duration::from_secs(2);
+const AGY_PREPARE_TIMEOUT: Duration = Duration::from_secs(30);
+const AGY_CONFIG_READ_GRACE: Duration = Duration::from_secs(2);
+const AGY_OUTPUT_CAPTURE_LIMIT: usize = 64 * 1024;
+const ORPHAN_MCP_MAX_AGE: Duration = Duration::from_secs(3600);
+/// Matches Electron's `MCP_TIMEOUT_MS` (11 min) so `wait_workers` can block without timing out.
+const MCP_TIMEOUT_MS: &str = "660000";
+
 const ALLOWED_ENV_KEYS: &[&str] = &[
+    "ARCHA_DATA_DIR",
+    "ARCHA_DOC_ID",
+    "ARCHA_AGENT",
+    "ARCHA_THREAD_ID",
+    "ARCHA_RUN_ID",
+    "NO_COLOR",
+    "MCP_TOOL_TIMEOUT",
+];
+
+/// Strictly allowlisted env keys for MCP server configs (`mcp-<run_id>.json`, Codex `-c`, `agy mcp add`).
+/// Prevents leaking provider API keys or secrets into per-run MCP config files.
+const ALLOWED_MCP_ENV_KEYS: &[&str] = &[
     "ARCHA_DATA_DIR",
     "ARCHA_DOC_ID",
     "ARCHA_AGENT",
@@ -34,13 +61,17 @@ const ALLOWED_ENV_KEYS: &[&str] = &[
     "NO_COLOR",
 ];
 
+static AGY_REGISTERED_KEY: Mutex<Option<String>> = Mutex::new(None);
+
 /// Restricted IPC request accepted from the webview/UI (`run_agent_cli`).
-/// Deliberately omits `bin`, `env`, `extra_args`, and `cwd`.
+/// Deliberately omits `bin`, `env`, `extra_args`, `mcp`, and `cwd`.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AgentCliRequest {
     pub adapter: AdapterId,
     pub prompt: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub run_id: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub model: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -51,6 +82,41 @@ pub struct AgentCliRequest {
     pub doc_id: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub timeout_ms: Option<u64>,
+}
+
+/// MCP server registration config for a CLI run (resolved strictly on the Rust side).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct McpRunConfig {
+    pub command: PathBuf,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub args: Vec<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub env: Vec<(String, String)>,
+    /// Optional pre-written per-run MCP config JSON path (used by Claude `--mcp-config`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub config_file: Option<PathBuf>,
+    /// Optional exact tool names exposed to Claude via `--allowedTools mcp__archadev__<tool>`.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub allowed_tools: Vec<String>,
+}
+
+/// RAII guard for a per-run MCP config JSON file; removes the file when dropped.
+pub struct TempMcpConfig {
+    path: PathBuf,
+}
+
+impl TempMcpConfig {
+    #[must_use]
+    pub fn path(&self) -> &Path {
+        &self.path
+    }
+}
+
+impl Drop for TempMcpConfig {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_file(&self.path);
+    }
 }
 
 /// Internal configuration for running an external agent CLI (`claude`, `agy`, or `codex`).
@@ -76,6 +142,14 @@ pub struct CliRunConfig {
     pub extra_args: Vec<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub timeout_ms: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mcp: Option<McpRunConfig>,
+    #[serde(default)]
+    pub include_designer_prompt: bool,
+    /// When `true`, `agy_tools_note` includes web research / browser tool hints. Defaults to `false`
+    /// to align with `DESIGNER_PROMPT`'s no-research rule unless the user explicitly requested research.
+    #[serde(default)]
+    pub research: bool,
 }
 
 /// Constructed command invocation (argv + optional stdin). Exposed so unit tests can verify injection safety.
@@ -136,6 +210,17 @@ pub fn validate_env_key(key: &str) -> Result<()> {
     }
 }
 
+/// Validates an MCP server environment variable key against the strict allowlist (never API keys).
+pub fn validate_mcp_env_key(key: &str) -> Result<()> {
+    if ALLOWED_MCP_ENV_KEYS.contains(&key) {
+        Ok(())
+    } else {
+        Err(AiError::Agent(format!(
+            "MCP environment variable `{key}` is not allowed"
+        )))
+    }
+}
+
 /// Validates a working directory is canonicalized inside `allowed_root`.
 pub fn validate_cwd(cwd: &Path, allowed_root: &Path) -> Result<PathBuf> {
     let root = allowed_root
@@ -175,6 +260,241 @@ pub fn validate_bin_for_adapter(adapter: AdapterId, bin: &Path) -> Result<()> {
     }
 }
 
+/// Locates the `archa-mcp` binary: sibling of the running executable first, then `PATH`.
+#[must_use]
+pub fn find_mcp_bin() -> Option<PathBuf> {
+    let name = if cfg!(windows) {
+        "archa-mcp.exe"
+    } else {
+        "archa-mcp"
+    };
+    if let Ok(exe) = std::env::current_exe()
+        && let Some(dir) = exe.parent()
+    {
+        let sibling = dir.join(name);
+        if sibling.is_file() {
+            return Some(sibling);
+        }
+    }
+    find_bin("archa-mcp")
+}
+
+/// Returns the dedicated temp directory for per-run MCP config files (`<temp_dir>/archadev-mcp`).
+#[must_use]
+pub fn mcp_temp_dir() -> PathBuf {
+    std::env::temp_dir().join("archadev-mcp")
+}
+
+/// Removes orphaned `mcp-*.json` files older than one hour from `dir` (best-effort, ignores errors).
+pub fn cleanup_orphan_mcp_configs(dir: &Path) {
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return;
+    };
+    let now = std::time::SystemTime::now();
+    for entry in entries.flatten() {
+        let path = entry.path();
+        let Some(name) = path.file_name().and_then(|n| n.to_str()) else {
+            continue;
+        };
+        if !name.starts_with("mcp-")
+            || !Path::new(name)
+                .extension()
+                .is_some_and(|ext| ext.eq_ignore_ascii_case("json"))
+        {
+            continue;
+        }
+        let is_stale = entry
+            .metadata()
+            .and_then(|m| m.modified())
+            .ok()
+            .and_then(|modified| now.duration_since(modified).ok())
+            .is_some_and(|age| age > ORPHAN_MCP_MAX_AGE);
+        if is_stale {
+            let _ = std::fs::remove_file(&path);
+        }
+    }
+}
+
+/// Ensures `dir` exists and, on Unix, has owner-only permissions (`0700`).
+fn ensure_private_dir(dir: &Path) -> Result<()> {
+    std::fs::create_dir_all(dir)
+        .map_err(|e| AiError::Agent(format!("create MCP config dir: {e}")))?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(dir, std::fs::Permissions::from_mode(0o700))
+            .map_err(|e| AiError::Agent(format!("chmod MCP config dir: {e}")))?;
+    }
+    Ok(())
+}
+
+/// Writes a per-run MCP config JSON file (`mcp-<run_id>.json`) with mode `0600` on Unix.
+/// The parent directory is also created/restricted to mode `0700` on Unix.
+/// Only allowlisted MCP environment keys are written so API keys are never leaked.
+pub fn write_mcp_config_file(
+    dir: &Path,
+    run_id: &str,
+    mcp: &McpRunConfig,
+) -> Result<TempMcpConfig> {
+    let mut env_obj = Map::new();
+    for (k, v) in &mcp.env {
+        validate_mcp_env_key(k)?;
+        env_obj.insert(k.clone(), Value::String(v.clone()));
+    }
+    let body = json!({
+        "mcpServers": {
+            "archadev": {
+                "command": mcp.command.to_string_lossy(),
+                "args": mcp.args,
+                "env": Value::Object(env_obj),
+            }
+        }
+    });
+    let safe_id = validate_identifier("run_id", run_id)?;
+    ensure_private_dir(dir)?;
+    let path = dir.join(format!("mcp-{safe_id}.json"));
+    let json_bytes = serde_json::to_vec_pretty(&body)
+        .map_err(|e| AiError::Agent(format!("serialize MCP config: {e}")))?;
+
+    let mut opts = std::fs::OpenOptions::new();
+    opts.write(true).create(true).truncate(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        opts.mode(0o600);
+    }
+    let mut file = opts
+        .open(&path)
+        .map_err(|e| AiError::Agent(format!("write MCP config: {e}")))?;
+    file.write_all(&json_bytes)
+        .map_err(|e| AiError::Agent(format!("write MCP config: {e}")))?;
+    Ok(TempMcpConfig { path })
+}
+
+/// Registers (or refreshes) the `archadev` MCP server with Antigravity (`agy mcp add ...`).
+/// Serialized with `AGY_REGISTERED_KEY` so parallel runs with different `ARCHA_DOC_ID` /
+/// `ARCHA_THREAD_ID` do not interleave registration with each other.
+pub fn prepare_agy_mcp(bin: &Path, mcp: &McpRunConfig) -> Result<()> {
+    let mut guard = AGY_REGISTERED_KEY
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner);
+    prepare_agy_mcp_locked(&mut guard, bin, mcp)
+}
+
+fn drain_pipe_capped<R: std::io::Read + Send + 'static>(
+    pipe: Option<R>,
+    limit: usize,
+) -> thread::JoinHandle<String> {
+    thread::spawn(move || {
+        let mut kept = Vec::new();
+        if let Some(mut reader) = pipe {
+            let mut buf = [0u8; 4096];
+            while let Ok(n) = reader.read(&mut buf) {
+                if n == 0 {
+                    break;
+                }
+                if kept.len() < limit {
+                    let take = (limit - kept.len()).min(n);
+                    kept.extend_from_slice(&buf[..take]);
+                }
+            }
+        }
+        String::from_utf8_lossy(&kept).into_owned()
+    })
+}
+
+fn prepare_agy_mcp_locked(
+    cached: &mut Option<String>,
+    bin: &Path,
+    mcp: &McpRunConfig,
+) -> Result<()> {
+    for (k, _) in &mcp.env {
+        validate_mcp_env_key(k)?;
+    }
+    let mut agy_args = mcp.args.clone();
+    if !agy_args.iter().any(|a| a == "--agent") {
+        agy_args.push("--agent".to_owned());
+        agy_args.push("agy".to_owned());
+    }
+    let cache_key =
+        serde_json::to_string(&(bin, &mcp.command, &agy_args, &mcp.env)).unwrap_or_default();
+    if cached.as_deref() == Some(cache_key.as_str()) {
+        return Ok(());
+    }
+
+    let mut cmd = Command::new(bin);
+    cmd.args(["mcp", "add"]);
+    for (k, v) in &mcp.env {
+        cmd.arg("--env").arg(format!("{k}={v}"));
+    }
+    cmd.args(["archadev", "--"])
+        .arg(&mcp.command)
+        .args(&agy_args)
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped());
+    for (k, _) in std::env::vars() {
+        if k.len() >= 5 && k[..5].eq_ignore_ascii_case("ORCA_") {
+            cmd.env_remove(&k);
+        }
+    }
+    #[cfg(target_os = "windows")]
+    {
+        use std::os::windows::process::CommandExt;
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+        cmd.creation_flags(CREATE_NO_WINDOW);
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::process::CommandExt;
+        cmd.process_group(0);
+    }
+
+    let mut child = cmd
+        .spawn()
+        .map_err(|e| AiError::Agent(format!("Could not run agy mcp add: {e}")))?;
+    // Drain stdout and stderr concurrently so noisy output (>64 KiB) never blocks the child on a full pipe.
+    let stdout_handle = drain_pipe_capped(child.stdout.take(), AGY_OUTPUT_CAPTURE_LIMIT);
+    let stderr_handle = drain_pipe_capped(child.stderr.take(), AGY_OUTPUT_CAPTURE_LIMIT);
+    let deadline = Instant::now() + AGY_PREPARE_TIMEOUT;
+    let status = loop {
+        match child.try_wait() {
+            Ok(Some(s)) => break s,
+            Ok(None) => {
+                if Instant::now() >= deadline {
+                    kill_process_tree(&mut child);
+                    let _ = child.wait();
+                    let _ = stdout_handle.join();
+                    let _ = stderr_handle.join();
+                    return Err(AiError::Agent(
+                        "Timed out registering the ArchaDev MCP server with agy".to_owned(),
+                    ));
+                }
+                thread::sleep(Duration::from_millis(25));
+            }
+            Err(e) => {
+                kill_process_tree(&mut child);
+                let _ = child.wait();
+                let _ = stdout_handle.join();
+                let _ = stderr_handle.join();
+                return Err(AiError::Agent(format!(
+                    "Failed waiting for agy mcp add: {e}"
+                )));
+            }
+        }
+    };
+    let _stdout = stdout_handle.join().unwrap_or_default();
+    let stderr = stderr_handle.join().unwrap_or_default();
+    if !status.success() {
+        let detail = stderr.trim();
+        return Err(AiError::Agent(format!(
+            "Could not register the ArchaDev MCP server with agy: {detail}"
+        )));
+    }
+    *cached = Some(cache_key);
+    Ok(())
+}
+
 /// Converts an untrusted IPC [`AgentCliRequest`] into a validated [`CliRunConfig`].
 pub fn resolve_cli_request(
     req: &AgentCliRequest,
@@ -196,18 +516,30 @@ pub fn resolve_cli_request(
         Some(e) => Some(validate_identifier("effort", e)?),
         None => None,
     };
-    let mut env = vec![("ARCHA_AGENT".to_owned(), req.adapter.bin().to_owned())];
+    let run_id = match clean_opt(req.run_id.as_deref()) {
+        Some(r) => Some(validate_identifier("run_id", r)?),
+        None => None,
+    };
+    let doc_id = match clean_opt(req.doc_id.as_deref()) {
+        Some(d) => Some(validate_identifier("doc_id", d)?),
+        None => None,
+    };
+    let mut env = vec![
+        ("ARCHA_AGENT".to_owned(), req.adapter.bin().to_owned()),
+        ("NO_COLOR".to_owned(), "1".to_owned()),
+        ("MCP_TOOL_TIMEOUT".to_owned(), MCP_TIMEOUT_MS.to_owned()),
+    ];
+    if let Some(rid) = &run_id {
+        env.push(("ARCHA_RUN_ID".to_owned(), rid.clone()));
+    }
     if let Some(dir) = data_dir {
         env.push((
             "ARCHA_DATA_DIR".to_owned(),
             dir.to_string_lossy().into_owned(),
         ));
     }
-    if let Some(doc) = clean_opt(req.doc_id.as_deref()) {
-        env.push((
-            "ARCHA_DOC_ID".to_owned(),
-            validate_identifier("doc_id", doc)?,
-        ));
+    if let Some(doc) = &doc_id {
+        env.push(("ARCHA_DOC_ID".to_owned(), doc.clone()));
     }
     let cwd = match (data_dir, allowed_root) {
         (Some(d), Some(root)) if d.exists() && root.exists() => Some(validate_cwd(d, root)?),
@@ -225,6 +557,9 @@ pub fn resolve_cli_request(
         env,
         extra_args: Vec::new(),
         timeout_ms: timeout_ms.or(Some(300_000)),
+        mcp: None,
+        include_designer_prompt: true,
+        research: false,
     })
 }
 
@@ -253,6 +588,11 @@ pub fn build_cli_command(cfg: &CliRunConfig) -> Result<BuiltCliCommand> {
             "extra_args are not permitted in agent CLI runs".to_owned(),
         ));
     }
+    if let Some(mcp) = &cfg.mcp {
+        for (k, _) in &mcp.env {
+            validate_mcp_env_key(k)?;
+        }
+    }
 
     let mut args = Vec::new();
     let stdin = match cfg.adapter {
@@ -268,6 +608,44 @@ pub fn build_cli_command(cfg: &CliRunConfig) -> Result<BuiltCliCommand> {
                 .into_iter()
                 .map(str::to_owned),
             );
+            if let Some(mcp) = &cfg.mcp {
+                if let Some(config_file) = &mcp.config_file {
+                    args.push("--mcp-config".to_owned());
+                    args.push(config_file.to_string_lossy().into_owned());
+                    args.push("--strict-mcp-config".to_owned());
+                }
+                let allowed = if mcp.allowed_tools.is_empty() {
+                    "mcp__archadev".to_owned()
+                } else {
+                    mcp.allowed_tools
+                        .iter()
+                        .map(|t| format!("mcp__archadev__{t}"))
+                        .collect::<Vec<_>>()
+                        .join(",")
+                };
+                args.push("--allowedTools".to_owned());
+                args.push(allowed);
+            }
+            if cfg.include_designer_prompt {
+                // Match Electron 1.20.0 `claudeArgs`: adaptive summarized thinking, no user hooks,
+                // built-in coding tools switched off, and our full design system prompt.
+                args.extend(
+                    [
+                        "--thinking",
+                        "adaptive",
+                        "--thinking-display",
+                        "summarized",
+                        "--setting-sources",
+                        "project,local",
+                        "--tools",
+                        "",
+                        "--system-prompt",
+                    ]
+                    .into_iter()
+                    .map(str::to_owned),
+                );
+                args.push(claude_design_system());
+            }
             if let Some(model) = clean_opt(cfg.model.as_deref()) {
                 args.push("--model".to_owned());
                 args.push(validate_identifier("model", model)?);
@@ -307,7 +685,24 @@ pub fn build_cli_command(cfg: &CliRunConfig) -> Result<BuiltCliCommand> {
                 args.push(validate_identifier("session_id", sid)?);
             }
             args.push("-p=".to_owned());
-            let ndjson = json!({ "event": "user", "message": { "content": cfg.prompt } });
+            let content = if cfg.include_designer_prompt {
+                let tool_names = cfg
+                    .mcp
+                    .as_ref()
+                    .map_or(&[][..], |m| m.allowed_tools.as_slice());
+                let note = agy_tools_note(cfg.research, tool_names);
+                if clean_opt(cfg.session_id.as_deref()).is_none() {
+                    format!(
+                        "{DESIGNER_PROMPT}\n\n{CORE_GUIDES}\n\n{note}\n\n---\n{}",
+                        cfg.prompt
+                    )
+                } else {
+                    format!("{note}\n\n---\n{}", cfg.prompt)
+                }
+            } else {
+                cfg.prompt.clone()
+            };
+            let ndjson = json!({ "event": "user", "message": { "content": content } });
             Some(format!("{ndjson}\n"))
         }
         AdapterId::Codex => {
@@ -316,30 +711,57 @@ pub fn build_cli_command(cfg: &CliRunConfig) -> Result<BuiltCliCommand> {
                     .into_iter()
                     .map(str::to_owned),
             );
+            if let Some(mcp) = &cfg.mcp {
+                let toml_cmd = serde_json::to_string(&mcp.command.to_string_lossy())
+                    .unwrap_or_else(|_| "\"archa-mcp\"".to_owned());
+                let toml_args =
+                    serde_json::to_string(&mcp.args).unwrap_or_else(|_| "[]".to_owned());
+                args.push("-c".to_owned());
+                args.push(format!("mcp_servers.archadev.command={toml_cmd}"));
+                args.push("-c".to_owned());
+                args.push(format!("mcp_servers.archadev.args={toml_args}"));
+                for (k, v) in &mcp.env {
+                    let toml_val = serde_json::to_string(v).unwrap_or_else(|_| "\"\"".to_owned());
+                    args.push("-c".to_owned());
+                    args.push(format!("mcp_servers.archadev.env.{k}={toml_val}"));
+                }
+                args.push("-c".to_owned());
+                args.push("mcp_servers.archadev.tool_timeout_sec=660".to_owned());
+            }
             if let Some(model) = clean_opt(cfg.model.as_deref()) {
                 args.push("--model".to_owned());
                 args.push(validate_identifier("model", model)?);
             }
             if let Some(effort) = clean_opt(cfg.effort.as_deref()) {
+                let val = validate_identifier("effort", effort)?;
+                let toml_val = serde_json::to_string(&val).unwrap_or_else(|_| format!("\"{val}\""));
                 args.push("-c".to_owned());
-                args.push(format!(
-                    "model_reasoning_effort={}",
-                    validate_identifier("effort", effort)?
-                ));
+                args.push(format!("model_reasoning_effort={toml_val}"));
             }
             if let Some(sid) = clean_opt(cfg.session_id.as_deref()) {
                 args.push("resume".to_owned());
                 args.push(validate_identifier("session_id", sid)?);
             }
             args.push("-".to_owned());
-            Some(cfg.prompt.clone())
+            let prompt = if cfg.include_designer_prompt
+                && clean_opt(cfg.session_id.as_deref()).is_none()
+            {
+                format!(
+                    "{DESIGNER_PROMPT}\n\n{CORE_GUIDES}\n\nexecute tool documentation:\n{EXECUTE_API_DOC}\n\n---\n{}",
+                    cfg.prompt
+                )
+            } else {
+                cfg.prompt.clone()
+            };
+            Some(prompt)
         }
     };
 
     Ok(BuiltCliCommand { bin, args, stdin })
 }
 
-/// Kills the child process and its descendants (entire process tree on Windows via `taskkill /T /F`).
+/// Kills the child process and its descendants (entire process tree on Windows via `taskkill /T /F`,
+/// and process group via `kill -KILL -- -<pgid>` on Unix).
 fn kill_process_tree(child: &mut Child) {
     let pid = child.id();
     #[cfg(target_os = "windows")]
@@ -354,25 +776,87 @@ fn kill_process_tree(child: &mut Child) {
             .creation_flags(CREATE_NO_WINDOW)
             .status();
     }
-    #[cfg(not(target_os = "windows"))]
+    #[cfg(unix)]
     {
-        let _ = pid;
+        // Child was spawned with `process_group(0)`, so its PGID equals `pid`.
+        let pgid = format!("-{pid}");
+        let _ = Command::new("kill")
+            .args(["-KILL", "--", &pgid])
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .status();
     }
     let _ = child.kill();
 }
 
-/// Spawns the configured CLI, streams parsed [`AgentEvent`] items live via `on_event`, and enforces timeout.
+/// Spawns the configured CLI, registers/writes per-run MCP config if configured,
+/// streams parsed [`AgentEvent`] items live via `on_event`, and enforces timeout.
 pub fn spawn_and_stream<F>(cfg: &CliRunConfig, mut on_event: F) -> Result<CliRunOutcome>
 where
     F: FnMut(&AgentEvent),
 {
-    let built = build_cli_command(cfg)?;
+    let mut effective_cfg = cfg.clone();
+    let mut _temp_mcp: Option<TempMcpConfig> = None;
+
+    if let Some(mcp) = &cfg.mcp {
+        match cfg.adapter {
+            AdapterId::Claude => {
+                if mcp.config_file.is_none() {
+                    let dir = mcp_temp_dir();
+                    cleanup_orphan_mcp_configs(&dir);
+                    let run_id = Uuid::new_v4().simple().to_string();
+                    let guard = write_mcp_config_file(&dir, &run_id, mcp)?;
+                    if let Some(eff_mcp) = effective_cfg.mcp.as_mut() {
+                        eff_mcp.config_file = Some(guard.path().to_path_buf());
+                    }
+                    _temp_mcp = Some(guard);
+                }
+            }
+            AdapterId::Agy => {
+                let bin = match &cfg.bin {
+                    Some(p) => {
+                        validate_bin_for_adapter(cfg.adapter, p)?;
+                        p.clone()
+                    }
+                    None => find_bin(cfg.adapter.bin()).ok_or_else(|| {
+                        AiError::Agent(format!(
+                            "{} CLI (`{}`) was not found on PATH",
+                            cfg.adapter.label(),
+                            cfg.adapter.bin()
+                        ))
+                    })?,
+                };
+                // Hold the global lock across `prepare_agy_mcp_locked`, `Command::spawn`, and
+                // until `agy` starts emitting stdout (or exits / `AGY_CONFIG_READ_GRACE` elapses),
+                // so a parallel `agy` run cannot overwrite the global MCP config while this process
+                // is still reading it during startup.
+                let mut agy_guard = AGY_REGISTERED_KEY
+                    .lock()
+                    .unwrap_or_else(PoisonError::into_inner);
+                prepare_agy_mcp_locked(&mut agy_guard, &bin, mcp)?;
+                let built = build_cli_command(&effective_cfg)?;
+                return spawn_built_and_stream_with_guard(
+                    effective_cfg.adapter,
+                    &built,
+                    effective_cfg.cwd.as_deref(),
+                    &effective_cfg.env,
+                    effective_cfg.timeout_ms,
+                    &mut on_event,
+                    Some(agy_guard),
+                );
+            }
+            AdapterId::Codex => {}
+        }
+    }
+
+    let built = build_cli_command(&effective_cfg)?;
     spawn_built_and_stream(
-        cfg.adapter,
+        effective_cfg.adapter,
         &built,
-        cfg.cwd.as_deref(),
-        &cfg.env,
-        cfg.timeout_ms,
+        effective_cfg.cwd.as_deref(),
+        &effective_cfg.env,
+        effective_cfg.timeout_ms,
         &mut on_event,
     )
 }
@@ -380,8 +864,8 @@ where
 /// Low-level subprocess streamer used by [`spawn_and_stream`] and integration tests with fake CLIs.
 ///
 /// - Writes `stdin` on a separate thread concurrently with draining `stdout`/`stderr`.
+/// - Checks `child.try_wait()` so grandchildren holding pipes open do not trigger false timeouts.
 /// - Kills the full process tree on timeout and waits on reader threads with a bounded timeout.
-#[allow(clippy::too_many_lines)]
 pub fn spawn_built_and_stream(
     adapter: AdapterId,
     built: &BuiltCliCommand,
@@ -390,12 +874,31 @@ pub fn spawn_built_and_stream(
     timeout_ms: Option<u64>,
     on_event: &mut dyn FnMut(&AgentEvent),
 ) -> Result<CliRunOutcome> {
+    spawn_built_and_stream_with_guard(adapter, built, cwd, env, timeout_ms, on_event, None)
+}
+
+#[allow(clippy::too_many_lines)]
+fn spawn_built_and_stream_with_guard(
+    adapter: AdapterId,
+    built: &BuiltCliCommand,
+    cwd: Option<&Path>,
+    env: &[(String, String)],
+    timeout_ms: Option<u64>,
+    on_event: &mut dyn FnMut(&AgentEvent),
+    spawn_lock: Option<std::sync::MutexGuard<'static, Option<String>>>,
+) -> Result<CliRunOutcome> {
     let mut cmd = Command::new(&built.bin);
     cmd.args(&built.args)
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
 
+    // Strip host IDE ORCA_* variables (matching Electron's runEnv).
+    for (k, _) in std::env::vars() {
+        if k.len() >= 5 && k[..5].eq_ignore_ascii_case("ORCA_") {
+            cmd.env_remove(&k);
+        }
+    }
     if let Some(cwd) = cwd {
         cmd.current_dir(cwd);
     }
@@ -408,6 +911,11 @@ pub fn spawn_built_and_stream(
         const CREATE_NO_WINDOW: u32 = 0x0800_0000;
         cmd.creation_flags(CREATE_NO_WINDOW);
     }
+    #[cfg(unix)]
+    {
+        use std::os::unix::process::CommandExt;
+        cmd.process_group(0);
+    }
 
     let mut child = cmd.spawn().map_err(|e| {
         AiError::Agent(format!(
@@ -416,6 +924,13 @@ pub fn spawn_built_and_stream(
             built.bin.display()
         ))
     })?;
+    // Keep `spawn_lock` until the first stdout line arrives, the child exits, or
+    // `AGY_CONFIG_READ_GRACE` elapses so `agy` finishes reading its global MCP config
+    // before another parallel run can overwrite it.
+    let mut spawn_lock = spawn_lock;
+    let spawn_lock_deadline = spawn_lock
+        .as_ref()
+        .map(|_| Instant::now() + AGY_CONFIG_READ_GRACE);
 
     // Write stdin on a dedicated thread so large prompts never deadlock against full stdout/stderr pipes.
     let stdin_pipe = child.stdin.take();
@@ -474,12 +989,60 @@ pub fn spawn_built_and_stream(
     let mut failed = false;
     let mut timed_out = false;
     let deadline = timeout_ms.map(|ms| Instant::now() + Duration::from_millis(ms));
+    let mut child_exit: Option<std::process::ExitStatus> = None;
+    let mut exit_grace_deadline: Option<Instant> = None;
+
+    let mut handle_line = |line: &str| {
+        for ev in parser.line(line) {
+            match &ev {
+                AgentEvent::Session { id } => session_id = Some(id.clone()),
+                AgentEvent::Text { text } => text.clone_into(&mut last_text),
+                AgentEvent::Final { text } => text.clone_into(&mut final_text),
+                AgentEvent::Error { .. } | AgentEvent::Turn { ok: false, .. } => {
+                    failed = true;
+                }
+                _ => {}
+            }
+            on_event(&ev);
+            events.push(ev);
+        }
+    };
 
     loop {
-        let wait = if let Some(d) = deadline {
-            if let Some(rem) = d.checked_duration_since(Instant::now()) {
-                rem.min(Duration::from_millis(200))
+        if spawn_lock.is_some() && spawn_lock_deadline.is_some_and(|d| Instant::now() >= d) {
+            spawn_lock = None;
+        }
+        if child_exit.is_none()
+            && let Ok(Some(status)) = child.try_wait()
+        {
+            spawn_lock = None;
+            child_exit = Some(status);
+            exit_grace_deadline = Some(Instant::now() + PIPE_JOIN_TIMEOUT);
+        }
+
+        let wait = if let Some(grace) = exit_grace_deadline {
+            // Once the direct child exits, allow a short grace window (`PIPE_JOIN_TIMEOUT`) to
+            // drain any final buffered output, then break without killing detached grandchildren
+            // or reporting a false timeout. Any grandchild that inherited stdout/stderr stays
+            // orphaned by design so a successful CLI exit cannot hang the runner.
+            if let Some(rem) = grace.checked_duration_since(Instant::now()) {
+                rem.min(Duration::from_millis(50))
             } else {
+                while let Ok(line) = rx.try_recv() {
+                    handle_line(&line);
+                }
+                break;
+            }
+        } else if let Some(d) = deadline {
+            if let Some(rem) = d.checked_duration_since(Instant::now()) {
+                rem.min(Duration::from_millis(100))
+            } else {
+                // Re-check exit one last time right before declaring timeout.
+                if let Ok(Some(status)) = child.try_wait() {
+                    child_exit = Some(status);
+                    exit_grace_deadline = Some(Instant::now() + PIPE_JOIN_TIMEOUT);
+                    continue;
+                }
                 timed_out = true;
                 failed = true;
                 kill_process_tree(&mut child);
@@ -495,33 +1058,26 @@ pub fn spawn_built_and_stream(
                 break;
             }
         } else {
-            Duration::from_millis(200)
+            Duration::from_millis(100)
         };
 
         match rx.recv_timeout(wait) {
             Ok(line) => {
-                for ev in parser.line(&line) {
-                    match &ev {
-                        AgentEvent::Session { id } => session_id = Some(id.clone()),
-                        AgentEvent::Text { text } => text.clone_into(&mut last_text),
-                        AgentEvent::Final { text } => text.clone_into(&mut final_text),
-                        AgentEvent::Error { .. } | AgentEvent::Turn { ok: false, .. } => {
-                            failed = true;
-                        }
-                        _ => {}
-                    }
-                    on_event(&ev);
-                    events.push(ev);
-                }
+                spawn_lock = None;
+                handle_line(&line);
             }
             Err(mpsc::RecvTimeoutError::Timeout) => {}
-            Err(mpsc::RecvTimeoutError::Disconnected) => break,
+            Err(mpsc::RecvTimeoutError::Disconnected) => {
+                spawn_lock = None;
+                break;
+            }
         }
     }
 
+    drop(spawn_lock);
     drop(rx);
     let _ = stdin_handle.join();
-    let status = child.wait().ok();
+    let status = child_exit.or_else(|| child.wait().ok());
     let exit_code = status.and_then(|s| s.code());
     // Bounded join so a grandchild holding stdout/stderr open cannot hang us indefinitely.
     let _ = stdout_done_rx.recv_timeout(PIPE_JOIN_TIMEOUT);

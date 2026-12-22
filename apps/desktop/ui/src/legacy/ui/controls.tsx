@@ -78,6 +78,23 @@ export function NumberField({ label, value, onCommit, min, max, step = 1, suffix
 
 const fmt = (v: number) => String(Math.round(v * 100) / 100);
 
+/** Parses a hex input against the current colour; returns null on invalid input or when unchanged (no-op blur). */
+export function resolveHexCommit(input: string, current: Color): Color | null {
+  try {
+    const raw = input.trim();
+    const normalized = raw.startsWith('#') ? raw : `#${raw}`;
+    const c = hexToColor(normalized);
+    // An 8-digit hex carries its own alpha; otherwise the current one is kept.
+    const nextAlpha = /^#[0-9a-f]{8}$/i.test(normalized) ? c.a : current.a;
+    if (colorToHex(c).toLowerCase() === colorToHex(current).toLowerCase() && Math.abs(nextAlpha - current.a) < 1e-4) {
+      return null;
+    }
+    return { ...c, a: nextAlpha };
+  } catch {
+    return null;
+  }
+}
+
 export function ColorField({ color, onCommit }: { color: Color; onCommit: (c: Color) => void }) {
   const hex = colorToHex(color);
   const alpha = Math.round(color.a * 100);
@@ -86,13 +103,9 @@ export function ColorField({ color, onCommit }: { color: Color; onCommit: (c: Co
   useEffect(() => { setText(hex.slice(1).toUpperCase()); }, [hex]);
   useEffect(() => { setAlphaText(String(alpha)); }, [alpha]);
   const commitHex = (h: string) => {
-    try {
-      const c = hexToColor(h.startsWith('#') ? h : `#${h}`);
-      // An 8-digit hex carries its own alpha; otherwise the current one is kept.
-      onCommit({ ...c, a: /^#?[0-9a-f]{8}$/i.test(h) ? c.a : color.a });
-    } catch {
-      setText(hex.slice(1).toUpperCase());
-    }
+    const next = resolveHexCommit(h, color);
+    if (next) onCommit(next);
+    else setText(hex.slice(1).toUpperCase());
   };
   const commitAlpha = () => {
     const v = Number(alphaText);

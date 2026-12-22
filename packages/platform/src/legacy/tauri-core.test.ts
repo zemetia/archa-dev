@@ -258,17 +258,126 @@ describe('createTauriCore', () => {
 
     const thinkingEvents: string[] = [];
     const messageRoles: string[] = [];
+    const runEvents: Array<{ runId: string; status: string }> = [];
     client.on('chat.thinking', (d) => thinkingEvents.push(d.text));
     client.on('chat.message', (m) => messageRoles.push(m.role));
-    await client.call('chat.send', { docId: 'legacy-1', agent: 'claude', prompt: 'Design hero' });
+    client.on('chat.run', (r) => runEvents.push({ runId: r.runId, status: r.status }));
+    const sent = await client.call('chat.send', { docId: 'legacy-1', agent: 'claude', prompt: 'Design hero' });
     await new Promise((resolve) => setTimeout(resolve, 20));
     expect(agentApi.runCli).toHaveBeenCalledWith({
       adapter: 'claude',
       prompt: 'Design hero',
+      runId: sent.runId,
       docId: 'legacy-1',
     });
     expect(thinkingEvents).toContain('Planning');
     expect(messageRoles).toContain('thinking');
     expect(messageRoles).toContain('agent');
+    expect(runEvents.some((r) => r.runId === sent.runId && r.status === 'finished')).toBe(true);
+  });
+
+  it('supports parallel chat runs routed by runId and reports failed status on failed outcomes', async () => {
+    let onAgentEvent: ((ev: unknown) => void) | undefined;
+    const resolvers = new Map<string, (val: unknown) => void>();
+
+    const docsApi: DocumentsApi = {
+      list: vi.fn(async () => []),
+      create: vi.fn(async () => makeDoc('doc-1', 'Deck')),
+      get: vi.fn(async () => makeDoc('doc-1', 'Deck')),
+      delete: vi.fn(async () => true),
+      open: vi.fn(async () => ({ summary: makeSummary('doc-1', 'Deck'), report: null })),
+      save: vi.fn(async () => makeSummary('doc-1', 'Deck')),
+      getState: vi.fn(async () => {
+        throw new Error('unused');
+      }),
+      listProjectFiles: vi.fn(async () => []),
+      readAsset: vi.fn(async () => new ArrayBuffer(0)),
+      applyOps: vi.fn(async (doc, ops) => ({ docId: doc, revision: 1, ops, touched: [], dirty: false })),
+      undo: vi.fn(async () => null),
+      redo: vi.fn(async () => null),
+      rename: vi.fn(async (doc, name) => makeSummary(doc, name)),
+      onChanged: vi.fn(() => () => {}),
+    };
+
+    const agentApi: AgentApi = {
+      run: vi.fn(async () => ''),
+      runCli: vi.fn(
+        (cfg) =>
+          new Promise((resolve) => {
+            const c = cfg as { runId: string };
+            resolvers.set(c.runId, resolve);
+          }),
+      ),
+      onEvent: vi.fn((cb) => {
+        onAgentEvent = cb;
+        return () => {};
+      }),
+      getIpcStatus: vi.fn(async () => ({ listening: true, connectedAgents: 0 })),
+      onChanged: vi.fn(() => () => {}),
+      providersOverview: vi.fn(async () => ({})),
+      providersSetKey: vi.fn(async () => ({})),
+      providersSelect: vi.fn(async () => ({})),
+      providersModels: vi.fn(async () => ({})),
+      providersTest: vi.fn(async () => ({})),
+      aiComplete: vi.fn(async () => ({})),
+      aiGenerateImage: vi.fn(async () => ({})),
+      aiDecide: vi.fn(async () => ({})),
+      listAdapters: vi.fn(async () => []),
+      listModels: vi.fn(async () => []),
+      chatList: vi.fn(async () => []),
+      chatAppend: vi.fn(async () => {}),
+      chatDeleteThread: vi.fn(async () => {}),
+      memoryList: vi.fn(async () => []),
+      memoryRemember: vi.fn(async () => ({})),
+      memoryForget: vi.fn(async () => true),
+      memoryRecall: vi.fn(async () => []),
+      orchestraDelegate: vi.fn(async () => ({})),
+      orchestraTell: vi.fn(async () => ({})),
+      orchestraWait: vi.fn(async () => []),
+      orchestraList: vi.fn(async () => []),
+    };
+
+    const client = new RpcClient(createTauriCore(docsApi, agentApi));
+    const messages: Array<{ runId: string; threadId?: string; role: string; text: string }> = [];
+    const runStatuses: Array<{ runId: string; status: string }> = [];
+    client.on('chat.message', (m) =>
+      messages.push({ runId: m.runId, threadId: m.threadId, role: m.role, text: m.text }),
+    );
+    client.on('chat.run', (r) => runStatuses.push({ runId: r.runId, status: r.status }));
+
+    const runA = await client.call('chat.send', {
+      docId: 'doc-1',
+      threadId: 'thread-a',
+      agent: 'claude',
+      prompt: 'Task A',
+    });
+    const runB = await client.call('chat.send', {
+      docId: 'doc-1',
+      threadId: 'thread-b',
+      agent: 'codex',
+      prompt: 'Task B',
+    });
+
+    const active = await client.call('chat.runs');
+    expect(active).toHaveLength(2);
+
+    // Emit interleaved events for both runs.
+    onAgentEvent?.({ runId: runB.runId, kind: 'text', text: 'From B' });
+    onAgentEvent?.({ runId: runA.runId, kind: 'text', text: 'From A' });
+    await new Promise((resolve) => setTimeout(resolve, 10));
+
+    expect(messages.some((m) => m.threadId === 'thread-a' && m.text === 'From A')).toBe(true);
+    expect(messages.some((m) => m.threadId === 'thread-b' && m.text === 'From B')).toBe(true);
+
+    // Resolve runA as succeeded, runB as failed (resolved promise, failed: true).
+    resolvers.get(runA.runId)?.({ failed: false, timedOut: false, finalText: 'From A' });
+    resolvers.get(runB.runId)?.({ failed: true, timedOut: false, stderr: 'CLI crashed' });
+    await new Promise((resolve) => setTimeout(resolve, 20));
+
+    expect(runStatuses.some((r) => r.runId === runA.runId && r.status === 'finished')).toBe(true);
+    expect(runStatuses.some((r) => r.runId === runB.runId && r.status === 'failed')).toBe(true);
+    expect(
+      messages.some((m) => m.threadId === 'thread-b' && m.role === 'error' && m.text === 'CLI crashed'),
+    ).toBe(true);
   });
 });

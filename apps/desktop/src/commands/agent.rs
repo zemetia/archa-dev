@@ -34,9 +34,10 @@ pub fn run_agent_cli(
     state: State<'_, AppState>,
     request: AgentCliRequest,
 ) -> Result<CliRunOutcome, CommandError> {
-    Ok(state
-        .api
-        .run_agent_cli(&request, |ev| events::emit_agent_event(&app, ev))?)
+    let run_id = request.run_id.clone();
+    Ok(state.api.run_agent_cli(&request, |ev| {
+        events::emit_agent_event(&app, run_id.as_deref(), ev);
+    })?)
 }
 
 #[tauri::command]

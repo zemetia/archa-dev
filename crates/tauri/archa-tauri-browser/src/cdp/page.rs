@@ -18,5 +18,29 @@ pub fn enable() -> CdpCommand {
     }
 }
 
+#[must_use]
+pub fn reload() -> CdpCommand {
+    CdpCommand {
+        method: "Page.reload",
+        params: json!({}),
+    }
+}
+
+#[must_use]
+pub fn get_navigation_history() -> CdpCommand {
+    CdpCommand {
+        method: "Page.getNavigationHistory",
+        params: json!({}),
+    }
+}
+
+#[must_use]
+pub fn navigate_to_history_entry(entry_id: i64) -> CdpCommand {
+    CdpCommand {
+        method: "Page.navigateToHistoryEntry",
+        params: json!({ "entryId": entry_id }),
+    }
+}
+
 /// Fires once the page's `load` event has run.
 pub const LOAD_EVENT: &str = "Page.loadEventFired";

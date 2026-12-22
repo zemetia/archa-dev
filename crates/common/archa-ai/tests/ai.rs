@@ -463,6 +463,9 @@ fn cli_command_builder_is_injection_safe() {
         env: Vec::new(),
         extra_args: Vec::new(),
         timeout_ms: None,
+        mcp: None,
+        include_designer_prompt: false,
+        research: false,
     })
     .unwrap();
     assert_eq!(claude.bin, claude_bin);
@@ -482,6 +485,9 @@ fn cli_command_builder_is_injection_safe() {
         env: Vec::new(),
         extra_args: Vec::new(),
         timeout_ms: None,
+        mcp: None,
+        include_designer_prompt: false,
+        research: false,
     })
     .unwrap();
     assert!(!agy.args.iter().any(|a| a.contains("%PATH%")));
@@ -499,10 +505,19 @@ fn cli_command_builder_is_injection_safe() {
         env: Vec::new(),
         extra_args: Vec::new(),
         timeout_ms: None,
+        mcp: None,
+        include_designer_prompt: false,
+        research: false,
     })
     .unwrap();
     assert_eq!(codex.stdin.as_deref(), Some(malicious));
     assert!(codex.args.contains(&"resume".to_owned()));
+    assert!(
+        codex
+            .args
+            .contains(&"model_reasoning_effort=\"medium\"".to_owned()),
+        "codex model_reasoning_effort must be TOML-quoted"
+    );
 }
 
 #[test]
@@ -536,6 +551,9 @@ fn cli_request_security_validations_reject_unsafe_inputs() {
             env: Vec::new(),
             extra_args: vec!["--dangerously-eval".to_owned()],
             timeout_ms: None,
+            mcp: None,
+            include_designer_prompt: false,
+            research: false,
         })
         .is_err()
     );
@@ -554,6 +572,7 @@ fn cli_request_security_validations_reject_unsafe_inputs() {
             &AgentCliRequest {
                 adapter: AdapterId::Claude,
                 prompt: "hi".to_owned(),
+                run_id: None,
                 model: Some("--evil".to_owned()),
                 session_id: None,
                 effort: None,
@@ -741,4 +760,454 @@ fn orchestra_delegate_and_spawn_executes_and_wait_blocking_respects_timeout() {
     let finished = hub.wait_blocking(Some(&[slow.thread_id]), Duration::from_secs(2));
     assert!(!finished.timed_out);
     assert_eq!(finished.workers[0].status, WorkerStatus::Done);
+}
+
+#[test]
+fn mcp_config_file_allowlists_env_and_deletes_on_drop() {
+    use archa_ai::agent::{McpRunConfig, write_mcp_config_file};
+    let tmp = tempfile::tempdir().unwrap();
+
+    // Rejects API keys / disallowed env keys.
+    let bad = McpRunConfig {
+        command: std::path::PathBuf::from("archa-mcp"),
+        args: vec![],
+        env: vec![("OPENROUTER_API_KEY".to_owned(), "sk-secret".to_owned())],
+        config_file: None,
+        allowed_tools: vec![],
+    };
+    assert!(write_mcp_config_file(tmp.path(), "run-bad", &bad).is_err());
+
+    let bad2 = McpRunConfig {
+        command: std::path::PathBuf::from("archa-mcp"),
+        args: vec![],
+        env: vec![("ANTHROPIC_API_KEY".to_owned(), "sk-ant".to_owned())],
+        config_file: None,
+        allowed_tools: vec![],
+    };
+    assert!(write_mcp_config_file(tmp.path(), "run-bad2", &bad2).is_err());
+
+    let good = McpRunConfig {
+        command: std::path::PathBuf::from("/usr/local/bin/archa-mcp"),
+        args: vec![
+            "--data-dir".to_owned(),
+            tmp.path().to_string_lossy().into_owned(),
+        ],
+        env: vec![
+            ("ARCHA_AGENT".to_owned(), "claude".to_owned()),
+            (
+                "ARCHA_DATA_DIR".to_owned(),
+                tmp.path().to_string_lossy().into_owned(),
+            ),
+        ],
+        config_file: None,
+        allowed_tools: vec!["execute".to_owned(), "screenshot".to_owned()],
+    };
+    let guard = write_mcp_config_file(tmp.path(), "run-ok", &good).unwrap();
+    let cfg_path = guard.path().to_path_buf();
+    assert!(cfg_path.exists());
+    let text = std::fs::read_to_string(&cfg_path).unwrap();
+    let parsed: serde_json::Value = serde_json::from_str(&text).unwrap();
+    assert_eq!(
+        parsed["mcpServers"]["archadev"]["command"],
+        "/usr/local/bin/archa-mcp"
+    );
+    assert_eq!(
+        parsed["mcpServers"]["archadev"]["env"]["ARCHA_AGENT"],
+        "claude"
+    );
+    assert!(!text.contains("OPENROUTER_API_KEY"));
+    drop(guard);
+    assert!(
+        !cfg_path.exists(),
+        "temp MCP config should be deleted on drop"
+    );
+}
+
+#[test]
+#[allow(clippy::too_many_lines)]
+fn build_cli_command_wires_mcp_and_designer_prompt_for_all_adapters() {
+    use archa_ai::agent::{
+        CORE_GUIDES, DESIGNER_PROMPT, EXECUTE_API_DOC, GUIDE_INDEX, McpRunConfig,
+    };
+    let cfg_path = std::path::PathBuf::from("mcp-test.json");
+    let mcp = McpRunConfig {
+        command: std::path::PathBuf::from("archa-mcp"),
+        args: vec!["--data-dir".to_owned(), "/tmp/archa".to_owned()],
+        env: vec![("ARCHA_AGENT".to_owned(), "claude".to_owned())],
+        config_file: Some(cfg_path),
+        allowed_tools: vec!["execute".to_owned(), "say".to_owned()],
+    };
+
+    // Claude: --mcp-config, --strict-mcp-config, --allowedTools, --thinking, --setting-sources, --tools '', --system-prompt
+    let claude = build_cli_command(&CliRunConfig {
+        adapter: AdapterId::Claude,
+        bin: Some(std::path::PathBuf::from("claude")),
+        prompt: "Build hero".to_owned(),
+        model: None,
+        session_id: None,
+        effort: None,
+        cwd: None,
+        env: vec![],
+        extra_args: vec![],
+        timeout_ms: None,
+        mcp: Some(mcp.clone()),
+        include_designer_prompt: true,
+        research: false,
+    })
+    .unwrap();
+    assert!(claude.args.contains(&"--mcp-config".to_owned()));
+    assert!(claude.args.contains(&"--strict-mcp-config".to_owned()));
+    assert!(
+        claude
+            .args
+            .contains(&"mcp__archadev__execute,mcp__archadev__say".to_owned())
+    );
+    assert!(claude.args.contains(&"--thinking".to_owned()));
+    assert!(claude.args.contains(&"adaptive".to_owned()));
+    assert!(claude.args.contains(&"--thinking-display".to_owned()));
+    assert!(claude.args.contains(&"summarized".to_owned()));
+    assert!(claude.args.contains(&"--setting-sources".to_owned()));
+    assert!(claude.args.contains(&"project,local".to_owned()));
+    assert!(claude.args.contains(&"--tools".to_owned()));
+    assert!(claude.args.contains(&String::new()));
+    assert!(claude.args.contains(&"--system-prompt".to_owned()));
+    assert!(claude.args.iter().any(|a| a.contains(DESIGNER_PROMPT)));
+    assert!(claude.args.iter().any(|a| a.contains(CORE_GUIDES)));
+    assert!(claude.args.iter().any(|a| a.contains(GUIDE_INDEX)));
+    assert_eq!(claude.stdin.as_deref(), Some("Build hero"));
+
+    // Agy: DESIGNER_PROMPT + CORE_GUIDES + EXECUTE_API_DOC on fresh stdin; tools note on resumed stdin
+    let agy_fresh = build_cli_command(&CliRunConfig {
+        adapter: AdapterId::Agy,
+        bin: Some(std::path::PathBuf::from("agy")),
+        prompt: "Build hero".to_owned(),
+        model: None,
+        session_id: None,
+        effort: None,
+        cwd: None,
+        env: vec![],
+        extra_args: vec![],
+        timeout_ms: None,
+        mcp: Some(mcp.clone()),
+        include_designer_prompt: true,
+        research: false,
+    })
+    .unwrap();
+    let fresh_json: serde_json::Value =
+        serde_json::from_str(agy_fresh.stdin.as_deref().unwrap().trim()).unwrap();
+    let fresh_content = fresh_json["message"]["content"].as_str().unwrap();
+    assert!(fresh_content.contains(DESIGNER_PROMPT));
+    assert!(fresh_content.contains(CORE_GUIDES));
+    assert!(fresh_content.contains(EXECUTE_API_DOC));
+    assert!(
+        fresh_content.contains("never a shell, Python, web browser, or file tools"),
+        "default research=false agy_tools_note must forbid web browser"
+    );
+    assert!(
+        fresh_content.contains("execute { code }"),
+        "agy_tools_note must include registered tools from mcp.allowed_tools"
+    );
+
+    let agy_resume = build_cli_command(&CliRunConfig {
+        adapter: AdapterId::Agy,
+        bin: Some(std::path::PathBuf::from("agy")),
+        prompt: "Tweaks".to_owned(),
+        model: None,
+        session_id: Some("conv-1".to_owned()),
+        effort: None,
+        cwd: None,
+        env: vec![],
+        extra_args: vec![],
+        timeout_ms: None,
+        mcp: None,
+        include_designer_prompt: true,
+        research: false,
+    })
+    .unwrap();
+    let resume_json: serde_json::Value =
+        serde_json::from_str(agy_resume.stdin.as_deref().unwrap().trim()).unwrap();
+    let resume_content = resume_json["message"]["content"].as_str().unwrap();
+    assert!(resume_content.contains(EXECUTE_API_DOC));
+    assert!(!resume_content.contains(DESIGNER_PROMPT));
+    assert!(resume_content.ends_with("Tweaks"));
+
+    // Codex: -c mcp_servers.archadev.*, tool_timeout_sec=660, DESIGNER_PROMPT + CORE_GUIDES + EXECUTE_API_DOC on fresh stdin
+    let codex = build_cli_command(&CliRunConfig {
+        adapter: AdapterId::Codex,
+        bin: Some(std::path::PathBuf::from("codex")),
+        prompt: "Build nav".to_owned(),
+        model: None,
+        session_id: None,
+        effort: None,
+        cwd: None,
+        env: vec![],
+        extra_args: vec![],
+        timeout_ms: None,
+        mcp: Some(mcp),
+        include_designer_prompt: true,
+        research: false,
+    })
+    .unwrap();
+    assert!(
+        codex
+            .args
+            .iter()
+            .any(|a| a.starts_with("mcp_servers.archadev.command="))
+    );
+    assert!(
+        codex
+            .args
+            .iter()
+            .any(|a| a.starts_with("mcp_servers.archadev.args="))
+    );
+    assert!(
+        codex
+            .args
+            .iter()
+            .any(|a| a == "mcp_servers.archadev.env.ARCHA_AGENT=\"claude\"")
+    );
+    assert!(
+        codex
+            .args
+            .iter()
+            .any(|a| a == "mcp_servers.archadev.tool_timeout_sec=660")
+    );
+    let codex_stdin = codex.stdin.as_deref().unwrap();
+    assert!(codex_stdin.contains(DESIGNER_PROMPT));
+    assert!(codex_stdin.contains(CORE_GUIDES));
+    assert!(codex_stdin.contains(EXECUTE_API_DOC));
+}
+
+#[test]
+fn child_exit_with_grandchild_holding_pipe_does_not_false_timeout() {
+    let node =
+        archa_ai::agent::find_bin("node").expect("node must be installed for grandchild pipe test");
+    // Direct child prints result and exits 0 immediately, while spawning a grandchild
+    // that inherits stdout and sleeps for 15 seconds. Timeout is 5000ms (<< 15s, with
+    // headroom for Node cold start on busy CI runners), and the runner MUST finish
+    // cleanly with timed_out == false and failed == false.
+    let script = r"
+const { spawn } = require('node:child_process');
+const child = spawn(process.execPath, ['-e', 'setTimeout(() => {}, 15000)'], {
+  stdio: ['ignore', 'inherit', 'inherit'],
+  detached: false,
+});
+child.unref();
+console.log(JSON.stringify({ type: 'result', is_error: false, result: 'Exited cleanly' }));
+process.exit(0);
+";
+    let built = BuiltCliCommand {
+        bin: node,
+        args: vec!["-e".to_owned(), script.to_owned()],
+        stdin: None,
+    };
+    let start = std::time::Instant::now();
+    let outcome = spawn_built_and_stream(
+        AdapterId::Claude,
+        &built,
+        None,
+        &[],
+        Some(5_000),
+        &mut |_| {},
+    )
+    .unwrap();
+    let elapsed = start.elapsed();
+    assert!(
+        !outcome.timed_out,
+        "grandchild holding pipe triggered false timeout"
+    );
+    assert!(
+        !outcome.failed,
+        "expected success, stderr: {}",
+        outcome.stderr
+    );
+    assert_eq!(outcome.exit_code, Some(0));
+    assert_eq!(outcome.final_text, "Exited cleanly");
+    assert!(
+        elapsed < Duration::from_secs(10),
+        "took too long: {elapsed:?}"
+    );
+}
+
+#[test]
+fn orchestra_atomic_drain_or_complete_never_loses_tell_messages() {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    use std::sync::{Arc, Barrier};
+
+    for _ in 0..50 {
+        let hub = OrchestraHub::new();
+        let queued_count = Arc::new(AtomicUsize::new(0));
+        let seen_count = Arc::new(AtomicUsize::new(0));
+        let seen_clone = seen_count.clone();
+        let barrier = Arc::new(Barrier::new(2));
+        let worker_barrier = barrier.clone();
+        let first_turn = Arc::new(AtomicUsize::new(0));
+        let ft = first_turn.clone();
+
+        let w = hub
+            .delegate_and_spawn(
+                DelegateRequest {
+                    parent_thread_id: "lead-race".to_owned(),
+                    name: "racer".to_owned(),
+                    task: "initial".to_owned(),
+                },
+                move |_wid, prompt| {
+                    if ft.fetch_add(1, Ordering::SeqCst) == 0 {
+                        // Synchronize with teller thread so tell() races directly with completion.
+                        worker_barrier.wait();
+                    }
+                    if prompt != "initial" {
+                        let n = prompt.split("\n\n").filter(|s| !s.is_empty()).count();
+                        seen_clone.fetch_add(n, Ordering::SeqCst);
+                    }
+                    Ok("ok".to_owned())
+                },
+            )
+            .unwrap();
+
+        let hub_tell = hub.clone();
+        let wid = w.thread_id.clone();
+        let q = queued_count.clone();
+        let teller = std::thread::spawn(move || {
+            barrier.wait();
+            for i in 0..10 {
+                if let Ok(res) = hub_tell.tell(&wid, &format!("msg-{i}"))
+                    && res.queued
+                {
+                    q.fetch_add(1, Ordering::SeqCst);
+                }
+            }
+        });
+        teller.join().unwrap();
+
+        let done = hub.wait_blocking(
+            Some(std::slice::from_ref(&w.thread_id)),
+            Duration::from_secs(2),
+        );
+        assert!(!done.timed_out);
+        assert_eq!(done.workers[0].status, WorkerStatus::Done);
+        // Every tell() that reported `queued: true` MUST have been delivered before Done!
+        assert_eq!(
+            seen_count.load(Ordering::SeqCst),
+            queued_count.load(Ordering::SeqCst),
+            "a queued tell_worker message was lost during completion"
+        );
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn mcp_config_file_has_mode_0600_on_unix() {
+    use archa_ai::agent::{McpRunConfig, write_mcp_config_file};
+    use std::os::unix::fs::PermissionsExt;
+    let tmp = tempfile::tempdir().unwrap();
+    let cfg = McpRunConfig {
+        command: std::path::PathBuf::from("archa-mcp"),
+        args: vec![],
+        env: vec![("ARCHA_AGENT".to_owned(), "claude".to_owned())],
+        config_file: None,
+        allowed_tools: vec![],
+    };
+    let guard = write_mcp_config_file(tmp.path(), "perm-test", &cfg).unwrap();
+    let mode = std::fs::metadata(guard.path())
+        .unwrap()
+        .permissions()
+        .mode()
+        & 0o777;
+    assert_eq!(mode, 0o600, "MCP config must be owner-only (0600)");
+    let dir_mode = std::fs::metadata(tmp.path()).unwrap().permissions().mode() & 0o777;
+    assert_eq!(dir_mode, 0o700, "MCP config dir must be owner-only (0700)");
+}
+
+#[cfg(unix)]
+#[test]
+fn unix_timeout_kills_entire_process_group() {
+    let node = archa_ai::agent::find_bin("node").expect("node must be installed for pgid test");
+    let pid_file = tempfile::NamedTempFile::new().unwrap();
+    let pid_path = pid_file.path().to_string_lossy().into_owned();
+    let script = format!(
+        r"
+const fs = require('node:fs');
+const {{ spawn }} = require('node:child_process');
+const gc = spawn(process.execPath, ['-e', 'setTimeout(() => {{}}, 30000)'], {{ stdio: 'ignore' }});
+fs.writeFileSync({pid_json}, String(gc.pid));
+setTimeout(() => {{}}, 30000);
+",
+        pid_json = serde_json::to_string(&pid_path).unwrap()
+    );
+    let built = BuiltCliCommand {
+        bin: node,
+        args: vec!["-e".to_owned(), script],
+        stdin: None,
+    };
+    let outcome = spawn_built_and_stream(
+        AdapterId::Claude,
+        &built,
+        None,
+        &[],
+        Some(2_000),
+        &mut |_| {},
+    )
+    .unwrap();
+    assert!(outcome.timed_out);
+    assert!(outcome.failed);
+    let wait_deadline = std::time::Instant::now() + Duration::from_secs(2);
+    let gc_pid: Option<i32> = loop {
+        if let Ok(raw) = std::fs::read_to_string(&pid_path)
+            && let Ok(pid) = raw.trim().parse::<i32>()
+        {
+            break Some(pid);
+        }
+        if std::time::Instant::now() >= wait_deadline {
+            break None;
+        }
+        std::thread::sleep(Duration::from_millis(25));
+    };
+    let Some(gc_pid) = gc_pid else {
+        panic!("grandchild pid file was not written before deadline");
+    };
+    std::thread::sleep(Duration::from_millis(200));
+    let still_alive = std::process::Command::new("kill")
+        .args(["-0", &gc_pid.to_string()])
+        .status()
+        .map(|s| s.success())
+        .unwrap_or(false);
+    assert!(
+        !still_alive,
+        "grandchild pid {gc_pid} should have been killed with its process group"
+    );
+}
+
+#[test]
+fn agy_tools_note_variants_and_registry_list() {
+    use archa_ai::agent::agy_tools_note;
+    let tools = vec![
+        "get_state".to_owned(),
+        "say".to_owned(),
+        "browser".to_owned(),
+        "custom_tool".to_owned(),
+    ];
+    let no_research = agy_tools_note(false, &tools);
+    assert!(no_research.contains("get_state {}"));
+    assert!(no_research.contains("say { text }"));
+    assert!(no_research.contains("custom_tool { … }"));
+    assert!(!no_research.contains("browser { action"));
+    assert!(no_research.contains("never a shell, Python, web browser, or file tools"));
+
+    let with_research = agy_tools_note(true, &tools);
+    assert!(with_research.contains("browser { action, … }"));
+    assert!(with_research.contains("capture reads a whole web page"));
+}
+
+#[test]
+fn cleanup_orphan_mcp_configs_keeps_recent_and_unrelated_files() {
+    use archa_ai::agent::cleanup_orphan_mcp_configs;
+    let tmp = tempfile::tempdir().unwrap();
+    let recent = tmp.path().join("mcp-recent.json");
+    let other = tmp.path().join("notes.txt");
+    std::fs::write(&recent, "{}").unwrap();
+    std::fs::write(&other, "keep").unwrap();
+    cleanup_orphan_mcp_configs(tmp.path());
+    assert!(recent.exists());
+    assert!(other.exists());
 }

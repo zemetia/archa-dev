@@ -7,6 +7,7 @@ mod events;
 mod memory;
 mod orchestra;
 mod plan;
+mod prompts;
 mod runner;
 
 pub use adapters::{
@@ -25,8 +26,13 @@ pub use orchestra::{
     TellWorkerResult, WaitWorkersResult, WorkerStatus,
 };
 pub use plan::{Plan, PlanStep};
+pub use prompts::{
+    CORE_GUIDES, DESIGNER_PROMPT, EXECUTE_API_DOC, GUIDE_INDEX, agy_tools_note,
+    claude_design_system, format_agy_tool_list,
+};
 pub use runner::{
-    AgentCliRequest, BuiltCliCommand, CliRunConfig, CliRunOutcome, build_cli_command,
+    AgentCliRequest, BuiltCliCommand, CliRunConfig, CliRunOutcome, McpRunConfig, TempMcpConfig,
+    build_cli_command, cleanup_orphan_mcp_configs, find_mcp_bin, mcp_temp_dir, prepare_agy_mcp,
     resolve_cli_request, spawn_and_stream, spawn_built_and_stream, validate_bin_for_adapter,
-    validate_cwd, validate_env_key,
+    validate_cwd, validate_env_key, validate_mcp_env_key, write_mcp_config_file,
 };
