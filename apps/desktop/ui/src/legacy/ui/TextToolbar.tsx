@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { ALargeSmall, Bold, Italic, List, ListOrdered, Minus, Plus, Strikethrough, TextAlignCenter, TextAlignEnd, TextAlignStart, Underline } from 'lucide-react';
 import { paintColor, colorToHex, hexToColor, type TextNode } from '@archa/schema';
+import { paintPreview } from './inspector/StyleSections';
 import { useStore } from '../lib/store';
 import { commitPatch, previewPatch } from '../lib/livePatch';
 import { cn, ColorField } from './controls';
@@ -42,7 +43,7 @@ export function TextToolbar() {
       <Pop title="Text colour" trigger={
         <span className="flex flex-col items-center leading-none">
           <span className="text-[15px] font-semibold text-fg">A</span>
-          <span className="mt-0.5 h-[3px] w-4 rounded-full" style={{ background: colorToHex(ink, true) }} />
+          <span className="mt-0.5 h-[3px] w-4 rounded-full" style={first?.type === 'linear-gradient' || first?.type === 'radial-gradient' ? { backgroundColor: 'transparent', backgroundImage: paintPreview(first) } : { backgroundColor: colorToHex(ink, true), backgroundImage: 'none' }} />
         </span>
       }>
         <div className="w-60"><ColorField color={ink} onCommit={(color) => set({ fills: [{ type: 'solid', color, visible: true }] }, 'Text colour')} /></div>

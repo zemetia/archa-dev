@@ -194,7 +194,7 @@ export function FillSection({ node: n, set }: { node: Extract<Node, { fills: Pai
 }
 
 /** CSS preview of a gradient or picture paint for the fill row swatch. */
-function paintPreview(p: Paint): string {
+export function paintPreview(p: Paint): string {
   const stops = (list: GradientStop[]) => [...list].sort((a, b) => a.position - b.position).map((st) => `${colorToHex(st.color, true)} ${Math.round(st.position * 100)}%`).join(', ');
   if (p.type === 'linear-gradient') return `linear-gradient(${p.angle}deg, ${stops(p.stops)})`;
   if (p.type === 'radial-gradient') return `radial-gradient(ellipse ${p.radius.x * 100}% ${p.radius.y * 100}% at ${p.center.x * 100}% ${p.center.y * 100}%, ${stops(p.stops)})`;
