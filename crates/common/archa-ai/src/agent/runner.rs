@@ -51,7 +51,8 @@ pub struct BuiltCliCommand {
 }
 
 /// Result returned once a CLI turn finishes.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct CliRunOutcome {
     pub exit_code: Option<i32>,
     pub session_id: Option<String>,
