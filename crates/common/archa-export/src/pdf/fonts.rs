@@ -8,15 +8,130 @@
 //!   standalone `.ttf`/`.otf` fallback fonts and reports explicit warnings for any still-unrenderable chars.
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::io::Read as _;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, OnceLock};
 
 use archa_models::FontStyle;
+use flate2::read::ZlibDecoder;
 use subsetter::GlyphRemapper;
 use ttf_parser::{Face, name_id};
 
 use crate::pdf::text::{PdfFont, measure_text_pt};
 use crate::pdf::writer::deflate_level9;
+
+/// Static Latin TTF fonts instanced from `@fontsource-variable/*` (SIL OFL-1.1) and zlib-compressed
+/// so Inter, Outfit, and Geist Mono embed identically on every OS without falling back to Helvetica.
+/// Each exported PDF still subsets these to only the glyphs actually used.
+struct BundledFont {
+    family_lower: &'static str,
+    weight: u16,
+    italic: bool,
+    compressed_ttf: &'static [u8],
+}
+
+const BUNDLED_FONTS: &[BundledFont] = &[
+    BundledFont {
+        family_lower: "inter",
+        weight: 400,
+        italic: false,
+        compressed_ttf: include_bytes!("../../assets/fonts/inter-400.ttf.z"),
+    },
+    BundledFont {
+        family_lower: "inter",
+        weight: 500,
+        italic: false,
+        compressed_ttf: include_bytes!("../../assets/fonts/inter-500.ttf.z"),
+    },
+    BundledFont {
+        family_lower: "inter",
+        weight: 600,
+        italic: false,
+        compressed_ttf: include_bytes!("../../assets/fonts/inter-600.ttf.z"),
+    },
+    BundledFont {
+        family_lower: "inter",
+        weight: 700,
+        italic: false,
+        compressed_ttf: include_bytes!("../../assets/fonts/inter-700.ttf.z"),
+    },
+    BundledFont {
+        family_lower: "inter",
+        weight: 800,
+        italic: false,
+        compressed_ttf: include_bytes!("../../assets/fonts/inter-800.ttf.z"),
+    },
+    BundledFont {
+        family_lower: "outfit",
+        weight: 400,
+        italic: false,
+        compressed_ttf: include_bytes!("../../assets/fonts/outfit-400.ttf.z"),
+    },
+    BundledFont {
+        family_lower: "outfit",
+        weight: 500,
+        italic: false,
+        compressed_ttf: include_bytes!("../../assets/fonts/outfit-500.ttf.z"),
+    },
+    BundledFont {
+        family_lower: "outfit",
+        weight: 600,
+        italic: false,
+        compressed_ttf: include_bytes!("../../assets/fonts/outfit-600.ttf.z"),
+    },
+    BundledFont {
+        family_lower: "outfit",
+        weight: 700,
+        italic: false,
+        compressed_ttf: include_bytes!("../../assets/fonts/outfit-700.ttf.z"),
+    },
+    BundledFont {
+        family_lower: "geist mono",
+        weight: 400,
+        italic: false,
+        compressed_ttf: include_bytes!("../../assets/fonts/geist-mono-400.ttf.z"),
+    },
+    BundledFont {
+        family_lower: "geist mono",
+        weight: 500,
+        italic: false,
+        compressed_ttf: include_bytes!("../../assets/fonts/geist-mono-500.ttf.z"),
+    },
+    BundledFont {
+        family_lower: "geist mono",
+        weight: 600,
+        italic: false,
+        compressed_ttf: include_bytes!("../../assets/fonts/geist-mono-600.ttf.z"),
+    },
+    BundledFont {
+        family_lower: "geist mono",
+        weight: 700,
+        italic: false,
+        compressed_ttf: include_bytes!("../../assets/fonts/geist-mono-700.ttf.z"),
+    },
+];
+
+fn pick_bundled_font(
+    family_lower: &str,
+    target_weight: u16,
+    target_italic: bool,
+) -> Option<&'static BundledFont> {
+    BUNDLED_FONTS
+        .iter()
+        .filter(|b| b.family_lower == family_lower)
+        .min_by_key(|b| {
+            let italic_penalty = i32::from(b.italic != target_italic) * 1000;
+            let weight_diff = (i32::from(b.weight) - i32::from(target_weight)).abs();
+            italic_penalty + weight_diff
+        })
+}
+
+fn decompress_bundled_font(font: &BundledFont) -> Option<Vec<u8>> {
+    let mut dec = ZlibDecoder::new(font.compressed_ttf);
+    let mut out = Vec::new();
+    dec.read_to_end(&mut out).ok()?;
+    Some(out)
+}
 
 /// Optional callback used to supply raw TTF/OTF bytes for a requested `(family, weight, style)`.
 pub type FontResolver<'a> = &'a dyn Fn(&str, u32, FontStyle) -> Option<Vec<u8>>;
@@ -159,6 +274,7 @@ pub fn is_winansi(ch: char) -> bool {
 #[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 enum FontKey {
     Custom(String),
+    Bundled(&'static str, u16, bool),
     Path(PathBuf),
 }
 
@@ -489,7 +605,7 @@ impl<'a> FontRegistry<'a> {
             }
         }
 
-        // 2. Match CSS font-family list against extra_entries then system fonts
+        // 2. Match CSS font-family list against extra_entries, built-in bundled fonts, then system fonts.
         let target_weight = u16::try_from(weight.clamp(100, 900)).unwrap_or(400);
         let candidates: Vec<String> = family
             .split(',')
@@ -498,9 +614,27 @@ impl<'a> FontRegistry<'a> {
             .collect();
 
         for cand in &candidates {
-            if let Some(path) = pick_best_entry(&self.extra_entries, cand, target_weight, italic)
-                .or_else(|| pick_best_entry(system_font_index(), cand, target_weight, italic))
-            {
+            if let Some(path) = pick_best_entry(&self.extra_entries, cand, target_weight, italic) {
+                let key = FontKey::Path(path.clone());
+                if self.ensure_loaded_from_path(key.clone(), &path) {
+                    self.resolution_cache.insert(cache_key, Some(key.clone()));
+                    return Some(key);
+                }
+            }
+            if let Some(bundled) = pick_bundled_font(cand, target_weight, italic) {
+                let key = FontKey::Bundled(bundled.family_lower, bundled.weight, bundled.italic);
+                if self.slot_by_key.contains_key(&key) {
+                    self.resolution_cache.insert(cache_key, Some(key.clone()));
+                    return Some(key);
+                }
+                if let Some(bytes) = decompress_bundled_font(bundled)
+                    && self.ensure_loaded_from_bytes(key.clone(), bytes)
+                {
+                    self.resolution_cache.insert(cache_key, Some(key.clone()));
+                    return Some(key);
+                }
+            }
+            if let Some(path) = pick_best_entry(system_font_index(), cand, target_weight, italic) {
                 let key = FontKey::Path(path.clone());
                 if self.ensure_loaded_from_path(key.clone(), &path) {
                     self.resolution_cache.insert(cache_key, Some(key.clone()));
