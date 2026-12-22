@@ -4,6 +4,7 @@ use serde::{Deserialize, Serialize};
 use tauri::webview::WebviewBuilder;
 use tauri::{AppHandle, LogicalPosition, LogicalSize, Manager, Runtime, Webview, WebviewUrl};
 
+use crate::cdp::CdpTransport;
 use crate::url::{address_to_url, normalize_navigation_url};
 use crate::{BrowserError, BrowserProfile, Result, TauriBrowser};
 
@@ -396,6 +397,24 @@ impl<R: Runtime> BrowserPanel<R> {
         }
     }
 
+    /// Queries the live active tab's navigation history via CDP and updates `can_go_back`, `can_go_forward`,
+    /// and `url` so the toolbar buttons reflect actual history state rather than static defaults.
+    pub fn refresh_active_history(&self, browser: &TauriBrowser<R>) {
+        if let Ok(control) = browser.control()
+            && let Ok(history) = control
+                .transport()
+                .send(&crate::cdp::page::get_navigation_history())
+        {
+            let idx = history["currentIndex"].as_i64().unwrap_or(0);
+            let len = history["entries"]
+                .as_array()
+                .map_or(0_i64, |arr| i64::try_from(arr.len()).unwrap_or(i64::MAX));
+            let can_back = idx > 0;
+            let can_forward = idx + 1 < len;
+            self.update_active_meta(None, Some(false), Some(can_back), Some(can_forward));
+        }
+    }
+
     /// Performs a UI toolbar action matching Electron's `browser:ui` (`navigate`, `back`, `forward`, `reload`, `stop`,
     /// `new`, `switch`, `close`, `devtools`).
     pub fn ui_action(
@@ -409,7 +428,9 @@ impl<R: Runtime> BrowserPanel<R> {
             "new" => self.new_tab(arg.unwrap_or("about:blank")),
             "switch" => {
                 let id = arg.ok_or_else(|| panel_error("switch requires tab id"))?;
-                self.switch_tab(id)
+                let _ = self.switch_tab(id)?;
+                self.refresh_active_history(browser);
+                Ok(self.state())
             }
             "close" => {
                 let id = arg.map(ToOwned::to_owned).or_else(|| {
@@ -435,19 +456,23 @@ impl<R: Runtime> BrowserPanel<R> {
                 } else {
                     browser.navigate(&url).map_err(panel_error)?;
                     self.record_active_url(&url);
+                    self.refresh_active_history(browser);
                 }
                 Ok(self.state())
             }
             "back" => {
                 browser.back().map_err(panel_error)?;
+                self.refresh_active_history(browser);
                 Ok(self.state())
             }
             "forward" => {
                 browser.forward().map_err(panel_error)?;
+                self.refresh_active_history(browser);
                 Ok(self.state())
             }
             "reload" => {
                 browser.reload().map_err(panel_error)?;
+                self.refresh_active_history(browser);
                 Ok(self.state())
             }
             "stop" => Ok(self.state()),

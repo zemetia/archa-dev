@@ -237,6 +237,15 @@ fn project_files_finds_only_archa_files_in_design_dir() {
 fn real_electron_deck_archa_loads_reorders_saves_and_reloads_losslessly() {
     let archa_path = fixtures_dir().join("deck.archa");
     let opened = electron::open(&archa_path).unwrap();
+    let expected_json: serde_json::Value = serde_json::from_str(
+        &std::fs::read_to_string(fixtures_dir().join("deck.expected.json")).unwrap(),
+    )
+    .unwrap();
+    let opened_json = serde_json::to_value(&opened.document).unwrap();
+    assert!(
+        archa_models::dropped_paths(&expected_json, &opened_json).is_empty(),
+        "deck.archa load must not drop any fields from deck.expected.json"
+    );
     let mut doc = opened.document;
     let slides_page = doc
         .pages

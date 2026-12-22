@@ -5,11 +5,30 @@
 //! - Entire `127.0.0.0/8`, `localhost`, `0.0.0.0`, and `[::1]` normalize to `http://`.
 //! - Bare domains (`example.com`, `example.com:8080/x`) normalize to `https://`.
 //! - [`normalize_navigation_url`] (used by MCP `browser` tool, UI address bar, and `browser_navigate`) strictly
-//!   allows `http:` and `https:` only — refusing `javascript:`, `chrome:`, `edge:`, `about:`, `file:`, `data:`,
-//!   `vbscript:`, `tauri:`, and `tauri.localhost`.
+//!   allows `http:` and `https:` only — refusing control characters, backslashes in the authority,
+//!   `javascript:`, `chrome:`, `edge:`, `about:`, `file:`, `data:`, `vbscript:`, `tauri:`, `tauri.localhost`
+//!   (including trailing-dot forms like `tauri.localhost.`), and link-local cloud metadata `169.254.0.0/16`.
 //! - [`search_url`] encodes spaces as `%20` (matching `encodeURIComponent`).
 
 const BLOCKED_HOSTS: &[&str] = &["tauri.localhost"];
+
+fn contains_control_chars(s: &str) -> bool {
+    s.chars().any(char::is_control)
+}
+
+fn is_link_local_ipv4(host: &str) -> bool {
+    let mut parts = host.split('.');
+    let (Some(a), Some(b), Some(c), Some(d), None) = (
+        parts.next(),
+        parts.next(),
+        parts.next(),
+        parts.next(),
+        parts.next(),
+    ) else {
+        return false;
+    };
+    a == "169" && b == "254" && c.parse::<u8>().is_ok() && d.parse::<u8>().is_ok()
+}
 
 /// Normalizes a URL, domain, localhost (`127.0.0.0/8`), or local path (`C:\...`, `\\...`, `/...`).
 /// Refuses dangerous schemes (`javascript:`, `chrome:`, `edge:`, `about:`, `data:`, `vbscript:`, `tauri:`).
@@ -51,6 +70,9 @@ pub fn normalize_url(input: &str) -> Result<String, String> {
 /// Strict allowlist for agent/tool/UI navigation: `http:` and `https:` only, rejecting `file:`, `data:`,
 /// `javascript:`, `chrome:`, `edge:`, `about:`, `vbscript:`, `tauri:`, and `tauri.localhost`.
 pub fn normalize_navigation_url(input: &str) -> Result<String, String> {
+    if contains_control_chars(input) {
+        return Err("URL must not contain control characters".to_owned());
+    }
     let u = input.trim();
     if u.is_empty() {
         return Err("url is empty".to_owned());
@@ -58,6 +80,10 @@ pub fn normalize_navigation_url(input: &str) -> Result<String, String> {
     // Reject raw OS file paths before normalising.
     if path_to_file_url(u).is_some() {
         return Err("\"file:\" URLs are not allowed — use http(s) only".to_owned());
+    }
+    // Reject scheme-relative / backslash authority tricks such as `http:\tauri.localhost`.
+    if u.contains('\\') {
+        return Err("URL must not contain backslashes".to_owned());
     }
     let normalized = normalize_url(u)?;
     let Some((scheme, rest)) = normalized.split_once(':') else {
@@ -69,20 +95,31 @@ pub fn normalize_navigation_url(input: &str) -> Result<String, String> {
             "\"{lower_scheme}:\" URLs are not allowed — use http(s) only"
         ));
     }
-    let after_slashes = rest.trim_start_matches('/');
+    if !rest.starts_with("//") {
+        return Err("URL must include authority (`//host`)".to_owned());
+    }
+    let after_slashes = &rest[2..];
     let host_port = after_slashes
         .split(['/', '?', '#'])
         .next()
         .unwrap_or_default();
-    let host = host_port
-        .rsplit_once('@')
-        .map_or(host_port, |(_, h)| h)
-        .split(':')
-        .next()
-        .unwrap_or_default()
-        .to_ascii_lowercase();
+    let authority = host_port.rsplit_once('@').map_or(host_port, |(_, h)| h);
+    let raw_host = if let Some(ipv6) = authority.strip_prefix('[') {
+        ipv6.split(']').next().unwrap_or_default()
+    } else {
+        authority.split(':').next().unwrap_or_default()
+    };
+    let host = raw_host.trim_end_matches('.').to_ascii_lowercase();
+    if host.is_empty() {
+        return Err("URL host is empty".to_owned());
+    }
     if BLOCKED_HOSTS.contains(&host.as_str()) {
         return Err(format!("host \"{host}\" is not allowed"));
+    }
+    if is_link_local_ipv4(&host) {
+        return Err(format!(
+            "link-local metadata host \"{host}\" (169.254.0.0/16) is not allowed"
+        ));
     }
     Ok(normalized)
 }
@@ -254,6 +291,12 @@ mod tests {
             "tauri://localhost",
             "http://tauri.localhost/index.html",
             "https://tauri.localhost/",
+            "http://tauri.localhost./index.html",
+            "https://tauri.localhost.",
+            r"http:\tauri.localhost",
+            "http:\ttauri.localhost",
+            "http://169.254.169.254/latest/meta-data/",
+            "http://169.254.0.1/",
         ] {
             assert!(
                 normalize_navigation_url(bad).is_err(),

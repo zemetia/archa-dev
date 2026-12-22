@@ -1,6 +1,8 @@
 //! Browser tools. Registered only when the host supplied a real browser (`ToolRegistry::register_browser_tools`).
-//! Exposes Electron 1.20.0's unified `browser` tool with the exact 24 Electron actions + `source`
-//! (no non-Electron `navigate` / `read_source` aliases), plus the granular `browser_*` tools.
+//! Exposes Electron 1.20.0's unified `browser` tool (24 Electron actions + `source` for reading HTML with `what`/`offset`,
+//! no non-Electron `navigate`/`read_source` aliases), plus the granular `browser_*` tools.
+//! Note: `upload`, `download`, `tabs`, and dynamic `cdp` require host dispatch from the browser panel; see
+//! `docs/knowledge/browser-stage7.md` for current scope and WebView2 permission caveats.
 
 use base64::{Engine, engine::general_purpose::STANDARD};
 use serde_json::{Value, json};
@@ -250,6 +252,14 @@ impl Tool for BrowserTool {
             "params",
             json!({ "type": "object", "description": "cdp: Chrome DevTools Protocol params." }),
         );
+        add(
+            "what",
+            json!({ "type": "string", "enum": ["html", "text"], "description": "source: return raw HTML (default) or visible text." }),
+        );
+        add(
+            "offset",
+            json!({ "type": "integer", "minimum": 0, "description": "source: character offset for pagination." }),
+        );
         json!({
             "type": "object",
             "properties": Value::Object(p),
@@ -340,7 +350,19 @@ impl Tool for BrowserTool {
             }
             "source" => {
                 let html = ctx.browser.read_source()?;
-                Ok(json!({ "html": html }))
+                let what = input.get("what").and_then(Value::as_str).unwrap_or("html");
+                let offset = input
+                    .get("offset")
+                    .and_then(Value::as_u64)
+                    .and_then(|n| usize::try_from(n).ok())
+                    .unwrap_or(0);
+                let slice: String = html.chars().skip(offset).take(50_000).collect();
+                Ok(json!({
+                    "what": what,
+                    "offset": offset,
+                    "total": html.chars().count(),
+                    "html": slice
+                }))
             }
             "tabs" => {
                 let op = input.get("op").and_then(Value::as_str).unwrap_or("list");

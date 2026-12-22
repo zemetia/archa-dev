@@ -10,6 +10,9 @@ import { useBrowserSlot } from '../hooks/useBrowserSlot';
 export function BrowserPanel() {
   const b = useBrowser();
   const slotRef = useBrowserSlot(!b.menuOpen);
+  const activeTab = b.view.tabs.find((t) => t.id === b.view.activeId) ?? null;
+  const canGoBack = activeTab?.canGoBack ?? false;
+  const canGoForward = activeTab?.canGoForward ?? false;
   return (
     <Panel title="Browser">
       {/* Tab strip */}
@@ -45,8 +48,12 @@ export function BrowserPanel() {
 
       {/* Navigation bar */}
       <div className="flex gap-1.5">
-        <Button onClick={() => void b.runUi('back')}>←</Button>
-        <Button onClick={() => void b.runUi('forward')}>→</Button>
+        <Button disabled={!canGoBack} onClick={() => void b.runUi('back')}>
+          ←
+        </Button>
+        <Button disabled={!canGoForward} onClick={() => void b.runUi('forward')}>
+          →
+        </Button>
         <Button onClick={() => void b.runUi('reload')}>↻</Button>
         <input
           className="flex-1 rounded-lg border border-line px-3 py-1 text-sm"

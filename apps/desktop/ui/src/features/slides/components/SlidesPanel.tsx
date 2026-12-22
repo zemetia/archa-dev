@@ -668,7 +668,9 @@ function Presenter({
   const [i, setI] = useState(start);
   const dialogRef = useRef<HTMLDialogElement>(null);
   const atRef = useRef(start);
+  const onCloseRef = useRef(onClose);
   atRef.current = i;
+  onCloseRef.current = onClose;
 
   useEffect(() => {
     void dialogRef.current?.requestFullscreen?.().catch(() => {
@@ -689,11 +691,11 @@ function Presenter({
         setI(slides.length - 1);
       } else if (e.key === 'Escape') {
         e.preventDefault();
-        onClose(atRef.current);
+        onCloseRef.current(atRef.current);
       }
     };
     const onFullscreenChange = () => {
-      if (!document.fullscreenElement) onClose(atRef.current);
+      if (!document.fullscreenElement) onCloseRef.current(atRef.current);
     };
     window.addEventListener('keydown', onKey, true);
     document.addEventListener('fullscreenchange', onFullscreenChange);
@@ -704,7 +706,7 @@ function Presenter({
         void document.exitFullscreen?.().catch(() => undefined);
       }
     };
-  }, [slides.length, onClose]);
+  }, [slides.length]);
 
   const active = slides[i];
   if (!active) return null;

@@ -287,13 +287,29 @@ export function firstFillHex(node: SlideNode, fallback = '#ffffff'): string {
 
 const BLOCKED_EMBED_HOSTS = new Set(['tauri.localhost']);
 
-/** Returns true only for http(s) URLs whose host is not the Tauri app origin. */
+function hasControlChar(s: string): boolean {
+  for (let i = 0; i < s.length; i += 1) {
+    const code = s.charCodeAt(i);
+    if (code < 0x20 || code === 0x7f) return true;
+  }
+  return false;
+}
+
+function isLinkLocalIpv4(host: string): boolean {
+  const parts = host.split('.');
+  if (parts.length !== 4 || parts[0] !== '169' || parts[1] !== '254') return false;
+  return parts.every((p) => /^\d+$/.test(p) && Number(p) >= 0 && Number(p) <= 255);
+}
+
+/** Returns true only for http(s) URLs whose canonical host is not the Tauri origin or 169.254.0.0/16. */
 export function isSafeEmbedUrl(raw: string | undefined | null): boolean {
-  if (!raw) return false;
+  if (!raw || hasControlChar(raw) || raw.includes('\\')) return false;
   try {
     const parsed = new URL(raw.trim());
     if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return false;
-    return !BLOCKED_EMBED_HOSTS.has(parsed.hostname.toLowerCase());
+    const host = parsed.hostname.toLowerCase().replace(/\.+$/, '');
+    if (!host || BLOCKED_EMBED_HOSTS.has(host) || isLinkLocalIpv4(host)) return false;
+    return true;
   } catch {
     return false;
   }

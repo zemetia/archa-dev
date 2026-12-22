@@ -337,8 +337,24 @@ impl<T: CdpTransport> BrowserControl for CdpBrowser<T> {
                 Ok(serde_json::json!({ "ok": true }))
             }
             "snapshot" => {
-                let text =
-                    self.eval("document.body ? document.body.innerText.slice(0, 8000) : ''")?;
+                let interactive = input
+                    .get("interactiveOnly")
+                    .and_then(Value::as_bool)
+                    .unwrap_or(false);
+                let expr = format!(
+                    "(() => {{ const map = (window.__archa_refs = {{}}); let n = 0; const q = {}; const lines = []; \
+                     for (const el of document.querySelectorAll(q)) {{ const r = el.getBoundingClientRect(); \
+                     if (r.width === 0 || r.height === 0) continue; const ref = 'e' + (++n); map[ref] = el; \
+                     const label = (el.innerText || el.value || el.getAttribute('aria-label') || el.getAttribute('placeholder') || '').replace(/\\s+/g, ' ').trim().slice(0, 80); \
+                     lines.push(`[ref=${{ref}}] <${{el.tagName.toLowerCase()}}> ${{label}}`); if (n >= 200) break; }} \
+                     return lines.join('\\n'); }})()",
+                    if interactive {
+                        "'a,button,input,select,textarea,[role=button],[role=link]'"
+                    } else {
+                        "'a,button,input,select,textarea,h1,h2,h3,p,[role=button],[role=link]'"
+                    }
+                );
+                let text = self.eval(&expr)?;
                 Ok(serde_json::json!({ "text": text }))
             }
             "element" => {
