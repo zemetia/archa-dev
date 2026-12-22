@@ -1,0 +1,549 @@
+//! Minimal, spec-compliant PDF 1.4 writer with FlateDecode compression, Base-14 fonts,
+//! vector shadings (linear/radial gradients), transparency groups, and exact xref offsets.
+
+use std::collections::BTreeMap;
+use std::io::Write as _;
+
+use flate2::{Compression, write::ZlibEncoder};
+
+use crate::pdf::text::PdfFont;
+
+/// Encoded image payload ready to embed as a PDF Image XObject.
+pub struct PdfImage {
+    pub name: String,
+    pub width: u32,
+    pub height: u32,
+    pub color_space: &'static str,
+    pub filter: &'static str,
+    pub data: Vec<u8>,
+    /// Optional 8-bit grayscale SMask (FlateDecode) for images with transparency.
+    pub smask: Option<Vec<u8>>,
+}
+
+/// One gradient color stop in PDF device color space (RGB or Gray).
+#[derive(Clone, Debug)]
+pub struct PdfShadeStop {
+    pub position: f64,
+    pub color: Vec<f64>,
+}
+
+/// Vector PDF shading (`/ShadingType 2` axial or `/ShadingType 3` radial).
+#[derive(Clone, Debug)]
+pub enum PdfShading {
+    Axial {
+        name: String,
+        x0: f64,
+        y0: f64,
+        x1: f64,
+        y1: f64,
+        grayscale: bool,
+        stops: Vec<PdfShadeStop>,
+    },
+    Radial {
+        name: String,
+        x0: f64,
+        y0: f64,
+        r0: f64,
+        x1: f64,
+        y1: f64,
+        r1: f64,
+        grayscale: bool,
+        stops: Vec<PdfShadeStop>,
+    },
+}
+
+impl PdfShading {
+    #[must_use]
+    pub fn name(&self) -> &str {
+        match self {
+            Self::Axial { name, .. } | Self::Radial { name, .. } => name,
+        }
+    }
+}
+
+/// Transparency Form XObject (`/Subtype /Form /Group << /S /Transparency /I true /K false >>`).
+pub struct PdfFormGroup {
+    pub name: String,
+    pub bbox: [f64; 4],
+    pub content: Vec<u8>,
+    pub images: Vec<String>,
+    pub opacities: Vec<u8>,
+    pub shadings: Vec<String>,
+    pub forms: Vec<String>,
+}
+
+/// One rendered PDF page in PDF points (72 pt/in).
+pub struct PdfPage {
+    pub width_pt: f64,
+    pub height_pt: f64,
+    /// Uncompressed PDF content stream operators.
+    pub content: Vec<u8>,
+    /// Names of Image XObjects referenced by this page (`Im0`, `Im1`, ...).
+    pub images: Vec<String>,
+    /// Opacity values (`ExtGState` `/GS...`) referenced by this page (quantized to integer %).
+    pub opacities: Vec<u8>,
+    /// Names of vector Shading resources referenced by this page (`Sh0`, `Sh1`, ...).
+    pub shadings: Vec<String>,
+    /// Names of Form XObjects (transparency groups) referenced by this page (`Fm0`, ...).
+    pub forms: Vec<String>,
+}
+
+/// Serializes pages, deduplicated images, shadings, and transparency groups into a PDF byte vector.
+#[allow(clippy::too_many_lines)]
+pub fn write_pdf(
+    pages: &[PdfPage],
+    images: &[PdfImage],
+    shadings: &[PdfShading],
+    forms: &[PdfFormGroup],
+    title: Option<&str>,
+    strip_metadata: bool,
+) -> Vec<u8> {
+    let mut objects: Vec<Vec<u8>> = Vec::new();
+    let reserve = |objs: &mut Vec<Vec<u8>>| -> usize {
+        objs.push(Vec::new());
+        objs.len() // 1-based PDF object number
+    };
+
+    // 1: Catalog, 2: Pages
+    let catalog_id = reserve(&mut objects);
+    let pages_id = reserve(&mut objects);
+
+    // Base-14 font dictionary (only emit fonts actually referenced by any page or form).
+    let mut used_fonts = BTreeMap::<&'static str, usize>::new();
+    for font in PdfFont::ALL {
+        let id = reserve(&mut objects);
+        objects[id - 1] = format!(
+            "<< /Type /Font /Subtype /Type1 /BaseFont /{} /Encoding /WinAnsiEncoding >>",
+            font.base_font_name()
+        )
+        .into_bytes();
+        used_fonts.insert(font.resource_name(), id);
+    }
+    let font_dict = {
+        let entries: Vec<String> = used_fonts
+            .iter()
+            .map(|(name, id)| format!("/{name} {id} 0 R"))
+            .collect();
+        format!("/Font << {} >>", entries.join(" "))
+    };
+
+    // Embed each unique image ONCE across the entire document.
+    let mut img_obj_ids = BTreeMap::<String, usize>::new();
+    for img in images {
+        let smask_id = img.smask.as_ref().map(|smask| {
+            let id = reserve(&mut objects);
+            let mut body = format!(
+                "<< /Type /XObject /Subtype /Image /Width {} /Height {} /ColorSpace /DeviceGray /BitsPerComponent 8 /Filter /FlateDecode /Length {} >>\nstream\n",
+                img.width,
+                img.height,
+                smask.len()
+            )
+            .into_bytes();
+            body.extend_from_slice(smask);
+            body.extend_from_slice(b"\nendstream");
+            objects[id - 1] = body;
+            id
+        });
+        let id = reserve(&mut objects);
+        let smask_entry = smask_id
+            .map(|sid| format!(" /SMask {sid} 0 R"))
+            .unwrap_or_default();
+        let mut body = format!(
+            "<< /Type /XObject /Subtype /Image /Width {} /Height {} /ColorSpace {} /BitsPerComponent 8 /Filter {} /Length {}{} >>\nstream\n",
+            img.width,
+            img.height,
+            img.color_space,
+            img.filter,
+            img.data.len(),
+            smask_entry
+        )
+        .into_bytes();
+        body.extend_from_slice(&img.data);
+        body.extend_from_slice(b"\nendstream");
+        objects[id - 1] = body;
+        img_obj_ids.insert(img.name.clone(), id);
+    }
+
+    // Shared ExtGState opacity objects (deduplicated across pages and forms).
+    let mut gs_obj_ids = BTreeMap::<u8, usize>::new();
+    for page in pages {
+        for &alpha_pct in &page.opacities {
+            ensure_gs(&mut objects, &mut gs_obj_ids, alpha_pct);
+        }
+    }
+    for form in forms {
+        for &alpha_pct in &form.opacities {
+            ensure_gs(&mut objects, &mut gs_obj_ids, alpha_pct);
+        }
+    }
+
+    // Vector Shading objects.
+    let mut shade_obj_ids = BTreeMap::<String, usize>::new();
+    for sh in shadings {
+        let id = emit_shading(&mut objects, sh);
+        shade_obj_ids.insert(sh.name().to_owned(), id);
+    }
+
+    // Reserve Form XObject IDs first so nested forms can reference each other.
+    let mut form_obj_ids = BTreeMap::<String, usize>::new();
+    for form in forms {
+        let id = reserve(&mut objects);
+        form_obj_ids.insert(form.name.clone(), id);
+    }
+    for form in forms {
+        let id = form_obj_ids[&form.name];
+        let compressed = deflate_level9(&form.content);
+        let (stream_data, filter_entry) = if compressed.len() < form.content.len() {
+            (compressed, " /Filter /FlateDecode")
+        } else {
+            (form.content.clone(), "")
+        };
+        let resources = build_resources_dict(
+            &font_dict,
+            &form.images,
+            &form.forms,
+            &form.opacities,
+            &form.shadings,
+            &img_obj_ids,
+            &form_obj_ids,
+            &gs_obj_ids,
+            &shade_obj_ids,
+        );
+        let mut body = format!(
+            "<< /Type /XObject /Subtype /Form /BBox [{:.2} {:.2} {:.2} {:.2}] /Group << /S /Transparency /I true /K false >> /Resources << {resources} >> /Length {}{} >>\nstream\n",
+            form.bbox[0],
+            form.bbox[1],
+            form.bbox[2],
+            form.bbox[3],
+            stream_data.len(),
+            filter_entry
+        )
+        .into_bytes();
+        body.extend_from_slice(&stream_data);
+        body.extend_from_slice(b"\nendstream");
+        objects[id - 1] = body;
+    }
+
+    let mut page_ids = Vec::with_capacity(pages.len());
+    for page in pages {
+        let compressed = deflate_level9(&page.content);
+        let (stream_data, filter_entry) = if compressed.len() < page.content.len() {
+            (compressed, " /Filter /FlateDecode")
+        } else {
+            (page.content.clone(), "")
+        };
+        let content_id = reserve(&mut objects);
+        let mut cbody = format!(
+            "<< /Length {}{} >>\nstream\n",
+            stream_data.len(),
+            filter_entry
+        )
+        .into_bytes();
+        cbody.extend_from_slice(&stream_data);
+        cbody.extend_from_slice(b"\nendstream");
+        objects[content_id - 1] = cbody;
+
+        let resources = build_resources_dict(
+            &font_dict,
+            &page.images,
+            &page.forms,
+            &page.opacities,
+            &page.shadings,
+            &img_obj_ids,
+            &form_obj_ids,
+            &gs_obj_ids,
+            &shade_obj_ids,
+        );
+
+        let page_obj_id = reserve(&mut objects);
+        objects[page_obj_id - 1] = format!(
+            "<< /Type /Page /Parent {pages_id} 0 R /MediaBox [0 0 {:.2} {:.2}] /Contents {content_id} 0 R /Group << /S /Transparency /CS /DeviceRGB >> /Resources << {resources} >> >>",
+            page.width_pt, page.height_pt
+        )
+        .into_bytes();
+        page_ids.push(page_obj_id);
+    }
+
+    let kids: Vec<String> = page_ids.iter().map(|id| format!("{id} 0 R")).collect();
+    objects[pages_id - 1] = format!(
+        "<< /Type /Pages /Kids [{}] /Count {} >>",
+        kids.join(" "),
+        page_ids.len()
+    )
+    .into_bytes();
+    objects[catalog_id - 1] = format!("<< /Type /Catalog /Pages {pages_id} 0 R >>").into_bytes();
+
+    let info_id = if strip_metadata {
+        None
+    } else {
+        let id = reserve(&mut objects);
+        let title_str = title.map(pdf_escape).unwrap_or_default();
+        objects[id - 1] =
+            format!("<< /Title ({title_str}) /Creator (ArchaDev) /Producer (ArchaDev) >>")
+                .into_bytes();
+        Some(id)
+    };
+
+    let mut out = Vec::with_capacity(64 * 1024);
+    out.extend_from_slice(b"%PDF-1.4\n%\xe2\xe3\xcf\xd3\n");
+    let mut offsets = Vec::with_capacity(objects.len());
+    for (i, body) in objects.iter().enumerate() {
+        offsets.push(out.len());
+        let _ = writeln!(out, "{} 0 obj", i + 1);
+        out.extend_from_slice(body);
+        out.extend_from_slice(b"\nendobj\n");
+    }
+
+    let xref_offset = out.len();
+    let _ = writeln!(out, "xref");
+    let _ = writeln!(out, "0 {}", objects.len() + 1);
+    let _ = writeln!(out, "0000000000 65535 f ");
+    for off in offsets {
+        let _ = writeln!(out, "{off:010} 00000 n ");
+    }
+
+    let info_entry = info_id
+        .map(|id| format!(" /Info {id} 0 R"))
+        .unwrap_or_default();
+    let _ = writeln!(out, "trailer");
+    let _ = writeln!(
+        out,
+        "<< /Size {} /Root {catalog_id} 0 R{info_entry} >>",
+        objects.len() + 1
+    );
+    let _ = writeln!(out, "startxref");
+    let _ = writeln!(out, "{xref_offset}");
+    out.extend_from_slice(b"%%EOF\n");
+    out
+}
+
+fn ensure_gs(objects: &mut Vec<Vec<u8>>, gs_obj_ids: &mut BTreeMap<u8, usize>, alpha_pct: u8) {
+    if let std::collections::btree_map::Entry::Vacant(e) = gs_obj_ids.entry(alpha_pct) {
+        objects.push(Vec::new());
+        let id = objects.len();
+        let a = f64::from(alpha_pct) / 100.0;
+        objects[id - 1] = format!("<< /Type /ExtGState /ca {a:.3} /CA {a:.3} >>").into_bytes();
+        e.insert(id);
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+fn build_resources_dict(
+    font_dict: &str,
+    images: &[String],
+    forms: &[String],
+    opacities: &[u8],
+    shadings: &[String],
+    img_obj_ids: &BTreeMap<String, usize>,
+    form_obj_ids: &BTreeMap<String, usize>,
+    gs_obj_ids: &BTreeMap<u8, usize>,
+    shade_obj_ids: &BTreeMap<String, usize>,
+) -> String {
+    let mut parts = vec![font_dict.to_owned()];
+
+    let mut xobj_entries = Vec::new();
+    for name in images {
+        if let Some(id) = img_obj_ids.get(name) {
+            xobj_entries.push(format!("/{name} {id} 0 R"));
+        }
+    }
+    for name in forms {
+        if let Some(id) = form_obj_ids.get(name) {
+            xobj_entries.push(format!("/{name} {id} 0 R"));
+        }
+    }
+    if !xobj_entries.is_empty() {
+        parts.push(format!("/XObject << {} >>", xobj_entries.join(" ")));
+    }
+
+    if !opacities.is_empty() {
+        let entries: Vec<String> = opacities
+            .iter()
+            .filter_map(|pct| gs_obj_ids.get(pct).map(|id| format!("/GS{pct} {id} 0 R")))
+            .collect();
+        if !entries.is_empty() {
+            parts.push(format!("/ExtGState << {} >>", entries.join(" ")));
+        }
+    }
+
+    if !shadings.is_empty() {
+        let entries: Vec<String> = shadings
+            .iter()
+            .filter_map(|name| {
+                shade_obj_ids
+                    .get(name)
+                    .map(|id| format!("/{name} {id} 0 R"))
+            })
+            .collect();
+        if !entries.is_empty() {
+            parts.push(format!("/Shading << {} >>", entries.join(" ")));
+        }
+    }
+
+    parts.join(" ")
+}
+
+fn format_color(c: &[f64]) -> String {
+    c.iter()
+        .map(|v| format!("{:.4}", v.clamp(0.0, 1.0)))
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
+#[allow(clippy::too_many_lines)]
+fn emit_shading(objects: &mut Vec<Vec<u8>>, sh: &PdfShading) -> usize {
+    let (stops, grayscale) = match sh {
+        PdfShading::Axial {
+            stops, grayscale, ..
+        }
+        | PdfShading::Radial {
+            stops, grayscale, ..
+        } => (stops, *grayscale),
+    };
+    let mut sorted = stops.clone();
+    sorted.sort_by(|a, b| a.position.total_cmp(&b.position));
+    if sorted.is_empty() {
+        let fallback = if grayscale {
+            vec![0.0]
+        } else {
+            vec![0.0, 0.0, 0.0]
+        };
+        sorted.push(PdfShadeStop {
+            position: 0.0,
+            color: fallback.clone(),
+        });
+        sorted.push(PdfShadeStop {
+            position: 1.0,
+            color: fallback,
+        });
+    } else if sorted.len() == 1 {
+        let only = sorted[0].clone();
+        sorted[0].position = 0.0;
+        sorted.push(PdfShadeStop {
+            position: 1.0,
+            color: only.color,
+        });
+    }
+
+    // Clamp first/last to 0.0 / 1.0 for valid PDF Type 3 Stitching Function.
+    if sorted[0].position > 0.0 {
+        let first = sorted[0].color.clone();
+        sorted.insert(
+            0,
+            PdfShadeStop {
+                position: 0.0,
+                color: first,
+            },
+        );
+    }
+    if sorted[sorted.len() - 1].position < 1.0 {
+        let last = sorted[sorted.len() - 1].color.clone();
+        sorted.push(PdfShadeStop {
+            position: 1.0,
+            color: last,
+        });
+    }
+
+    let fn_id = if sorted.len() == 2 {
+        objects.push(Vec::new());
+        let id = objects.len();
+        let c0 = format_color(&sorted[0].color);
+        let c1 = format_color(&sorted[1].color);
+        objects[id - 1] =
+            format!("<< /FunctionType 2 /Domain [0 1] /C0 [{c0}] /C1 [{c1}] /N 1 >>").into_bytes();
+        id
+    } else {
+        let mut sub_ids = Vec::with_capacity(sorted.len() - 1);
+        for pair in sorted.windows(2) {
+            objects.push(Vec::new());
+            let id = objects.len();
+            let c0 = format_color(&pair[0].color);
+            let c1 = format_color(&pair[1].color);
+            objects[id - 1] =
+                format!("<< /FunctionType 2 /Domain [0 1] /C0 [{c0}] /C1 [{c1}] /N 1 >>")
+                    .into_bytes();
+            sub_ids.push(format!("{id} 0 R"));
+        }
+        let bounds: Vec<String> = sorted[1..sorted.len() - 1]
+            .iter()
+            .map(|s| format!("{:.4}", s.position.clamp(0.0, 1.0)))
+            .collect();
+        let encode: Vec<&str> = (0..sub_ids.len()).map(|_| "0 1").collect();
+        objects.push(Vec::new());
+        let stitch_id = objects.len();
+        objects[stitch_id - 1] = format!(
+            "<< /FunctionType 3 /Domain [0 1] /Functions [{}] /Bounds [{}] /Encode [{}] >>",
+            sub_ids.join(" "),
+            bounds.join(" "),
+            encode.join(" ")
+        )
+        .into_bytes();
+        stitch_id
+    };
+
+    let cs = if grayscale {
+        "/DeviceGray"
+    } else {
+        "/DeviceRGB"
+    };
+    objects.push(Vec::new());
+    let id = objects.len();
+    objects[id - 1] = match sh {
+        PdfShading::Axial {
+            x0, y0, x1, y1, ..
+        } => format!(
+            "<< /ShadingType 2 /ColorSpace {cs} /Coords [{x0:.3} {y0:.3} {x1:.3} {y1:.3}] /Function {fn_id} 0 R /Extend [true true] >>"
+        )
+        .into_bytes(),
+        PdfShading::Radial {
+            x0,
+            y0,
+            r0,
+            x1,
+            y1,
+            r1,
+            ..
+        } => format!(
+            "<< /ShadingType 3 /ColorSpace {cs} /Coords [{x0:.3} {y0:.3} {r0:.3} {x1:.3} {y1:.3} {r1:.3}] /Function {fn_id} 0 R /Extend [true true] >>"
+        )
+        .into_bytes(),
+    };
+    id
+}
+
+pub fn deflate_level9(bytes: &[u8]) -> Vec<u8> {
+    let mut enc = ZlibEncoder::new(Vec::new(), Compression::best());
+    let _ = enc.write_all(bytes);
+    enc.finish().unwrap_or_else(|_| bytes.to_vec())
+}
+
+/// Escapes a string for PDF literal string syntax `(...)` (WinAnsi/Latin-1 subset).
+pub fn pdf_escape(s: &str) -> String {
+    let mut out = String::with_capacity(s.len());
+    for ch in s.chars() {
+        match ch {
+            '\\' => out.push_str("\\\\"),
+            '(' => out.push_str("\\("),
+            ')' => out.push_str("\\)"),
+            '\r' | '\n' => out.push(' '),
+            c if c.is_ascii() => out.push(c),
+            // Common Windows-1252 / WinAnsi punctuation & symbols (octal escapes stay pure ASCII).
+            '\u{20AC}' => out.push_str("\\200"), // €
+            '\u{2026}' => out.push_str("\\205"), // …
+            '\u{2018}' => out.push_str("\\221"), // ‘
+            '\u{2019}' => out.push_str("\\222"), // ’
+            '\u{201C}' => out.push_str("\\223"), // “
+            '\u{201D}' => out.push_str("\\224"), // ”
+            '\u{2022}' => out.push_str("\\225"), // •
+            '\u{2013}' => out.push_str("\\226"), // –
+            '\u{2014}' => out.push_str("\\227"), // —
+            '\u{2122}' => out.push_str("\\231"), // ™
+            '\u{00A0}'..='\u{00FF}' => {
+                use std::fmt::Write as _;
+                let _ = write!(out, "\\{:03o}", ch as u32);
+            }
+            _ => out.push('?'),
+        }
+    }
+    out
+}

@@ -398,6 +398,119 @@ export function createTauriCore(docsApi: DocumentsApi, agentApi: AgentApi): Core
         return { handled: true, result: cachedAgents };
       }
 
+      case 'export.pdfSource': {
+        const docId = String(params.docId ?? activeDocId ?? '');
+        const slot = slots.get(docId);
+        if (!slot) throw new Error('Document not loaded');
+        const nodeIds = Array.isArray(params.nodeIds) ? params.nodeIds.map(String) : [];
+        const pages = nodeIds
+          .map((id) => slot.doc.get(id))
+          .filter((n): n is NonNullable<typeof n> => Boolean(n?.visible))
+          .map((n) => ({ name: n.name, width: n.width, height: n.height }));
+        // Rust renders directly from the document; no HTML blob crosses IPC.
+        return { handled: true, result: { html: '', pages } };
+      }
+
+      case 'export.pdfEstimate': {
+        const docId = String(params.docId ?? activeDocId ?? '');
+        const slot = slots.get(docId);
+        if (!slot) return { handled: true, result: { images: [], baseBytes: 0, effectArea: 0 } };
+        const nodeIds = Array.isArray(params.nodeIds) ? params.nodeIds.map(String) : [];
+        let nodes = 0;
+        let effectArea = 0;
+        const images: Array<{
+          key: string;
+          box: { w: number; h: number };
+          natural: { w: number; h: number };
+          fit: 'cover' | 'contain' | 'fill';
+          mime: string;
+          bytes: number;
+          alpha: boolean;
+        }> = [];
+        const probeDataUrl = (src: string, fallbackW: number, fallbackH: number) => {
+          const comma = src.indexOf(';base64,');
+          if (!src.startsWith('data:') || comma < 0) {
+            return {
+              w: Math.max(1, fallbackW),
+              h: Math.max(1, fallbackH),
+              bytes: 0,
+              mime: src.toLowerCase().includes('.png') ? 'image/png' : 'image/jpeg',
+              alpha: src.toLowerCase().includes('.png'),
+            };
+          }
+          const mime = src.slice(5, comma) || 'image/jpeg';
+          const b64 = src.slice(comma + 8).trim();
+          const bytes = Math.floor((b64.length * 3) / 4);
+          let w = Math.max(1, fallbackW);
+          let h = Math.max(1, fallbackH);
+          try {
+            // Decode only the header bytes for PNG/JPEG dimensions.
+            const bin = atob(b64.slice(0, 64));
+            if (mime.includes('png') && bin.length >= 24 && bin.charCodeAt(0) === 0x89) {
+              w =
+                ((bin.charCodeAt(16) << 24) |
+                  (bin.charCodeAt(17) << 16) |
+                  (bin.charCodeAt(18) << 8) |
+                  bin.charCodeAt(19)) >>>
+                0;
+              h =
+                ((bin.charCodeAt(20) << 24) |
+                  (bin.charCodeAt(21) << 16) |
+                  (bin.charCodeAt(22) << 8) |
+                  bin.charCodeAt(23)) >>>
+                0;
+            }
+          } catch {
+            // Keep box dimensions if header cannot be parsed.
+          }
+          return {
+            w: Math.max(1, w),
+            h: Math.max(1, h),
+            bytes,
+            mime,
+            alpha: mime.includes('png') || mime.includes('webp'),
+          };
+        };
+        const pushImage = (src: string, boxW: number, boxH: number, fit: string) => {
+          const info = probeDataUrl(src, boxW, boxH);
+          images.push({
+            key: src.length > 160 ? `${src.slice(0, 80)}:${src.slice(-80)}` : src,
+            box: { w: Math.max(1, boxW), h: Math.max(1, boxH) },
+            natural: { w: info.w, h: info.h },
+            fit: fit === 'fit' ? 'contain' : fit === 'fill' ? 'fill' : 'cover',
+            mime: info.mime,
+            bytes: info.bytes,
+            alpha: info.alpha,
+          });
+        };
+        const visit = (id: string) => {
+          const n = slot.doc.get(id);
+          if (!n?.visible) return;
+          nodes += 1;
+          if (n.type === 'image') {
+            pushImage(n.src, n.width, n.height, n.fit);
+          } else if ('fills' in n && Array.isArray(n.fills)) {
+            for (const p of n.fills) {
+              if (p.visible && p.type === 'image') {
+                pushImage(p.src, n.width, n.height, p.fit);
+              }
+            }
+          }
+          if ('effects' in n) {
+            for (const fx of n.effects) {
+              if (fx.visible && fx.type === 'layer-blur' && fx.radius > 0) {
+                effectArea += (n.width + 2 * fx.radius) * (n.height + 2 * fx.radius);
+              }
+            }
+          }
+          if ('children' in n && Array.isArray(n.children)) {
+            for (const childId of n.children) visit(childId);
+          }
+        };
+        for (const id of nodeIds) visit(id);
+        return { handled: true, result: { images, baseBytes: nodes * 260, effectArea } };
+      }
+
       default:
         return { handled: false };
     }

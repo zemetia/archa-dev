@@ -2,6 +2,7 @@
 //! renderer, ported in the order described in docs/blueprint/04-porting-order.md.
 //! Exports write the file themselves ([`export_to_file`]); only tests and previews use the in-memory [`export`].
 
+mod color;
 mod error;
 mod format;
 mod job;
@@ -15,6 +16,9 @@ pub mod svg;
 pub use error::{ExportError, Result};
 pub use format::ExportFormat;
 pub use job::ExportJob;
-pub use pipeline::{export, export_to_file};
+pub use pipeline::{
+    AssetResolver, ExportOptions, export, export_to_file, export_to_file_with_options,
+    export_with_options,
+};
 pub use progress::{ExportOutcome, ExportPhase, ExportProgress};
-pub use quality::{ExportQuality, QualityPreset};
+pub use quality::{ExportQuality, ImageFormatMode, QualityPreset};

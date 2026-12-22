@@ -20,6 +20,9 @@ export type BrowserUiAction =
 
 export interface PdfExportArgs {
   jobId: string;
+  docId?: string;
+  /** Node IDs to export in order (Selection / Range). Omit to export all visible frames. */
+  nodeIds?: string[];
   html: string;
   pages: Array<{ name: string; width: number; height: number }>;
   path: string;

@@ -1,0 +1,1015 @@
+//! Vector content-stream emitter for ArchaDev nodes.
+//! CSS px (96/in) are converted to PDF pt (72/in) with top-down Y flipped to PDF bottom-up Y.
+
+use std::fmt::Write as _;
+use std::path::Path;
+
+use archa_core::Id;
+use archa_models::{
+    Cap, Color, Document, Effect, FillRule, FontStyle, ImageFit, LineCap, LineJoin, Node, Paint,
+    PaintFit, Stroke, TextAlign, TextSizing,
+};
+
+use crate::color::{oklch_to_rgba, to_gray};
+use crate::pdf::images::{FitMode, ImageCache};
+use crate::pdf::path::write_svg_path_to_pdf;
+use crate::pdf::text::{PdfFont, display_lines, measure_text_pt, wrap_lines};
+use crate::pdf::writer::{PdfFormGroup, PdfShadeStop, PdfShading, pdf_escape};
+use crate::pipeline::AssetResolver;
+use crate::{ExportJob, ExportPhase, ExportProgress, ExportQuality, Result};
+
+const PX_TO_PT: f64 = 72.0 / 96.0;
+
+pub struct PageBuilder<'a> {
+    pub doc: &'a Document,
+    pub quality: &'a ExportQuality,
+    pub asset_dir: Option<&'a Path>,
+    pub asset_resolver: Option<AssetResolver<'a>>,
+    pub cache: &'a mut ImageCache,
+    pub shadings: &'a mut Vec<PdfShading>,
+    pub forms: &'a mut Vec<PdfFormGroup>,
+    pub job: &'a ExportJob,
+    pub on_progress: &'a mut dyn FnMut(ExportProgress),
+    pub total_images: u32,
+    pub images_done: u32,
+    pub page_h_pt: f64,
+    pub page_w_pt: f64,
+    pub out: String,
+    pub images: Vec<String>,
+    pub opacities: Vec<u8>,
+    pub shading_refs: Vec<String>,
+    pub form_refs: Vec<String>,
+}
+
+impl PageBuilder<'_> {
+    #[inline]
+    fn tx(x: f64) -> f64 {
+        x * PX_TO_PT
+    }
+
+    #[inline]
+    fn ty(&self, y: f64, h: f64) -> f64 {
+        self.page_h_pt - (y + h) * PX_TO_PT
+    }
+
+    fn push_opacity(&mut self, alpha: f64) {
+        #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+        let pct = (alpha.clamp(0.0, 1.0) * 100.0).round() as u8;
+        if pct >= 100 {
+            return;
+        }
+        if !self.opacities.contains(&pct) {
+            self.opacities.push(pct);
+        }
+        let _ = writeln!(self.out, "/GS{pct} gs");
+    }
+
+    fn color_op(&mut self, color: Color, fill: bool) {
+        let rgba = oklch_to_rgba(color);
+        if rgba[3] < 0.999 {
+            self.push_opacity(rgba[3]);
+        }
+        if self.quality.grayscale {
+            let g = to_gray([rgba[0], rgba[1], rgba[2]]);
+            let op = if fill { "g" } else { "G" };
+            let _ = writeln!(self.out, "{g:.4} {op}");
+        } else {
+            let op = if fill { "rg" } else { "RG" };
+            let _ = writeln!(
+                self.out,
+                "{:.4} {:.4} {:.4} {op}",
+                rgba[0], rgba[1], rgba[2]
+            );
+        }
+    }
+
+    fn shade_stop_color(&self, color: Color) -> Vec<f64> {
+        let rgba = oklch_to_rgba(color);
+        if self.quality.grayscale {
+            vec![to_gray([rgba[0], rgba[1], rgba[2]])]
+        } else {
+            vec![rgba[0], rgba[1], rgba[2]]
+        }
+    }
+
+    fn push_image_name(&mut self, name: &str) {
+        if !self.images.iter().any(|n| n == name) {
+            self.images.push(name.to_owned());
+        }
+    }
+
+    fn push_shading(&mut self, shading: PdfShading) -> String {
+        let name = shading.name().to_owned();
+        self.shadings.push(shading);
+        if !self.shading_refs.iter().any(|n| n == &name) {
+            self.shading_refs.push(name.clone());
+        }
+        name
+    }
+
+    fn emit_rotation(&mut self, x: f64, y: f64, w: f64, h: f64, rotation_deg: f64) {
+        if rotation_deg.abs() < 0.01 {
+            return;
+        }
+        // ArchaDev rotation is clockwise in CSS Y-down space; in PDF Y-up space that is negative radians.
+        let rad = -rotation_deg.to_radians();
+        let (sin_a, cos_a) = rad.sin_cos();
+        let cx = Self::tx(x + w * 0.5);
+        let cy = self.page_h_pt - (y + h * 0.5) * PX_TO_PT;
+        let _ = writeln!(
+            self.out,
+            "1 0 0 1 {cx:.3} {cy:.3} cm {cos_a:.5} {sin_a:.5} {:.5} {cos_a:.5} 0 0 cm 1 0 0 1 {:.3} {:.3} cm",
+            -sin_a, -cx, -cy
+        );
+    }
+
+    #[allow(clippy::many_single_char_names)]
+    fn draw_drop_shadows(&mut self, effects: &[Effect], x: f64, y: f64, w: f64, h: f64, r: f64) {
+        for fx in effects {
+            if let Effect::DropShadow(sh) = fx
+                && sh.visible
+            {
+                let rgba = oklch_to_rgba(sh.color);
+                if rgba[3] <= 0.001 {
+                    continue;
+                }
+                let layers = if sh.blur > 1.0 { 4 } else { 1 };
+                for i in (0..layers).rev() {
+                    let frac = f64::from(i + 1) / f64::from(layers);
+                    let spread = sh.blur * 0.35 * frac;
+                    let layer_alpha = rgba[3] * (1.0 / f64::from(layers)) * (1.25 - 0.5 * frac);
+                    self.out.push_str("q\n");
+                    self.push_opacity(layer_alpha);
+                    if self.quality.grayscale {
+                        let g = to_gray([rgba[0], rgba[1], rgba[2]]);
+                        let _ = writeln!(self.out, "{g:.4} g");
+                    } else {
+                        let _ =
+                            writeln!(self.out, "{:.4} {:.4} {:.4} rg", rgba[0], rgba[1], rgba[2]);
+                    }
+                    self.write_rounded_rect_path(
+                        x + sh.x - spread,
+                        y + sh.y - spread,
+                        w + spread * 2.0,
+                        h + spread * 2.0,
+                        r + spread,
+                    );
+                    self.out.push_str("f\nQ\n");
+                }
+            }
+        }
+    }
+
+    #[allow(clippy::too_many_arguments, clippy::many_single_char_names)]
+    fn embed_and_draw_image(
+        &mut self,
+        src: &str,
+        x: f64,
+        y: f64,
+        w: f64,
+        h: f64,
+        fit: FitMode,
+        corner_radius: f64,
+        opacity: f64,
+    ) -> Result<()> {
+        self.images_done = self.images_done.saturating_add(1);
+        (self.on_progress)(ExportProgress::new(
+            &self.job.id,
+            ExportPhase::Images,
+            self.images_done,
+            self.total_images.max(self.images_done),
+        ));
+        let embedded = self.cache.embed(
+            src,
+            w,
+            h,
+            fit,
+            self.quality,
+            self.asset_dir,
+            self.asset_resolver,
+            self.job,
+        )?;
+        self.push_image_name(&embedded.name);
+        self.out.push_str("q\n");
+        if opacity < 0.999 {
+            self.push_opacity(opacity);
+        }
+        if corner_radius > 0.0 || fit == FitMode::Cover {
+            self.write_rounded_rect_path(x, y, w, h, corner_radius);
+            self.out.push_str("W n\n");
+        }
+        let d = embedded.dest;
+        let px = Self::tx(x + d.dx);
+        let py = self.ty(y + d.dy, d.dh);
+        let pw = d.dw * PX_TO_PT;
+        let ph = d.dh * PX_TO_PT;
+        let _ = writeln!(
+            self.out,
+            "{pw:.3} 0 0 {ph:.3} {px:.3} {py:.3} cm /{} Do",
+            embedded.name
+        );
+        self.out.push_str("Q\n");
+        Ok(())
+    }
+
+    /// Renders a container node (`Frame` / `Group`) with `opacity < 1` as an isolated
+    /// PDF Transparency Group Form XObject so overlapping children do not double-alpha.
+    fn draw_in_transparency_group(
+        &mut self,
+        opacity: f64,
+        children: &[Id],
+        ox: f64,
+        oy: f64,
+    ) -> Result<()> {
+        let form_name = format!("Fm{}", self.forms.len());
+        let mut sub_out = String::with_capacity(1024);
+        let mut sub_images = Vec::new();
+        let mut sub_opacities = Vec::new();
+        let mut sub_shadings = Vec::new();
+        let mut sub_forms = Vec::new();
+
+        std::mem::swap(&mut self.out, &mut sub_out);
+        std::mem::swap(&mut self.images, &mut sub_images);
+        std::mem::swap(&mut self.opacities, &mut sub_opacities);
+        std::mem::swap(&mut self.shading_refs, &mut sub_shadings);
+        std::mem::swap(&mut self.form_refs, &mut sub_forms);
+
+        let res = (|| -> Result<()> {
+            for child in children {
+                self.draw_node(child, ox, oy)?;
+            }
+            Ok(())
+        })();
+
+        std::mem::swap(&mut self.out, &mut sub_out);
+        std::mem::swap(&mut self.images, &mut sub_images);
+        std::mem::swap(&mut self.opacities, &mut sub_opacities);
+        std::mem::swap(&mut self.shading_refs, &mut sub_shadings);
+        std::mem::swap(&mut self.form_refs, &mut sub_forms);
+
+        res?;
+        self.forms.push(PdfFormGroup {
+            name: form_name.clone(),
+            bbox: [0.0, 0.0, self.page_w_pt, self.page_h_pt],
+            content: sub_out.into_bytes(),
+            images: sub_images,
+            opacities: sub_opacities,
+            shadings: sub_shadings,
+            forms: sub_forms,
+        });
+        self.form_refs.push(form_name.clone());
+        self.out.push_str("q\n");
+        self.push_opacity(opacity);
+        let _ = writeln!(self.out, "/{form_name} Do");
+        self.out.push_str("Q\n");
+        Ok(())
+    }
+
+    #[allow(clippy::too_many_lines, clippy::many_single_char_names)]
+    pub fn draw_node(&mut self, id: &Id, ox: f64, oy: f64) -> Result<()> {
+        let Some(node) = self.doc.node(id) else {
+            return Ok(());
+        };
+        let b = node.base();
+        if !b.visible {
+            return Ok(());
+        }
+        let x = ox + b.x;
+        let y = oy + b.y;
+        let w = b.width;
+        let h = b.height;
+
+        self.out.push_str("q\n");
+        if !matches!(node, Node::Connector(_)) {
+            self.emit_rotation(x, y, w, h, b.rotation);
+        }
+
+        let is_container_with_opacity =
+            b.opacity < 0.999 && matches!(node, Node::Frame(_) | Node::Group(_));
+        if b.opacity < 0.999 && !is_container_with_opacity {
+            self.push_opacity(b.opacity);
+        }
+
+        match node {
+            Node::Frame(f) => {
+                self.draw_drop_shadows(&f.visual.effects, x, y, w, h, f.corner_radius);
+                if b.opacity < 0.999 {
+                    let mut bg_out = String::new();
+                    let mut fg_out = String::new();
+                    let mut sub_images = Vec::new();
+                    let mut sub_opacities = Vec::new();
+                    let mut sub_shadings = Vec::new();
+                    let mut sub_forms = Vec::new();
+                    std::mem::swap(&mut self.out, &mut bg_out);
+                    std::mem::swap(&mut self.images, &mut sub_images);
+                    std::mem::swap(&mut self.opacities, &mut sub_opacities);
+                    std::mem::swap(&mut self.shading_refs, &mut sub_shadings);
+                    std::mem::swap(&mut self.form_refs, &mut sub_forms);
+
+                    let res = (|| -> Result<()> {
+                        self.draw_fills(&f.visual.fills, x, y, w, h, f.corner_radius)?;
+                        self.draw_strokes(&f.visual.strokes, x, y, w, h, f.corner_radius);
+                        if f.clip {
+                            self.out.push_str("q\n");
+                            self.write_rounded_rect_path(x, y, w, h, f.corner_radius);
+                            self.out.push_str("W n\n");
+                        }
+                        for child in &f.children {
+                            self.draw_node(child, x, y)?;
+                        }
+                        if f.clip {
+                            self.out.push_str("Q\n");
+                        }
+                        Ok(())
+                    })();
+
+                    std::mem::swap(&mut self.out, &mut bg_out);
+                    std::mem::swap(&mut self.images, &mut sub_images);
+                    std::mem::swap(&mut self.opacities, &mut sub_opacities);
+                    std::mem::swap(&mut self.shading_refs, &mut sub_shadings);
+                    std::mem::swap(&mut self.form_refs, &mut sub_forms);
+                    res?;
+
+                    let form_name = format!("Fm{}", self.forms.len());
+                    fg_out.push_str(&bg_out);
+                    self.forms.push(PdfFormGroup {
+                        name: form_name.clone(),
+                        bbox: [0.0, 0.0, self.page_w_pt, self.page_h_pt],
+                        content: fg_out.into_bytes(),
+                        images: sub_images,
+                        opacities: sub_opacities,
+                        shadings: sub_shadings,
+                        forms: sub_forms,
+                    });
+                    self.form_refs.push(form_name.clone());
+                    self.push_opacity(b.opacity);
+                    let _ = writeln!(self.out, "/{form_name} Do");
+                } else {
+                    self.draw_fills(&f.visual.fills, x, y, w, h, f.corner_radius)?;
+                    self.draw_strokes(&f.visual.strokes, x, y, w, h, f.corner_radius);
+                    if f.clip {
+                        self.out.push_str("q\n");
+                        self.write_rounded_rect_path(x, y, w, h, f.corner_radius);
+                        self.out.push_str("W n\n");
+                    }
+                    for child in &f.children {
+                        self.draw_node(child, x, y)?;
+                    }
+                    if f.clip {
+                        self.out.push_str("Q\n");
+                    }
+                }
+            }
+            Node::Group(g) => {
+                if b.opacity < 0.999 {
+                    self.draw_in_transparency_group(b.opacity, &g.children, x, y)?;
+                } else {
+                    for child in &g.children {
+                        self.draw_node(child, x, y)?;
+                    }
+                }
+            }
+            Node::Page(p) => {
+                for child in &p.children {
+                    self.draw_node(child, x, y)?;
+                }
+            }
+            Node::Rect(r) => {
+                self.draw_drop_shadows(&r.visual.effects, x, y, w, h, r.corner_radius);
+                self.draw_fills(&r.visual.fills, x, y, w, h, r.corner_radius)?;
+                self.draw_strokes(&r.visual.strokes, x, y, w, h, r.corner_radius);
+            }
+            Node::Ellipse(e) => {
+                self.draw_ellipse(x, y, w, h, &e.visual.fills, &e.visual.strokes)?;
+            }
+            Node::Image(im) => {
+                self.draw_drop_shadows(&im.visual.effects, x, y, w, h, im.corner_radius);
+                let fit = match im.fit {
+                    ImageFit::Fill => FitMode::Fill,
+                    ImageFit::Fit => FitMode::Contain,
+                    ImageFit::Crop => FitMode::Cover,
+                };
+                self.embed_and_draw_image(&im.src, x, y, w, h, fit, im.corner_radius, 1.0)?;
+                self.draw_strokes(&im.visual.strokes, x, y, w, h, im.corner_radius);
+            }
+            Node::Text(t) => {
+                let fill = t.visual.fills.iter().rev().find_map(|p| match p {
+                    Paint::Solid {
+                        color,
+                        visible: true,
+                    } => Some(*color),
+                    _ => None,
+                });
+                if let Some(c) = fill {
+                    self.color_op(c, true);
+                    self.color_op(c, false);
+                } else {
+                    let _ = writeln!(self.out, "0 g 0 G");
+                }
+                let font = PdfFont::pick(&t.font_family, t.font_weight, t.font_style);
+                let fs_pt = (t.font_size * PX_TO_PT).max(1.0);
+                let ls_pt = t.letter_spacing * PX_TO_PT;
+                let line_h_pt = (t.font_size * t.line_height.max(1.0)) * PX_TO_PT;
+                let paragraphs = display_lines(&t.text, t.text_case, t.list);
+                let lines = if t.text_sizing == TextSizing::AutoWidth {
+                    paragraphs
+                } else {
+                    wrap_lines(&paragraphs, w * PX_TO_PT, font, fs_pt, ls_pt)
+                };
+
+                for (i, line) in lines.iter().enumerate() {
+                    let advance_pt = measure_text_pt(line, font, fs_pt, ls_pt);
+                    let lx = match t.text_align {
+                        TextAlign::Center => {
+                            Self::tx(x) + ((w * PX_TO_PT - advance_pt) * 0.5).max(0.0)
+                        }
+                        TextAlign::Right => Self::tx(x) + (w * PX_TO_PT - advance_pt).max(0.0),
+                        TextAlign::Left => Self::tx(x),
+                    };
+                    #[allow(clippy::cast_precision_loss)]
+                    let ly = self.page_h_pt - (y * PX_TO_PT) - fs_pt - (i as f64 * line_h_pt);
+                    let esc = pdf_escape(line);
+                    let res = font.resource_name();
+                    if ls_pt.abs() > 0.001 {
+                        let _ = writeln!(
+                            self.out,
+                            "BT /{res} {fs_pt:.2} Tf {ls_pt:.3} Tc {lx:.2} {ly:.2} Td ({esc}) Tj 0 Tc ET"
+                        );
+                    } else {
+                        let _ = writeln!(
+                            self.out,
+                            "BT /{res} {fs_pt:.2} Tf {lx:.2} {ly:.2} Td ({esc}) Tj ET"
+                        );
+                    }
+                    if t.underline {
+                        let uy = ly - fs_pt * 0.12;
+                        let stroke_w = (fs_pt * 0.06).max(0.5);
+                        let _ = writeln!(
+                            self.out,
+                            "{stroke_w:.2} w {lx:.2} {uy:.2} m {:.2} {uy:.2} l S",
+                            lx + advance_pt
+                        );
+                    }
+                    if t.strikethrough {
+                        let sy = ly + fs_pt * 0.30;
+                        let stroke_w = (fs_pt * 0.06).max(0.5);
+                        let _ = writeln!(
+                            self.out,
+                            "{stroke_w:.2} w {lx:.2} {sy:.2} m {:.2} {sy:.2} l S",
+                            lx + advance_pt
+                        );
+                    }
+                }
+            }
+            Node::Sticky(s) => {
+                self.draw_drop_shadows(&s.visual.effects, x, y, w, h, 8.0);
+                self.draw_fills(&s.visual.fills, x, y, w, h, 8.0)?;
+                self.draw_strokes(&s.visual.strokes, x, y, w, h, 8.0);
+                if !s.text.is_empty() {
+                    let _ = writeln!(self.out, "0.1 g");
+                    let fs_pt = (s.font_size.max(8.0)) * PX_TO_PT;
+                    let line_h_pt = fs_pt * 1.3;
+                    let font = PdfFont::pick("Inter", 400, FontStyle::Normal);
+                    let pad = 12.0;
+                    let max_w_pt = ((w - pad * 2.0).max(20.0)) * PX_TO_PT;
+                    let paras: Vec<String> = s.text.split('\n').map(str::to_owned).collect();
+                    let lines = wrap_lines(&paras, max_w_pt, font, fs_pt, 0.0);
+                    let lx = Self::tx(x + pad);
+                    for (i, line) in lines.iter().enumerate() {
+                        #[allow(clippy::cast_precision_loss)]
+                        let ly = self.page_h_pt
+                            - ((y + pad) * PX_TO_PT)
+                            - fs_pt
+                            - (i as f64 * line_h_pt);
+                        let esc = pdf_escape(line);
+                        let _ = writeln!(
+                            self.out,
+                            "BT /{} {fs_pt:.2} Tf {lx:.2} {ly:.2} Td ({esc}) Tj ET",
+                            font.resource_name()
+                        );
+                    }
+                }
+            }
+            Node::Polygon(p) => {
+                let sides = p.sides.max(3);
+                self.draw_polygon(x, y, w, h, sides, &p.visual.fills, &p.visual.strokes)?;
+            }
+            Node::Path(p) => {
+                self.draw_path(
+                    &p.d,
+                    p.view_box,
+                    x,
+                    y,
+                    w,
+                    h,
+                    p.fill_rule,
+                    p.line_cap,
+                    p.line_join,
+                    &p.visual.fills,
+                    &p.visual.strokes,
+                )?;
+            }
+            Node::Embed(_) => {
+                let _ = writeln!(self.out, "0.85 G 0.5 w");
+                self.write_rounded_rect_path(x, y, w, h, 4.0);
+                self.out.push_str("S\n");
+            }
+            Node::Connector(c) => {
+                if let Some(s) = c.strokes.iter().find(|s| s.visible && s.width > 0.0) {
+                    let sw = (s.width * PX_TO_PT).max(0.5);
+                    self.color_op(s.color, false);
+                    self.color_op(s.color, true);
+                    let _ = writeln!(self.out, "{sw:.2} w 1 J 1 j");
+                    let pts: Vec<(f64, f64)> = if c.points.len() >= 2 {
+                        c.points
+                            .iter()
+                            .map(|pt| (Self::tx(x + pt.x), self.page_h_pt - (y + pt.y) * PX_TO_PT))
+                            .collect()
+                    } else {
+                        vec![
+                            (Self::tx(x), self.page_h_pt - y * PX_TO_PT),
+                            (Self::tx(x + w), self.page_h_pt - (y + h) * PX_TO_PT),
+                        ]
+                    };
+                    let _ = write!(self.out, "{:.2} {:.2} m ", pts[0].0, pts[0].1);
+                    for p in &pts[1..] {
+                        let _ = write!(self.out, "{:.2} {:.2} l ", p.0, p.1);
+                    }
+                    self.out.push_str("S\n");
+                    if pts.len() >= 2 {
+                        self.draw_cap(c.start_cap, pts[1], pts[0], sw);
+                        self.draw_cap(c.end_cap, pts[pts.len() - 2], pts[pts.len() - 1], sw);
+                    }
+                }
+            }
+        }
+        self.out.push_str("Q\n");
+        Ok(())
+    }
+
+    fn draw_cap(&mut self, cap: Cap, from: (f64, f64), to: (f64, f64), sw: f64) {
+        let dx = to.0 - from.0;
+        let dy = to.1 - from.1;
+        let len = (dx * dx + dy * dy).sqrt();
+        if len < 1e-3 {
+            return;
+        }
+        let ux = dx / len;
+        let uy = dy / len;
+        match cap {
+            Cap::None => {}
+            Cap::Arrow => {
+                let size = (sw * 4.5).max(5.0);
+                let wing = size * 0.45;
+                let bx = to.0 - ux * size;
+                let by = to.1 - uy * size;
+                let lx = bx - uy * wing;
+                let ly = by + ux * wing;
+                let rx = bx + uy * wing;
+                let ry = by - ux * wing;
+                let _ = writeln!(
+                    self.out,
+                    "{:.2} {:.2} m {:.2} {:.2} l {:.2} {:.2} l h f",
+                    to.0, to.1, lx, ly, rx, ry
+                );
+            }
+            Cap::Dot => {
+                let r = (sw * 2.2).max(2.5);
+                let k = r * 0.552_284_749_8;
+                let (cx, cy) = to;
+                let _ = writeln!(
+                    self.out,
+                    "{:.2} {:.2} m {:.2} {:.2} {:.2} {:.2} {:.2} {:.2} c {:.2} {:.2} {:.2} {:.2} {:.2} {:.2} c {:.2} {:.2} {:.2} {:.2} {:.2} {:.2} c {:.2} {:.2} {:.2} {:.2} {:.2} {:.2} c h f",
+                    cx + r,
+                    cy,
+                    cx + r,
+                    cy + k,
+                    cx + k,
+                    cy + r,
+                    cx,
+                    cy + r,
+                    cx - k,
+                    cy + r,
+                    cx - r,
+                    cy + k,
+                    cx - r,
+                    cy,
+                    cx - r,
+                    cy - k,
+                    cx - k,
+                    cy - r,
+                    cx,
+                    cy - r,
+                    cx + k,
+                    cy - r,
+                    cx + r,
+                    cy - k,
+                    cx + r,
+                    cy
+                );
+            }
+        }
+    }
+
+    #[allow(
+        clippy::many_single_char_names,
+        clippy::too_many_arguments,
+        clippy::too_many_lines
+    )]
+    fn draw_fills_on_path(
+        &mut self,
+        fills: &[Paint],
+        x: f64,
+        y: f64,
+        w: f64,
+        h: f64,
+        corner_radius: f64,
+        path_cmd: &str,
+        fill_op: &str,
+    ) -> Result<()> {
+        for paint in fills {
+            match paint {
+                Paint::Solid {
+                    color,
+                    visible: true,
+                } => {
+                    self.out.push_str("q\n");
+                    self.color_op(*color, true);
+                    self.out.push_str(path_cmd);
+                    let _ = writeln!(self.out, "{fill_op}\nQ");
+                }
+                Paint::LinearGradient {
+                    stops,
+                    angle,
+                    visible: true,
+                } => {
+                    if stops.is_empty() {
+                        continue;
+                    }
+                    let pdf_stops: Vec<PdfShadeStop> = stops
+                        .iter()
+                        .map(|s| PdfShadeStop {
+                            position: s.position,
+                            color: self.shade_stop_color(s.color),
+                        })
+                        .collect();
+                    let avg_alpha = stops.iter().map(|s| s.color.a).sum::<f64>()
+                        / f64::from(u32::try_from(stops.len()).unwrap_or(1));
+                    let (x0, y0, x1, y1) = self.linear_gradient_coords(x, y, w, h, *angle);
+                    let sh_name = format!("Sh{}", self.shadings.len());
+                    let shading = PdfShading::Axial {
+                        name: sh_name,
+                        x0,
+                        y0,
+                        x1,
+                        y1,
+                        grayscale: self.quality.grayscale,
+                        stops: pdf_stops,
+                    };
+                    let ref_name = self.push_shading(shading);
+                    self.out.push_str("q\n");
+                    if avg_alpha < 0.999 {
+                        self.push_opacity(avg_alpha);
+                    }
+                    self.out.push_str(path_cmd);
+                    let clip = if fill_op == "f*" { "W* n" } else { "W n" };
+                    let _ = writeln!(self.out, "{clip}\n/{ref_name} sh\nQ");
+                }
+                Paint::RadialGradient {
+                    stops,
+                    center,
+                    radius,
+                    visible: true,
+                } => {
+                    if stops.is_empty() {
+                        continue;
+                    }
+                    let pdf_stops: Vec<PdfShadeStop> = stops
+                        .iter()
+                        .map(|s| PdfShadeStop {
+                            position: s.position,
+                            color: self.shade_stop_color(s.color),
+                        })
+                        .collect();
+                    let avg_alpha = stops.iter().map(|s| s.color.a).sum::<f64>()
+                        / f64::from(u32::try_from(stops.len()).unwrap_or(1));
+                    let cx = Self::tx(x + center.x * w);
+                    let cy = self.page_h_pt - (y + center.y * h) * PX_TO_PT;
+                    let r_pt = ((radius.x * w).max(radius.y * h) * PX_TO_PT).max(1.0);
+                    let sh_name = format!("Sh{}", self.shadings.len());
+                    let shading = PdfShading::Radial {
+                        name: sh_name,
+                        x0: cx,
+                        y0: cy,
+                        r0: 0.0,
+                        x1: cx,
+                        y1: cy,
+                        r1: r_pt,
+                        grayscale: self.quality.grayscale,
+                        stops: pdf_stops,
+                    };
+                    let ref_name = self.push_shading(shading);
+                    self.out.push_str("q\n");
+                    if avg_alpha < 0.999 {
+                        self.push_opacity(avg_alpha);
+                    }
+                    self.out.push_str(path_cmd);
+                    let clip = if fill_op == "f*" { "W* n" } else { "W n" };
+                    let _ = writeln!(self.out, "{clip}\n/{ref_name} sh\nQ");
+                }
+                Paint::Image {
+                    src,
+                    fit,
+                    opacity,
+                    visible: true,
+                    ..
+                } => {
+                    let fit_mode = match fit {
+                        PaintFit::Fill => FitMode::Fill,
+                        PaintFit::Fit => FitMode::Contain,
+                        PaintFit::Crop | PaintFit::Tile => FitMode::Cover,
+                    };
+                    self.embed_and_draw_image(src, x, y, w, h, fit_mode, corner_radius, *opacity)?;
+                }
+                _ => {}
+            }
+        }
+        Ok(())
+    }
+
+    /// Computes CSS linear-gradient endpoints in PDF coordinates (angle: 0 = to top, 90 = to right, 180 = to bottom).
+    fn linear_gradient_coords(
+        &self,
+        x: f64,
+        y: f64,
+        w: f64,
+        h: f64,
+        angle_deg: f64,
+    ) -> (f64, f64, f64, f64) {
+        let rad = angle_deg.to_radians();
+        let dx = rad.sin();
+        let dy = -rad.cos();
+        let half_len = f64::midpoint(w * dx.abs(), h * dy.abs());
+        let cx = x + w * 0.5;
+        let cy = y + h * 0.5;
+        let x0 = Self::tx(cx - dx * half_len);
+        let y0 = self.page_h_pt - (cy - dy * half_len) * PX_TO_PT;
+        let x1 = Self::tx(cx + dx * half_len);
+        let y1 = self.page_h_pt - (cy + dy * half_len) * PX_TO_PT;
+        (x0, y0, x1, y1)
+    }
+
+    #[allow(clippy::many_single_char_names)]
+    fn draw_fills(
+        &mut self,
+        fills: &[Paint],
+        x: f64,
+        y: f64,
+        w: f64,
+        h: f64,
+        r: f64,
+    ) -> Result<()> {
+        let mut path = String::new();
+        Self::fmt_rounded_rect_path(&mut path, self.page_h_pt, x, y, w, h, r);
+        self.draw_fills_on_path(fills, x, y, w, h, r, &path, "f")
+    }
+
+    #[allow(clippy::many_single_char_names)]
+    fn draw_strokes(&mut self, strokes: &[Stroke], x: f64, y: f64, w: f64, h: f64, r: f64) {
+        for s in strokes {
+            if !s.visible || s.width <= 0.0 {
+                continue;
+            }
+            self.out.push_str("q\n");
+            self.color_op(s.color, false);
+            let _ = writeln!(self.out, "{:.2} w", (s.width * PX_TO_PT).max(0.25));
+            self.write_rounded_rect_path(x, y, w, h, r);
+            self.out.push_str("S\nQ\n");
+        }
+    }
+
+    #[allow(clippy::many_single_char_names)]
+    fn draw_ellipse(
+        &mut self,
+        x: f64,
+        y: f64,
+        w: f64,
+        h: f64,
+        fills: &[Paint],
+        strokes: &[Stroke],
+    ) -> Result<()> {
+        let rx = w * PX_TO_PT * 0.5;
+        let ry = h * PX_TO_PT * 0.5;
+        let cx = Self::tx(x) + rx;
+        let cy = self.ty(y, h) + ry;
+        let k = 0.552_284_749_8;
+        let kx = rx * k;
+        let ky = ry * k;
+        let path = format!(
+            "{:.2} {:.2} m {:.2} {:.2} {:.2} {:.2} {:.2} {:.2} c {:.2} {:.2} {:.2} {:.2} {:.2} {:.2} c {:.2} {:.2} {:.2} {:.2} {:.2} {:.2} c {:.2} {:.2} {:.2} {:.2} {:.2} {:.2} c h\n",
+            cx + rx,
+            cy,
+            cx + rx,
+            cy + ky,
+            cx + kx,
+            cy + ry,
+            cx,
+            cy + ry,
+            cx - kx,
+            cy + ry,
+            cx - rx,
+            cy + ky,
+            cx - rx,
+            cy,
+            cx - rx,
+            cy - ky,
+            cx - kx,
+            cy - ry,
+            cx,
+            cy - ry,
+            cx + kx,
+            cy - ry,
+            cx + rx,
+            cy - ky,
+            cx + rx,
+            cy
+        );
+        self.draw_fills_on_path(fills, x, y, w, h, 0.0, &path, "f")?;
+        for s in strokes {
+            if s.visible && s.width > 0.0 {
+                self.out.push_str("q\n");
+                self.color_op(s.color, false);
+                let _ = writeln!(self.out, "{:.2} w", (s.width * PX_TO_PT).max(0.25));
+                self.out.push_str(&path);
+                self.out.push_str("S\nQ\n");
+            }
+        }
+        Ok(())
+    }
+
+    #[allow(clippy::too_many_arguments, clippy::many_single_char_names)]
+    fn draw_polygon(
+        &mut self,
+        x: f64,
+        y: f64,
+        w: f64,
+        h: f64,
+        sides: u32,
+        fills: &[Paint],
+        strokes: &[Stroke],
+    ) -> Result<()> {
+        let rx = w * PX_TO_PT * 0.5;
+        let ry = h * PX_TO_PT * 0.5;
+        let cx = Self::tx(x) + rx;
+        let cy = self.ty(y, h) + ry;
+        let mut path = String::new();
+        for i in 0..sides {
+            let angle = -std::f64::consts::FRAC_PI_2
+                + (2.0 * std::f64::consts::PI * f64::from(i)) / f64::from(sides);
+            let px = cx + rx * angle.cos();
+            let py = cy - ry * angle.sin();
+            if i == 0 {
+                let _ = write!(path, "{px:.2} {py:.2} m ");
+            } else {
+                let _ = write!(path, "{px:.2} {py:.2} l ");
+            }
+        }
+        path.push_str("h\n");
+        self.draw_fills_on_path(fills, x, y, w, h, 0.0, &path, "f")?;
+        for s in strokes {
+            if s.visible && s.width > 0.0 {
+                self.out.push_str("q\n");
+                self.color_op(s.color, false);
+                let _ = writeln!(self.out, "{:.2} w", (s.width * PX_TO_PT).max(0.25));
+                self.out.push_str(&path);
+                self.out.push_str("S\nQ\n");
+            }
+        }
+        Ok(())
+    }
+
+    #[allow(clippy::too_many_arguments, clippy::many_single_char_names)]
+    fn draw_path(
+        &mut self,
+        d: &str,
+        view_box: archa_models::ViewBox,
+        x: f64,
+        y: f64,
+        w: f64,
+        h: f64,
+        fill_rule: FillRule,
+        line_cap: LineCap,
+        line_join: LineJoin,
+        fills: &[Paint],
+        strokes: &[Stroke],
+    ) -> Result<()> {
+        let mut path_cmd = String::new();
+        let x_pt = Self::tx(x);
+        let y_top_pt = self.page_h_pt - y * PX_TO_PT;
+        if !write_svg_path_to_pdf(
+            &mut path_cmd,
+            d,
+            view_box,
+            x_pt,
+            y_top_pt,
+            w * PX_TO_PT,
+            h * PX_TO_PT,
+        ) {
+            return Ok(());
+        }
+        let fill_op = match fill_rule {
+            FillRule::Nonzero => "f",
+            FillRule::Evenodd => "f*",
+        };
+        self.draw_fills_on_path(fills, x, y, w, h, 0.0, &path_cmd, fill_op)?;
+        let cap_num = match line_cap {
+            LineCap::Butt => 0,
+            LineCap::Round => 1,
+            LineCap::Square => 2,
+        };
+        let join_num = match line_join {
+            LineJoin::Miter => 0,
+            LineJoin::Round => 1,
+            LineJoin::Bevel => 2,
+        };
+        for s in strokes {
+            if s.visible && s.width > 0.0 {
+                self.out.push_str("q\n");
+                self.color_op(s.color, false);
+                let _ = writeln!(
+                    self.out,
+                    "{:.2} w {cap_num} J {join_num} j",
+                    (s.width * PX_TO_PT).max(0.25)
+                );
+                self.out.push_str(&path_cmd);
+                self.out.push_str("S\nQ\n");
+            }
+        }
+        Ok(())
+    }
+
+    #[allow(clippy::many_single_char_names)]
+    fn write_rounded_rect_path(&mut self, x: f64, y: f64, w: f64, h: f64, radius: f64) {
+        Self::fmt_rounded_rect_path(&mut self.out, self.page_h_pt, x, y, w, h, radius);
+    }
+
+    #[allow(clippy::many_single_char_names)]
+    fn fmt_rounded_rect_path(
+        out: &mut String,
+        page_h_pt: f64,
+        x: f64,
+        y: f64,
+        w: f64,
+        h: f64,
+        radius: f64,
+    ) {
+        let px = x * PX_TO_PT;
+        let py = page_h_pt - (y + h) * PX_TO_PT;
+        let pw = w * PX_TO_PT;
+        let ph = h * PX_TO_PT;
+        let r = (radius * PX_TO_PT).min(pw * 0.5).min(ph * 0.5).max(0.0);
+        if r <= 0.01 {
+            let _ = writeln!(out, "{px:.2} {py:.2} {pw:.2} {ph:.2} re");
+            return;
+        }
+        let k = r * 0.552_284_749_8;
+        let _ = writeln!(
+            out,
+            "{:.2} {:.2} m {:.2} {:.2} l {:.2} {:.2} {:.2} {:.2} {:.2} {:.2} c {:.2} {:.2} l {:.2} {:.2} {:.2} {:.2} {:.2} {:.2} c {:.2} {:.2} l {:.2} {:.2} {:.2} {:.2} {:.2} {:.2} c {:.2} {:.2} l {:.2} {:.2} {:.2} {:.2} {:.2} {:.2} c h",
+            px + r,
+            py,
+            px + pw - r,
+            py,
+            px + pw - r + k,
+            py,
+            px + pw,
+            py + r - k,
+            px + pw,
+            py + r,
+            px + pw,
+            py + ph - r,
+            px + pw,
+            py + ph - r + k,
+            px + pw - r + k,
+            py + ph,
+            px + pw - r,
+            py + ph,
+            px + r,
+            py + ph,
+            px + r - k,
+            py + ph,
+            px,
+            py + ph - r + k,
+            px,
+            py + ph - r,
+            px,
+            py + r,
+            px,
+            py + r - k,
+            px + r - k,
+            py,
+            px + r,
+            py
+        );
+    }
+}

@@ -1,7 +1,7 @@
 //! Small request/response types the UI needs that are not part of the document model.
 
 use archa_core::JobId;
-use archa_export::{ExportFormat, QualityPreset};
+use archa_export::{ExportFormat, ExportQuality, QualityPreset};
 use archa_models::{DocumentSummary, ImportReport, Op};
 use serde::{Deserialize, Serialize};
 
@@ -55,6 +55,14 @@ pub struct ExportDocumentRequest {
     pub quality: QualityPreset,
     pub path: String,
     pub job_id: JobId,
+    /// Optional subset of node IDs to export in order (Selection / Range). `None` exports all visible frames.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
+    pub node_ids: Option<Vec<Id>>,
+    /// Optional Advanced quality override. When set, takes precedence over `quality`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
+    pub quality_override: Option<ExportQuality>,
 }
 
 /// One top-level frame of a page: what an overview needs, no children.
