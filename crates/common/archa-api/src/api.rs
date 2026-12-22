@@ -5,10 +5,10 @@ use std::{
 };
 
 use archa_ai::agent::{
-    AdapterId, AdapterInfo, AgentEvent, ChatMessage, ChatStore, CliRunConfig, CliRunOutcome,
-    DEFAULT_WAIT_TIMEOUT, DelegateRequest, MemoryEntry, MemoryStore, ModelOption, OrchestraHub,
-    OrchestraWorker, TellWorkerResult, WaitWorkersResult, default_models, list_adapters,
-    spawn_and_stream,
+    AdapterId, AdapterInfo, AgentCliRequest, AgentEvent, ChatMessage, ChatStore, CliRunConfig,
+    CliRunOutcome, DEFAULT_WAIT_TIMEOUT, DelegateRequest, MemoryEntry, MemoryStore, ModelOption,
+    OrchestraHub, OrchestraWorker, TellWorkerResult, WaitWorkersResult, default_models,
+    list_adapters, resolve_cli_request, spawn_and_stream,
 };
 use archa_ai::providers::Capability;
 use archa_ai::providers::store::{
@@ -417,13 +417,15 @@ impl Api {
         self.memory_store.recall(query, scope)
     }
 
-    /// Spawns a real agent CLI subprocess (`claude`, `agy`, or `codex`) and streams parsed events live.
-    #[allow(clippy::unused_self)]
-    pub fn run_agent_cli<F>(&self, cfg: &CliRunConfig, on_event: F) -> Result<CliRunOutcome>
+    /// Spawns a real agent CLI subprocess (`claude`, `agy`, or `codex`) from a restricted
+    /// [`AgentCliRequest`] (binary, env, and cwd are resolved & validated strictly on the Rust side)
+    /// and streams parsed events live via `on_event`.
+    pub fn run_agent_cli<F>(&self, req: &AgentCliRequest, on_event: F) -> Result<CliRunOutcome>
     where
         F: FnMut(&AgentEvent),
     {
-        Ok(spawn_and_stream(cfg, on_event)?)
+        let cfg = resolve_cli_request(req, self.data_dir.as_deref(), self.data_dir.as_deref())?;
+        Ok(spawn_and_stream(&cfg, on_event)?)
     }
 
     pub fn orchestra_delegate(&self, req: DelegateRequest) -> Result<OrchestraWorker> {
@@ -433,8 +435,18 @@ impl Api {
             .find(|a| a.available)
             .map(|a| a.id);
         let data_dir = self.data_dir.clone();
-        Ok(self.orchestra.delegate_and_spawn(req, move |_wid, task| {
+        Ok(self.orchestra.delegate_and_spawn(req, move |wid, task| {
             if let Some(adapter) = agent_cfg {
+                let mut env = vec![
+                    ("ARCHA_AGENT".to_owned(), adapter.bin().to_owned()),
+                    ("ARCHA_THREAD_ID".to_owned(), wid.to_owned()),
+                ];
+                if let Some(dir) = &data_dir {
+                    env.push((
+                        "ARCHA_DATA_DIR".to_owned(),
+                        dir.to_string_lossy().into_owned(),
+                    ));
+                }
                 let cfg = CliRunConfig {
                     adapter,
                     bin: None,
@@ -443,7 +455,7 @@ impl Api {
                     session_id: None,
                     effort: None,
                     cwd: None,
-                    env: Vec::new(),
+                    env,
                     extra_args: Vec::new(),
                     timeout_ms: Some(240_000),
                 };

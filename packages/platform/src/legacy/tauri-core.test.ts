@@ -55,6 +55,7 @@ describe('createTauriCore', () => {
 
     let onDocChanged: ((id: string) => void) | undefined;
     let onAgentsChanged: ((count: number) => void) | undefined;
+    let onAgentEvent: ((ev: unknown) => void) | undefined;
 
     const docsApi: DocumentsApi = {
       list: vi.fn(async () => [...summaries.values()]),
@@ -118,8 +119,16 @@ describe('createTauriCore', () => {
 
     const agentApi: AgentApi = {
       run: vi.fn(async () => ''),
-      runCli: vi.fn(async () => ({})),
-      onEvent: vi.fn(() => () => {}),
+      runCli: vi.fn(async () => {
+        onAgentEvent?.({ kind: 'thinking', text: 'Planning' });
+        onAgentEvent?.({ kind: 'thought', text: 'Planning', ms: 12 });
+        onAgentEvent?.({ kind: 'final', text: 'All set' });
+        return { finalText: 'All set', failed: false };
+      }),
+      onEvent: vi.fn((cb) => {
+        onAgentEvent = cb;
+        return () => {};
+      }),
       getIpcStatus: vi.fn(async () => ({ listening: true, connectedAgents: 1 })),
       onChanged: vi.fn((cb) => {
         onAgentsChanged = cb;
@@ -246,5 +255,20 @@ describe('createTauriCore', () => {
     const models = await client.call('agents.models', { agent: 'claude' });
     expect(models.models).toHaveLength(1);
     expect(agentApi.listModels).toHaveBeenCalledWith('claude');
+
+    const thinkingEvents: string[] = [];
+    const messageRoles: string[] = [];
+    client.on('chat.thinking', (d) => thinkingEvents.push(d.text));
+    client.on('chat.message', (m) => messageRoles.push(m.role));
+    await client.call('chat.send', { docId: 'legacy-1', agent: 'claude', prompt: 'Design hero' });
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(agentApi.runCli).toHaveBeenCalledWith({
+      adapter: 'claude',
+      prompt: 'Design hero',
+      docId: 'legacy-1',
+    });
+    expect(thinkingEvents).toContain('Planning');
+    expect(messageRoles).toContain('thinking');
+    expect(messageRoles).toContain('agent');
   });
 });

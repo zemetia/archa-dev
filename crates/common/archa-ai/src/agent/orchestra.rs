@@ -132,14 +132,15 @@ impl OrchestraHub {
     }
 
     /// Registers a worker and executes `runner` on a background thread.
-    /// Transitions `Queued` → `Working` → `Done`/`Failed` and wakes any `wait_blocking` caller.
+    /// Transitions `Queued` → `Working` → `Done`/`Failed`, draining any follow-up `tell_worker`
+    /// messages queued while the worker runs, and wakes any `wait_blocking` caller.
     pub fn delegate_and_spawn<F>(&self, req: DelegateRequest, runner: F) -> Result<OrchestraWorker>
     where
-        F: FnOnce(&str, &str) -> std::result::Result<String, String> + Send + 'static,
+        F: Fn(&str, &str) -> std::result::Result<String, String> + Send + 'static,
     {
         let worker = self.delegate(req)?;
         let worker_id = worker.thread_id.clone();
-        let worker_task = worker.task.clone();
+        let initial_task = worker.task.clone();
         let hub = self.clone();
         {
             let mut state = self.inner.0.lock().unwrap_or_else(PoisonError::into_inner);
@@ -152,17 +153,40 @@ impl OrchestraHub {
             state.workers.get(&worker_id).cloned().unwrap_or(worker)
         };
         thread::spawn(move || {
-            let outcome = runner(&worker_id, &worker_task);
-            match outcome {
-                Ok(report) => {
-                    let _ = hub.complete(&worker_id, report, false);
-                }
-                Err(err) => {
-                    let _ = hub.complete(&worker_id, err, true);
+            let mut next_prompt = initial_task;
+            loop {
+                let outcome = runner(&worker_id, &next_prompt);
+                match outcome {
+                    Ok(report) => {
+                        let follow_ups = hub.drain_inbox(&worker_id);
+                        if follow_ups.is_empty() {
+                            let _ = hub.complete(&worker_id, report, false);
+                            break;
+                        }
+                        next_prompt = follow_ups.join("\n\n");
+                    }
+                    Err(err) => {
+                        let _ = hub.complete(&worker_id, err, true);
+                        break;
+                    }
                 }
             }
         });
         Ok(started_snapshot)
+    }
+
+    /// Atomically drains all pending `tell_worker` messages for a worker.
+    pub fn drain_inbox(&self, worker_ref: &str) -> Vec<String> {
+        let target = worker_ref.trim();
+        let mut state = self.inner.0.lock().unwrap_or_else(PoisonError::into_inner);
+        let Some(worker) = state
+            .workers
+            .values_mut()
+            .find(|w| w.thread_id == target || w.name.eq_ignore_ascii_case(target))
+        else {
+            return Vec::new();
+        };
+        std::mem::take(&mut worker.inbox)
     }
 
     pub fn tell(&self, worker_ref: &str, message: &str) -> Result<TellWorkerResult> {

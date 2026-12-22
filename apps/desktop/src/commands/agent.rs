@@ -1,6 +1,6 @@
 use archa_api::dto::AgentRunRequest;
 use archa_api::{
-    AdapterInfo, Capability, ChatMessage, ChatRequest, CliRunConfig, CliRunOutcome,
+    AdapterInfo, AgentCliRequest, Capability, ChatMessage, ChatRequest, CliRunOutcome,
     DecisionRequest, DecisionResponse, DelegateRequest, ImageRequest, ImageResponse, LlmResponse,
     MemoryEntry, ModelOption, OrchestraWorker, ProviderModelsResult, ProviderTestResult,
     ProvidersOverview, TellWorkerResult, WaitWorkersResult,
@@ -32,11 +32,11 @@ pub fn run_agent(
 pub fn run_agent_cli(
     app: AppHandle,
     state: State<'_, AppState>,
-    config: CliRunConfig,
+    request: AgentCliRequest,
 ) -> Result<CliRunOutcome, CommandError> {
     Ok(state
         .api
-        .run_agent_cli(&config, |ev| events::emit_agent_event(&app, ev))?)
+        .run_agent_cli(&request, |ev| events::emit_agent_event(&app, ev))?)
 }
 
 #[tauri::command]

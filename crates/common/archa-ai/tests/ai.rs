@@ -2,10 +2,11 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use archa_ai::agent::{
-    AdapterId, AgentEvent, AgentLoop, BuiltCliCommand, ChatMessage, ChatRole, ChatStore,
-    CliRunConfig, DelegateRequest, MAX_WORKERS, MemoryStore, OrchestraHub, Phase, Plan,
+    AdapterId, AgentCliRequest, AgentEvent, AgentLoop, BuiltCliCommand, ChatMessage, ChatRole,
+    ChatStore, CliRunConfig, DelegateRequest, MAX_WORKERS, MemoryStore, OrchestraHub, Phase, Plan,
     StepOutcome, TaskSize, WorkerStatus, build_cli_command, classify_task, normalize_plan_steps,
-    parser_for, spawn_built_and_stream, tool_summary,
+    parser_for, resolve_cli_request, spawn_built_and_stream, tool_summary,
+    validate_bin_for_adapter, validate_cwd, validate_env_key,
 };
 use archa_ai::providers::store::ProviderStore;
 use archa_ai::providers::{
@@ -446,12 +447,14 @@ fn stream_parser_throughput_benchmark() {
 
 #[test]
 fn cli_command_builder_is_injection_safe() {
-    let malicious = "hello; rm -rf / && $(whoami) \"quoted\" `id`";
-    let fake_bin = std::path::PathBuf::from("/usr/bin/fake-cli");
+    let malicious = "hello; rm -rf / && $(whoami) %PATH% \"quoted\" `id`";
+    let claude_bin = std::path::PathBuf::from("/usr/bin/claude");
+    let agy_bin = std::path::PathBuf::from("/usr/bin/agy");
+    let codex_bin = std::path::PathBuf::from("/usr/bin/codex");
 
     let claude = build_cli_command(&CliRunConfig {
         adapter: AdapterId::Claude,
-        bin: Some(fake_bin.clone()),
+        bin: Some(claude_bin.clone()),
         prompt: malicious.to_owned(),
         model: Some("claude-sonnet-4-6".to_owned()),
         session_id: Some("sess-1".to_owned()),
@@ -462,14 +465,15 @@ fn cli_command_builder_is_injection_safe() {
         timeout_ms: None,
     })
     .unwrap();
-    assert_eq!(claude.bin, fake_bin);
+    assert_eq!(claude.bin, claude_bin);
     assert_eq!(claude.stdin.as_deref(), Some(malicious));
     assert!(!claude.args.iter().any(|a| a.contains("rm -rf")));
     assert!(!claude.args.iter().any(|a| a == "-c" || a == "/c"));
 
+    // agy receives its prompt via stdin stream-json (no argv, no %VAR% expansion in .cmd shims).
     let agy = build_cli_command(&CliRunConfig {
         adapter: AdapterId::Agy,
-        bin: Some(fake_bin.clone()),
+        bin: Some(agy_bin),
         prompt: malicious.to_owned(),
         model: Some("gemini-2.5-pro".to_owned()),
         session_id: Some("conv-2".to_owned()),
@@ -480,13 +484,13 @@ fn cli_command_builder_is_injection_safe() {
         timeout_ms: None,
     })
     .unwrap();
-    let p_idx = agy.args.iter().position(|a| a == "-p").unwrap();
-    assert_eq!(agy.args[p_idx + 1], malicious);
-    assert!(agy.stdin.is_none());
+    assert!(!agy.args.iter().any(|a| a.contains("%PATH%")));
+    assert!(agy.args.contains(&"--input-format".to_owned()));
+    assert!(agy.stdin.as_deref().unwrap().contains("%PATH%"));
 
     let codex = build_cli_command(&CliRunConfig {
         adapter: AdapterId::Codex,
-        bin: Some(fake_bin),
+        bin: Some(codex_bin),
         prompt: malicious.to_owned(),
         model: None,
         session_id: Some("thr-3".to_owned()),
@@ -499,6 +503,138 @@ fn cli_command_builder_is_injection_safe() {
     .unwrap();
     assert_eq!(codex.stdin.as_deref(), Some(malicious));
     assert!(codex.args.contains(&"resume".to_owned()));
+}
+
+#[test]
+fn cli_request_security_validations_reject_unsafe_inputs() {
+    // Reject arbitrary binary names.
+    assert!(validate_bin_for_adapter(AdapterId::Claude, std::path::Path::new("cmd.exe")).is_err());
+    assert!(validate_bin_for_adapter(AdapterId::Agy, std::path::Path::new("/bin/sh")).is_err());
+    assert!(validate_bin_for_adapter(AdapterId::Codex, std::path::Path::new("pwsh.exe")).is_err());
+    assert!(
+        validate_bin_for_adapter(AdapterId::Claude, std::path::Path::new("claude.exe")).is_ok()
+    );
+
+    // Reject disallowed environment variable keys.
+    assert!(validate_env_key("PATH").is_err());
+    assert!(validate_env_key("LD_PRELOAD").is_err());
+    assert!(validate_env_key("NODE_OPTIONS").is_err());
+    assert!(validate_env_key("COMSPEC").is_err());
+    assert!(validate_env_key("ARCHA_DATA_DIR").is_ok());
+    assert!(validate_env_key("ARCHA_DOC_ID").is_ok());
+
+    // Reject extra_args in build_cli_command.
+    assert!(
+        build_cli_command(&CliRunConfig {
+            adapter: AdapterId::Claude,
+            bin: Some(std::path::PathBuf::from("claude")),
+            prompt: "hi".to_owned(),
+            model: None,
+            session_id: None,
+            effort: None,
+            cwd: None,
+            env: Vec::new(),
+            extra_args: vec!["--dangerously-eval".to_owned()],
+            timeout_ms: None,
+        })
+        .is_err()
+    );
+
+    // Reject cwd escaping allowed workspace root.
+    let root = tempfile::tempdir().unwrap();
+    let outside = tempfile::tempdir().unwrap();
+    let inside = root.path().join("sub");
+    std::fs::create_dir_all(&inside).unwrap();
+    assert!(validate_cwd(&inside, root.path()).is_ok());
+    assert!(validate_cwd(outside.path(), root.path()).is_err());
+
+    // Reject leading-dash or shell metacharacters in model/session_id.
+    assert!(
+        resolve_cli_request(
+            &AgentCliRequest {
+                adapter: AdapterId::Claude,
+                prompt: "hi".to_owned(),
+                model: Some("--evil".to_owned()),
+                session_id: None,
+                effort: None,
+                doc_id: None,
+                timeout_ms: None,
+            },
+            Some(root.path()),
+            Some(root.path()),
+        )
+        .is_err()
+    );
+}
+
+#[test]
+fn large_stdin_does_not_deadlock_subprocess_streaming() {
+    let Some(node) = archa_ai::agent::find_bin("node") else {
+        return;
+    };
+    let big_prompt = "x".repeat(128 * 1024);
+    let script = r#"
+let bytes = 0;
+process.stdin.on('data', (c) => { bytes += c.length; });
+process.stdin.on('end', () => {
+  console.log(JSON.stringify({type:"result",is_error:false,result:"read:" + bytes}));
+});
+"#;
+    let built = BuiltCliCommand {
+        bin: node,
+        args: vec!["-e".to_owned(), script.to_owned()],
+        stdin: Some(big_prompt.clone()),
+    };
+    let out = spawn_built_and_stream(
+        AdapterId::Claude,
+        &built,
+        None,
+        &[],
+        Some(5_000),
+        &mut |_| {},
+    )
+    .unwrap();
+    assert!(!out.failed, "stderr: {}", out.stderr);
+    assert_eq!(out.final_text, format!("read:{}", big_prompt.len()));
+}
+
+#[test]
+fn orchestra_consumes_tell_worker_follow_ups() {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    let hub = OrchestraHub::new();
+    let seen = std::sync::Arc::new(Mutex::new(Vec::<String>::new()));
+    let runs = std::sync::Arc::new(AtomicUsize::new(0));
+    let seen_clone = seen.clone();
+    let runs_clone = runs.clone();
+    let hub_clone = hub.clone();
+
+    let w = hub
+        .delegate_and_spawn(
+            DelegateRequest {
+                parent_thread_id: "lead-inbox".to_owned(),
+                name: "worker-a".to_owned(),
+                task: "initial".to_owned(),
+            },
+            move |wid, prompt| {
+                let n = runs_clone.fetch_add(1, Ordering::SeqCst);
+                seen_clone.lock().unwrap().push(prompt.to_owned());
+                if n == 0 {
+                    // Queue a follow-up while the first turn is still running.
+                    hub_clone.tell(wid, "follow-up").unwrap();
+                }
+                Ok(format!("done:{prompt}"))
+            },
+        )
+        .unwrap();
+
+    let res = hub.wait_blocking(
+        Some(std::slice::from_ref(&w.thread_id)),
+        Duration::from_secs(2),
+    );
+    assert!(!res.timed_out);
+    assert_eq!(res.workers[0].status, WorkerStatus::Done);
+    assert_eq!(res.workers[0].report.as_deref(), Some("done:follow-up"));
+    assert_eq!(*seen.lock().unwrap(), vec!["initial", "follow-up"]);
 }
 
 #[test]

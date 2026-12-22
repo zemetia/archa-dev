@@ -21,8 +21,8 @@ pub use plugins::{
 
 // Callers (apps/desktop, apps/cli, archa-mcp) depend on this crate only; they get these re-exported.
 pub use archa_ai::agent::{
-    AdapterId, AdapterInfo, AgentEvent, BuiltCliCommand, ChatMessage, ChatRole, CliRunConfig,
-    CliRunOutcome, DEFAULT_WAIT_TIMEOUT, DelegateRequest, MemoryEntry, ModelOption,
+    AdapterId, AdapterInfo, AgentCliRequest, AgentEvent, BuiltCliCommand, ChatMessage, ChatRole,
+    CliRunConfig, CliRunOutcome, DEFAULT_WAIT_TIMEOUT, DelegateRequest, MemoryEntry, ModelOption,
     OrchestraWorker, Phase, StepMeta, TaskSize, TellWorkerResult, WaitWorkersResult, WorkerStatus,
 };
 pub use archa_ai::providers::store::{

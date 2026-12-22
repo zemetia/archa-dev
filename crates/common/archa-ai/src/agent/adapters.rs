@@ -77,7 +77,7 @@ pub struct ModelOption {
 pub fn find_bin(name: &str) -> Option<PathBuf> {
     let path_var = std::env::var_os("PATH")?;
     let exts: &[&str] = if cfg!(windows) {
-        &[".exe", ".cmd", ".bat", ""]
+        &[".exe", "", ".cmd", ".bat"]
     } else {
         &[""]
     };

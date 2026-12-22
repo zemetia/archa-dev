@@ -52,7 +52,16 @@ export function createTauriCore(docsApi: DocumentsApi, agentApi: AgentApi): Core
   let activeDocId: string | null = null;
   let closedIds = new Set<string>();
   let txnSeq = 1;
+  let msgSeq = 1;
   let subscribed = false;
+  let activeChatRun: {
+    runId: string;
+    threadId: string;
+    docId: string;
+    agent: string;
+    startedAt: number;
+    thinkingStartedAt?: number;
+  } | null = null;
 
   const emit = (msg: Message) => {
     queueMicrotask(() => {
@@ -142,6 +151,89 @@ export function createTauriCore(docsApi: DocumentsApi, agentApi: AgentApi): Core
     agentApi.onChanged((count) => {
       cachedAgents = toAgentClients(count);
       emitEvent('agents.changed', cachedAgents);
+    });
+
+    agentApi.onEvent((raw) => {
+      const run = activeChatRun;
+      if (!run || !raw || typeof raw !== 'object') return;
+      const ev = raw as {
+        kind?: string;
+        text?: string;
+        detail?: string;
+        callId?: string;
+        failed?: boolean;
+        ms?: number;
+        meta?: { why?: string; phase?: string; step?: number; plan?: string[] };
+      };
+      const ts = Date.now();
+      const baseMsg = {
+        docId: run.docId,
+        runId: run.runId,
+        threadId: run.threadId,
+        agent: run.agent,
+        ts,
+      };
+      if (ev.kind === 'thinking') {
+        if (!run.thinkingStartedAt) run.thinkingStartedAt = ts;
+        emitEvent('chat.thinking', {
+          docId: run.docId,
+          threadId: run.threadId,
+          runId: run.runId,
+          text: ev.text ?? '',
+          startedAt: run.thinkingStartedAt,
+        });
+      } else if (ev.kind === 'thought') {
+        run.thinkingStartedAt = undefined;
+        emitEvent('chat.message', {
+          ...baseMsg,
+          id: `thought-${msgSeq++}`,
+          role: 'thinking',
+          text: ev.text ?? '',
+          elapsedMs: ev.ms,
+        });
+      } else if (ev.kind === 'delta') {
+        emitEvent('chat.delta', {
+          docId: run.docId,
+          threadId: run.threadId,
+          runId: run.runId,
+          agent: run.agent,
+          text: ev.text ?? '',
+        });
+      } else if (ev.kind === 'text' || ev.kind === 'final') {
+        emitEvent('chat.message', {
+          ...baseMsg,
+          id: `agent-${msgSeq++}`,
+          role: 'agent',
+          text: ev.text ?? '',
+        });
+      } else if (ev.kind === 'tool') {
+        emitEvent('chat.message', {
+          ...baseMsg,
+          id: ev.callId ? `tool-${ev.callId}` : `tool-${msgSeq++}`,
+          role: 'tool',
+          text: ev.text ?? '',
+          detail: ev.detail,
+          callId: ev.callId,
+          ...(ev.meta ? ev.meta : {}),
+        });
+      } else if (ev.kind === 'result' && ev.callId) {
+        emitEvent('chat.message', {
+          ...baseMsg,
+          id: `tool-${ev.callId}`,
+          role: 'tool',
+          text: ev.text ?? '',
+          callId: ev.callId,
+          result: ev.text ?? '',
+          failed: Boolean(ev.failed),
+        });
+      } else if (ev.kind === 'error') {
+        emitEvent('chat.message', {
+          ...baseMsg,
+          id: `err-${msgSeq++}`,
+          role: 'error',
+          text: ev.text ?? 'Agent error',
+        });
+      }
     });
   };
 
@@ -447,6 +539,60 @@ export function createTauriCore(docsApi: DocumentsApi, agentApi: AgentApi): Core
       case 'chat.list': {
         const docId = typeof params.docId === 'string' ? params.docId : activeDocId ?? '';
         return { handled: true, result: await agentApi.chatList(docId) };
+      }
+
+      case 'chat.send': {
+        const docId = typeof params.docId === 'string' ? params.docId : activeDocId ?? '';
+        const adapter = typeof params.agent === 'string' ? params.agent : 'claude';
+        const prompt = String(params.prompt ?? '');
+        const model = typeof params.model === 'string' && params.model.trim() ? params.model : undefined;
+        const threadId =
+          typeof params.threadId === 'string' && params.threadId.trim()
+            ? params.threadId
+            : `thread-${Date.now()}-${msgSeq++}`;
+        const runId = `run-${Date.now()}-${msgSeq++}`;
+        const startedAt = Date.now();
+        const userMsg = {
+          id: `user-${msgSeq++}`,
+          docId,
+          runId,
+          threadId,
+          ts: startedAt,
+          role: 'user',
+          agent: adapter,
+          text: prompt,
+        };
+        activeChatRun = { runId, threadId, docId, agent: adapter, startedAt };
+        emitEvent('chat.message', userMsg);
+        emitEvent('chat.run', { runId, docId, threadId, agent: adapter, status: 'running', startedAt });
+        void agentApi
+          .runCli({
+            adapter,
+            prompt,
+            ...(model ? { model } : {}),
+            ...(docId ? { docId } : {}),
+          })
+          .then(
+            () => {
+              emitEvent('chat.run', { runId, docId, threadId, agent: adapter, status: 'done', startedAt });
+              if (activeChatRun?.runId === runId) activeChatRun = null;
+            },
+            (e: unknown) => {
+              emitEvent('chat.message', {
+                id: `err-${msgSeq++}`,
+                docId,
+                runId,
+                threadId,
+                ts: Date.now(),
+                role: 'error',
+                agent: adapter,
+                text: e instanceof Error ? e.message : String(e),
+              });
+              emitEvent('chat.run', { runId, docId, threadId, agent: adapter, status: 'error', startedAt });
+              if (activeChatRun?.runId === runId) activeChatRun = null;
+            },
+          );
+        return { handled: true, result: { runId, threadId } };
       }
 
       case 'chat.delete': {

@@ -26,6 +26,7 @@ pub use orchestra::{
 };
 pub use plan::{Plan, PlanStep};
 pub use runner::{
-    BuiltCliCommand, CliRunConfig, CliRunOutcome, build_cli_command, spawn_and_stream,
-    spawn_built_and_stream,
+    AgentCliRequest, BuiltCliCommand, CliRunConfig, CliRunOutcome, build_cli_command,
+    resolve_cli_request, spawn_and_stream, spawn_built_and_stream, validate_bin_for_adapter,
+    validate_cwd, validate_env_key,
 };
