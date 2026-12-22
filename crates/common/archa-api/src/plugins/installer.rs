@@ -118,7 +118,16 @@ fn download_file_resumable(
     let part = dest.with_extension("part");
     let existing = fs::metadata(&part).map_or(0_u64, |m| m.len());
 
-    let mut req = ureq::get(&file.url);
+    let agent: ureq::Agent = ureq::Agent::config_builder()
+        .tls_config(
+            ureq::tls::TlsConfig::builder()
+                .provider(ureq::tls::TlsProvider::NativeTls)
+                .root_certs(ureq::tls::RootCerts::PlatformVerifier)
+                .build(),
+        )
+        .build()
+        .into();
+    let mut req = agent.get(&file.url);
     if existing > 0 {
         req = req.header("Range", format!("bytes={existing}-"));
     }
