@@ -401,3 +401,45 @@ fn place_image_transparent_falls_back_to_mock_plugin_sidecar() {
         "unexpected note: {note}"
     );
 }
+
+#[test]
+fn place_image_transparent_over_97_percent_restores_original_image() {
+    let api = Api::in_memory().unwrap();
+    let doc = api.create_document("Restore Original").unwrap();
+    let doc_id = doc.id().to_string();
+
+    // Solid green 16x16 image: border_match == 1.0, chroma_key clears 100% (>97%) in place,
+    // so `ok == false` MUST restore the untouched opaque green image before placing.
+    let solid_green = RgbaImage::new(16, 16, [0, 255, 0, 255].repeat(256)).unwrap();
+    let data_url = encode_data_url(&solid_green, EncodeFormat::Png, 90).unwrap();
+
+    let out = api
+        .call_tool(
+            Some(&doc_id),
+            "place_image",
+            json!({ "url": data_url, "transparent": true, "keyColor": "green" }),
+        )
+        .unwrap();
+    let note = out["notes"][0].as_str().unwrap_or_default();
+    assert!(
+        note.contains("97%") || note.contains("100%"),
+        "unexpected note: {note}"
+    );
+    assert!(
+        note.contains("placed original image"),
+        "unexpected note: {note}"
+    );
+
+    let node_id = archa_core::Id::parse(out["id"].as_str().unwrap()).unwrap();
+    let updated = api.get_document(doc.id()).unwrap();
+    let placed_src = match updated.node(&node_id).unwrap() {
+        archa_models::Node::Image(img_node) => img_node.src.as_str(),
+        other => panic!("expected image node, got {}", other.type_name()),
+    };
+    let (decoded, _) = archa_imaging::decode_data_url(placed_src).unwrap();
+    assert_eq!(
+        decoded.pixels()[3],
+        255,
+        "restored original pixel must stay opaque, not cleared to alpha 0"
+    );
+}

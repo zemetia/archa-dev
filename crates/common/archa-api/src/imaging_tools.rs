@@ -413,6 +413,7 @@ impl Api {
                 feather: f32_arg(input, "keyFeather"),
                 despill: input.get("keyDespill").and_then(Value::as_bool),
             };
+            let original = img.clone();
             let key_res = chroma_key(&mut img, &opts);
             if key_res.ok {
                 notes.push(format!(
@@ -420,45 +421,50 @@ impl Api {
                     key_res.hex,
                     (key_res.stats.transparent * 100.0).round()
                 ));
-            } else if self.is_plugin_installed(crate::PLUGIN_ID_BG_REMOVE) {
-                let b64 = format!("data:{mime};base64,{}", STANDARD.encode(raw_bytes));
-                match self.remove_background(&crate::RemoveBackgroundRequest {
-                    image_base64: Some(b64),
-                    ..crate::RemoveBackgroundRequest::default()
-                }) {
-                    Ok(bg_res) => {
-                        if let Some(rgba_b64) = bg_res.rgba_base64 {
-                            // `plugins/background-remover` returns raw base64-encoded PNG bytes (no data: prefix).
-                            let data_url = if rgba_b64.starts_with("data:") {
-                                rgba_b64
+            } else {
+                // `chroma_key` mutates in place for issues raised after border_match >= 0.5 (e.g. >97% cleared,
+                // <2% matched, or >5% opaque border); restore the untouched original before fallback/note.
+                img = original;
+                if self.is_plugin_installed(crate::PLUGIN_ID_BG_REMOVE) {
+                    let b64 = format!("data:{mime};base64,{}", STANDARD.encode(raw_bytes));
+                    match self.remove_background(&crate::RemoveBackgroundRequest {
+                        image_base64: Some(b64),
+                        ..crate::RemoveBackgroundRequest::default()
+                    }) {
+                        Ok(bg_res) => {
+                            if let Some(rgba_b64) = bg_res.rgba_base64 {
+                                // `plugins/background-remover` returns raw base64-encoded PNG bytes (no data: prefix).
+                                let data_url = if rgba_b64.starts_with("data:") {
+                                    rgba_b64
+                                } else {
+                                    format!("data:image/png;base64,{rgba_b64}")
+                                };
+                                let (cut, _) = decode_data_url(&data_url)?;
+                                img = cut;
+                                notes.push(
+                                    "Transparent background: chroma key failed → removed with background-remover plugin."
+                                        .to_owned(),
+                                );
                             } else {
-                                format!("data:image/png;base64,{rgba_b64}")
-                            };
-                            let (cut, _) = decode_data_url(&data_url)?;
-                            img = cut;
-                            notes.push(
-                                "Transparent background: chroma key failed → removed with background-remover plugin."
-                                    .to_owned(),
-                            );
-                        } else {
+                                notes.push(format!(
+                                    "Transparent background: chroma key failed ({}) and background-remover plugin returned no rgbaBase64 image; placed original image.",
+                                    key_res.issues.join("; ")
+                                ));
+                            }
+                        }
+                        Err(err) => {
                             notes.push(format!(
-                                "Transparent background: chroma key failed ({}) and background-remover plugin returned no rgbaBase64 image; placed original image.",
+                                "Transparent background: chroma key failed ({}) and background-remover plugin failed ({err}); placed original image.",
                                 key_res.issues.join("; ")
                             ));
                         }
                     }
-                    Err(err) => {
-                        notes.push(format!(
-                            "Transparent background: chroma key failed ({}) and background-remover plugin failed ({err}); placed original image.",
-                            key_res.issues.join("; ")
-                        ));
-                    }
+                } else {
+                    notes.push(format!(
+                        "Transparent background: chroma key failed ({}). Install the background-remover plugin from Settings → Plugin for on-device model fallback; placed original image.",
+                        key_res.issues.join("; ")
+                    ));
                 }
-            } else {
-                notes.push(format!(
-                    "Transparent background: chroma key failed ({}). Install the background-remover plugin from Settings → Plugin for on-device model fallback; placed original image.",
-                    key_res.issues.join("; ")
-                ));
             }
         }
         let (nat_w, nat_h) =

@@ -51,6 +51,18 @@ pub fn sniff_mime(bytes: &[u8]) -> Option<&'static str> {
     None
 }
 
+fn limited_reader(bytes: &[u8], format: ImageFormat) -> image::ImageReader<Cursor<&[u8]>> {
+    let mut reader = image::ImageReader::with_format(Cursor::new(bytes), format);
+    let mut limits = image::Limits::default();
+    // Enforce total pixel/memory cap rather than a per-side cap so narrow panoramas
+    // under 64 MP (e.g. 20000×1000) still decode like Electron.
+    limits.max_image_width = None;
+    limits.max_image_height = None;
+    limits.max_alloc = Some(MAX_PIXELS * 4);
+    reader.limits(limits);
+    reader
+}
+
 /// Decodes PNG, JPEG, or WebP bytes into a straight-alpha [`RgbaImage`], enforcing [`MAX_PIXELS`]
 /// and `image::Limits` against decompression bombs.
 pub fn decode(bytes: &[u8]) -> Result<(RgbaImage, &'static str)> {
@@ -65,13 +77,7 @@ pub fn decode(bytes: &[u8]) -> Result<(RgbaImage, &'static str)> {
             )));
         }
     };
-    let mut reader = image::ImageReader::with_format(Cursor::new(bytes), format);
-    let mut limits = image::Limits::default();
-    limits.max_image_width = Some(16_384);
-    limits.max_image_height = Some(16_384);
-    limits.max_alloc = Some(MAX_PIXELS * 4);
-    reader.limits(limits);
-    let (w, h) = reader
+    let (w, h) = limited_reader(bytes, format)
         .into_dimensions()
         .map_err(|e| ImagingError::Codec(e.to_string()))?;
     let pixels = u64::from(w).saturating_mul(u64::from(h));
@@ -80,13 +86,7 @@ pub fn decode(bytes: &[u8]) -> Result<(RgbaImage, &'static str)> {
             "image dimensions {w}x{h} exceed maximum allowed {MAX_PIXELS} pixels"
         )));
     }
-    let mut reader = image::ImageReader::with_format(Cursor::new(bytes), format);
-    let mut limits = image::Limits::default();
-    limits.max_image_width = Some(16_384);
-    limits.max_image_height = Some(16_384);
-    limits.max_alloc = Some(MAX_PIXELS * 4);
-    reader.limits(limits);
-    let dyn_img = reader
+    let dyn_img = limited_reader(bytes, format)
         .decode()
         .map_err(|e| ImagingError::Codec(e.to_string()))?;
     let rgba = dyn_img.to_rgba8();

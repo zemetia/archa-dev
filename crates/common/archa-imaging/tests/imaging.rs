@@ -343,3 +343,85 @@ fn detect_key_tie_break_is_deterministic() {
         assert_eq!(detect_key(&img).0, first);
     }
 }
+
+#[allow(
+    clippy::cast_possible_truncation,
+    clippy::cast_sign_loss,
+    clippy::cast_precision_loss
+)]
+fn naive_box_blur_rgba(image: &mut RgbaImage, radius: usize) {
+    let w = image.width() as usize;
+    let h = image.height() as usize;
+    let d = (2 * radius + 1) as f32;
+    let mut tmp = vec![0u8; w * h * 4];
+    let pixels = image.pixels_mut();
+    for _pass in 0..2 {
+        for y in 0..h {
+            for x in 0..w {
+                let mut acc = [0.0f32; 4];
+                for k in 0..=(2 * radius) {
+                    let sx = (x + k).saturating_sub(radius).min(w - 1);
+                    let idx = (y * w + sx) * 4;
+                    for c in 0..4 {
+                        acc[c] += f32::from(pixels[idx + c]);
+                    }
+                }
+                let out_idx = (y * w + x) * 4;
+                for c in 0..4 {
+                    tmp[out_idx + c] = (acc[c] / d).round().clamp(0.0, 255.0) as u8;
+                }
+            }
+        }
+        for x in 0..w {
+            for y in 0..h {
+                let mut acc = [0.0f32; 4];
+                for k in 0..=(2 * radius) {
+                    let sy = (y + k).saturating_sub(radius).min(h - 1);
+                    let idx = (sy * w + x) * 4;
+                    for c in 0..4 {
+                        acc[c] += f32::from(tmp[idx + c]);
+                    }
+                }
+                let out_idx = (y * w + x) * 4;
+                for c in 0..4 {
+                    pixels[out_idx + c] = (acc[c] / d).round().clamp(0.0, 255.0) as u8;
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn sliding_window_blur_matches_naive_box_blur() {
+    let w = 9u32;
+    let h = 7u32;
+    let mut pixels = Vec::with_capacity((w * h * 4) as usize);
+    for y in 0..h {
+        for x in 0..w {
+            pixels.extend_from_slice(&[
+                u8::try_from((x * 29 + y * 13) % 256).unwrap(),
+                u8::try_from((x * 11 + y * 37) % 256).unwrap(),
+                u8::try_from((x * 43 + y * 7) % 256).unwrap(),
+                u8::try_from((x * 17 + y * 23) % 256).unwrap(),
+            ]);
+        }
+    }
+    let base = RgbaImage::new(w, h, pixels).unwrap();
+    for radius in [1u32, 2, 3, 5] {
+        let mut fast = base.clone();
+        let mut naive = base.clone();
+        apply_filters(
+            &mut fast,
+            ImageFilters {
+                blur: f64::from(radius),
+                ..ImageFilters::default()
+            },
+        );
+        naive_box_blur_rgba(&mut naive, radius as usize);
+        assert_eq!(
+            fast.pixels(),
+            naive.pixels(),
+            "sliding-window blur mismatch at radius={radius}"
+        );
+    }
+}

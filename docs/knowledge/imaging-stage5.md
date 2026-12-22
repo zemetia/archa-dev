@@ -14,8 +14,8 @@ Confirmed in `plugins/background-remover/src/main.rs`:
 - `rgbaBase64`: raw base64-encoded PNG bytes (`out.rgba_png`), no `data:` prefix.
 - `maskBase64`: raw base64-encoded grayscale PNG bytes (`out.mask_png`), no `data:` prefix.
 
-## Deferred items
-1. **`ImageNode` fields (`crop`, `flip_x`, `flip_y`, `filters`) in `crates/common/archa-models`:** Deferred to avoid modifying `crates/common/archa-export/tests/export.rs` (5 `ImageNode { ... }` literals) while parallel PDF export work is in flight. Today, `archa-models` / `archa_storage::legacy::electron` reports these keys in `ImportReport::unknown_fields` rather than dropping them silently (covered by `imaging_tools::legacy_image_node_reports_crop_flip_filters_in_import_report`).
+## Deferred items / Roadmap for next stage
+1. **`ImageNode` fields (`crop`, `flip_x`, `flip_y`, `filters`) in `crates/common/archa-models`:** Deferred to avoid modifying `crates/common/archa-export/tests/export.rs` (5 `ImageNode { ... }` literals) while parallel PDF export work is in flight. **Known data-loss caveat until landed:** saving an imported Electron v1.20.0 document into the v2 store currently drops `crop`, `flipX`, `flipY`, and `filters` (they are reported in `ImportReport::unknown_fields`, not dropped silently; covered by `imaging_tools::legacy_image_node_reports_crop_flip_filters_in_import_report`). Next stage must add those fields to `ImageNode` (plus update the 5 test literals in `archa-export`).
 2. **`archa_imaging::apply_mask`:** Implemented and unit-tested, waiting for a caller in a follow-up stage when Rust-side mask compositing replaces the renderer canvas path.
 3. **`place_image` `ref` / `selector` / `capture` parameters (Electron `packages/protocol/src/tools.ts`):** Deferred until the in-app browser port exposes element lookup and screenshot capture to `archa-api`.
 4. **`generate_image` MCP tool & Settings → Model APIs:** Deferred to Stage 6 (AI).
