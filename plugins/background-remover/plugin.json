@@ -1,0 +1,72 @@
+{
+  "id": "background-remover",
+  "version": "0.1.0",
+  "name": "Hapus Background",
+  "description": "On-device background removal powered by BiRefNet lite (MIT) and ONNX Runtime (loaded dynamically from the plugin folder). Images never leave your computer.",
+  "license": "MIT",
+  "homepage": "https://github.com/zemetia/archa-dev/tree/feat/tauri-migration/plugins/background-remover",
+  "platform": "windows-x86_64",
+  "entrypoint": "bin/archa-bg-remove.exe",
+  "runtimeLib": "runtime/onnxruntime.dll",
+  "capabilities": {
+    "commands": ["remove_background"],
+    "mcpTools": ["remove_background"],
+    "uiActions": ["image.removeBackground"]
+  },
+  "files": [
+    {
+      "path": "bin/archa-bg-remove.exe",
+      "url": "https://github.com/zemetia/archa-dev/releases/download/plugin-background-remover-v0.1.0/archa-bg-remove-windows-x86_64.exe",
+      "bytes": 0,
+      "sha256": "",
+      "kind": "binary",
+      "required": true,
+      "description": "Sidecar inference executable (built with ort load-dynamic)"
+    },
+    {
+      "path": "runtime/onnxruntime.dll",
+      "url": "https://github.com/zemetia/archa-dev/releases/download/plugin-background-remover-v0.1.0/onnxruntime.dll",
+      "bytes": 13500000,
+      "sha256": "",
+      "kind": "runtime",
+      "required": true,
+      "description": "ONNX Runtime shared library (CPU; loaded dynamically)"
+    },
+    {
+      "path": "runtime/DirectML.dll",
+      "url": "https://github.com/zemetia/archa-dev/releases/download/plugin-background-remover-v0.1.0/DirectML.dll",
+      "bytes": 18527776,
+      "sha256": "",
+      "kind": "runtime",
+      "required": false,
+      "description": "Optional DirectML GPU provider library for Windows"
+    },
+    {
+      "path": "models/birefnet-lite.onnx",
+      "url": "https://huggingface.co/onnx-community/BiRefNet_lite-ONNX/resolve/main/onnx/model.onnx",
+      "bytes": 224005088,
+      "sha256": "5600024376f572a557870a5eb0afb1e5961636bef4e1e22132025467d0f03333",
+      "kind": "model",
+      "required": true,
+      "description": "BiRefNet Lite FP32 (default, MIT, 1024x1024)"
+    },
+    {
+      "path": "models/birefnet-lite-fp16.onnx",
+      "url": "https://huggingface.co/onnx-community/BiRefNet_lite-ONNX/resolve/main/onnx/model_fp16.onnx",
+      "bytes": 114538221,
+      "sha256": "d39b897ceb16ae654c1731f3dba0cf9b368d9cae74b5a57459b455cc8bfec402",
+      "kind": "model",
+      "required": false,
+      "description": "BiRefNet Lite FP16 (MIT, 1024x1024, smaller download)"
+    },
+    {
+      "path": "models/modnet.onnx",
+      "url": "https://huggingface.co/Xenova/modnet/resolve/main/onnx/model.onnx",
+      "bytes": 25888640,
+      "sha256": "07c308cf0fc7e6e8b2065a12ed7fc07e1de8febb7dc7839d7b7f15dd66584df9",
+      "kind": "model",
+      "required": false,
+      "description": "MODNet Portrait FP32 (Apache-2.0, 512x512, fast on CPU)"
+    }
+  ]
+}

@@ -1,4 +1,4 @@
-use archa_api::ExportProgress;
+use archa_api::{ExportProgress, PluginDownloadProgress};
 use tauri::{AppHandle, Emitter};
 
 /// Event names are the contract with `packages/platform/src/tauri.ts`. Keep in sync.
@@ -7,6 +7,8 @@ pub const DOCUMENT_CHANGED: &str = "document:changed";
 pub const AGENTS_CHANGED: &str = "agents:changed";
 /// Payload: `ExportProgress` (carries `job_id`, so the UI can show one bar per running export).
 pub const EXPORT_PROGRESS: &str = "export:progress";
+/// Payload: `PluginDownloadProgress`.
+pub const PLUGIN_PROGRESS: &str = "plugin:progress";
 
 pub fn emit_document_changed(app: &AppHandle, id: &str) {
     if let Err(e) = app.emit(DOCUMENT_CHANGED, id) {
@@ -25,6 +27,14 @@ pub fn export_progress_sink(app: AppHandle) -> impl FnMut(ExportProgress) {
     move |progress| {
         if let Err(e) = app.emit(EXPORT_PROGRESS, &progress) {
             tracing::warn!(error = %e, "failed to emit {EXPORT_PROGRESS}");
+        }
+    }
+}
+
+pub fn plugin_progress_sink(app: AppHandle) -> impl FnMut(PluginDownloadProgress) {
+    move |progress| {
+        if let Err(e) = app.emit(PLUGIN_PROGRESS, &progress) {
+            tracing::warn!(error = %e, "failed to emit {PLUGIN_PROGRESS}");
         }
     }
 }

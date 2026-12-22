@@ -45,6 +45,13 @@ export function unsupportedAdapter(kind: PlatformKind): PlatformAdapter {
       cancel: fail('export.cancel'),
       onProgress: quiet(),
     },
+    plugins: {
+      list: fail('plugins.list'),
+      install: fail('plugins.install'),
+      uninstall: fail('plugins.uninstall'),
+      removeBackground: fail('plugins.removeBackground'),
+      onProgress: quiet(),
+    },
     browser: {
       setBounds: no('browser.setBounds'),
       navigate: fail('browser.navigate'),

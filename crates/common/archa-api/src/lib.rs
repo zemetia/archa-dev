@@ -8,9 +8,15 @@ mod export_tools;
 
 pub mod dto;
 pub mod ipc;
+pub mod plugins;
 
 pub use api::Api;
 pub use error::{ApiError, Result};
+pub use plugins::{
+    DEFAULT_PLUGIN_BASE_URL, PLUGIN_ID_BG_REMOVE, PluginCapabilities, PluginDownloadProgress,
+    PluginFile, PluginFileKind, PluginManifest, PluginState, PluginStatus, RemoveBackgroundRequest,
+    RemoveBackgroundResult,
+};
 
 // Callers (apps/desktop, apps/cli, archa-mcp) depend on this crate only; they get these re-exported.
 pub use archa_core::{CancelToken, Id, JobId};
