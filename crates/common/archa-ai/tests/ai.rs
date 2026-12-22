@@ -961,11 +961,12 @@ fn child_exit_with_grandchild_holding_pipe_does_not_false_timeout() {
     let node =
         archa_ai::agent::find_bin("node").expect("node must be installed for grandchild pipe test");
     // Direct child prints result and exits 0 immediately, while spawning a grandchild
-    // that inherits stdout and sleeps for 5 seconds. Timeout is 1500ms (< 5s), and the
-    // runner MUST finish cleanly with timed_out == false and failed == false.
+    // that inherits stdout and sleeps for 15 seconds. Timeout is 5000ms (<< 15s, with
+    // headroom for Node cold start on busy CI runners), and the runner MUST finish
+    // cleanly with timed_out == false and failed == false.
     let script = r"
 const { spawn } = require('node:child_process');
-const child = spawn(process.execPath, ['-e', 'setTimeout(() => {}, 5000)'], {
+const child = spawn(process.execPath, ['-e', 'setTimeout(() => {}, 15000)'], {
   stdio: ['ignore', 'inherit', 'inherit'],
   detached: false,
 });
@@ -984,7 +985,7 @@ process.exit(0);
         &built,
         None,
         &[],
-        Some(1_500),
+        Some(5_000),
         &mut |_| {},
     )
     .unwrap();
@@ -1001,7 +1002,7 @@ process.exit(0);
     assert_eq!(outcome.exit_code, Some(0));
     assert_eq!(outcome.final_text, "Exited cleanly");
     assert!(
-        elapsed < Duration::from_secs(6),
+        elapsed < Duration::from_secs(10),
         "took too long: {elapsed:?}"
     );
 }
