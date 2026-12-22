@@ -1639,3 +1639,246 @@ fn auto_image_format_prefers_jpeg_when_flate_bloats_limited_palette_texture() {
         lossless_pdf.len()
     );
 }
+
+#[test]
+fn jpeg_encoder_uses_420_chroma_subsampling_baseline() {
+    let src = make_noisy_jpeg_data_url(640, 480, 42);
+    let mut doc = Document::new("Jpeg420");
+    let root = doc.pages[0].root_id.clone();
+    let fid = Id::new();
+    let mut frame = Node::frame(fid.clone(), "Page", root.clone(), 0.0, 0.0, 640.0, 480.0);
+    let iid = Id::new();
+    let mut ib = NodeBase::new(iid.clone(), "Photo");
+    ib.parent_id = Some(fid.clone());
+    ib.width = 640.0;
+    ib.height = 480.0;
+    doc.nodes.insert(
+        iid.clone(),
+        Node::Image(ImageNode {
+            base: ib,
+            visual: Visual::default(),
+            src,
+            fit: ImageFit::Fill,
+            corner_radius: 0.0,
+        }),
+    );
+    if let Node::Frame(ref mut f) = frame {
+        f.children = vec![iid];
+    }
+    doc.nodes.insert(fid.clone(), frame);
+    if let Some(Node::Page(p)) = doc.nodes.get_mut(&root) {
+        p.children.push(fid);
+    }
+
+    let pdf = export(&doc, ExportFormat::Pdf, QualityPreset::Standard).unwrap();
+    // Locate the DCTDecode stream and verify baseline SOF0 (FF C0) with Y sampling factor 0x22 (4:2:0).
+    let marker = b"/Filter /DCTDecode";
+    let start = pdf
+        .windows(marker.len())
+        .position(|w| w == marker)
+        .expect("expected DCTDecode stream");
+    let stream_tag = b"stream\n";
+    let s_off = pdf[start..]
+        .windows(stream_tag.len())
+        .position(|w| w == stream_tag)
+        .expect("expected stream start")
+        + start
+        + stream_tag.len();
+    let e_tag = b"\nendstream";
+    let e_off = pdf[s_off..]
+        .windows(e_tag.len())
+        .position(|w| w == e_tag)
+        .expect("expected stream end")
+        + s_off;
+    let jpeg = &pdf[s_off..e_off];
+    assert!(jpeg.starts_with(&[0xFF, 0xD8]), "expected JPEG SOI");
+
+    // Walk JPEG segments to find SOF0 (0xC0).
+    let mut i = 2usize;
+    let mut found_sof0 = false;
+    while i + 4 < jpeg.len() {
+        assert_eq!(jpeg[i], 0xFF, "invalid JPEG marker at {i}");
+        let m = jpeg[i + 1];
+        if m == 0xDA {
+            break; // SOS
+        }
+        assert_ne!(m, 0xC2, "expected baseline SOF0, not progressive SOF2");
+        let len = usize::from(u16::from_be_bytes([jpeg[i + 2], jpeg[i + 3]]));
+        if m == 0xC0 {
+            let comps = jpeg[i + 9];
+            assert_eq!(comps, 3, "expected 3 components (YCbCr)");
+            let luma_sampling = jpeg[i + 11];
+            let blue_diff_sampling = jpeg[i + 14];
+            let red_diff_sampling = jpeg[i + 17];
+            assert_eq!(luma_sampling, 0x22, "expected Y sampling 2x2 (4:2:0)");
+            assert_eq!(blue_diff_sampling, 0x11, "expected Cb sampling 1x1");
+            assert_eq!(red_diff_sampling, 0x11, "expected Cr sampling 1x1");
+            found_sof0 = true;
+            break;
+        }
+        i += 2 + len;
+    }
+    assert!(found_sof0, "missing SOF0 marker in embedded JPEG");
+}
+
+#[test]
+fn pdf_size_limits_per_preset_and_strict_ordering() {
+    // Realistic page with bundled Inter font + noisy 1200x800 photo + soft drop shadow.
+    let src = make_noisy_jpeg_data_url(1200, 800, 99);
+    let mut doc = Document::new("SizeLimits");
+    let root = doc.pages[0].root_id.clone();
+    let fid = Id::new();
+    let mut frame = Node::frame(fid.clone(), "Page", root.clone(), 0.0, 0.0, 800.0, 600.0);
+
+    let iid = Id::new();
+    let mut ib = NodeBase::new(iid.clone(), "Hero");
+    ib.parent_id = Some(fid.clone());
+    ib.x = 100.0;
+    ib.y = 80.0;
+    ib.width = 600.0;
+    ib.height = 360.0;
+    let mut iv = Visual::default();
+    iv.effects.push(Effect::DropShadow(Shadow {
+        x: 0.0,
+        y: 16.0,
+        blur: 32.0,
+        color: color(0.2, 0.05, 260.0, 0.35),
+        visible: true,
+    }));
+    doc.nodes.insert(
+        iid.clone(),
+        Node::Image(ImageNode {
+            base: ib,
+            visual: iv,
+            src,
+            fit: ImageFit::Crop,
+            corner_radius: 16.0,
+        }),
+    );
+
+    let tid = Id::new();
+    let mut tb = NodeBase::new(tid.clone(), "Title");
+    tb.parent_id = Some(fid.clone());
+    tb.x = 100.0;
+    tb.y = 480.0;
+    tb.width = 600.0;
+    tb.height = 48.0;
+    let mut tv = Visual::default();
+    tv.fills.push(Paint::Solid {
+        color: color(0.15, 0.02, 250.0, 1.0),
+        visible: true,
+    });
+    doc.nodes.insert(
+        tid.clone(),
+        Node::Text(TextNode {
+            base: tb,
+            visual: tv,
+            text: "Sandpiper Preset Size Benchmark".to_owned(),
+            font_family: "Inter".to_owned(),
+            font_size: 28.0,
+            font_weight: 700,
+            font_style: FontStyle::Normal,
+            line_height: 1.2,
+            letter_spacing: 0.0,
+            text_align: TextAlign::Left,
+            text_sizing: TextSizing::Fixed,
+            underline: false,
+            strikethrough: false,
+            text_case: TextCase::None,
+            list: ListKind::None,
+            spans: Vec::new(),
+            text_effect: None,
+            curve: 0.0,
+        }),
+    );
+
+    if let Node::Frame(ref mut f) = frame {
+        f.children = vec![iid, tid];
+    }
+    doc.nodes.insert(fid.clone(), frame);
+    if let Some(Node::Page(p)) = doc.nodes.get_mut(&root) {
+        p.children.push(fid);
+    }
+
+    let draft = export(&doc, ExportFormat::Pdf, QualityPreset::Draft).unwrap();
+    let standard = export(&doc, ExportFormat::Pdf, QualityPreset::Standard).unwrap();
+    let high = export(&doc, ExportFormat::Pdf, QualityPreset::High).unwrap();
+    let print = export(&doc, ExportFormat::Pdf, QualityPreset::Print).unwrap();
+
+    assert!(
+        draft.len() <= 50 * 1024,
+        "Draft must be <= 50 KB, got {} B",
+        draft.len()
+    );
+    assert!(
+        standard.len() <= 150 * 1024,
+        "Standard must be <= 150 KB, got {} B",
+        standard.len()
+    );
+    assert!(
+        draft.len() < standard.len() && standard.len() < high.len() && high.len() < print.len(),
+        "expected strictly increasing sizes: draft={} std={} high={} print={}",
+        draft.len(),
+        standard.len(),
+        high.len(),
+        print.len()
+    );
+}
+
+#[test]
+fn same_crop_thumbnail_reuses_existing_image_xobject() {
+    let src = make_noisy_jpeg_data_url(800, 600, 7);
+    let mut doc = Document::new("ThumbReuse");
+    let root = doc.pages[0].root_id.clone();
+    let fid = Id::new();
+    let mut frame = Node::frame(fid.clone(), "Page", root.clone(), 0.0, 0.0, 800.0, 600.0);
+
+    let big_id = Id::new();
+    let mut bb = NodeBase::new(big_id.clone(), "Large");
+    bb.parent_id = Some(fid.clone());
+    bb.width = 400.0;
+    bb.height = 300.0;
+    doc.nodes.insert(
+        big_id.clone(),
+        Node::Image(ImageNode {
+            base: bb,
+            visual: Visual::default(),
+            src: src.clone(),
+            fit: ImageFit::Fill,
+            corner_radius: 0.0,
+        }),
+    );
+
+    let small_id = Id::new();
+    let mut sb = NodeBase::new(small_id.clone(), "Small");
+    sb.parent_id = Some(fid.clone());
+    sb.x = 420.0;
+    sb.width = 120.0;
+    sb.height = 90.0;
+    doc.nodes.insert(
+        small_id.clone(),
+        Node::Image(ImageNode {
+            base: sb,
+            visual: Visual::default(),
+            src,
+            fit: ImageFit::Fill,
+            corner_radius: 0.0,
+        }),
+    );
+
+    if let Node::Frame(ref mut f) = frame {
+        f.children = vec![big_id, small_id];
+    }
+    doc.nodes.insert(fid.clone(), frame);
+    if let Some(Node::Page(p)) = doc.nodes.get_mut(&root) {
+        p.children.push(fid);
+    }
+
+    let pdf = export(&doc, ExportFormat::Pdf, QualityPreset::Standard).unwrap();
+    let raw = String::from_utf8_lossy(&pdf);
+    assert_eq!(
+        raw.matches("/Subtype /Image").count(),
+        1,
+        "smaller Fill thumbnail must reuse larger XObject of the exact same crop"
+    );
+}

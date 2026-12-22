@@ -49,11 +49,11 @@ pub fn shadow_metrics(w: f64, h: f64, blur: f64, effect_dpi: u32) -> (f64, f64, 
 
     // Smooth blurs are low-frequency signals; cap resolution per preset so PDFs stay small.
     let (base_scale, max_dim) = if effect_dpi <= 96 {
-        (0.35_f64, 192.0_f64)
+        (0.25_f64, 128.0_f64)
     } else if effect_dpi <= 150 {
-        (0.55_f64, 320.0_f64)
+        (0.45_f64, 256.0_f64)
     } else if effect_dpi <= 220 {
-        (0.75_f64, 480.0_f64)
+        (0.70_f64, 420.0_f64)
     } else {
         (1.0_f64, 640.0_f64)
     };
