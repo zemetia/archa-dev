@@ -10,6 +10,7 @@ use crate::{events, spike, state::AppState, windows};
 /// App start: open the shared database (the same file the CLI and MCP server use), inject the in-app browser,
 /// start the local IPC endpoint for `archa-mcp`, and register state.
 pub fn init(app: &mut App) -> Result<(), Box<dyn Error>> {
+    Api::cleanup_orphan_mcp_configs();
     let data_dir = Api::default_data_dir()?;
     let browser = Arc::new(TauriBrowser::new(app.handle().clone()));
     let api = Arc::new(Api::open_default()?.with_browser(browser.clone()));

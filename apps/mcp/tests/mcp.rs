@@ -453,3 +453,145 @@ fn canvas_tools_work_and_return_errors_without_headless_fallback() {
             .contains("cannot be changed")
     );
 }
+
+#[test]
+fn server_binding_routes_omitted_doc_and_injects_parent_thread_id() {
+    let api = Arc::new(
+        Api::in_memory()
+            .unwrap()
+            .with_worker_runner(Arc::new(|_wid, task| Ok(format!("ok: {task}")))),
+    );
+    let doc_a = api.create_document("Doc A").unwrap();
+    // Creating Doc B second makes Doc B the active document.
+    let doc_b = api.create_document("Doc B").unwrap();
+
+    let server = McpServer::new(api.clone()).with_binding(archa_mcp::ServerBinding {
+        doc: Some(doc_a.id().to_string()),
+        agent: Some("agy".to_owned()),
+        thread_id: Some("lead-thread-1".to_owned()),
+    });
+
+    // Omitting `doc` must route to bound doc_a, NOT active doc_b.
+    let created = call(
+        &server,
+        "create_node",
+        &json!({ "node": { "type": "frame", "name": "BoundFrame", "width": 100, "height": 100 } }),
+    );
+    assert_eq!(created["isError"], false);
+
+    let frames_a = call(&server, "list_frames", &json!({}));
+    assert!(
+        frames_a["content"][0]["text"]
+            .as_str()
+            .unwrap()
+            .contains("BoundFrame")
+    );
+    let frames_b = call(
+        &server,
+        "list_frames",
+        &json!({ "doc": doc_b.id().to_string() }),
+    );
+    assert!(
+        !frames_b["content"][0]["text"]
+            .as_str()
+            .unwrap()
+            .contains("BoundFrame")
+    );
+
+    // `delegate` without `parentThreadId` picks up bound `thread_id`.
+    let worker = call(
+        &server,
+        "delegate",
+        &json!({ "name": "w1", "task": "build card" }),
+    );
+    assert_eq!(worker["isError"], false);
+    let worker_json: Value =
+        serde_json::from_str(worker["content"][0]["text"].as_str().unwrap()).unwrap();
+    assert_eq!(worker_json["parentThreadId"], "lead-thread-1");
+}
+
+#[test]
+fn stdio_bin_accepts_doc_agent_thread_flags_and_env() {
+    let data_dir = tempfile::tempdir().unwrap();
+    let api = Arc::new(Api::open_in_dir(data_dir.path()).unwrap());
+    let doc_a = api.create_document("EnvDoc A").unwrap();
+    let doc_b = api.create_document("EnvDoc B").unwrap();
+    let _ipc = IpcServer::start_in_dir(api.clone(), data_dir.path()).unwrap();
+
+    // 1. CLI flags --doc / --agent / --thread
+    let mut child_flag = Command::new(env!("CARGO_BIN_EXE_archa-mcp"))
+        .args([
+            "--data-dir",
+            data_dir.path().to_str().unwrap(),
+            "--doc",
+            &doc_a.id().to_string(),
+            "--agent",
+            "agy",
+            "--thread",
+            "thr-flag",
+        ])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .spawn()
+        .unwrap();
+    {
+        let mut stdin = child_flag.stdin.take().unwrap();
+        let mut stdout = BufReader::new(child_flag.stdout.take().unwrap());
+        let req = json!({
+            "jsonrpc": "2.0",
+            "id": 1,
+            "method": "tools/call",
+            "params": {
+                "name": "create_node",
+                "arguments": { "node": { "type": "frame", "name": "FlagFrame", "width": 80, "height": 80 } }
+            }
+        });
+        writeln!(stdin, "{req}").unwrap();
+        stdin.flush().unwrap();
+        let mut line = String::new();
+        stdout.read_line(&mut line).unwrap();
+        let reply: Value = serde_json::from_str(&line).unwrap();
+        assert_eq!(reply["result"]["isError"], false, "flag reply: {reply}");
+    }
+    let _ = child_flag.kill();
+    let _ = child_flag.wait();
+
+    // 2. Env vars ARCHA_DOC_ID / ARCHA_AGENT / ARCHA_THREAD_ID
+    let mut child_env = Command::new(env!("CARGO_BIN_EXE_archa-mcp"))
+        .args(["--data-dir", data_dir.path().to_str().unwrap()])
+        .env("ARCHA_DOC_ID", doc_b.id().to_string())
+        .env("ARCHA_AGENT", "claude")
+        .env("ARCHA_THREAD_ID", "thr-env")
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .spawn()
+        .unwrap();
+    {
+        let mut stdin = child_env.stdin.take().unwrap();
+        let mut stdout = BufReader::new(child_env.stdout.take().unwrap());
+        let req = json!({
+            "jsonrpc": "2.0",
+            "id": 1,
+            "method": "tools/call",
+            "params": {
+                "name": "create_node",
+                "arguments": { "node": { "type": "frame", "name": "EnvFrame", "width": 80, "height": 80 } }
+            }
+        });
+        writeln!(stdin, "{req}").unwrap();
+        stdin.flush().unwrap();
+        let mut line = String::new();
+        stdout.read_line(&mut line).unwrap();
+        let reply: Value = serde_json::from_str(&line).unwrap();
+        assert_eq!(reply["result"]["isError"], false, "env reply: {reply}");
+    }
+    let _ = child_env.kill();
+    let _ = child_env.wait();
+
+    let a_json = api.get_document(doc_a.id()).unwrap();
+    let b_json = api.get_document(doc_b.id()).unwrap();
+    let a_str = serde_json::to_string(&a_json).unwrap();
+    let b_str = serde_json::to_string(&b_json).unwrap();
+    assert!(a_str.contains("FlagFrame") && !a_str.contains("EnvFrame"));
+    assert!(b_str.contains("EnvFrame") && !b_str.contains("FlagFrame"));
+}

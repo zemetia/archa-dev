@@ -5,4 +5,6 @@ mod error;
 mod server;
 
 pub use error::{McpError, Result};
-pub use server::{McpServer, serve_stdio, serve_stdio_in_dir};
+pub use server::{
+    McpServer, ServerBinding, serve_stdio, serve_stdio_in_dir, serve_stdio_in_dir_with_binding,
+};

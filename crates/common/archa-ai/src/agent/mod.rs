@@ -28,7 +28,7 @@ pub use orchestra::{
 pub use plan::{Plan, PlanStep};
 pub use prompts::{
     CORE_GUIDES, DESIGNER_PROMPT, EXECUTE_API_DOC, GUIDE_INDEX, agy_tools_note,
-    claude_design_system,
+    claude_design_system, format_agy_tool_list,
 };
 pub use runner::{
     AgentCliRequest, BuiltCliCommand, CliRunConfig, CliRunOutcome, McpRunConfig, TempMcpConfig,
