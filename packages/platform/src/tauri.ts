@@ -3,8 +3,10 @@ import type {
   BrowserStatus,
   ExportProgress,
   Id,
+  QualityPreset,
   UpdateStatus,
 } from '@archa/bindings';
+import { presetOf } from '@archa/protocol';
 import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 import { getCurrentWindow } from '@tauri-apps/api/window';
@@ -73,12 +75,55 @@ export function createTauriAdapter(): PlatformAdapter {
   const currentWindow = () => getCurrentWindow();
   return {
     ...base,
-    // TAURI-PORT: wire Stage 2 document lifecycle, dialogs and live MCP status into legacy bridge.
+    // TAURI-PORT: wire Stage 2 document lifecycle, dialogs, live MCP status, and Stage 4 PDF export into legacy bridge.
     archa: {
       ...base.archa,
       connectCore: async () => createTauriCore(documents, agent),
       showOpenDialog: () => files.openDialog(),
       showSaveDialog: (suggested) => files.saveDialog(suggested),
+      showExportDialog: (suggested) => files.saveDialog(suggested),
+      exportPdf: async (args) => {
+        if (!args.docId) return { error: 'No active document to export' };
+        const matched = presetOf(args.settings);
+        const quality: QualityPreset =
+          matched !== 'custom'
+            ? matched
+            : args.settings.imageDpi <= 96
+              ? 'draft'
+              : args.settings.imageDpi <= 180
+                ? 'standard'
+                : args.settings.imageDpi <= 260
+                  ? 'high'
+                  : 'print';
+        const started = performance.now();
+        try {
+          const outcome = await call<{ path: string; bytes: number }>('export_document', {
+            request: {
+              id: args.docId,
+              format: 'pdf',
+              quality,
+              path: args.path,
+              job_id: args.jobId,
+            },
+          });
+          return {
+            files: [outcome.path],
+            bytes: outcome.bytes,
+            ms: Math.round(performance.now() - started),
+          };
+        } catch (e) {
+          const msg = e instanceof Error ? e.message : String(e);
+          if (msg.toLowerCase().includes('cancelled')) return { cancelled: true };
+          return { error: msg };
+        }
+      },
+      cancelPdf: (jobId) => {
+        void call<boolean>('cancel_export', { jobId }).catch(() => undefined);
+      },
+      onPdfProgress: (cb) =>
+        subscribe<ExportProgress>(EVENT_EXPORT_PROGRESS, (p) =>
+          cb({ jobId: p.job_id, phase: p.phase, done: p.done, total: p.total }),
+        ),
     },
     documents,
     files,

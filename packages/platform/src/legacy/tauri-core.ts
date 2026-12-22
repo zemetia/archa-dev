@@ -398,6 +398,65 @@ export function createTauriCore(docsApi: DocumentsApi, agentApi: AgentApi): Core
         return { handled: true, result: cachedAgents };
       }
 
+      case 'export.pdfSource': {
+        const docId = String(params.docId ?? activeDocId ?? '');
+        const slot = slots.get(docId);
+        if (!slot) throw new Error('Document not loaded');
+        const nodeIds = Array.isArray(params.nodeIds) ? params.nodeIds.map(String) : [];
+        const pages = nodeIds
+          .map((id) => slot.doc.get(id))
+          .filter((n): n is NonNullable<typeof n> => Boolean(n?.visible))
+          .map((n) => ({ name: n.name, width: n.width, height: n.height }));
+        // Rust renders directly from the document; no HTML blob crosses IPC.
+        return { handled: true, result: { html: '', pages } };
+      }
+
+      case 'export.pdfEstimate': {
+        const docId = String(params.docId ?? activeDocId ?? '');
+        const slot = slots.get(docId);
+        if (!slot) return { handled: true, result: { images: [], baseBytes: 0, effectArea: 0 } };
+        const nodeIds = Array.isArray(params.nodeIds) ? params.nodeIds.map(String) : [];
+        let nodes = 0;
+        let effectArea = 0;
+        const images: Array<{
+          key: string;
+          box: { w: number; h: number };
+          natural: { w: number; h: number };
+          fit: 'cover' | 'contain' | 'fill';
+          mime: string;
+          bytes: number;
+          alpha: boolean;
+        }> = [];
+        const visit = (id: string) => {
+          const n = slot.doc.get(id);
+          if (!n?.visible) return;
+          nodes += 1;
+          if (n.type === 'image') {
+            images.push({
+              key: n.src.slice(0, 120),
+              box: { w: Math.max(1, n.width), h: Math.max(1, n.height) },
+              natural: { w: Math.max(1, n.width * 2), h: Math.max(1, n.height * 2) },
+              fit: n.fit === 'fit' ? 'contain' : n.fit === 'fill' ? 'fill' : 'cover',
+              mime: n.src.includes('image/png') ? 'image/png' : 'image/jpeg',
+              bytes: n.src.startsWith('data:') ? Math.round((n.src.length * 3) / 4) : 120_000,
+              alpha: n.src.includes('image/png'),
+            });
+          }
+          if ('effects' in n) {
+            for (const fx of n.effects) {
+              if (fx.visible && fx.type === 'layer-blur' && fx.radius > 0) {
+                effectArea += (n.width + 2 * fx.radius) * (n.height + 2 * fx.radius);
+              }
+            }
+          }
+          if ('children' in n && Array.isArray(n.children)) {
+            for (const childId of n.children) visit(childId);
+          }
+        };
+        for (const id of nodeIds) visit(id);
+        return { handled: true, result: { images, baseBytes: nodes * 260, effectArea } };
+      }
+
       default:
         return { handled: false };
     }

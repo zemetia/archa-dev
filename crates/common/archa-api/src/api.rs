@@ -163,6 +163,7 @@ impl Api {
     #[must_use]
     pub fn list_tools(&self) -> Vec<ToolInfo> {
         let mut tools = crate::documents::workspace_tools::list();
+        tools.extend(crate::export_tools::list());
         tools.extend(self.tools.list());
         tools
     }
@@ -172,6 +173,9 @@ impl Api {
     pub fn call_tool(&self, doc: Option<&str>, name: &str, input: Value) -> Result<Value> {
         if crate::documents::workspace_tools::is_workspace_tool(name) {
             return self.call_workspace_tool(name, &input, doc);
+        }
+        if crate::export_tools::is_export_tool(name) {
+            return self.call_export_tool(name, &input, doc);
         }
         let scope = self
             .tools

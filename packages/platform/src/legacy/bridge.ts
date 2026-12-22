@@ -20,6 +20,7 @@ export type BrowserUiAction =
 
 export interface PdfExportArgs {
   jobId: string;
+  docId?: string;
   html: string;
   pages: Array<{ name: string; width: number; height: number }>;
   path: string;

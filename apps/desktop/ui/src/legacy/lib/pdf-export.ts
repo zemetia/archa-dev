@@ -74,7 +74,7 @@ export async function startPdfExport(ids: string[], s: PdfSettings): Promise<voi
   pdfJobs.add(jobId, file, async ({ progress }) => {
     const off = getPlatform().archa.onPdfProgress((p) => { if (p.jobId === jobId) progress(p); }); // TAURI-PORT:
     try {
-      const r = await getPlatform().archa.exportPdf({ jobId, html: src.html, pages: src.pages, path, title: docName, settings }); // TAURI-PORT:
+      const r = await getPlatform().archa.exportPdf({ jobId, docId: activeDocId, html: src.html, pages: src.pages, path, title: docName, settings }); // TAURI-PORT:
       if ('error' in r) throw new Error(r.error);
       return 'cancelled' in r ? CANCELLED : r;
     } finally {

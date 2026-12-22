@@ -2,6 +2,7 @@
 //! renderer, ported in the order described in docs/blueprint/04-porting-order.md.
 //! Exports write the file themselves ([`export_to_file`]); only tests and previews use the in-memory [`export`].
 
+mod color;
 mod error;
 mod format;
 mod job;

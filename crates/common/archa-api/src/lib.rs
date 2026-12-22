@@ -4,6 +4,7 @@
 mod api;
 mod documents;
 mod error;
+mod export_tools;
 
 pub mod dto;
 pub mod ipc;

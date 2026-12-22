@@ -285,3 +285,42 @@ fn save_document_allows_legacy_document_opened_with_warnings() {
     assert_eq!(saved.source, archa_api::DocumentSource::Store);
     assert!(api.get_document(&saved.id).is_ok());
 }
+
+#[test]
+fn export_svg_mcp_tool_matches_electron_name_and_fails_without_fallback() {
+    let api = Api::in_memory().unwrap();
+    let doc = api.create_document("Poster").unwrap();
+    assert!(
+        api.list_tools().iter().any(|t| t.name == "export_svg"),
+        "export_svg MCP tool must be registered with exact Electron name"
+    );
+    let created = api
+        .call_tool(
+            Some(doc.id().as_str()),
+            "create_node",
+            json!({
+                "node": { "type": "frame", "name": "Hero", "width": 800, "height": 600 }
+            }),
+        )
+        .unwrap();
+    let frame_id = created["id"].as_str().unwrap();
+    let svg = api
+        .call_tool(
+            Some(doc.id().as_str()),
+            "export_svg",
+            json!({ "node": frame_id }),
+        )
+        .unwrap();
+    let markup = svg.as_str().expect("export_svg returns SVG string");
+    assert!(markup.starts_with("<svg ") && markup.ends_with("</svg>"));
+
+    // Missing node must fail immediately with no fallback/retry.
+    let err = api
+        .call_tool(
+            Some(doc.id().as_str()),
+            "export_svg",
+            json!({ "node": "does-not-exist" }),
+        )
+        .unwrap_err();
+    assert_eq!(err.code(), "tool");
+}
