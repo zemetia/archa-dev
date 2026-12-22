@@ -834,8 +834,10 @@ fn convert_box_child(
                 base.width = round2(sv.w.max(1.0));
                 base.height = round2(sv.h.max(1.0));
                 base.opacity = round2((sv.opacity * parent_opacity).clamp(0.0, 1.0));
-                // Keep sanitized SVG markup in metadata for full fidelity downstream.
-                let safe_svg = sanitize_html(&sv.svg);
+                // Keep sanitized SVG markup (preserving geometry & paint attributes) in metadata.
+                // Note: `PathNode` conversion combines `<path d>` elements; non-path primitives
+                // (`<circle>`, `<rect>`, `<line>`, `<polygon>`) are retained in `meta.svg`.
+                let safe_svg = sanitize_svg_markup(&sv.svg);
                 if safe_svg.len() <= 120_000 {
                     base.meta.insert("svg".to_owned(), Value::String(safe_svg));
                 }
@@ -1050,6 +1052,131 @@ fn find_tag_end(s: &str, start: usize) -> Option<usize> {
         }
     }
     None
+}
+
+fn is_safe_svg_attr(lower_k: &str) -> bool {
+    matches!(
+        lower_k,
+        "xmlns"
+            | "viewbox"
+            | "width"
+            | "height"
+            | "preserveaspectratio"
+            | "id"
+            | "class"
+            | "d"
+            | "points"
+            | "x"
+            | "y"
+            | "x1"
+            | "y1"
+            | "x2"
+            | "y2"
+            | "cx"
+            | "cy"
+            | "r"
+            | "rx"
+            | "ry"
+            | "fill"
+            | "fill-opacity"
+            | "fill-rule"
+            | "stroke"
+            | "stroke-opacity"
+            | "stroke-width"
+            | "stroke-linecap"
+            | "stroke-linejoin"
+            | "stroke-dasharray"
+            | "stroke-dashoffset"
+            | "opacity"
+            | "transform"
+            | "clip-rule"
+            | "clip-path"
+    )
+}
+
+/// Sanitizes SVG markup while preserving safe geometry and presentation attributes.
+/// Strips dangerous elements (`<script>`, `<foreignObject>`, `<iframe>`, `<object>`, `<embed>`),
+/// comments, `on*` event attributes, and unsafe URLs in `href`/`xlink:href`/`src`.
+#[must_use]
+pub fn sanitize_svg_markup(svg: &str) -> String {
+    let mut out = String::with_capacity(svg.len());
+    let mut i = 0;
+    let bytes = svg.as_bytes();
+    while i < bytes.len() {
+        if bytes[i] == b'<' {
+            if svg[i..].starts_with("<!--") {
+                if let Some(end) = svg[i + 4..].find("-->") {
+                    i += 4 + end + 3;
+                    continue;
+                }
+                break;
+            }
+            if let Some(gt) = find_tag_end(svg, i) {
+                let tag_raw = &svg[i + 1..gt];
+                let tag_name = extract_tag_name(tag_raw);
+                if matches!(
+                    tag_name.as_str(),
+                    "script" | "foreignobject" | "iframe" | "object" | "embed" | "style"
+                ) {
+                    if !tag_raw.trim_end().ends_with('/') {
+                        let close_pat = format!("</{tag_name}");
+                        if let Some(close_pos) = find_ascii_ci(&svg[gt + 1..], &close_pat) {
+                            let after = gt + 1 + close_pos;
+                            if let Some(close_gt) = svg[after..].find('>') {
+                                i = after + close_gt + 1;
+                                continue;
+                            }
+                            break;
+                        }
+                    }
+                    i = gt + 1;
+                    continue;
+                }
+                let trimmed = tag_raw.trim();
+                if trimmed.starts_with('/') {
+                    out.push('<');
+                    out.push_str(trimmed);
+                    out.push('>');
+                } else {
+                    let self_closing = trimmed.ends_with('/');
+                    let body = trimmed.trim_end_matches('/').trim_end();
+                    let split = body.find(char::is_whitespace).unwrap_or(body.len());
+                    let name = &body[..split];
+                    let mut kept = vec![name.to_owned()];
+                    for (k, v) in parse_attrs(&body[split..]) {
+                        let lk = k.to_ascii_lowercase();
+                        if lk.starts_with("on") || lk == "srcdoc" {
+                            continue;
+                        }
+                        if matches!(lk.as_str(), "href" | "xlink:href" | "src") {
+                            if let Some(clean_u) = sanitize_href(&v) {
+                                kept.push(format!("{lk}=\"{}\"", escape_attr(&clean_u)));
+                            }
+                            continue;
+                        }
+                        if is_safe_svg_attr(&lk) {
+                            kept.push(format!("{k}=\"{}\"", escape_attr(&v)));
+                        }
+                    }
+                    out.push('<');
+                    out.push_str(&kept.join(" "));
+                    if self_closing {
+                        out.push_str(" /");
+                    }
+                    out.push('>');
+                }
+                i = gt + 1;
+                continue;
+            }
+        }
+        if let Some(ch) = svg[i..].chars().next() {
+            out.push(ch);
+            i += ch.len_utf8();
+        } else {
+            break;
+        }
+    }
+    out
 }
 
 fn find_ascii_ci(haystack: &str, needle: &str) -> Option<usize> {
@@ -1830,7 +1957,8 @@ pub fn measure_page_via_browser(
     raw_url: &str,
     viewport: &str,
 ) -> Result<PageCaptureData> {
-    const CHUNK_BYTES: usize = 512 * 1024;
+    // JS `String.prototype.slice` counts UTF-16 code units, NOT UTF-8 bytes.
+    const CHUNK_UNITS: usize = 256 * 1024;
     let url = normalize_navigation_url(raw_url).map_err(|reason| ToolError::BadInput {
         tool: "capture",
         reason,
@@ -1853,14 +1981,14 @@ pub fn measure_page_via_browser(
         let _ = browser.run_action("resize", &json!({ "reset": true }));
         return Err(err);
     }
-    // Read `window.__archaCapture` in bounded chunks instead of trusting a page-reported length.
-    // A malicious page cannot trigger huge pre-allocation by returning a fake number.
+    // Read `window.__archaCapture` in bounded UTF-16 code-unit chunks instead of trusting a
+    // page-reported length. Total accumulated UTF-8 bytes are capped at `MAX_CAPTURE_HTML_BYTES`.
     let mut json_str = String::new();
-    let mut offset = 0_usize;
+    let mut offset_utf16 = 0_usize;
     loop {
         let expr = format!(
-            "(typeof window.__archaCapture === 'string' ? window.__archaCapture.slice({offset}, {}) : '')",
-            offset + CHUNK_BYTES
+            "(typeof window.__archaCapture === 'string' ? window.__archaCapture.slice({offset_utf16}, {}) : '')",
+            offset_utf16 + CHUNK_UNITS
         );
         let chunk_val = match browser.run_action("evaluate", &json!({ "expression": expr })) {
             Ok(v) => v,
@@ -1891,14 +2019,8 @@ pub fn measure_page_via_browser(
                 reason: format!("captured layout exceeds limit (> {MAX_CAPTURE_HTML_BYTES} bytes)"),
             });
         }
-        // Handle mock browsers that return the full payload on offset 0 without slicing.
-        let chunk_len = chunk.len();
-        json_str.push_str(&chunk);
-        if offset == 0 && chunk_len < CHUNK_BYTES {
-            break;
-        }
-        // Guard against a mock returning the exact same string forever.
-        if chunk_len > CHUNK_BYTES {
+        let chunk_units: usize = chunk.chars().map(char::len_utf16).sum();
+        if chunk_units > CHUNK_UNITS {
             let _ = browser.run_action(
                 "evaluate",
                 &json!({ "expression": "delete window.__archaCapture" }),
@@ -1907,22 +2029,15 @@ pub fn measure_page_via_browser(
             return Err(ToolError::BadInput {
                 tool: "capture",
                 reason: format!(
-                    "browser evaluate returned oversized chunk ({chunk_len} > {CHUNK_BYTES} bytes)"
+                    "browser evaluate returned oversized chunk ({chunk_units} UTF-16 units > {CHUNK_UNITS})"
                 ),
             });
         }
-        offset += chunk_len;
-        if offset > MAX_CAPTURE_HTML_BYTES {
-            let _ = browser.run_action(
-                "evaluate",
-                &json!({ "expression": "delete window.__archaCapture" }),
-            );
-            let _ = browser.run_action("resize", &json!({ "reset": true }));
-            return Err(ToolError::BadInput {
-                tool: "capture",
-                reason: format!("captured layout exceeds limit (> {MAX_CAPTURE_HTML_BYTES} bytes)"),
-            });
+        json_str.push_str(&chunk);
+        if offset_utf16 == 0 && chunk_units < CHUNK_UNITS {
+            break;
         }
+        offset_utf16 = offset_utf16.saturating_add(chunk_units);
     }
     let _ = browser.run_action(
         "evaluate",
@@ -2612,5 +2727,105 @@ mod tests {
         );
         assert_eq!(find_ascii_ci("short", "muchlonger"), None);
         assert_eq!(find_ascii_ci("abc", ""), Some(0));
+    }
+
+    #[test]
+    fn utf16_chunked_read_handles_non_ascii_cjk_arabic_and_emoji_surrogate_pairs() {
+        struct Utf16MockBrowser {
+            utf16: Vec<u16>,
+        }
+        impl BrowserControl for Utf16MockBrowser {
+            fn navigate(&self, _url: &str) -> Result<()> {
+                Ok(())
+            }
+            fn click(&self, _selector: &str) -> Result<()> {
+                Ok(())
+            }
+            fn type_text(&self, _selector: &str, _text: &str) -> Result<()> {
+                Ok(())
+            }
+            fn screenshot(&self, _full_page: bool) -> Result<Vec<u8>> {
+                Ok(Vec::new())
+            }
+            fn read_source(&self) -> Result<String> {
+                Ok(String::new())
+            }
+            fn run_action(&self, action: &str, input: &Value) -> Result<Value> {
+                if action != "evaluate" {
+                    return Ok(json!({ "ok": true }));
+                }
+                let expr = input["expression"].as_str().unwrap_or_default();
+                if let Some(after) = expr.split(".slice(").nth(1) {
+                    let args = after.split(')').next().unwrap_or_default();
+                    let mut nums = args
+                        .split(',')
+                        .map(|s| s.trim().parse::<usize>().unwrap_or(0));
+                    let start = nums.next().unwrap_or(0).min(self.utf16.len());
+                    let end = nums
+                        .next()
+                        .unwrap_or(self.utf16.len())
+                        .min(self.utf16.len());
+                    let s = String::from_utf16(&self.utf16[start..end]).unwrap();
+                    return Ok(json!({ "result": { "value": s } }));
+                }
+                Ok(json!({ "result": { "value": self.utf16.len() } }))
+            }
+        }
+
+        // > 256K UTF-16 units with accented Latin (2 UTF-8 bytes/unit), CJK (3 UTF-8 bytes/unit),
+        // Arabic (2 UTF-8 bytes/unit), and emoji surrogate pairs (2 UTF-16 units / 4 UTF-8 bytes).
+        let text = format!(
+            "{}{}{}{}",
+            "é".repeat(160_000),
+            "日本語".repeat(25_000),
+            "مرحبا".repeat(10_000),
+            "🚀🎨".repeat(2_000)
+        );
+        let payload = json!({
+            "url": "https://example.com",
+            "title": "Multilingual 🚀",
+            "viewport": { "width": 1440, "height": 900 },
+            "height": 900,
+            "sections": [],
+            "tokens": { "background": "#ffffff" },
+            "assets": [],
+            "layout": {
+                "x": 0, "y": 0, "w": 1440, "h": 900, "tag": "body",
+                "fills": [], "strokes": [], "sides": {}, "effects": [],
+                "radius": 0, "opacity": 1, "clip": false,
+                "children": [{
+                    "k": "text", "x": 10, "y": 10, "w": 500, "h": 40,
+                    "text": text, "font": "Inter", "size": 16, "weight": 400,
+                    "lh": 1.2, "ls": 0, "color": "#000000", "align": "left",
+                    "lines": 1, "spans": []
+                }]
+            },
+            "boxes": 1,
+            "truncated": false
+        })
+        .to_string();
+        let utf16: Vec<u16> = payload.encode_utf16().collect();
+        assert!(utf16.len() > 256 * 1024, "must span multiple UTF-16 chunks");
+        let browser = Utf16MockBrowser { utf16 };
+        let data = measure_page_via_browser(&browser, "https://example.com", "desktop").unwrap();
+        assert_eq!(data.title, "Multilingual 🚀");
+        match &data.layout.children[0] {
+            CaptureNode::Text(t) => assert_eq!(t.text, text),
+            other => panic!("expected text node, got {other:?}"),
+        }
+    }
+
+    #[test]
+    fn sanitize_svg_markup_preserves_geometry_and_strips_scripts() {
+        let dirty = r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24" onload="alert(1)"><script>evil()</script><circle cx="12" cy="12" r="10" fill="#ff0000" onclick="x()"/><path d="M0 0 L10 10" stroke="#000" stroke-width="2"/><a href="javascript:alert(2)"><rect x="1" y="2" width="3" height="4"/></a></svg>"##;
+        let clean = sanitize_svg_markup(dirty);
+        assert!(!clean.contains("script"));
+        assert!(!clean.contains("onload"));
+        assert!(!clean.contains("onclick"));
+        assert!(!clean.contains("javascript:"));
+        assert!(clean.contains("viewBox=\"0 0 24 24\""));
+        assert!(clean.contains("cx=\"12\""));
+        assert!(clean.contains("d=\"M0 0 L10 10\""));
+        assert!(clean.contains("stroke-width=\"2\""));
     }
 }
