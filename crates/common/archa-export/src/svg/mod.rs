@@ -215,6 +215,7 @@ fn write_node(doc: &Document, id: &Id, is_root: bool, defs: &mut Vec<String>, ou
             );
         }
         Node::Path(p) => {
+            let filter = filter_attr(&p.visual.effects, id, defs);
             let paint = style_attrs(&p.visual.fills, &p.visual.strokes, id, defs, w, h, 0.0, 0.0);
             let fill_rule = match p.fill_rule {
                 FillRule::Nonzero => "",
@@ -243,17 +244,18 @@ fn write_node(doc: &Document, id: &Id, is_root: bool, defs: &mut Vec<String>, ou
             };
             let _ = write!(
                 inner,
-                r#"<path d="{}" transform="translate({tx:.2},{ty:.2}) scale({sx:.4},{sy:.4}) translate({:.2},{:.2})"{paint}{fill_rule} stroke-linecap="{cap}" stroke-linejoin="{join}"{opacity}/>"#,
+                r#"<path d="{}" transform="translate({tx:.2},{ty:.2}) scale({sx:.4},{sy:.4}) translate({:.2},{:.2})"{paint}{fill_rule} stroke-linecap="{cap}" stroke-linejoin="{join}"{opacity}{filter}/>"#,
                 xml_escape(&p.d),
                 -vb.x,
                 -vb.y
             );
         }
         Node::Sticky(s) => {
+            let filter = filter_attr(&s.visual.effects, id, defs);
             let paint = style_attrs(&s.visual.fills, &s.visual.strokes, id, defs, w, h, tx, ty);
             let _ = write!(
                 inner,
-                r#"<rect x="{tx:.2}" y="{ty:.2}" width="{w:.2}" height="{h:.2}" rx="8"{paint}{opacity}/>"#
+                r#"<rect x="{tx:.2}" y="{ty:.2}" width="{w:.2}" height="{h:.2}" rx="8"{paint}{opacity}{filter}/>"#
             );
             if !s.text.is_empty() {
                 let _ = write!(
@@ -267,6 +269,7 @@ fn write_node(doc: &Document, id: &Id, is_root: bool, defs: &mut Vec<String>, ou
             }
         }
         Node::Polygon(p) => {
+            let filter = filter_attr(&p.visual.effects, id, defs);
             let paint = style_attrs(&p.visual.fills, &p.visual.strokes, id, defs, w, h, tx, ty);
             let cx = tx + w * 0.5;
             let cy = ty + h * 0.5;
@@ -282,7 +285,7 @@ fn write_node(doc: &Document, id: &Id, is_root: bool, defs: &mut Vec<String>, ou
                 .collect();
             let _ = write!(
                 inner,
-                r#"<polygon points="{}"{paint}{opacity}/>"#,
+                r#"<polygon points="{}"{paint}{opacity}{filter}/>"#,
                 pts.join(" ")
             );
         }

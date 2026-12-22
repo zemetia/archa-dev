@@ -7,6 +7,7 @@ mod draw;
 pub mod fonts;
 mod images;
 mod path;
+mod shadow;
 pub(crate) mod text;
 mod writer;
 

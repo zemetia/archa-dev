@@ -8,9 +8,10 @@ use archa_export::{
     export_with_report, svg,
 };
 use archa_models::{
-    Cap, Color, ConnectorEnd, ConnectorNode, Document, Effect, FillRule, FontStyle, GradientStop,
-    ImageFit, ImageNode, LineCap, LineJoin, ListKind, Node, NodeBase, Paint, PathNode, Point,
-    RectNode, Routing, Shadow, TextAlign, TextCase, TextNode, TextSizing, ViewBox, Visual,
+    Cap, Color, ConnectorEnd, ConnectorNode, Document, Effect, EllipseNode, FillRule, FontStyle,
+    GradientStop, ImageFit, ImageNode, LineCap, LineJoin, ListKind, Node, NodeBase, Paint,
+    PathNode, Point, PolygonNode, RectNode, Routing, Shadow, Stroke, StrokeAlign, TextAlign,
+    TextCase, TextEffect, TextEffectKind, TextNode, TextSizing, TextSpan, ViewBox, Visual,
 };
 use base64::Engine as _;
 use flate2::read::ZlibDecoder;
@@ -1136,4 +1137,332 @@ fn six_page_noisy_photo_benchmark_and_dedup() {
             && sizes_1600[2] <= sizes_1600[3],
         "expected monotonic size growth across presets: {sizes_1600:?}"
     );
+}
+
+#[test]
+fn path_ellipse_polygon_hard_drop_shadows_render_as_vectors() {
+    let mut doc = Document::new("HardShadows");
+    let root = doc.pages[0].root_id.clone();
+    let fid = Id::new();
+    let mut frame = Node::frame(fid.clone(), "Page", root.clone(), 0.0, 0.0, 500.0, 300.0);
+
+    let hard_shadow = vec![Effect::DropShadow(Shadow {
+        x: 3.0,
+        y: 4.0,
+        blur: 0.0,
+        color: color(0.7, 0.14, 71.0, 0.4),
+        visible: true,
+    })];
+
+    let pid = Id::new();
+    let mut pbase = NodeBase::new(pid.clone(), "WordmarkPath");
+    pbase.parent_id = Some(fid.clone());
+    pbase.x = 20.0;
+    pbase.y = 20.0;
+    pbase.width = 100.0;
+    pbase.height = 50.0;
+    let path_node = Node::Path(PathNode {
+        base: pbase,
+        visual: Visual {
+            fills: vec![Paint::Solid {
+                color: color(1.0, 0.0, 0.0, 1.0),
+                visible: true,
+            }],
+            effects: hard_shadow.clone(),
+            ..Visual::default()
+        },
+        d: "M0 0 L100 0 L100 50 L0 50 Z".to_owned(),
+        view_box: ViewBox {
+            x: 0.0,
+            y: 0.0,
+            width: 100.0,
+            height: 50.0,
+        },
+        fill_rule: FillRule::Nonzero,
+        line_cap: LineCap::Butt,
+        line_join: LineJoin::Miter,
+    });
+
+    let eid = Id::new();
+    let mut ebase = NodeBase::new(eid.clone(), "BadgeEllipse");
+    ebase.parent_id = Some(fid.clone());
+    ebase.x = 160.0;
+    ebase.y = 20.0;
+    ebase.width = 60.0;
+    ebase.height = 60.0;
+    let ellipse_node = Node::Ellipse(EllipseNode {
+        base: ebase,
+        visual: Visual {
+            fills: vec![Paint::Solid {
+                color: color(0.5, 0.15, 250.0, 1.0),
+                visible: true,
+            }],
+            effects: hard_shadow.clone(),
+            ..Visual::default()
+        },
+    });
+
+    let poly_id = Id::new();
+    let mut poly_base = NodeBase::new(poly_id.clone(), "StarPoly");
+    poly_base.parent_id = Some(fid.clone());
+    poly_base.x = 260.0;
+    poly_base.y = 20.0;
+    poly_base.width = 60.0;
+    poly_base.height = 60.0;
+    let poly_node = Node::Polygon(PolygonNode {
+        base: poly_base,
+        visual: Visual {
+            fills: vec![Paint::Solid {
+                color: color(0.85, 0.15, 95.0, 1.0),
+                visible: true,
+            }],
+            effects: hard_shadow,
+            ..Visual::default()
+        },
+        sides: 6,
+    });
+
+    if let Node::Frame(ref mut f) = frame {
+        f.children = vec![pid.clone(), eid.clone(), poly_id.clone()];
+    }
+    doc.nodes.insert(fid.clone(), frame);
+    doc.nodes.insert(pid, path_node);
+    doc.nodes.insert(eid, ellipse_node);
+    doc.nodes.insert(poly_id, poly_node);
+    if let Some(Node::Page(p)) = doc.nodes.get_mut(&root) {
+        p.children.push(fid);
+    }
+
+    let bytes = export(&doc, ExportFormat::Pdf, QualityPreset::Standard).unwrap();
+    let raw = String::from_utf8_lossy(&bytes);
+    assert!(
+        !raw.contains("/Subtype /Image"),
+        "hard (blur=0) shadows must stay pure vector with zero raster images"
+    );
+    let stream = decompress_pdf_streams(&bytes);
+    // 3 px -> 2.250 pt, -4 px -> -3.000 pt
+    assert!(
+        stream.contains("1 0 0 1 2.250 -3.000 cm"),
+        "expected vector shadow translation for path/polygon nodes"
+    );
+    // Also verify SVG includes filter on path & polygon.
+    let svg = String::from_utf8(export(&doc, ExportFormat::Svg, QualityPreset::Standard).unwrap())
+        .unwrap();
+    assert_eq!(svg.matches("<feDropShadow ").count(), 3);
+}
+
+#[test]
+fn soft_blurred_drop_shadow_uses_compact_smask_and_scales_with_preset() {
+    let mut doc = Document::new("SoftShadow");
+    let root = doc.pages[0].root_id.clone();
+    let fid = Id::new();
+    let mut frame = Node::frame(fid.clone(), "Page", root.clone(), 0.0, 0.0, 900.0, 600.0);
+
+    let make_card = |id: Id, x: f64| {
+        let mut base = NodeBase::new(id, "Card");
+        base.parent_id = Some(fid.clone());
+        base.x = x;
+        base.y = 80.0;
+        base.width = 300.0;
+        base.height = 200.0;
+        Node::Rect(RectNode {
+            base,
+            visual: Visual {
+                fills: white_fill(),
+                effects: vec![Effect::DropShadow(Shadow {
+                    x: 0.0,
+                    y: 20.0,
+                    blur: 40.0,
+                    color: color(0.2, 0.1, 268.0, 0.35),
+                    visible: true,
+                })],
+                ..Visual::default()
+            },
+            corner_radius: 20.0,
+        })
+    };
+
+    let c1 = Id::new();
+    let c2 = Id::new();
+    if let Node::Frame(ref mut f) = frame {
+        f.children = vec![c1.clone(), c2.clone()];
+    }
+    doc.nodes.insert(fid.clone(), frame);
+    doc.nodes.insert(c1.clone(), make_card(c1, 60.0));
+    doc.nodes.insert(c2.clone(), make_card(c2, 460.0));
+    if let Some(Node::Page(p)) = doc.nodes.get_mut(&root) {
+        p.children.push(fid);
+    }
+
+    let mut sizes = Vec::new();
+    for preset in [
+        QualityPreset::Draft,
+        QualityPreset::Standard,
+        QualityPreset::High,
+        QualityPreset::Print,
+    ] {
+        let bytes = export(&doc, ExportFormat::Pdf, preset).unwrap();
+        let raw = String::from_utf8_lossy(&bytes);
+        assert!(
+            raw.contains("/SMask "),
+            "soft shadow must use /SMask alpha mask"
+        );
+        // Two identical cards share ONE deduplicated shadow image XObject (1 RGB + 1 SMask = 2 /Subtype /Image).
+        assert_eq!(
+            raw.matches("/Subtype /Image").count(),
+            2,
+            "identical soft shadows must deduplicate to 1 Image + 1 SMask"
+        );
+        sizes.push(bytes.len());
+    }
+    assert!(
+        sizes[0] <= sizes[1] && sizes[1] <= sizes[2] && sizes[2] <= sizes[3],
+        "soft shadow PDF sizes should scale with preset: {sizes:?}"
+    );
+    assert!(
+        sizes[3] < 24_000,
+        "soft shadow Print PDF should stay compact, got {} bytes",
+        sizes[3]
+    );
+}
+
+#[test]
+fn stroke_align_inside_and_outside_emit_clip_and_double_width() {
+    let mut doc = Document::new("StrokeAlign");
+    let root = doc.pages[0].root_id.clone();
+    let fid = Id::new();
+    let mut frame = Node::frame(fid.clone(), "Page", root.clone(), 0.0, 0.0, 500.0, 200.0);
+
+    let make_rect = |id: Id, x: f64, align: StrokeAlign| {
+        let mut base = NodeBase::new(id, "Box");
+        base.parent_id = Some(fid.clone());
+        base.x = x;
+        base.y = 40.0;
+        base.width = 100.0;
+        base.height = 80.0;
+        Node::Rect(RectNode {
+            base,
+            visual: Visual {
+                fills: white_fill(),
+                strokes: vec![Stroke {
+                    color: color(0.0, 0.0, 0.0, 1.0),
+                    width: 4.0,
+                    align,
+                    visible: true,
+                }],
+                ..Visual::default()
+            },
+            corner_radius: 8.0,
+        })
+    };
+
+    let r_in = Id::new();
+    let r_mid = Id::new();
+    let r_out = Id::new();
+    if let Node::Frame(ref mut f) = frame {
+        f.children = vec![r_in.clone(), r_mid.clone(), r_out.clone()];
+    }
+    doc.nodes.insert(fid.clone(), frame);
+    doc.nodes
+        .insert(r_in.clone(), make_rect(r_in, 20.0, StrokeAlign::Inside));
+    doc.nodes
+        .insert(r_mid.clone(), make_rect(r_mid, 160.0, StrokeAlign::Center));
+    doc.nodes
+        .insert(r_out.clone(), make_rect(r_out, 300.0, StrokeAlign::Outside));
+    if let Some(Node::Page(p)) = doc.nodes.get_mut(&root) {
+        p.children.push(fid);
+    }
+
+    let bytes = export(&doc, ExportFormat::Pdf, QualityPreset::Standard).unwrap();
+    let stream = decompress_pdf_streams(&bytes);
+    // 4 px = 3.000 pt; inside/outside stroke at 2x = 6.000 pt with clipping.
+    assert!(stream.contains("W n\n0.0000 0.0000 0.0000 RG\n6.000 w"));
+    assert!(stream.contains("W* n\n0.0000 0.0000 0.0000 RG\n6.000 w"));
+    assert!(stream.contains("3.000 w"));
+}
+
+#[test]
+fn text_vertical_baseline_and_span_colors_match_canvas_formula() {
+    let mut doc = Document::new("TextBaseline");
+    let root = doc.pages[0].root_id.clone();
+    let fid = Id::new();
+    let mut frame = Node::frame(fid.clone(), "Page", root.clone(), 0.0, 0.0, 400.0, 200.0);
+
+    let tid = Id::new();
+    let mut tb = NodeBase::new(tid.clone(), "Headline");
+    tb.parent_id = Some(fid.clone());
+    tb.x = 0.0;
+    tb.y = 40.0;
+    tb.width = 300.0;
+    tb.height = 100.0;
+    let text = Node::Text(TextNode {
+        base: tb,
+        visual: Visual {
+            fills: vec![Paint::Solid {
+                color: color(1.0, 0.0, 0.0, 1.0),
+                visible: true,
+            }],
+            ..Visual::default()
+        },
+        text: "First\nSecond".to_owned(),
+        font_family: "GoldenFallbackOnly".to_owned(),
+        font_size: 20.0,
+        font_weight: 400,
+        font_style: FontStyle::Normal,
+        line_height: 1.5,
+        letter_spacing: 0.0,
+        text_align: TextAlign::Left,
+        text_sizing: TextSizing::AutoWidth,
+        underline: false,
+        strikethrough: false,
+        text_case: TextCase::None,
+        list: ListKind::None,
+        spans: vec![TextSpan {
+            start: 6,
+            end: 12,
+            fills: Some(vec![Paint::Solid {
+                color: color(0.6, 0.2, 260.0, 1.0),
+                visible: true,
+            }]),
+            font_family: None,
+            font_size: None,
+            font_weight: None,
+            font_style: None,
+            letter_spacing: None,
+            underline: None,
+            strikethrough: None,
+        }],
+        text_effect: Some(TextEffect {
+            kind: TextEffectKind::Drop,
+            color: Some(color(0.0, 0.0, 0.0, 0.5)),
+            offset: 50.0,
+            direction: 90.0,
+            blur: 0.0,
+            transparency: 0.0,
+            thickness: 50.0,
+            intensity: 50.0,
+            spread: 50.0,
+            roundness: 50.0,
+        }),
+        curve: 0.0,
+    });
+    if let Node::Frame(ref mut f) = frame {
+        f.children = vec![tid.clone()];
+    }
+    doc.nodes.insert(fid.clone(), frame);
+    doc.nodes.insert(tid, text);
+    if let Some(Node::Page(p)) = doc.nodes.get_mut(&root) {
+        p.children.push(fid);
+    }
+
+    let bytes = export(&doc, ExportFormat::Pdf, QualityPreset::Standard).unwrap();
+    let stream = decompress_pdf_streams(&bytes);
+    // Page h = 200 px = 150 pt. Line 0: y=40, lh=30, fs=20, baseline_css = 40 + 15 + 7.3 = 62.3 px = 46.725 pt -> ly = 103.28 pt.
+    assert!(
+        stream.contains("103.28 Td"),
+        "expected canvas-matched baseline Y=103.28, got stream:\n{stream}"
+    );
+    // Text drop effect draws the line twice (shadow + main) for each line.
+    assert_eq!(stream.matches("(First) Tj").count(), 2);
+    assert_eq!(stream.matches("(Second) Tj").count(), 2);
 }
