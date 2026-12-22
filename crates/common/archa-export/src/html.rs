@@ -241,6 +241,68 @@ pub fn esc(s: &str) -> String {
         .replace('"', "&quot;")
 }
 
+/// Escapes a font-family name for use inside single-quoted CSS (`font-family: '...'`).
+fn escape_css_font_family(s: &str) -> String {
+    let mut out = String::with_capacity(s.len());
+    for ch in s.chars() {
+        match ch {
+            '\\' => out.push_str("\\\\"),
+            '\'' => out.push_str("\\'"),
+            '\n' | '\r' | '\0' => {}
+            other if other.is_control() => {}
+            other => out.push(other),
+        }
+    }
+    out
+}
+
+/// Escapes a URL/path for use inside a double-quoted CSS `url("...")` token.
+fn escape_css_url(s: &str) -> String {
+    let mut out = String::with_capacity(s.len());
+    for ch in s.chars() {
+        match ch {
+            '\\' => out.push_str("\\\\"),
+            '"' => out.push_str("\\\""),
+            '\n' | '\r' | '\0' => {}
+            other if other.is_control() => {}
+            other => out.push(other),
+        }
+    }
+    out
+}
+
+/// Replaces renamed asset paths ONLY inside `src="..."`, `url("...")`, or `url('...')`
+/// contexts so arbitrary user text content is never altered.
+fn replace_asset_refs(text: &str, from: &str, to: &str) -> String {
+    let mut out = text.to_owned();
+    for (prefix, suffix) in [("src=\"", "\""), ("url(\"", "\")"), ("url('", "')")] {
+        let needle = format!("{prefix}{from}{suffix}");
+        let replacement = format!("{prefix}{to}{suffix}");
+        if out.contains(&needle) {
+            out = out.replace(&needle, &replacement);
+        }
+    }
+    // Also handle CSS-escaped quotes inside HTML style contexts if ever emitted.
+    let needle_css = format!("url(\\\"{from}\\\")");
+    let repl_css = format!("url(\\\"{to}\\\")");
+    if out.contains(&needle_css) {
+        out = out.replace(&needle_css, &repl_css);
+    }
+    out
+}
+
+/// Returns true if `path` is a filesystem root such as `/` or `D:\`.
+#[must_use]
+pub fn is_filesystem_root(path: &Path) -> bool {
+    path.parent().is_none()
+}
+
+/// Resolves `<picked>/<slug(site_name)>` like Electron `startWebsiteExport`, ensuring exports
+/// never clobber files in the picked directory or create `Desktop.zip` / `D:.zip`.
+#[must_use]
+pub fn resolve_website_output_dir(picked_dir: &Path, site_name: &str) -> PathBuf {
+    picked_dir.join(slug(site_name))
+}
 /// URL/identifier slug matching Electron `slug`.
 #[must_use]
 pub fn slug(s: &str) -> String {
@@ -839,7 +901,7 @@ pub fn write_website_to_dir(
             && let Ok(mut text) = String::from_utf8(content.clone())
         {
             for (from, to) in &renames {
-                text = text.replace(from, to);
+                text = replace_asset_refs(&text, from, to);
             }
             content = text.into_bytes();
         }
@@ -872,6 +934,11 @@ pub fn write_website_to_dir(
 
     let zip_path = if options.zip {
         job.check()?;
+        if is_filesystem_root(out_dir) {
+            return Err(ExportError::Encode(
+                "refusing to write zip beside a filesystem root".to_owned(),
+            ));
+        }
         let trimmed = out_dir.display().to_string();
         let trimmed = trimmed.trim_end_matches(['/', '\\']);
         let zip_file = PathBuf::from(format!("{trimmed}.zip"));
@@ -933,7 +1000,16 @@ fn optimize_image(raw: &[u8], path: &str, max_width: u32, max_height: u32) -> (V
     if !is_raster {
         return (raw.to_vec(), path.to_owned());
     }
-    let Ok(img) = image::load_from_memory(raw) else {
+    let Ok(reader) = image::ImageReader::new(Cursor::new(raw)).with_guessed_format() else {
+        return (raw.to_vec(), path.to_owned());
+    };
+    let mut reader = reader;
+    let mut limits = image::Limits::default();
+    limits.max_image_width = Some(16_384);
+    limits.max_image_height = Some(16_384);
+    limits.max_alloc = Some(256 * 1024 * 1024);
+    reader.limits(limits);
+    let Ok(img) = reader.decode() else {
         return (raw.to_vec(), path.to_owned());
     };
     let (w, h) = (img.width().max(1), img.height().max(1));
@@ -1614,7 +1690,7 @@ fn text_style(
     s.push(("margin".to_owned(), "0".to_owned()));
     s.push((
         "font-family".to_owned(),
-        format!("'{}', {fallback}", t.font_family),
+        format!("'{}', {fallback}", escape_css_font_family(&t.font_family)),
     ));
     s.push(("font-size".to_owned(), px(t.font_size)));
     if t.font_weight != 400 {
@@ -1909,7 +1985,7 @@ fn paint_layer(
         },
         Paint::Image { src, fit, .. } => {
             let resolved = map_asset(src, owner);
-            let image = format!("url(\"{}\")", esc(&resolved));
+            let image = format!("url(\"{}\")", escape_css_url(&resolved));
             if *fit == PaintFit::Tile {
                 PaintLayer {
                     image,
@@ -2293,5 +2369,29 @@ mod tests {
 
         let evil = safe_join_inside(&out_dir, "../escape.html");
         assert!(evil.is_err());
+    }
+
+    #[test]
+    fn css_escaping_and_scoped_renames_prevent_injection_and_text_corruption() {
+        assert_eq!(
+            escape_css_font_family("Evil'; }\nbody{color:red}"),
+            "Evil\\'; }body{color:red}"
+        );
+        assert_eq!(
+            escape_css_url("assets/a\"b\\c\nd.png"),
+            "assets/a\\\"b\\\\cd.png"
+        );
+        let html = r#"<p>Literal assets/images/photo.png in text</p><img src="assets/images/photo.png"><div style="background: url(&quot;ignored&quot;); background-image: url("assets/images/photo.png")"></div>"#;
+        let replaced =
+            replace_asset_refs(html, "assets/images/photo.png", "assets/images/photo.jpg");
+        assert!(replaced.contains("<p>Literal assets/images/photo.png in text</p>"));
+        assert!(replaced.contains("src=\"assets/images/photo.jpg\""));
+        assert!(replaced.contains("url(\"assets/images/photo.jpg\")"));
+        assert_eq!(
+            resolve_website_output_dir(Path::new("/Users/me/Desktop"), "My Site!"),
+            PathBuf::from("/Users/me/Desktop/my-site")
+        );
+        assert!(is_filesystem_root(Path::new("/")));
+        assert!(!is_filesystem_root(Path::new("/tmp/site")));
     }
 }

@@ -26,7 +26,7 @@ use serde_json::{Value, json};
 use crate::url::normalize_navigation_url;
 use crate::{Result, Tool, ToolContext, ToolError, ToolScope};
 
-/// Maximum HTML payload accepted by capture import (5 MiB).
+/// Maximum HTML/JSON payload accepted by capture import (5 MiB).
 pub const MAX_CAPTURE_HTML_BYTES: usize = 5 * 1024 * 1024;
 /// Maximum canvas nodes produced from a single capture import.
 pub const MAX_CAPTURE_NODES: usize = 2_000;
@@ -35,8 +35,19 @@ pub const MAX_CAPTURE_DEPTH: usize = 64;
 /// Recommended timeout for a live browser capture navigation/read.
 pub const MAX_CAPTURE_TIMEOUT_SECS: u64 = 30;
 
-#[cfg(test)]
-const BUNDLED_FONT_FAMILIES: &[&str] = &["Geist", "Inter", "Outfit", "Geist Mono"];
+/// Electron v1.20.0 scroll-through script (loads lazy images & `data-src` before measuring).
+pub const CAPTURE_SCROLL_JS: &str = include_str!("capture_scroll.js.txt");
+/// Electron v1.20.0 in-page DOM/computed-style measurement script.
+///
+/// NOTE: Because `archa-tauri-browser`'s public `BrowserControl` trait does not yet expose a
+/// separate `persist:archa-capture` webview partition, captures currently run in the active
+/// browser pane. For automated agent calls, `normalize_navigation_url` enforces `http(s)` only
+/// and blocks `tauri.localhost` and `169.254.0.0/16`, while localhost/RFC1918 remains permitted
+/// for local dev server preview parity with Electron.
+pub const CAPTURE_PAGE_JS: &str = include_str!("capture_page.js.txt");
+
+/// Bundled font families matched automatically against webfont names.
+pub const BUNDLED_FONT_FAMILIES: &[&str] = &["Geist", "Inter", "Outfit", "Geist Mono"];
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct CaptureCounts {
@@ -1029,8 +1040,15 @@ fn find_tag_end(s: &str, start: usize) -> Option<usize> {
 }
 
 fn find_ascii_ci(haystack: &str, needle: &str) -> Option<usize> {
-    let h = haystack.to_ascii_lowercase();
-    h.find(needle)
+    let n = needle.as_bytes();
+    if n.is_empty() {
+        return Some(0);
+    }
+    let h = haystack.as_bytes();
+    if n.len() > h.len() {
+        return None;
+    }
+    h.windows(n.len()).position(|w| w.eq_ignore_ascii_case(n))
 }
 
 fn extract_tag_name(raw: &str) -> String {
@@ -1657,12 +1675,348 @@ fn rgba_to_oklch(r: f64, g: f64, b: f64, a: f64) -> Color {
 }
 
 // ---------------------------------------------------------------------------
-// MCP tool: `import_capture` (exact Electron v1.20.0 tool name)
+// Measured page data + CDP driver (`capture-page.js` -> `capture_layout_to_nodes`)
 // ---------------------------------------------------------------------------
 
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct CaptureViewportInfo {
+    pub width: f64,
+    pub height: f64,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct CaptureCopyItem {
+    pub tag: String,
+    pub text: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub href: Option<String>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct CaptureSectionMeta {
+    pub i: usize,
+    pub name: String,
+    pub tag: String,
+    #[serde(default)]
+    pub id: Option<String>,
+    pub path: String,
+    pub x: f64,
+    pub y: f64,
+    pub w: f64,
+    pub h: f64,
+    #[serde(default)]
+    pub copy: Vec<CaptureCopyItem>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct CaptureAssetRef {
+    pub url: String,
+    pub kind: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct PageCaptureData {
+    pub url: String,
+    #[serde(default)]
+    pub title: String,
+    #[serde(default)]
+    pub lang: Option<String>,
+    #[serde(default)]
+    pub description: Option<String>,
+    pub viewport: CaptureViewportInfo,
+    pub height: f64,
+    #[serde(default)]
+    pub sections: Vec<CaptureSectionMeta>,
+    #[serde(default)]
+    pub tokens: Value,
+    #[serde(default)]
+    pub assets: Vec<CaptureAssetRef>,
+    pub layout: CaptureBox,
+    #[serde(default)]
+    pub boxes: usize,
+    #[serde(default)]
+    pub truncated: bool,
+}
+
+/// Typed result returned by [`import_capture_via_browser`].
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct ImportCaptureResult {
+    pub url: String,
+    pub title: String,
+    pub root_id: Id,
+    pub counts: CaptureCounts,
+    pub dropped: u32,
+}
+
+fn eval_result_value(v: Value) -> Value {
+    v.get("result")
+        .and_then(|r| r.get("value"))
+        .cloned()
+        .or_else(|| v.get("value").cloned())
+        .unwrap_or(v)
+}
+
+/// Navigates `browser` to a validated `http(s)` URL, resizes to `viewport`, runs the Electron
+/// `SCROLL_THROUGH` + `CAPTURE_PAGE` measurement scripts, enforces [`MAX_CAPTURE_HTML_BYTES`]
+/// **before** reading the serialized JSON, and resets the viewport override afterwards.
+pub fn measure_page_via_browser(
+    browser: &dyn crate::BrowserControl,
+    raw_url: &str,
+    viewport: &str,
+) -> Result<PageCaptureData> {
+    let url = normalize_navigation_url(raw_url).map_err(|reason| ToolError::BadInput {
+        tool: "capture",
+        reason,
+    })?;
+    let (vw, vh, mobile) = if viewport == "mobile" {
+        (390, 844, true)
+    } else {
+        (1440, 900, false)
+    };
+    let _ = browser.run_action(
+        "resize",
+        &json!({ "width": vw, "height": vh, "mobile": mobile }),
+    );
+    if let Err(err) = browser.navigate(&url) {
+        let _ = browser.run_action("resize", &json!({ "reset": true }));
+        return Err(err);
+    }
+    let _ = browser.run_action("evaluate", &json!({ "expression": CAPTURE_SCROLL_JS }));
+    let len_val = match browser.run_action("evaluate", &json!({ "expression": CAPTURE_PAGE_JS })) {
+        Ok(v) => v,
+        Err(err) => {
+            let _ = browser.run_action("resize", &json!({ "reset": true }));
+            return Err(err);
+        }
+    };
+    let payload_len = eval_result_value(len_val)
+        .as_u64()
+        .and_then(|n| usize::try_from(n).ok())
+        .unwrap_or(0);
+    if payload_len > MAX_CAPTURE_HTML_BYTES {
+        let _ = browser.run_action(
+            "evaluate",
+            &json!({ "expression": "delete window.__archaCapture" }),
+        );
+        let _ = browser.run_action("resize", &json!({ "reset": true }));
+        return Err(ToolError::BadInput {
+            tool: "capture",
+            reason: format!(
+                "captured layout exceeds limit ({payload_len} bytes > {MAX_CAPTURE_HTML_BYTES} bytes)"
+            ),
+        });
+    }
+    let raw_json_val = browser.run_action(
+        "evaluate",
+        &json!({ "expression": "window.__archaCapture || ''" }),
+    );
+    let _ = browser.run_action(
+        "evaluate",
+        &json!({ "expression": "delete window.__archaCapture" }),
+    );
+    let _ = browser.run_action("resize", &json!({ "reset": true }));
+    let json_str = eval_result_value(raw_json_val?)
+        .as_str()
+        .unwrap_or_default()
+        .to_owned();
+    if json_str.len() > MAX_CAPTURE_HTML_BYTES {
+        return Err(ToolError::BadInput {
+            tool: "capture",
+            reason: format!(
+                "captured layout exceeds limit ({} bytes > {MAX_CAPTURE_HTML_BYTES} bytes)",
+                json_str.len()
+            ),
+        });
+    }
+    let data: PageCaptureData =
+        serde_json::from_str(&json_str).map_err(|e| ToolError::BadInput {
+            tool: "capture",
+            reason: format!("invalid capture layout JSON from browser: {e}"),
+        })?;
+    if !data.url.trim().is_empty() {
+        let _ = normalize_navigation_url(&data.url).map_err(|reason| ToolError::BadInput {
+            tool: "capture",
+            reason: format!("redirected URL rejected: {reason}"),
+        })?;
+    }
+    Ok(data)
+}
+
+/// Runs the full Electron-parity capture-to-layers pipeline into `ctx` with a caller-supplied
+/// image mapper (allowing `archa-api` to download remote `http(s)` images into document assets).
+#[allow(clippy::too_many_arguments)]
+pub fn import_capture_via_browser(
+    ctx: &mut ToolContext,
+    raw_url: &str,
+    viewport: &str,
+    section: Option<usize>,
+    x: Option<f64>,
+    y: Option<f64>,
+    name: Option<&str>,
+    image_for: &dyn Fn(&str) -> Option<String>,
+) -> Result<ImportCaptureResult> {
+    let data = measure_page_via_browser(ctx.browser.as_ref(), raw_url, viewport)?;
+    let (range, label) = if let Some(sec_idx) = section {
+        let sec = sec_idx
+            .checked_sub(1)
+            .and_then(|i| data.sections.get(i))
+            .ok_or_else(|| ToolError::BadInput {
+                tool: "import_capture",
+                reason: format!(
+                    "section {sec_idx}: the {viewport} capture has {} sections",
+                    data.sections.len()
+                ),
+            })?;
+        (
+            Some((sec.y, sec.y + sec.h)),
+            format!(
+                "{} · {}",
+                if data.title.is_empty() {
+                    &data.url
+                } else {
+                    &data.title
+                },
+                sec.name
+            ),
+        )
+    } else {
+        (
+            None,
+            if data.title.is_empty() {
+                data.url.clone()
+            } else {
+                data.title.clone()
+            },
+        )
+    };
+    let custom_name = name.map(str::trim).filter(|s| !s.is_empty());
+    let frame_name = custom_name.map_or_else(
+        || format!("{label} ({viewport})").chars().take(200).collect(),
+        ToOwned::to_owned,
+    );
+    let bg = data.tokens.get("background").and_then(Value::as_str);
+    let mut imported = capture_layout_to_nodes(
+        &data.layout,
+        &CaptureImportOptions {
+            name: &frame_name,
+            range,
+            width: data.viewport.width.max(1.0),
+            background: bg,
+            known_fonts: BUNDLED_FONT_FAMILIES,
+            image_for,
+        },
+    )?;
+    if let Some(root) = imported.nodes.first_mut() {
+        if let Some(px) = x {
+            root.base_mut().x = px;
+        }
+        if let Some(py) = y {
+            root.base_mut().y = py;
+        }
+    }
+    let page_root = active_page_root(ctx.document()?)?;
+    let counts = imported.counts.clone();
+    let dropped = imported.dropped;
+    let (root_id, ops) = imported.into_insert_ops(&page_root)?;
+    ctx.apply_ops(&ops)?;
+    Ok(ImportCaptureResult {
+        url: data.url,
+        title: frame_name,
+        root_id,
+        counts,
+        dropped,
+    })
+}
+
+// ---------------------------------------------------------------------------
+// MCP tools: `capture` & `import_capture` (exact Electron v1.20.0 names)
+// ---------------------------------------------------------------------------
+
+/// `capture` MCP tool matching Electron v1.20.0: reads tokens, sections, and exact copy from
+/// the measured page via `CAPTURE_PAGE_JS`.
+pub struct CaptureTool;
+
+impl Tool for CaptureTool {
+    fn name(&self) -> &'static str {
+        "capture"
+    }
+
+    fn description(&self) -> &'static str {
+        "Read a web page's design tokens, sections, exact copy, and asset list via the in-app browser (CDP measurement script)."
+    }
+
+    fn scope(&self) -> ToolScope {
+        ToolScope::Global
+    }
+
+    fn input_schema(&self) -> Value {
+        json!({
+            "type": "object",
+            "properties": {
+                "url": { "type": "string", "minLength": 1, "maxLength": 4000, "description": "Page URL to capture (http/https only)." },
+                "section": { "type": "integer", "minimum": 1, "maximum": 200, "description": "Optional 1-based section index." },
+                "viewport": { "type": "string", "enum": ["desktop", "mobile"], "description": "Viewport width preset (default desktop 1440x900)." }
+            },
+            "required": ["url"]
+        })
+    }
+
+    fn call(&self, ctx: &mut ToolContext, input: Value) -> Result<Value> {
+        let raw_url =
+            input
+                .get("url")
+                .and_then(Value::as_str)
+                .ok_or_else(|| ToolError::BadInput {
+                    tool: self.name(),
+                    reason: "missing string argument `url`".to_owned(),
+                })?;
+        let viewport = input
+            .get("viewport")
+            .and_then(Value::as_str)
+            .unwrap_or("desktop");
+        let section = input
+            .get("section")
+            .and_then(Value::as_u64)
+            .and_then(|n| usize::try_from(n).ok());
+        let data = measure_page_via_browser(ctx.browser.as_ref(), raw_url, viewport)?;
+        if let Some(sec_idx) = section {
+            let sec = sec_idx
+                .checked_sub(1)
+                .and_then(|i| data.sections.get(i))
+                .ok_or_else(|| ToolError::BadInput {
+                    tool: self.name(),
+                    reason: format!(
+                        "section {sec_idx}: the {viewport} capture has {} sections",
+                        data.sections.len()
+                    ),
+                })?;
+            return Ok(json!({
+                "ok": true,
+                "url": data.url,
+                "title": data.title,
+                "viewport": data.viewport,
+                "section": sec,
+            }));
+        }
+        Ok(json!({
+            "ok": true,
+            "url": data.url,
+            "title": data.title,
+            "description": data.description,
+            "viewport": data.viewport,
+            "height": data.height,
+            "tokens": data.tokens,
+            "sections": data.sections,
+            "assetsCount": data.assets.len(),
+            "boxes": data.boxes,
+            "truncated": data.truncated,
+        }))
+    }
+}
+
 /// `import_capture` MCP tool matching Electron v1.20.0.
-/// Navigates the in-app browser (`BrowserControl`) to a validated `http(s)` URL, reads and sanitizes
-/// the HTML source (never running page scripts on the host), and inserts canvas layers with undo history.
+/// Runs the Electron DOM/computed-style measurement script via `BrowserControl`, feeds the
+/// measured layout JSON into [`capture_layout_to_nodes`], and inserts canvas layers with undo.
 pub struct ImportCaptureTool;
 
 impl Tool for ImportCaptureTool {
@@ -1671,7 +2025,7 @@ impl Tool for ImportCaptureTool {
     }
 
     fn description(&self) -> &'static str {
-        "Turn a captured web page into canvas layers: validates http(s) URL, sanitizes HTML (no scripts), and inserts frames, text, and images onto the active page."
+        "Turn a captured web page (or one section) into exact canvas layers: validates http(s) URL, measures DOM/computed styles via CDP, and inserts frames, text, images, and vectors onto the active page."
     }
 
     fn scope(&self) -> ToolScope {
@@ -1683,6 +2037,7 @@ impl Tool for ImportCaptureTool {
             "type": "object",
             "properties": {
                 "url": { "type": "string", "minLength": 1, "maxLength": 4000, "description": "Page URL to capture (http/https only)." },
+                "section": { "type": "integer", "minimum": 1, "maximum": 200, "description": "1-based section to import; default the whole page." },
                 "viewport": { "type": "string", "enum": ["desktop", "mobile"], "description": "Viewport width preset (default desktop 1440px)." },
                 "x": { "type": "number" },
                 "y": { "type": "number" },
@@ -1701,47 +2056,27 @@ impl Tool for ImportCaptureTool {
                     tool: self.name(),
                     reason: "missing string argument `url`".to_owned(),
                 })?;
-        let url = normalize_navigation_url(raw_url).map_err(|reason| ToolError::BadInput {
-            tool: self.name(),
-            reason,
-        })?;
         let viewport = input
             .get("viewport")
             .and_then(Value::as_str)
             .unwrap_or("desktop");
-        let width = if viewport == "mobile" { 390.0 } else { 1440.0 };
-        let custom_name = input
-            .get("name")
-            .and_then(Value::as_str)
-            .map(str::trim)
-            .filter(|s| !s.is_empty());
-
-        ctx.browser.navigate(&url)?;
-        let html = ctx.browser.read_source()?;
-        let mut imported =
-            capture_html_to_nodes(&html, custom_name.unwrap_or(&url), width, Some(&url))?;
-        if let Some(root) = imported.nodes.first_mut() {
-            if let Some(n) = custom_name {
-                n.clone_into(&mut root.base_mut().name);
-            }
-            if let Some(x) = input.get("x").and_then(Value::as_f64) {
-                root.base_mut().x = x;
-            }
-            if let Some(y) = input.get("y").and_then(Value::as_f64) {
-                root.base_mut().y = y;
-            }
-        }
-        let page_root = active_page_root(ctx.document()?)?;
-        let counts = imported.counts.clone();
-        let dropped = imported.dropped;
-        let (root_id, ops) = imported.into_insert_ops(&page_root)?;
-        ctx.apply_ops(&ops)?;
+        let section = input
+            .get("section")
+            .and_then(Value::as_u64)
+            .and_then(|n| usize::try_from(n).ok());
+        let x = input.get("x").and_then(Value::as_f64);
+        let y = input.get("y").and_then(Value::as_f64);
+        let name = input.get("name").and_then(Value::as_str);
+        let res = import_capture_via_browser(ctx, raw_url, viewport, section, x, y, name, &|u| {
+            sanitize_image_src(u)
+        })?;
         Ok(json!({
             "ok": true,
-            "url": url,
-            "rootId": root_id,
-            "counts": counts,
-            "dropped": dropped
+            "url": res.url,
+            "title": res.title,
+            "rootId": res.root_id,
+            "counts": res.counts,
+            "dropped": res.dropped
         }))
     }
 }
@@ -1764,7 +2099,8 @@ mod tests {
 
     struct MockBrowser {
         last_url: Mutex<Option<String>>,
-        html: String,
+        resized: Mutex<Vec<Value>>,
+        payload: String,
     }
 
     impl BrowserControl for MockBrowser {
@@ -1782,7 +2118,31 @@ mod tests {
             Ok(Vec::new())
         }
         fn read_source(&self) -> Result<String> {
-            Ok(self.html.clone())
+            Ok(String::new())
+        }
+        fn run_action(&self, action: &str, input: &Value) -> Result<Value> {
+            match action {
+                "resize" => {
+                    self.resized.lock().unwrap().push(input.clone());
+                    Ok(json!({ "ok": true }))
+                }
+                "evaluate" => {
+                    let expr = input
+                        .get("expression")
+                        .and_then(Value::as_str)
+                        .unwrap_or_default();
+                    if expr.contains("window.__archaCapture || ''") {
+                        Ok(json!({ "result": { "value": self.payload } }))
+                    } else if expr.contains("delete window.__archaCapture") {
+                        Ok(json!({ "result": { "value": true } }))
+                    } else if expr.contains("__archaCapture = __out") {
+                        Ok(json!({ "result": { "value": self.payload.len() } }))
+                    } else {
+                        Ok(json!({ "result": { "value": 900 } }))
+                    }
+                }
+                _ => Err(ToolError::BrowserUnavailable),
+            }
         }
     }
 
@@ -1904,10 +2264,67 @@ mod tests {
     }
 
     #[test]
-    fn import_capture_tool_rejects_bad_urls_and_inserts_sanitized_nodes() {
+    #[allow(clippy::too_many_lines)]
+    fn import_capture_tool_uses_measured_layout_sections_and_blocks_bad_urls() {
+        let payload = json!({
+            "url": "https://example.com",
+            "title": "Demo Site",
+            "viewport": { "width": 1440, "height": 900 },
+            "height": 1400,
+            "sections": [
+                {
+                    "i": 0, "name": "Hero", "tag": "section",
+                    "path": "body > section:nth-child(1)",
+                    "x": 0, "y": 0, "w": 1440, "h": 700,
+                    "copy": [{ "tag": "h1", "text": "Hello Measured" }]
+                },
+                {
+                    "i": 1, "name": "Footer", "tag": "footer",
+                    "path": "body > footer:nth-child(2)",
+                    "x": 0, "y": 700, "w": 1440, "h": 700,
+                    "copy": [{ "tag": "p", "text": "Outside section 1" }]
+                }
+            ],
+            "tokens": { "background": "#ffffff" },
+            "assets": [{ "url": "https://example.com/hero.png", "kind": "image" }],
+            "layout": {
+                "x": 0, "y": 0, "w": 1440, "h": 1400, "tag": "body",
+                "fills": [{ "type": "solid", "color": "#fafafa" }],
+                "strokes": [], "sides": {}, "effects": [],
+                "radius": 0, "opacity": 1, "clip": false,
+                "children": [
+                    {
+                        "k": "text", "x": 120, "y": 140, "w": 520, "h": 64,
+                        "text": "Hello Measured", "font": "geistSans",
+                        "size": 56, "weight": 600, "lh": 1.15, "ls": -1.5,
+                        "color": "#0a0a0a", "align": "left", "lines": 1, "spans": []
+                    },
+                    {
+                        "k": "img", "x": 120, "y": 240, "w": 400, "h": 240,
+                        "src": "https://example.com/hero.png", "fit": "crop",
+                        "radius": 12, "opacity": 1, "alt": "Hero"
+                    },
+                    {
+                        "k": "img", "x": 120, "y": 500, "w": 20, "h": 20,
+                        "src": "javascript:alert(1)", "fit": "fit",
+                        "radius": 0, "opacity": 1, "alt": "Evil"
+                    },
+                    {
+                        "k": "text", "x": 120, "y": 900, "w": 300, "h": 30,
+                        "text": "Outside section 1", "font": "Inter",
+                        "size": 16, "weight": 400, "lh": 1.4, "ls": 0,
+                        "color": "#333333", "align": "left", "lines": 1, "spans": []
+                    }
+                ]
+            },
+            "boxes": 4,
+            "truncated": false
+        })
+        .to_string();
         let browser = Arc::new(MockBrowser {
             last_url: Mutex::new(None),
-            html: r#"<html><head><title>Demo</title></head><body><h1>Hello</h1><script>alert(1)</script><p>World</p><a href="javascript:alert(2)">Bad</a><img src="/hero.png" alt="Hero"></body></html>"#.to_owned(),
+            resized: Mutex::new(Vec::new()),
+            payload,
         });
         let doc = Document::new("Test");
         let mut ctx = ToolContext::new(doc).with_browser(browser.clone());
@@ -1926,11 +2343,23 @@ mod tests {
             );
         }
 
+        let cap = CaptureTool
+            .call(&mut ctx, json!({ "url": "example.com", "section": 1 }))
+            .unwrap();
+        assert_eq!(cap["ok"], true);
+        assert_eq!(cap["section"]["name"], "Hero");
+
         let res = tool
-            .call(&mut ctx, json!({ "url": "example.com" }))
+            .call(
+                &mut ctx,
+                json!({ "url": "example.com", "section": 1, "viewport": "desktop" }),
+            )
             .unwrap();
         assert_eq!(res["ok"], true);
         assert_eq!(res["url"], "https://example.com");
+        assert_eq!(res["counts"]["texts"], 1);
+        assert_eq!(res["counts"]["images"], 1);
+        assert_eq!(res["dropped"], 1);
         assert_eq!(
             browser.last_url.lock().unwrap().as_deref(),
             Some("https://example.com")
@@ -1941,20 +2370,63 @@ mod tests {
             "import_capture must record undo ops"
         );
         let doc = ctx.document().unwrap();
+        assert!(doc.nodes.values().any(
+            |n| matches!(n, Node::Text(t) if t.text == "Hello Measured" && t.font_family == "Geist")
+        ));
         assert!(
-            doc.nodes
+            !doc.nodes
                 .values()
-                .any(|n| matches!(n, Node::Text(t) if t.text == "Hello"))
+                .any(|n| matches!(n, Node::Text(t) if t.text == "Outside section 1"))
         );
         assert!(
             doc.nodes
                 .values()
                 .any(|n| matches!(n, Node::Image(i) if i.src == "https://example.com/hero.png"))
         );
-        assert!(
-            !doc.nodes
-                .values()
-                .any(|n| matches!(n, Node::Text(t) if t.text.contains("alert")))
+        let resizes = browser.resized.lock().unwrap();
+        assert!(resizes.iter().any(|r| r["width"] == 1440));
+        assert!(resizes.iter().any(|r| r["reset"] == true));
+    }
+
+    #[test]
+    fn measure_page_rejects_oversized_payload_before_read_and_bad_redirect() {
+        let oversized = "x".repeat(MAX_CAPTURE_HTML_BYTES + 10);
+        let browser = MockBrowser {
+            last_url: Mutex::new(None),
+            resized: Mutex::new(Vec::new()),
+            payload: oversized,
+        };
+        let err = measure_page_via_browser(&browser, "https://example.com", "mobile").unwrap_err();
+        assert!(err.to_string().contains("exceeds limit"));
+
+        let bad_redirect = json!({
+            "url": "http://169.254.169.254/latest/meta-data/",
+            "title": "Evil",
+            "viewport": { "width": 390, "height": 844 },
+            "height": 844,
+            "sections": [],
+            "tokens": {},
+            "assets": [],
+            "layout": { "x": 0, "y": 0, "w": 390, "h": 844, "tag": "body", "children": [] }
+        })
+        .to_string();
+        let browser2 = MockBrowser {
+            last_url: Mutex::new(None),
+            resized: Mutex::new(Vec::new()),
+            payload: bad_redirect,
+        };
+        let err2 =
+            measure_page_via_browser(&browser2, "https://example.com", "mobile").unwrap_err();
+        assert!(err2.to_string().contains("redirected URL rejected"));
+    }
+
+    #[test]
+    fn find_ascii_ci_works_without_full_lowercase_copy() {
+        assert_eq!(
+            find_ascii_ci("Hello <SCRIPT>x</script>", "</SCRIPT>"),
+            Some(15)
         );
+        assert_eq!(find_ascii_ci("short", "muchlonger"), None);
+        assert_eq!(find_ascii_ci("abc", ""), Some(0));
     }
 }

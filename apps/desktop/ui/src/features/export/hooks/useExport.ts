@@ -1,4 +1,4 @@
-import { useCallback } from 'react';
+import { useCallback, useState } from 'react';
 import { useSelectedDocumentId } from '../../canvas'; // another feature: public entry only
 import { exportApi } from '../api/exportApi';
 import { useExportStore } from '../state/exportStore';
@@ -11,6 +11,8 @@ export function useExport() {
   const documentId = useSelectedDocumentId();
   const { format, quality, error, setFormat, setQuality, setError, addJob, finishJob } =
     useExportStore();
+  const [optimizeImages, setOptimizeImages] = useState(true);
+  const [zipWebsite, setZipWebsite] = useState(true);
 
   const run = useCallback(async () => {
     if (!documentId) return;
@@ -55,14 +57,14 @@ export function useExport() {
         id: documentId,
         dir,
         jobId,
-        optimizeImages: true,
-        zip: true,
+        optimizeImages,
+        zip: zipWebsite,
       });
       finishJob(jobId, 'done', `Saved ${out.files} files to ${out.dir} (${out.bytes} bytes)`);
     } catch (e) {
       finishJob(jobId, exportApi.isCancelled(e) ? 'cancelled' : 'error', message(e));
     }
-  }, [documentId, setError, addJob, finishJob]);
+  }, [documentId, optimizeImages, zipWebsite, setError, addJob, finishJob]);
 
   return {
     format,
@@ -70,6 +72,10 @@ export function useExport() {
     error,
     setFormat,
     setQuality,
+    optimizeImages,
+    setOptimizeImages,
+    zipWebsite,
+    setZipWebsite,
     canRun: documentId !== null,
     run,
     runWebsite,

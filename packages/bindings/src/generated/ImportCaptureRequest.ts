@@ -4,4 +4,4 @@ import type { Id } from "./Id";
 /**
  * Request to capture a live `http(s)` web page from the in-app browser and import it as canvas layers.
  */
-export type ImportCaptureRequest = { docId?: Id, url: string, viewport?: string, name?: string, x?: number, y?: number, };
+export type ImportCaptureRequest = { docId?: Id, url: string, section?: number, viewport?: string, name?: string, x?: number, y?: number, };

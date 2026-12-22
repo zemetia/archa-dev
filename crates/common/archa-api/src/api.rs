@@ -256,6 +256,8 @@ impl Api {
             .as_deref()
             .filter(|s| !s.trim().is_empty())
             .unwrap_or(&doc.meta.name);
+        let picked_dir = Path::new(&request.dir);
+        let site_dir = archa_export::html::resolve_website_output_dir(picked_dir, site_name);
         let site = archa_export::html::export_website(&doc, &ids, site_name, |src| {
             src.strip_prefix("asset:")
                 .map(|rest| format!("assets/{rest}"))
@@ -276,7 +278,7 @@ impl Api {
         };
         let result = archa_export::html::write_website_to_dir(
             &site,
-            Path::new(&request.dir),
+            &site_dir,
             &write_opts,
             origin
                 .as_ref()
@@ -288,67 +290,116 @@ impl Api {
         Ok(result?)
     }
 
-    /// Captures an `http(s)` URL via the in-app browser, sanitizes the HTML, and inserts canvas layers.
+    /// Captures an `http(s)` URL via the in-app browser's CDP measurement script, downloads safe
+    /// remote `http(s)` images into `data:` URLs (validated, size-capped, timeout-bounded), and
+    /// inserts measured canvas layers using the typed `archa_tools::capture` API.
+    #[allow(clippy::too_many_lines)]
     pub fn import_capture_url(
         &self,
         request: &crate::dto::ImportCaptureRequest,
     ) -> Result<crate::dto::ImportCaptureOutcome> {
+        use base64::Engine as _;
+        use std::io::Read;
+        use ureq::ResponseExt as _;
+
+        const MAX_IMAGE_BYTES: u64 = 5 * 1024 * 1024;
+
         let doc_ref = request.doc_id.as_ref().map(archa_core::Id::as_str);
         let doc_id = self.resolve_document(doc_ref)?;
-        let mut input = serde_json::json!({ "url": request.url });
-        if let Some(vp) = &request.viewport {
-            input["viewport"] = serde_json::Value::String(vp.clone());
-        }
-        if let Some(name) = &request.name {
-            input["name"] = serde_json::Value::String(name.clone());
-        }
-        if let Some(x) = request.x {
-            input["x"] = serde_json::json!(x);
-        }
-        if let Some(y) = request.y {
-            input["y"] = serde_json::json!(y);
-        }
-        let value = self.call_tool(Some(doc_id.as_str()), "import_capture", input)?;
-        let root_id_str = value
-            .get("rootId")
-            .and_then(Value::as_str)
-            .ok_or_else(|| ApiError::NotFound("import_capture did not return rootId".to_owned()))?;
-        let root_id = archa_core::Id::parse(root_id_str)
-            .map_err(|e| ApiError::NotFound(format!("invalid rootId: {e}")))?;
-        let counts = value.get("counts");
+        let viewport = request.viewport.as_deref().unwrap_or("desktop").to_owned();
+        let section = request.section.and_then(|n| usize::try_from(n).ok());
+        let cache = Mutex::new(HashMap::<String, Option<String>>::new());
+        let image_for = |raw_src: &str| -> Option<String> {
+            let trimmed = raw_src.trim();
+            if trimmed.starts_with("data:image/png;")
+                || trimmed.starts_with("data:image/jpeg;")
+                || trimmed.starts_with("data:image/webp;")
+                || trimmed.starts_with("data:image/gif;")
+            {
+                return Some(trimmed.to_owned());
+            }
+            let safe_url = archa_tools::url::normalize_navigation_url(trimmed).ok()?;
+            if let Some(hit) = cache
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .get(&safe_url)
+                .cloned()
+            {
+                return hit;
+            }
+            let fetched = (|| -> Option<String> {
+                let agent = ureq::Agent::config_builder()
+                    .timeout_global(Some(Duration::from_secs(10)))
+                    .max_redirects(3)
+                    .build()
+                    .new_agent();
+                let resp = agent.get(&safe_url).call().ok()?;
+                let final_uri = resp.get_uri().to_string();
+                archa_tools::url::normalize_navigation_url(&final_uri).ok()?;
+                let content_type = resp
+                    .headers()
+                    .get("content-type")
+                    .and_then(|v| v.to_str().ok())
+                    .unwrap_or("")
+                    .split(';')
+                    .next()
+                    .unwrap_or("")
+                    .trim()
+                    .to_ascii_lowercase();
+                if !matches!(
+                    content_type.as_str(),
+                    "image/png" | "image/jpeg" | "image/webp" | "image/gif" | "image/svg+xml"
+                ) {
+                    return None;
+                }
+                let mut bytes = Vec::new();
+                resp.into_body()
+                    .into_reader()
+                    .take(MAX_IMAGE_BYTES + 1)
+                    .read_to_end(&mut bytes)
+                    .ok()?;
+                if bytes.is_empty() || bytes.len() as u64 > MAX_IMAGE_BYTES {
+                    return None;
+                }
+                Some(format!(
+                    "data:{content_type};base64,{}",
+                    base64::engine::general_purpose::STANDARD.encode(bytes)
+                ))
+            })();
+            cache
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .insert(safe_url, fetched.clone());
+            fetched
+        };
+        let captured = Mutex::new(None::<archa_tools::capture::ImportCaptureResult>);
+        self.with_document_tool(&doc_id, |ctx| {
+            let result = archa_tools::capture::import_capture_via_browser(
+                ctx,
+                &request.url,
+                &viewport,
+                section,
+                request.x,
+                request.y,
+                request.name.as_deref(),
+                &image_for,
+            )?;
+            *captured.lock().unwrap_or_else(PoisonError::into_inner) = Some(result);
+            Ok(Value::Null)
+        })?;
+        let res = captured
+            .into_inner()
+            .unwrap_or_else(PoisonError::into_inner)
+            .ok_or_else(|| ApiError::NotFound("import_capture returned no result".to_owned()))?;
         Ok(crate::dto::ImportCaptureOutcome {
             doc_id,
-            root_id,
-            url: value
-                .get("url")
-                .and_then(Value::as_str)
-                .unwrap_or(&request.url)
-                .to_owned(),
-            frames: counts
-                .and_then(|c| c.get("frames"))
-                .and_then(Value::as_u64)
-                .and_then(|n| u32::try_from(n).ok())
-                .unwrap_or(0),
-            texts: counts
-                .and_then(|c| c.get("texts"))
-                .and_then(Value::as_u64)
-                .and_then(|n| u32::try_from(n).ok())
-                .unwrap_or(0),
-            images: counts
-                .and_then(|c| c.get("images"))
-                .and_then(Value::as_u64)
-                .and_then(|n| u32::try_from(n).ok())
-                .unwrap_or(0),
-            vectors: counts
-                .and_then(|c| c.get("vectors"))
-                .and_then(Value::as_u64)
-                .and_then(|n| u32::try_from(n).ok())
-                .unwrap_or(0),
-            dropped: value
-                .get("dropped")
-                .and_then(Value::as_u64)
-                .and_then(|n| u32::try_from(n).ok())
-                .unwrap_or(0),
+            root_id: res.root_id,
+            url: res.url,
+            frames: res.counts.frames,
+            texts: res.counts.texts,
+            images: res.counts.images,
+            vectors: res.counts.vectors,
+            dropped: res.dropped,
         })
     }
 
