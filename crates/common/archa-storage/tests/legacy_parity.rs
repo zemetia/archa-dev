@@ -232,3 +232,62 @@ fn project_files_finds_only_archa_files_in_design_dir() {
     let found = electron::project_files(tmp.path());
     assert_eq!(found.len(), 2);
 }
+
+#[test]
+fn real_electron_deck_archa_loads_reorders_saves_and_reloads_losslessly() {
+    let archa_path = fixtures_dir().join("deck.archa");
+    let opened = electron::open(&archa_path).unwrap();
+    let expected_json: serde_json::Value = serde_json::from_str(
+        &std::fs::read_to_string(fixtures_dir().join("deck.expected.json")).unwrap(),
+    )
+    .unwrap();
+    let opened_json = serde_json::to_value(&opened.document).unwrap();
+    assert!(
+        archa_models::dropped_paths(&expected_json, &opened_json).is_empty(),
+        "deck.archa load must not drop any fields from deck.expected.json"
+    );
+    let mut doc = opened.document;
+    let slides_page = doc
+        .pages
+        .iter()
+        .find(|p| p.name == "Slides")
+        .expect("deck.archa should have a Slides page");
+    let root = slides_page.root_id.clone();
+
+    let original_order = match doc.nodes.get(&root) {
+        Some(archa_models::Node::Page(p)) => p.children.clone(),
+        _ => panic!("deck.archa root should be a page"),
+    };
+    assert!(
+        original_order.len() >= 2,
+        "deck.archa fixture should contain multiple slides"
+    );
+
+    // Reorder last slide to index 0 using the same `move` op emitted by SlidesPanel.
+    let moved_id = original_order.last().unwrap().clone();
+    let move_op: archa_models::Op = serde_json::from_value(json!({
+        "op": "move",
+        "id": moved_id,
+        "parentId": root,
+        "index": 0
+    }))
+    .unwrap();
+    archa_models::apply_ops(&mut doc, &[move_op]).unwrap();
+
+    // Save to a fresh .archa file via JSON round-trip and reload.
+    let tmp = tempfile::tempdir().unwrap();
+    let saved_path = tmp.path().join("deck-saved.json");
+    std::fs::write(&saved_path, serde_json::to_string_pretty(&doc).unwrap()).unwrap();
+    let reloaded: Document =
+        serde_json::from_str(&std::fs::read_to_string(&saved_path).unwrap()).unwrap();
+
+    assert_eq!(reloaded, doc);
+    reloaded.validate().unwrap();
+    match reloaded.nodes.get(&root) {
+        Some(archa_models::Node::Page(p)) => {
+            assert_eq!(p.children.first(), Some(&moved_id));
+            assert_eq!(p.children.len(), original_order.len());
+        }
+        _ => panic!("expected page root after reload"),
+    }
+}

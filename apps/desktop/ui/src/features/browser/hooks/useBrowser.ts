@@ -1,14 +1,20 @@
 import { useCallback, useEffect, useState } from 'react';
-import { browserApi } from '../api/browserApi';
+import { type BrowserViewState, browserApi } from '../api/browserApi';
 import { useBrowserStore } from '../state/browserStore';
 
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
-/** The browser panel: where the page is, the address bar, and the menu that must not be hidden by the native view. */
+/** The browser panel: tabs, navigation, address bar, and the menu that must not be hidden by the native view. */
 export function useBrowser() {
   const { status, setStatus } = useBrowserStore();
   const [url, setUrl] = useState('https://example.com');
   const [error, setError] = useState<string | null>(null);
+  const [view, setView] = useState<BrowserViewState>({
+    tabs: [],
+    activeId: null,
+    agent: null,
+    emulated: null,
+  });
   /** A still of the native view, shown while an overlay (menu, dialog) covers its area. */
   const [still, setStill] = useState<string | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
@@ -18,7 +24,20 @@ export function useBrowser() {
       .state()
       .then(setStatus)
       .catch((e: unknown) => setStatus({ error: message(e) }));
+    return browserApi.onState((next) => {
+      if (next && Array.isArray(next.tabs)) {
+        setView(next);
+        const active = next.tabs.find((t) => t.id === next.activeId);
+        if (active?.url && active.url !== 'about:blank') setUrl(active.url);
+      }
+    });
   }, [setStatus]);
+
+  const runUi = useCallback(async (action: string, arg?: string) => {
+    setError(null);
+    const err = await browserApi.ui(action, arg);
+    if (err) setError(err);
+  }, []);
 
   const go = useCallback(async () => {
     setError(null);
@@ -44,5 +63,5 @@ export function useBrowser() {
     setStill(null);
   }, []);
 
-  return { status, url, setUrl, go, error, still, menuOpen, openMenu, closeMenu };
+  return { status, view, url, setUrl, go, runUi, error, still, menuOpen, openMenu, closeMenu };
 }

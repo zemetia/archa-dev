@@ -1,0 +1,390 @@
+//! URL normalization & scheme allowlist shared by `archa-tools` and `archa-tauri-browser`.
+//! Ported from Electron v1.20.0 `apps/desktop/src/main/browser-url.ts` with hardened scheme filtering:
+//! - Windows drive paths (`C:\...`), UNC paths (`\\...`), and POSIX absolute paths (`/..`) normalize to `file://`
+//!   in [`normalize_url`].
+//! - Entire `127.0.0.0/8`, `localhost`, `0.0.0.0`, and `[::1]` normalize to `http://`.
+//! - Bare domains (`example.com`, `example.com:8080/x`) normalize to `https://`.
+//! - [`normalize_navigation_url`] (used by MCP `browser` tool, UI address bar, and `browser_navigate`) strictly
+//!   allows `http:` and `https:` only — refusing control characters, backslashes in the authority,
+//!   `javascript:`, `chrome:`, `edge:`, `about:`, `file:`, `data:`, `vbscript:`, `tauri:`, `tauri.localhost`
+//!   (including trailing-dot forms like `tauri.localhost.`), and link-local cloud metadata `169.254.0.0/16`.
+//! - [`search_url`] encodes spaces as `%20` (matching `encodeURIComponent`).
+
+const BLOCKED_HOSTS: &[&str] = &["tauri.localhost"];
+
+fn contains_control_chars(s: &str) -> bool {
+    s.chars().any(char::is_control)
+}
+
+fn parse_ipv4_part(part: &str) -> Option<u32> {
+    if let Some(hex) = part.strip_prefix("0x").or_else(|| part.strip_prefix("0X")) {
+        if hex.is_empty() {
+            return None;
+        }
+        u32::from_str_radix(hex, 16).ok()
+    } else if part.len() > 1 && part.starts_with('0') {
+        u32::from_str_radix(&part[1..], 8).ok()
+    } else {
+        part.parse::<u32>().ok()
+    }
+}
+
+/// Parses standard dotted-quad, integer (`2852039166`), hex (`0xA9FEA9FE`), or octal (`0251.0376.0251.0376`) IPv4.
+fn parse_obfuscated_ipv4(host: &str) -> Option<std::net::Ipv4Addr> {
+    let parts: Vec<&str> = host.split('.').collect();
+    let val = match parts.as_slice() {
+        [a] => parse_ipv4_part(a)?,
+        [a, b] => {
+            let a = parse_ipv4_part(a)?;
+            let b = parse_ipv4_part(b)?;
+            if a > 0xff || b > 0x00ff_ffff {
+                return None;
+            }
+            (a << 24) | b
+        }
+        [a, b, c] => {
+            let a = parse_ipv4_part(a)?;
+            let b = parse_ipv4_part(b)?;
+            let c = parse_ipv4_part(c)?;
+            if a > 0xff || b > 0xff || c > 0xffff {
+                return None;
+            }
+            (a << 24) | (b << 16) | c
+        }
+        [a, b, c, d] => {
+            let a = parse_ipv4_part(a)?;
+            let b = parse_ipv4_part(b)?;
+            let c = parse_ipv4_part(c)?;
+            let d = parse_ipv4_part(d)?;
+            if a > 0xff || b > 0xff || c > 0xff || d > 0xff {
+                return None;
+            }
+            (a << 24) | (b << 16) | (c << 8) | d
+        }
+        _ => return None,
+    };
+    Some(std::net::Ipv4Addr::from(val))
+}
+
+fn is_blocked_metadata_ip(host: &str) -> bool {
+    if let Some(v4) = parse_obfuscated_ipv4(host) {
+        return v4.is_link_local();
+    }
+    if let Ok(v6) = host.parse::<std::net::Ipv6Addr>() {
+        if let Some(mapped) = v6.to_ipv4_mapped() {
+            return mapped.is_link_local();
+        }
+        if let Some(compat) = v6.to_ipv4() {
+            return compat.is_link_local();
+        }
+    }
+    false
+}
+
+/// Normalizes a URL, domain, localhost (`127.0.0.0/8`), or local path (`C:\...`, `\\...`, `/...`).
+/// Refuses dangerous schemes (`javascript:`, `chrome:`, `edge:`, `about:`, `data:`, `vbscript:`, `tauri:`).
+pub fn normalize_url(input: &str) -> Result<String, String> {
+    let u = input.trim();
+    if u.is_empty() {
+        return Err("url is empty".to_owned());
+    }
+    if let Some(file_url) = path_to_file_url(u) {
+        return Ok(file_url);
+    }
+    if is_local_host(u) {
+        return Ok(format!("http://{u}"));
+    }
+    if let Some((scheme, rest)) = u.split_once(':') {
+        let valid_scheme = !scheme.is_empty()
+            && scheme.as_bytes()[0].is_ascii_alphabetic()
+            && scheme
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || b == b'+' || b == b'.' || b == b'-');
+        if valid_scheme {
+            // "example.com:8080/x" is host:port, not a URL scheme.
+            let is_port = rest.chars().next().is_some_and(|c| c.is_ascii_digit());
+            if is_port {
+                return Ok(format!("https://{u}"));
+            }
+            let lower = scheme.to_ascii_lowercase();
+            return match lower.as_str() {
+                "http" | "https" | "file" => Ok(u.to_owned()),
+                _ => Err(format!(
+                    "\"{lower}:\" URLs are not allowed — use http(s) only"
+                )),
+            };
+        }
+    }
+    Ok(format!("https://{u}"))
+}
+
+/// Strict allowlist for agent/tool/UI navigation: `http:` and `https:` only, rejecting `file:`, `data:`,
+/// `javascript:`, `chrome:`, `edge:`, `about:`, `vbscript:`, `tauri:`, and `tauri.localhost`.
+pub fn normalize_navigation_url(input: &str) -> Result<String, String> {
+    if contains_control_chars(input) {
+        return Err("URL must not contain control characters".to_owned());
+    }
+    let u = input.trim();
+    if u.is_empty() {
+        return Err("url is empty".to_owned());
+    }
+    // Reject raw OS file paths before normalising.
+    if path_to_file_url(u).is_some() {
+        return Err("\"file:\" URLs are not allowed — use http(s) only".to_owned());
+    }
+    // Reject scheme-relative / backslash authority tricks such as `http:\tauri.localhost`.
+    if u.contains('\\') {
+        return Err("URL must not contain backslashes".to_owned());
+    }
+    let normalized = normalize_url(u)?;
+    let Some((scheme, rest)) = normalized.split_once(':') else {
+        return Err("invalid URL".to_owned());
+    };
+    let lower_scheme = scheme.to_ascii_lowercase();
+    if lower_scheme != "http" && lower_scheme != "https" {
+        return Err(format!(
+            "\"{lower_scheme}:\" URLs are not allowed — use http(s) only"
+        ));
+    }
+    if !rest.starts_with("//") {
+        return Err("URL must include authority (`//host`)".to_owned());
+    }
+    let after_slashes = &rest[2..];
+    let host_port = after_slashes
+        .split(['/', '?', '#'])
+        .next()
+        .unwrap_or_default();
+    let authority = host_port.rsplit_once('@').map_or(host_port, |(_, h)| h);
+    let raw_host = if let Some(ipv6) = authority.strip_prefix('[') {
+        ipv6.split(']').next().unwrap_or_default()
+    } else {
+        authority.split(':').next().unwrap_or_default()
+    };
+    let host = raw_host.trim_end_matches('.').to_ascii_lowercase();
+    if host.is_empty() {
+        return Err("URL host is empty".to_owned());
+    }
+    if BLOCKED_HOSTS.contains(&host.as_str()) {
+        return Err(format!("host \"{host}\" is not allowed"));
+    }
+    if is_blocked_metadata_ip(&host) {
+        return Err(format!(
+            "link-local metadata host \"{host}\" (169.254.0.0/16) is not allowed"
+        ));
+    }
+    Ok(normalized)
+}
+
+/// Address bar input: anything that does not look like an address becomes a web search.
+/// Dangerous schemes (e.g. `javascript:`) are returned as an error instead of silently executing or searching.
+pub fn address_to_url(input: &str) -> Result<String, String> {
+    let u = input.trim();
+    if u.is_empty() {
+        return Err("url is empty".to_owned());
+    }
+    let looks_like_address = !u.contains(char::is_whitespace)
+        && (u.contains('.')
+            || u.contains(':')
+            || u.contains('/')
+            || u.contains('\\')
+            || u.eq_ignore_ascii_case("localhost"));
+    if looks_like_address {
+        normalize_navigation_url(u)
+    } else {
+        Ok(search_url(u, false))
+    }
+}
+
+/// Google search URL; spaces are encoded as `%20` (matching JS `encodeURIComponent`).
+#[must_use]
+pub fn search_url(query: &str, images: bool) -> String {
+    let encoded: String = query
+        .trim()
+        .bytes()
+        .flat_map(|b| match b {
+            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' => {
+                vec![b as char]
+            }
+            other => format!("%{other:02X}").chars().collect(),
+        })
+        .collect();
+    let suffix = if images { "&udm=2" } else { "" };
+    format!("https://www.google.com/search?q={encoded}{suffix}")
+}
+
+fn path_to_file_url(u: &str) -> Option<String> {
+    let bytes = u.as_bytes();
+    // Windows drive letter path: `C:\foo` or `C:/foo`
+    if bytes.len() >= 3
+        && bytes[0].is_ascii_alphabetic()
+        && bytes[1] == b':'
+        && (bytes[2] == b'\\' || bytes[2] == b'/')
+    {
+        let slash = u.replace('\\', "/");
+        return Some(format!("file:///{slash}"));
+    }
+    // Windows UNC path: `\\server\share`
+    if let Some(rest) = u.strip_prefix("\\\\") {
+        let slash = rest.replace('\\', "/");
+        return Some(format!("file://{slash}"));
+    }
+    // POSIX absolute path: `/foo/bar` (not protocol-relative `//example.com`)
+    if u.starts_with('/') && !u.starts_with("//") {
+        return Some(format!("file://{u}"));
+    }
+    None
+}
+
+fn is_ipv4_loopback(host: &str) -> bool {
+    let mut parts = host.split('.');
+    let (Some(a), Some(b), Some(c), Some(d), None) = (
+        parts.next(),
+        parts.next(),
+        parts.next(),
+        parts.next(),
+        parts.next(),
+    ) else {
+        return false;
+    };
+    a == "127" && b.parse::<u8>().is_ok() && c.parse::<u8>().is_ok() && d.parse::<u8>().is_ok()
+}
+
+fn is_local_host(u: &str) -> bool {
+    let lower = u.to_ascii_lowercase();
+    let host_port = lower.split(['/', '?', '#']).next().unwrap_or_default();
+    let host = if let Some(rest) = host_port.strip_prefix('[') {
+        rest.split(']').next().unwrap_or_default()
+    } else {
+        host_port.split(':').next().unwrap_or_default()
+    };
+    host == "localhost" || host == "0.0.0.0" || host == "::1" || is_ipv4_loopback(host)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn normalizes_localhost_loopback_and_bare_domains() {
+        assert_eq!(
+            normalize_url("localhost:3000").unwrap(),
+            "http://localhost:3000"
+        );
+        assert_eq!(
+            normalize_url("127.0.0.1:8080/app").unwrap(),
+            "http://127.0.0.1:8080/app"
+        );
+        assert_eq!(
+            normalize_url("127.42.99.7:5173/test").unwrap(),
+            "http://127.42.99.7:5173/test"
+        );
+        assert_eq!(normalize_url("[::1]:3000").unwrap(), "http://[::1]:3000");
+        assert_eq!(normalize_url("example.com").unwrap(), "https://example.com");
+        assert_eq!(
+            normalize_url("example.com:8080/path").unwrap(),
+            "https://example.com:8080/path"
+        );
+    }
+
+    #[test]
+    fn converts_windows_and_posix_paths_to_file_urls() {
+        assert_eq!(
+            normalize_url(r"C:\Users\me\index.html").unwrap(),
+            "file:///C:/Users/me/index.html"
+        );
+        assert_eq!(
+            normalize_url(r"\\server\share\page.html").unwrap(),
+            "file://server/share/page.html"
+        );
+        assert_eq!(
+            normalize_url("/tmp/test.html").unwrap(),
+            "file:///tmp/test.html"
+        );
+    }
+
+    #[test]
+    fn refuses_disallowed_schemes_case_insensitively() {
+        for bad in [
+            "javascript:alert(1)",
+            "JaVaScRiPt:alert(1)",
+            "vbscript:msgbox(1)",
+            "chrome://settings",
+            "edge://settings",
+            "about:blank",
+            "about:srcdoc",
+            "data:text/html,<script>alert(1)</script>",
+            "tauri://localhost",
+            "   ",
+        ] {
+            assert!(normalize_url(bad).is_err(), "should reject: {bad}");
+        }
+    }
+
+    #[test]
+    fn navigation_url_allows_only_http_and_https_and_blocks_tauri_localhost() {
+        assert_eq!(
+            normalize_navigation_url("https://example.com").unwrap(),
+            "https://example.com"
+        );
+        assert_eq!(
+            normalize_navigation_url("localhost:3000").unwrap(),
+            "http://localhost:3000"
+        );
+        for bad in [
+            "javascript:alert(1)",
+            "JaVaScRiPt:alert(1)",
+            "file:///C:/Windows/System32",
+            r"C:\Windows\System32",
+            "data:text/html,hi",
+            "about:blank",
+            "chrome://flags",
+            "edge://settings",
+            "tauri://localhost",
+            "http://tauri.localhost/index.html",
+            "https://tauri.localhost/",
+            "http://tauri.localhost./index.html",
+            "https://tauri.localhost.",
+            r"http:\tauri.localhost",
+            "http:\ttauri.localhost",
+            "http://169.254.169.254/latest/meta-data/",
+            "http://169.254.0.1/",
+            "http://2852039166/",
+            "http://0xA9FEA9FE/",
+            "http://0251.0376.0251.0376/",
+            "http://[::ffff:a9fe:a9fe]/",
+            "http://[::ffff:169.254.169.254]/",
+        ] {
+            assert!(
+                normalize_navigation_url(bad).is_err(),
+                "navigation should reject: {bad}"
+            );
+        }
+    }
+
+    #[test]
+    fn search_url_uses_percent_20_not_plus() {
+        assert_eq!(
+            search_url("rust tauri browser", false),
+            "https://www.google.com/search?q=rust%20tauri%20browser"
+        );
+        assert_eq!(
+            search_url("design logo", true),
+            "https://www.google.com/search?q=design%20logo&udm=2"
+        );
+    }
+
+    #[test]
+    fn address_bar_distinguishes_urls_queries_and_bad_schemes() {
+        assert_eq!(
+            address_to_url("example.com").unwrap(),
+            "https://example.com"
+        );
+        assert_eq!(address_to_url("localhost").unwrap(), "http://localhost");
+        assert_eq!(
+            address_to_url("rust tauri browser").unwrap(),
+            "https://www.google.com/search?q=rust%20tauri%20browser"
+        );
+        assert!(address_to_url("javascript:alert(1)").is_err());
+        assert!(address_to_url("file:///etc/passwd").is_err());
+    }
+}

@@ -30,6 +30,7 @@ pub struct WebviewCdp<R: Runtime> {
     webview: Webview<R>,
     log: Arc<EventLog>,
     timeout: Mutex<Duration>,
+    tokens: Mutex<Vec<(&'static str, i64)>>,
 }
 
 impl<R: Runtime> WebviewCdp<R> {
@@ -37,11 +38,14 @@ impl<R: Runtime> WebviewCdp<R> {
     pub fn attach(webview: Webview<R>) -> Result<Self> {
         let log = Arc::new(EventLog::default());
         #[cfg(windows)]
-        crate::native::subscribe(&webview, WATCHED_EVENTS, &log)?;
+        let tokens = crate::native::subscribe(&webview, WATCHED_EVENTS, &log)?;
+        #[cfg(not(windows))]
+        let tokens = Vec::new();
         Ok(Self {
             webview,
             log,
             timeout: Mutex::new(DEFAULT_TIMEOUT),
+            tokens: Mutex::new(tokens),
         })
     }
 
@@ -91,6 +95,20 @@ impl<R: Runtime> WebviewCdp<R> {
     }
 }
 
+impl<R: Runtime> Drop for WebviewCdp<R> {
+    fn drop(&mut self) {
+        let tokens = std::mem::take(
+            self.tokens
+                .get_mut()
+                .unwrap_or_else(PoisonError::into_inner),
+        );
+        #[cfg(windows)]
+        crate::native::unsubscribe(&self.webview, tokens);
+        #[cfg(not(windows))]
+        let _ = tokens;
+    }
+}
+
 impl<R: Runtime> CdpTransport for WebviewCdp<R> {
     fn send(&self, command: &CdpCommand) -> Result<Value> {
         self.call(None, command)
@@ -105,11 +123,14 @@ impl<R: Runtime> CdpTransport for WebviewCdp<R> {
     }
 }
 
+type AttachedBrowser<R> = (String, Arc<CdpBrowser<WebviewCdp<R>>>);
+
 /// The `BrowserControl` the desktop shell injects into `archa-api`. It looks the browser webview up on every call, so
 /// it can be injected at startup, before that webview exists; until then calls fail with `BrowserUnavailable`.
 pub struct TauriBrowser<R: Runtime> {
     app: AppHandle<R>,
-    attached: Mutex<Option<Arc<CdpBrowser<WebviewCdp<R>>>>>,
+    active_label: Mutex<String>,
+    attached: Mutex<Option<AttachedBrowser<R>>>,
 }
 
 impl<R: Runtime> TauriBrowser<R> {
@@ -119,22 +140,46 @@ impl<R: Runtime> TauriBrowser<R> {
     pub fn new(app: AppHandle<R>) -> Self {
         Self {
             app,
+            active_label: Mutex::new(Self::WEBVIEW_LABEL.to_owned()),
             attached: Mutex::new(None),
         }
     }
 
-    /// The agent-facing browser over the live webview, attached once and reused (it owns the event log).
+    /// Updates which tab webview `BrowserControl` targets.
+    pub fn set_active_label(&self, label: impl Into<String>) {
+        let next = label.into();
+        let mut current = self
+            .active_label
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        if *current != next {
+            *current = next;
+            *self.attached.lock().unwrap_or_else(PoisonError::into_inner) = None;
+        }
+    }
+
+    /// The agent-facing browser over the live active tab's webview, attached once per tab and reused.
     pub fn control(&self) -> ToolResult<Arc<CdpBrowser<WebviewCdp<R>>>> {
+        let label = self
+            .active_label
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone();
         let mut attached = self.attached.lock().unwrap_or_else(PoisonError::into_inner);
-        if let Some(existing) = attached.as_ref() {
+        if let Some((attached_label, existing)) = attached.as_ref()
+            && attached_label == &label
+            && self.app.get_webview(&label).is_some()
+        {
             return Ok(Arc::clone(existing));
         }
         let webview = self
             .app
-            .get_webview(Self::WEBVIEW_LABEL)
+            .get_webview(&label)
+            .or_else(|| self.app.get_webview(Self::WEBVIEW_LABEL))
             .ok_or(ToolError::BrowserUnavailable)?;
+        let actual_label = webview.label().to_owned();
         let control = Arc::new(CdpBrowser::new(WebviewCdp::attach(webview)?));
-        *attached = Some(Arc::clone(&control));
+        *attached = Some((actual_label, Arc::clone(&control)));
         Ok(control)
     }
 }
@@ -158,5 +203,29 @@ impl<R: Runtime> BrowserControl for TauriBrowser<R> {
 
     fn read_source(&self) -> ToolResult<String> {
         self.control()?.read_source()
+    }
+
+    fn click_at(&self, x: f64, y: f64) -> ToolResult<()> {
+        self.control()?.click_at(x, y)
+    }
+
+    fn press_key(&self, key: &str) -> ToolResult<()> {
+        self.control()?.press_key(key)
+    }
+
+    fn back(&self) -> ToolResult<()> {
+        self.control()?.back()
+    }
+
+    fn forward(&self) -> ToolResult<()> {
+        self.control()?.forward()
+    }
+
+    fn reload(&self) -> ToolResult<()> {
+        self.control()?.reload()
+    }
+
+    fn run_action(&self, action: &str, input: &Value) -> ToolResult<Value> {
+        self.control()?.run_action(action, input)
     }
 }

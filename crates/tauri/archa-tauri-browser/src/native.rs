@@ -92,23 +92,46 @@ fn start_call(
 }
 
 /// Starts delivering `events` (for example `Page.loadEventFired`) into `log`. Call once per webview.
+/// Returns `(event_name, token)` pairs so callers can detach listeners with [`unsubscribe`] on drop.
 pub fn subscribe<R: Runtime>(
     webview: &Webview<R>,
     events: &'static [&'static str],
     log: &Arc<EventLog>,
-) -> Result<()> {
+) -> Result<Vec<(&'static str, i64)>> {
     let log = Arc::clone(log);
     on_ui_thread(webview, CALL_TIMEOUT, move |platform, tx| {
         let _ = tx.send(register(&platform, events, &log).map_err(cdp));
     })
 }
 
+/// Removes previously registered CDP event listeners so detached tabs release their `EventLog` and COM handlers.
+pub fn unsubscribe<R: Runtime>(webview: &Webview<R>, tokens: Vec<(&'static str, i64)>) {
+    if tokens.is_empty() {
+        return;
+    }
+    let _ = webview.with_webview(move |platform| {
+        // SAFETY: UI thread (inside `with_webview`); tokens were obtained from `add_DevToolsProtocolEventReceived`
+        // on this same webview. Best-effort cleanup ignores errors if the webview is already closing.
+        unsafe {
+            let Ok(core) = platform.controller().CoreWebView2() else {
+                return;
+            };
+            for (name, token) in tokens {
+                if let Ok(receiver) = core.GetDevToolsProtocolEventReceiver(&HSTRING::from(name)) {
+                    let _ = receiver.remove_DevToolsProtocolEventReceived(token);
+                }
+            }
+        }
+    });
+}
+
 fn register(
     platform: &tauri::webview::PlatformWebview,
     events: &'static [&'static str],
     log: &Arc<EventLog>,
-) -> windows_core::Result<()> {
-    // SAFETY: UI thread (inside `with_webview`); the receiver keeps the handler alive after we return.
+) -> windows_core::Result<Vec<(&'static str, i64)>> {
+    let mut tokens = Vec::with_capacity(events.len());
+    // SAFETY: UI thread (inside `with_webview`); the receiver keeps the handler alive until `unsubscribe`.
     unsafe {
         let core = platform.controller().CoreWebView2()?;
         for &name in events {
@@ -137,9 +160,10 @@ fn register(
             ));
             let mut token = 0_i64;
             receiver.add_DevToolsProtocolEventReceived(&handler, &raw mut token)?;
+            tokens.push((name, token));
         }
     }
-    Ok(())
+    Ok(tokens)
 }
 
 /// Forces the webview's rasterization scale (DPI) to `scale`, or back to following the monitor with `None`.

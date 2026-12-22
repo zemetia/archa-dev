@@ -4,6 +4,7 @@ pub mod browser;
 pub mod builtin;
 mod error;
 mod registry;
+pub mod url;
 
 pub use browser::{BrowserControl, NoBrowser};
 pub use error::{Result, ToolError};

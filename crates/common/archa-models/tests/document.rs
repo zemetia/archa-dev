@@ -58,3 +58,110 @@ fn dropped_paths_reports_unknown_keys() {
     let dropped = dropped_paths(&raw, &kept);
     assert_eq!(dropped, vec!["futureProp", "nested.extra"]);
 }
+
+#[test]
+fn slide_deck_with_text_image_frame_and_embed_round_trips_losslessly() {
+    let mut doc = Document::new("Slides Deck");
+    let root = doc.pages[0].root_id.clone();
+
+    let s1 = Id::new();
+    let s2 = Id::new();
+    let text_id = Id::new();
+    let img_id = Id::new();
+    let embed_id = Id::new();
+
+    let mut slide1 = Node::frame(
+        s1.clone(),
+        "Slide 1",
+        root.clone(),
+        0.0,
+        0.0,
+        1920.0,
+        1080.0,
+    );
+    if let Node::Frame(ref mut f) = slide1 {
+        f.children = vec![text_id.clone(), img_id.clone(), embed_id.clone()];
+    }
+    let slide2 = Node::frame(
+        s2.clone(),
+        "Slide 2",
+        root.clone(),
+        2000.0,
+        0.0,
+        1920.0,
+        1080.0,
+    );
+
+    let text_node: Node = serde_json::from_value(json!({
+        "id": text_id,
+        "type": "text",
+        "name": "Heading",
+        "parentId": s1,
+        "x": 100,
+        "y": 100,
+        "width": 900,
+        "height": 140,
+        "text": "Editable title",
+        "fontSize": 72,
+        "fontWeight": 700
+    }))
+    .unwrap();
+    let img_node: Node = serde_json::from_value(json!({
+        "id": img_id,
+        "type": "image",
+        "name": "Hero",
+        "parentId": s1,
+        "x": 100,
+        "y": 300,
+        "width": 640,
+        "height": 480,
+        "src": "asset:images/hero.png",
+        "fit": "crop"
+    }))
+    .unwrap();
+    let embed_node: Node = serde_json::from_value(json!({
+        "id": embed_id,
+        "type": "embed",
+        "name": "Website",
+        "parentId": s1,
+        "x": 800,
+        "y": 300,
+        "width": 960,
+        "height": 540,
+        "url": "https://example.com",
+        "cornerRadius": 12
+    }))
+    .unwrap();
+
+    doc.nodes.insert(s1.clone(), slide1);
+    doc.nodes.insert(s2.clone(), slide2);
+    doc.nodes.insert(text_id, text_node);
+    doc.nodes.insert(img_id, img_node);
+    doc.nodes.insert(embed_id, embed_node);
+    if let Some(Node::Page(p)) = doc.nodes.get_mut(&root) {
+        p.children = vec![s1.clone(), s2.clone()];
+    }
+
+    assert!(doc.validate().is_ok());
+    assert_eq!(doc.frames().len(), 2);
+
+    // Reorder Slide 2 before Slide 1 using standard `move` op.
+    let move_op: archa_models::Op = serde_json::from_value(json!({
+        "op": "move",
+        "id": s2,
+        "parentId": root,
+        "index": 0
+    }))
+    .unwrap();
+    archa_models::apply_ops(&mut doc, &[move_op]).unwrap();
+
+    // Serialize and deserialize back; verify zero data loss and preserved slide order.
+    let serialized = serde_json::to_string(&doc).unwrap();
+    let restored: Document = serde_json::from_str(&serialized).unwrap();
+    assert_eq!(restored, doc);
+    if let Some(Node::Page(p)) = restored.nodes.get(&root) {
+        assert_eq!(p.children, vec![s2, s1]);
+    } else {
+        panic!("expected page root");
+    }
+}

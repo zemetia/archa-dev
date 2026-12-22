@@ -76,6 +76,30 @@ impl BrowserControl for FakeBrowser {
     fn read_source(&self) -> Result<String> {
         Ok("<html></html>".into())
     }
+    fn click_at(&self, x: f64, y: f64) -> Result<()> {
+        self.log.lock().unwrap().push(format!("click_at {x},{y}"));
+        Ok(())
+    }
+    fn press_key(&self, key: &str) -> Result<()> {
+        self.log.lock().unwrap().push(format!("press {key}"));
+        Ok(())
+    }
+    fn back(&self) -> Result<()> {
+        self.log.lock().unwrap().push("back".into());
+        Ok(())
+    }
+    fn forward(&self) -> Result<()> {
+        self.log.lock().unwrap().push("forward".into());
+        Ok(())
+    }
+    fn reload(&self) -> Result<()> {
+        self.log.lock().unwrap().push("reload".into());
+        Ok(())
+    }
+    fn run_action(&self, action: &str, input: &serde_json::Value) -> Result<serde_json::Value> {
+        self.log.lock().unwrap().push(format!("action {action}"));
+        Ok(json!({ "ok": true, "action": action, "input": input }))
+    }
 }
 
 fn registry_with_browser() -> ToolRegistry {
@@ -85,58 +109,97 @@ fn registry_with_browser() -> ToolRegistry {
 }
 
 #[test]
-fn unified_browser_tool_matches_electron_name_and_actions() {
+fn unified_browser_tool_matches_electron_name_and_all_25_actions() {
     let fake = Arc::new(FakeBrowser::default());
     let mut ctx = ToolContext::global().with_browser(fake.clone());
     let registry = registry_with_browser();
     assert_eq!(registry.scope_of("browser"), Some(ToolScope::Global));
 
-    registry
-        .call(
-            "browser",
-            json!({ "action": "open", "url": "https://example.org" }),
-            &mut ctx,
-        )
-        .unwrap();
-    registry
-        .call(
-            "browser",
-            json!({ "action": "click", "selector": "#cta" }),
-            &mut ctx,
-        )
-        .unwrap();
-    registry
-        .call(
-            "browser",
-            json!({ "action": "type", "selector": "#email", "text": "a@b.c" }),
-            &mut ctx,
-        )
-        .unwrap();
-    let shot = registry
-        .call(
-            "browser",
-            json!({ "action": "screenshot", "fullPage": true }),
-            &mut ctx,
-        )
-        .unwrap();
-    assert_eq!(shot["format"], "png");
-    let src = registry
-        .call("browser", json!({ "action": "source" }), &mut ctx)
-        .unwrap();
-    assert_eq!(src["html"], "<html></html>");
+    // All 25 Electron actions work (24 Electron BROWSER_ACTIONS + source).
+    let calls = [
+        json!({ "action": "open", "url": "https://example.org" }),
+        json!({ "action": "search", "query": "rust tauri", "kind": "web" }),
+        json!({ "action": "back" }),
+        json!({ "action": "forward" }),
+        json!({ "action": "reload" }),
+        json!({ "action": "snapshot", "interactiveOnly": true }),
+        json!({ "action": "screenshot", "fullPage": true }),
+        json!({ "action": "images", "minSize": 64 }),
+        json!({ "action": "element", "selector": "#hero" }),
+        json!({ "action": "console", "all": true }),
+        json!({ "action": "download", "url": "https://example.org/a.png" }),
+        json!({ "action": "click", "selector": "#cta" }),
+        json!({ "action": "click", "x": 120.5, "y": 48.0 }),
+        json!({ "action": "hover", "selector": "#nav" }),
+        json!({ "action": "type", "selector": "#email", "text": "a@b.c", "submit": true }),
+        json!({ "action": "press", "key": "Enter" }),
+        json!({ "action": "scroll", "dy": 400 }),
+        json!({ "action": "select", "selector": "#lang", "value": "en" }),
+        json!({ "action": "drag", "x": 10, "y": 10, "toX": 100, "toY": 100 }),
+        json!({ "action": "upload", "selector": "#file", "files": ["/tmp/a.png"] }),
+        json!({ "action": "wait", "ms": 50 }),
+        json!({ "action": "evaluate", "expression": "1+1" }),
+        json!({ "action": "resize", "width": 390, "height": 844, "mobile": true }),
+        json!({ "action": "tabs", "op": "new", "url": "https://example.com" }),
+        json!({ "action": "cdp", "method": "Page.reload", "params": {} }),
+        json!({ "action": "source" }),
+    ];
+    for c in calls {
+        registry.call("browser", c, &mut ctx).unwrap();
+    }
 
-    let err = registry
-        .call("browser", json!({ "action": "bogus" }), &mut ctx)
-        .unwrap_err();
-    assert!(matches!(err, ToolError::BadInput { .. }));
+    // Non-Electron aliases must be rejected.
+    for alias in ["navigate", "read_source", "bogus"] {
+        let err = registry
+            .call(
+                "browser",
+                json!({ "action": alias, "url": "https://example.com" }),
+                &mut ctx,
+            )
+            .unwrap_err();
+        assert!(
+            matches!(err, ToolError::BadInput { .. }),
+            "should reject alias {alias}"
+        );
+    }
 
-    assert_eq!(
-        *fake.log.lock().unwrap(),
-        vec![
-            "navigate https://example.org",
-            "click #cta",
-            "type #email a@b.c"
-        ]
+    // Dangerous schemes and tauri.localhost must be rejected on open & tabs(op:new).
+    for bad in [
+        "javascript:alert(1)",
+        "JaVaScRiPt:alert(1)",
+        "file:///C:/Windows/System32",
+        r"C:\Windows\System32",
+        "data:text/html,<script>1</script>",
+        "chrome://settings",
+        "edge://settings",
+        "about:blank",
+        "http://tauri.localhost/",
+    ] {
+        let err = registry
+            .call("browser", json!({ "action": "open", "url": bad }), &mut ctx)
+            .unwrap_err();
+        assert!(
+            matches!(err, ToolError::BadInput { .. }),
+            "open should reject {bad}"
+        );
+        let err = registry
+            .call(
+                "browser",
+                json!({ "action": "tabs", "op": "new", "url": bad }),
+                &mut ctx,
+            )
+            .unwrap_err();
+        assert!(
+            matches!(err, ToolError::BadInput { .. }),
+            "tabs:new should reject {bad}"
+        );
+    }
+
+    // Search uses %20 (not +)
+    let log = fake.log.lock().unwrap();
+    assert!(
+        log.iter()
+            .any(|l| l == "navigate https://www.google.com/search?q=rust%20tauri")
     );
 }
 

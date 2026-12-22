@@ -69,3 +69,57 @@ fn page_exceptions_become_tool_errors() {
     ));
     assert!(matches!(browser.eval("1"), Err(ToolError::Browser(_))));
 }
+
+struct SnapshotAndClick;
+
+impl CdpTransport for SnapshotAndClick {
+    fn send(&self, command: &CdpCommand) -> Result<Value, BrowserError> {
+        Ok(match command.method {
+            "Runtime.evaluate" => {
+                let expr = command.params["expression"].as_str().unwrap_or("");
+                if expr.contains("pathOf") {
+                    json!({
+                        "result": {
+                            "value": [
+                                { "ref": "e1", "selector": "#cta", "tag": "button", "label": "Buy" }
+                            ]
+                        }
+                    })
+                } else if expr.contains("#cta") {
+                    json!({ "result": { "value": { "x": 10.0, "y": 20.0 } } })
+                } else {
+                    json!({ "result": { "value": null } })
+                }
+            }
+            _ => json!({}),
+        })
+    }
+}
+
+#[test]
+fn snapshot_stores_host_side_refs_usable_by_actions_and_cleared_on_navigate() {
+    let browser = CdpBrowser::new(SnapshotAndClick);
+    let snap = browser.run_action("snapshot", &json!({})).unwrap();
+    assert_eq!(snap["text"], "[ref=e1] <button> Buy");
+
+    // `click` and `hover` resolve host-side ref `e1` -> `#cta`.
+    browser
+        .run_action("click", &json!({ "ref": "e1" }))
+        .unwrap();
+    browser
+        .run_action("hover", &json!({ "ref": "e1" }))
+        .unwrap();
+
+    // Unknown ref fails clearly.
+    assert!(matches!(
+        browser.run_action("click", &json!({ "ref": "e999" })),
+        Err(ToolError::Browser(_))
+    ));
+
+    // Navigating clears refs so stale refs cannot be reused.
+    browser.navigate("https://example.com").unwrap();
+    assert!(matches!(
+        browser.run_action("click", &json!({ "ref": "e1" })),
+        Err(ToolError::Browser(_))
+    ));
+}
