@@ -16,9 +16,10 @@ pub mod svg;
 pub use error::{ExportError, Result};
 pub use format::ExportFormat;
 pub use job::ExportJob;
+pub use pdf::fonts::FontResolver;
 pub use pipeline::{
-    AssetResolver, ExportOptions, export, export_to_file, export_to_file_with_options,
-    export_with_options,
+    AssetResolver, ExportOptions, ExportReport, export, export_to_file,
+    export_to_file_with_options, export_with_options, export_with_report,
 };
 pub use progress::{ExportOutcome, ExportPhase, ExportProgress};
 pub use quality::{ExportQuality, ImageFormatMode, QualityPreset};

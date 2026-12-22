@@ -44,4 +44,7 @@ pub struct ExportOutcome {
     pub path: String,
     #[cfg_attr(feature = "ts", ts(type = "number"))]
     pub bytes: u64,
+    /// Non-fatal warnings emitted during export (for example font fallbacks, unrenderable glyphs, or skipped corrupt images).
+    #[serde(default)]
+    pub warnings: Vec<String>,
 }

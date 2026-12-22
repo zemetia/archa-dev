@@ -4,7 +4,8 @@ use std::time::Instant;
 use archa_core::{CancelToken, Id, JobId};
 use archa_export::{
     ExportError, ExportFormat, ExportJob, ExportOptions, ExportPhase, ExportQuality,
-    ImageFormatMode, QualityPreset, export, export_to_file, export_with_options, svg,
+    ImageFormatMode, QualityPreset, export, export_to_file, export_with_options,
+    export_with_report, svg,
 };
 use archa_models::{
     Cap, Color, ConnectorEnd, ConnectorNode, Document, Effect, FillRule, FontStyle, GradientStop,
@@ -509,7 +510,14 @@ fn pdf_renders_gradients_path_rotation_shadow_wrapping_fonts_and_group_opacity()
         p.children.push(fid.clone());
     }
 
-    let bytes = export(&doc, ExportFormat::Pdf, QualityPreset::Standard).unwrap();
+    let report = export_with_report(
+        &doc,
+        ExportFormat::Pdf,
+        QualityPreset::Standard,
+        &ExportOptions::default(),
+    )
+    .unwrap();
+    let bytes = report.bytes;
     let raw = String::from_utf8_lossy(&bytes);
     let stream = decompress_pdf_streams(&bytes);
 
@@ -526,8 +534,13 @@ fn pdf_renders_gradients_path_rotation_shadow_wrapping_fonts_and_group_opacity()
         "expected stitching function for 3-stop gradient"
     );
     assert!(
-        raw.contains("/BaseFont /Times-BoldItalic"),
-        "expected Georgia bold italic mapped to Times-BoldItalic"
+        raw.contains("/BaseFont /Times-BoldItalic")
+            || (raw.contains("/Subtype /Type0") && raw.to_ascii_lowercase().contains("georgia")),
+        "expected Georgia embedded as Type0 subset or mapped to Times-BoldItalic; warnings={:?}; fonts={:?}",
+        report.warnings,
+        raw.lines()
+            .filter(|l| l.contains("/BaseFont"))
+            .collect::<Vec<_>>()
     );
     assert!(
         raw.contains("/Subtype /Form") && raw.contains("/S /Transparency"),
@@ -559,7 +572,7 @@ fn pdf_renders_gradients_path_rotation_shadow_wrapping_fonts_and_group_opacity()
 }
 
 #[test]
-fn missing_asset_image_returns_explicit_error_without_fallback() {
+fn missing_asset_image_continues_with_placeholder_and_warning() {
     let mut doc = Document::new("MissingAsset");
     let root = doc.pages[0].root_id.clone();
     let fid = Id::new();
@@ -585,10 +598,432 @@ fn missing_asset_image_returns_explicit_error_without_fallback() {
         p.children.push(fid);
     }
 
-    let err = export(&doc, ExportFormat::Pdf, QualityPreset::Standard).unwrap_err();
+    let report = export_with_report(
+        &doc,
+        ExportFormat::Pdf,
+        QualityPreset::Standard,
+        &ExportOptions::default(),
+    )
+    .unwrap();
     assert!(
-        matches!(err, ExportError::ImageLoad { .. }),
-        "expected ImageLoad error, got {err:?}"
+        report.bytes.starts_with(b"%PDF-1.4") && report.bytes.ends_with(b"%%EOF\n"),
+        "export must still produce a valid PDF"
+    );
+    assert!(
+        report
+            .warnings
+            .iter()
+            .any(|w| w.contains("skipped image") && w.contains("does-not-exist.png")),
+        "expected explicit skipped-image warning, got {:?}",
+        report.warnings
+    );
+    let stream = decompress_pdf_streams(&report.bytes);
+    assert!(
+        stream.contains("Missing image"),
+        "expected visible placeholder marker for broken image"
+    );
+}
+
+#[test]
+fn corrupt_image_continues_and_preserves_valid_sibling_image() {
+    let valid_png = {
+        let img = RgbImage::from_fn(64, 64, |x, y| {
+            #[allow(clippy::cast_possible_truncation)]
+            Rgb([(x * 4) as u8, (y * 4) as u8, 128])
+        });
+        let mut buf = Vec::new();
+        img.write_to(&mut Cursor::new(&mut buf), image::ImageFormat::Png)
+            .unwrap();
+        format!(
+            "data:image/png;base64,{}",
+            base64::engine::general_purpose::STANDARD.encode(&buf)
+        )
+    };
+    let corrupt_png = format!(
+        "data:image/png;base64,{}",
+        base64::engine::general_purpose::STANDARD.encode(b"not-a-valid-png-payload")
+    );
+
+    let mut doc = Document::new("MixedImages");
+    let root = doc.pages[0].root_id.clone();
+    let fid = Id::new();
+    let mut frame = Node::frame(fid.clone(), "Page", root.clone(), 0.0, 0.0, 400.0, 300.0);
+
+    let bad_id = Id::new();
+    let mut bad_base = NodeBase::new(bad_id.clone(), "Corrupt");
+    bad_base.parent_id = Some(fid.clone());
+    bad_base.width = 120.0;
+    bad_base.height = 80.0;
+    let bad_img = Node::Image(ImageNode {
+        base: bad_base,
+        visual: Visual::default(),
+        src: corrupt_png,
+        fit: ImageFit::Fill,
+        corner_radius: 0.0,
+    });
+
+    let good_id = Id::new();
+    let mut good_base = NodeBase::new(good_id.clone(), "Good");
+    good_base.parent_id = Some(fid.clone());
+    good_base.x = 150.0;
+    good_base.width = 120.0;
+    good_base.height = 80.0;
+    let good_img = Node::Image(ImageNode {
+        base: good_base,
+        visual: Visual::default(),
+        src: valid_png,
+        fit: ImageFit::Fill,
+        corner_radius: 0.0,
+    });
+
+    if let Node::Frame(ref mut f) = frame {
+        f.children = vec![bad_id.clone(), good_id.clone()];
+    }
+    doc.nodes.insert(fid.clone(), frame);
+    doc.nodes.insert(bad_id, bad_img);
+    doc.nodes.insert(good_id, good_img);
+    if let Some(Node::Page(p)) = doc.nodes.get_mut(&root) {
+        p.children.push(fid);
+    }
+
+    let report = export_with_report(
+        &doc,
+        ExportFormat::Pdf,
+        QualityPreset::Standard,
+        &ExportOptions::default(),
+    )
+    .unwrap();
+    let raw = String::from_utf8_lossy(&report.bytes);
+    assert_eq!(
+        raw.matches("/Subtype /Image").count(),
+        1,
+        "valid sibling image must still be embedded"
+    );
+    assert!(
+        report.warnings.iter().any(|w| w.contains("skipped image")),
+        "expected warning for corrupt image, got {:?}",
+        report.warnings
+    );
+    assert!(
+        decompress_pdf_streams(&report.bytes).contains("Missing image"),
+        "expected placeholder drawn for corrupt image"
+    );
+}
+
+#[test]
+fn unknown_font_falls_back_to_base14_with_explicit_warning() {
+    let mut doc = Document::new("UnknownFont");
+    let root = doc.pages[0].root_id.clone();
+    let fid = Id::new();
+    let mut frame = Node::frame(fid.clone(), "Page", root.clone(), 0.0, 0.0, 400.0, 200.0);
+    let tid = Id::new();
+    let mut tb = NodeBase::new(tid.clone(), "Title");
+    tb.parent_id = Some(fid.clone());
+    tb.width = 300.0;
+    tb.height = 60.0;
+    let text = Node::Text(TextNode {
+        base: tb,
+        visual: Visual::default(),
+        text: "Hello fallback".to_owned(),
+        font_family: "TotallyNonExistentFontXYZ".to_owned(),
+        font_size: 20.0,
+        font_weight: 400,
+        font_style: FontStyle::Normal,
+        line_height: 1.2,
+        letter_spacing: 0.0,
+        text_align: TextAlign::Left,
+        text_sizing: TextSizing::AutoWidth,
+        underline: false,
+        strikethrough: false,
+        text_case: TextCase::None,
+        list: ListKind::None,
+        spans: Vec::new(),
+        text_effect: None,
+        curve: 0.0,
+    });
+    if let Node::Frame(ref mut f) = frame {
+        f.children = vec![tid.clone()];
+    }
+    doc.nodes.insert(fid.clone(), frame);
+    doc.nodes.insert(tid, text);
+    if let Some(Node::Page(p)) = doc.nodes.get_mut(&root) {
+        p.children.push(fid);
+    }
+
+    let report = export_with_report(
+        &doc,
+        ExportFormat::Pdf,
+        QualityPreset::Standard,
+        &ExportOptions::default(),
+    )
+    .unwrap();
+    let raw = String::from_utf8_lossy(&report.bytes);
+    assert!(
+        raw.contains("/BaseFont /Helvetica"),
+        "expected Base-14 Helvetica fallback"
+    );
+    assert!(
+        report
+            .warnings
+            .iter()
+            .any(|w| w.contains("font fallback") && w.contains("TotallyNonExistentFontXYZ")),
+        "expected explicit font fallback warning, got {:?}",
+        report.warnings
+    );
+}
+
+#[test]
+fn non_winansi_cjk_and_emoji_report_explicitly_or_embed_fallback_font() {
+    let mut doc = Document::new("Unicode");
+    let root = doc.pages[0].root_id.clone();
+    let fid = Id::new();
+    let mut frame = Node::frame(fid.clone(), "Page", root.clone(), 0.0, 0.0, 400.0, 200.0);
+    let tid = Id::new();
+    let mut tb = NodeBase::new(tid.clone(), "CJK");
+    tb.parent_id = Some(fid.clone());
+    tb.width = 300.0;
+    tb.height = 60.0;
+    let text = Node::Text(TextNode {
+        base: tb,
+        visual: Visual::default(),
+        text: "Hello 你好 😀".to_owned(),
+        font_family: "TotallyNonExistentFontXYZ".to_owned(),
+        font_size: 20.0,
+        font_weight: 400,
+        font_style: FontStyle::Normal,
+        line_height: 1.2,
+        letter_spacing: 0.0,
+        text_align: TextAlign::Left,
+        text_sizing: TextSizing::AutoWidth,
+        underline: false,
+        strikethrough: false,
+        text_case: TextCase::None,
+        list: ListKind::None,
+        spans: Vec::new(),
+        text_effect: None,
+        curve: 0.0,
+    });
+    if let Node::Frame(ref mut f) = frame {
+        f.children = vec![tid.clone()];
+    }
+    doc.nodes.insert(fid.clone(), frame);
+    doc.nodes.insert(tid, text);
+    if let Some(Node::Page(p)) = doc.nodes.get_mut(&root) {
+        p.children.push(fid);
+    }
+
+    let report = export_with_report(
+        &doc,
+        ExportFormat::Pdf,
+        QualityPreset::Standard,
+        &ExportOptions::default(),
+    )
+    .unwrap();
+    let raw = String::from_utf8_lossy(&report.bytes);
+    let has_missing_warning = report.warnings.iter().any(|w| w.contains("missing glyphs"));
+    let has_embedded = raw.contains("/Subtype /Type0");
+    assert!(
+        has_missing_warning || has_embedded,
+        "CJK/emoji must either be rendered with an embedded fallback font or explicitly warned, warnings={:?}",
+        report.warnings
+    );
+}
+
+#[test]
+#[allow(clippy::too_many_lines, clippy::cast_precision_loss)]
+fn embedded_custom_font_is_subsetted_with_tounicode_and_stays_compact() {
+    // Load a real local TTF font via `font_resolver` (Windows Arial, ~1 MB full font).
+    let font_path = [
+        r"C:\Windows\Fonts\arial.ttf",
+        "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
+        "/System/Library/Fonts/Supplemental/Arial.ttf",
+    ]
+    .into_iter()
+    .map(std::path::PathBuf::from)
+    .find(|p| p.exists());
+    let Some(font_path) = font_path else {
+        eprintln!("skipping embedded subset test: no system TTF font found");
+        return;
+    };
+    let full_bytes = std::fs::read(&font_path).unwrap();
+    let full_len = full_bytes.len();
+
+    let mut doc = Document::new("SubsetFont");
+    let root = doc.pages[0].root_id.clone();
+    let fid = Id::new();
+    let mut frame = Node::frame(fid.clone(), "Page", root.clone(), 0.0, 0.0, 400.0, 200.0);
+    let tid = Id::new();
+    let mut tb = NodeBase::new(tid.clone(), "Brand");
+    tb.parent_id = Some(fid.clone());
+    tb.width = 300.0;
+    tb.height = 60.0;
+    let text = Node::Text(TextNode {
+        base: tb,
+        visual: Visual::default(),
+        text: "ArchaDev".to_owned(),
+        font_family: "MyCustomBrandFont".to_owned(),
+        font_size: 24.0,
+        font_weight: 400,
+        font_style: FontStyle::Normal,
+        line_height: 1.2,
+        letter_spacing: 0.0,
+        text_align: TextAlign::Left,
+        text_sizing: TextSizing::AutoWidth,
+        underline: false,
+        strikethrough: false,
+        text_case: TextCase::None,
+        list: ListKind::None,
+        spans: Vec::new(),
+        text_effect: None,
+        curve: 0.0,
+    });
+    if let Node::Frame(ref mut f) = frame {
+        f.children = vec![tid.clone()];
+    }
+    doc.nodes.insert(fid.clone(), frame);
+    doc.nodes.insert(tid, text);
+    if let Some(Node::Page(p)) = doc.nodes.get_mut(&root) {
+        p.children.push(fid);
+    }
+
+    let resolver = |family: &str, _w: u32, _s: FontStyle| -> Option<Vec<u8>> {
+        if family == "MyCustomBrandFont" {
+            Some(full_bytes.clone())
+        } else {
+            None
+        }
+    };
+    let report = export_with_report(
+        &doc,
+        ExportFormat::Pdf,
+        QualityPreset::Standard,
+        &ExportOptions {
+            font_resolver: Some(&resolver),
+            ..ExportOptions::default()
+        },
+    )
+    .unwrap();
+
+    let raw = String::from_utf8_lossy(&report.bytes);
+    assert!(
+        raw.contains("/Subtype /Type0"),
+        "expected Type0 composite font"
+    );
+    assert!(
+        raw.contains("/Subtype /CIDFontType2"),
+        "expected CIDFontType2 descendant"
+    );
+    assert!(
+        raw.contains("/FontFile2"),
+        "expected embedded FontFile2 stream"
+    );
+    assert!(
+        raw.contains("/ToUnicode"),
+        "expected ToUnicode CMap for copy/search"
+    );
+    assert!(
+        !report.warnings.iter().any(|w| w.contains("font fallback")),
+        "must not warn about Base-14 fallback when custom font was embedded: {:?}",
+        report.warnings
+    );
+    assert!(
+        report.bytes.len() < full_len / 4,
+        "subsetted PDF ({} bytes) must be much smaller than full font ({} bytes)",
+        report.bytes.len(),
+        full_len
+    );
+    println!(
+        "FONT_SUBSET_BENCH full_font_bytes={full_len} subset_pdf_bytes={} ratio={:.3}",
+        report.bytes.len(),
+        report.bytes.len() as f64 / full_len as f64
+    );
+}
+
+/// Golden structural parity test for a deterministic minimal document.
+/// Note: Electron 1.20.0 Chromium PDF fixtures are not checked into this repo,
+/// so this test locks down exact PDF geometry, resource structure, and operators.
+#[test]
+fn golden_pdf_structure_parity() {
+    let mut doc = Document::new("Golden");
+    let root = doc.pages[0].root_id.clone();
+    let fid = Id::new();
+    let mut frame = Node::frame(fid.clone(), "A4", root.clone(), 0.0, 0.0, 595.0, 842.0);
+    if let Node::Frame(ref mut f) = frame {
+        f.visual.fills = white_fill();
+    }
+    let tid = Id::new();
+    let mut tb = NodeBase::new(tid.clone(), "Heading");
+    tb.parent_id = Some(fid.clone());
+    tb.x = 40.0;
+    tb.y = 40.0;
+    tb.width = 400.0;
+    tb.height = 40.0;
+    let text = Node::Text(TextNode {
+        base: tb,
+        visual: Visual {
+            fills: vec![Paint::Solid {
+                color: color(0.0, 0.0, 0.0, 1.0),
+                visible: true,
+            }],
+            ..Visual::default()
+        },
+        text: "Golden Parity".to_owned(),
+        font_family: "GoldenFallbackOnly".to_owned(),
+        font_size: 16.0,
+        font_weight: 400,
+        font_style: FontStyle::Normal,
+        line_height: 1.2,
+        letter_spacing: 0.0,
+        text_align: TextAlign::Left,
+        text_sizing: TextSizing::AutoWidth,
+        underline: false,
+        strikethrough: false,
+        text_case: TextCase::None,
+        list: ListKind::None,
+        spans: Vec::new(),
+        text_effect: None,
+        curve: 0.0,
+    });
+    if let Node::Frame(ref mut f) = frame {
+        f.children = vec![tid.clone()];
+    }
+    doc.nodes.insert(fid.clone(), frame);
+    doc.nodes.insert(tid, text);
+    if let Some(Node::Page(p)) = doc.nodes.get_mut(&root) {
+        p.children.push(fid);
+    }
+
+    let report = export_with_report(
+        &doc,
+        ExportFormat::Pdf,
+        QualityPreset::Standard,
+        &ExportOptions {
+            quality: Some(ExportQuality {
+                strip_metadata: true,
+                ..ExportQuality::from_preset(QualityPreset::Standard)
+            }),
+            ..ExportOptions::default()
+        },
+    )
+    .unwrap();
+
+    let raw = String::from_utf8_lossy(&report.bytes);
+    assert!(report.bytes.starts_with(b"%PDF-1.4\n"));
+    assert!(report.bytes.ends_with(b"%%EOF\n"));
+    assert!(raw.contains("/Count 1"));
+    assert!(raw.contains("/MediaBox [0 0 446.25 631.50]"));
+    assert!(!raw.contains("/Info "));
+    assert!(raw.contains("/BaseFont /Helvetica"));
+    // Only the 1 referenced Base-14 font should be emitted (not all 12).
+    assert_eq!(raw.matches("/Subtype /Type1").count(), 1);
+    let stream = decompress_pdf_streams(&report.bytes);
+    assert!(stream.contains("BT /F1 12.00 Tf") || stream.contains("/F1 12.00 Tf"));
+    assert!(stream.contains("(Golden Parity) Tj"));
+    assert_eq!(
+        report.warnings.len(),
+        1,
+        "expected exactly 1 fallback warning: {:?}",
+        report.warnings
     );
 }
 

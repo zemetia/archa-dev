@@ -11,21 +11,24 @@ use archa_models::{
 };
 
 use crate::color::{oklch_to_rgba, to_gray};
+use crate::pdf::fonts::FontRegistry;
 use crate::pdf::images::{FitMode, ImageCache};
 use crate::pdf::path::write_svg_path_to_pdf;
-use crate::pdf::text::{PdfFont, display_lines, measure_text_pt, wrap_lines};
+use crate::pdf::text::{PdfFont, display_lines};
 use crate::pdf::writer::{PdfFormGroup, PdfShadeStop, PdfShading, pdf_escape};
 use crate::pipeline::AssetResolver;
-use crate::{ExportJob, ExportPhase, ExportProgress, ExportQuality, Result};
+use crate::{ExportError, ExportJob, ExportPhase, ExportProgress, ExportQuality, Result};
 
 const PX_TO_PT: f64 = 72.0 / 96.0;
 
-pub struct PageBuilder<'a> {
+pub struct PageBuilder<'a, 'f> {
     pub doc: &'a Document,
     pub quality: &'a ExportQuality,
     pub asset_dir: Option<&'a Path>,
     pub asset_resolver: Option<AssetResolver<'a>>,
     pub cache: &'a mut ImageCache,
+    pub fonts: &'a mut FontRegistry<'f>,
+    pub warnings: &'a mut Vec<String>,
     pub shadings: &'a mut Vec<PdfShading>,
     pub forms: &'a mut Vec<PdfFormGroup>,
     pub job: &'a ExportJob,
@@ -41,7 +44,7 @@ pub struct PageBuilder<'a> {
     pub form_refs: Vec<String>,
 }
 
-impl PageBuilder<'_> {
+impl PageBuilder<'_, '_> {
     #[inline]
     fn tx(x: f64) -> f64 {
         x * PX_TO_PT
@@ -179,7 +182,7 @@ impl PageBuilder<'_> {
             self.images_done,
             self.total_images.max(self.images_done),
         ));
-        let embedded = self.cache.embed(
+        let embedded = match self.cache.embed(
             src,
             w,
             h,
@@ -188,7 +191,23 @@ impl PageBuilder<'_> {
             self.asset_dir,
             self.asset_resolver,
             self.job,
-        )?;
+        ) {
+            Ok(img) => img,
+            Err(ExportError::Cancelled) => return Err(ExportError::Cancelled),
+            Err(ExportError::ImageLoad { src: short, reason }) => {
+                self.warnings
+                    .push(format!("skipped image {short}: {reason}"));
+                self.draw_missing_image_placeholder(x, y, w, h, corner_radius, opacity);
+                return Ok(());
+            }
+            Err(ExportError::Encode(reason)) => {
+                self.warnings
+                    .push(format!("skipped image (encode failed): {reason}"));
+                self.draw_missing_image_placeholder(x, y, w, h, corner_radius, opacity);
+                return Ok(());
+            }
+            Err(other) => return Err(other),
+        };
         self.push_image_name(&embedded.name);
         self.out.push_str("q\n");
         if opacity < 0.999 {
@@ -210,6 +229,56 @@ impl PageBuilder<'_> {
         );
         self.out.push_str("Q\n");
         Ok(())
+    }
+
+    /// Draws an explicit visible placeholder for a broken/missing image so the export never hides failures silently.
+    #[allow(clippy::many_single_char_names)]
+    fn draw_missing_image_placeholder(
+        &mut self,
+        x: f64,
+        y: f64,
+        w: f64,
+        h: f64,
+        corner_radius: f64,
+        opacity: f64,
+    ) {
+        self.out.push_str("q\n");
+        if opacity < 0.999 {
+            self.push_opacity(opacity);
+        }
+        self.out.push_str("0.94 g\n");
+        self.write_rounded_rect_path(x, y, w, h, corner_radius);
+        self.out.push_str("f\n");
+
+        self.out.push_str("0.60 G 0.75 w [4 3] 0 d\n");
+        self.write_rounded_rect_path(x, y, w, h, corner_radius);
+        self.out.push_str("S\n[] 0 d\n");
+
+        let px0 = Self::tx(x);
+        let py0 = self.ty(y, h);
+        let px1 = px0 + w * PX_TO_PT;
+        let py1 = py0 + h * PX_TO_PT;
+        let _ = writeln!(
+            self.out,
+            "0.75 G 0.5 w {px0:.2} {py0:.2} m {px1:.2} {py1:.2} l {px0:.2} {py1:.2} m {px1:.2} {py0:.2} l S"
+        );
+        if w >= 64.0 && h >= 28.0 {
+            let label = "Missing image";
+            let font = PdfFont::Helvetica;
+            self.fonts
+                .used_base14
+                .insert(font.resource_name().to_owned());
+            let fs_pt = 9.0_f64;
+            let tw = crate::pdf::text::measure_text_pt(label, font, fs_pt, 0.0);
+            let lx = px0 + ((w * PX_TO_PT - tw) * 0.5).max(2.0);
+            let ly = py0 + (h * PX_TO_PT - fs_pt) * 0.5;
+            let _ = writeln!(
+                self.out,
+                "0.35 g BT /{} {fs_pt:.2} Tf {lx:.2} {ly:.2} Td ({label}) Tj ET",
+                font.resource_name()
+            );
+        }
+        self.out.push_str("Q\n");
     }
 
     /// Renders a container node (`Frame` / `Group`) with `opacity < 1` as an isolated
@@ -406,7 +475,6 @@ impl PageBuilder<'_> {
                 } else {
                     let _ = writeln!(self.out, "0 g 0 G");
                 }
-                let font = PdfFont::pick(&t.font_family, t.font_weight, t.font_style);
                 let fs_pt = (t.font_size * PX_TO_PT).max(1.0);
                 let ls_pt = t.letter_spacing * PX_TO_PT;
                 let line_h_pt = (t.font_size * t.line_height.max(1.0)) * PX_TO_PT;
@@ -414,11 +482,26 @@ impl PageBuilder<'_> {
                 let lines = if t.text_sizing == TextSizing::AutoWidth {
                     paragraphs
                 } else {
-                    wrap_lines(&paragraphs, w * PX_TO_PT, font, fs_pt, ls_pt)
+                    self.wrap_lines_with_fonts(
+                        &paragraphs,
+                        w * PX_TO_PT,
+                        &t.font_family,
+                        t.font_weight,
+                        t.font_style,
+                        fs_pt,
+                        ls_pt,
+                    )
                 };
 
                 for (i, line) in lines.iter().enumerate() {
-                    let advance_pt = measure_text_pt(line, font, fs_pt, ls_pt);
+                    let advance_pt = self.fonts.measure_text_pt(
+                        &t.font_family,
+                        t.font_weight,
+                        t.font_style,
+                        line,
+                        fs_pt,
+                        ls_pt,
+                    );
                     let lx = match t.text_align {
                         TextAlign::Center => {
                             Self::tx(x) + ((w * PX_TO_PT - advance_pt) * 0.5).max(0.0)
@@ -428,19 +511,16 @@ impl PageBuilder<'_> {
                     };
                     #[allow(clippy::cast_precision_loss)]
                     let ly = self.page_h_pt - (y * PX_TO_PT) - fs_pt - (i as f64 * line_h_pt);
-                    let esc = pdf_escape(line);
-                    let res = font.resource_name();
-                    if ls_pt.abs() > 0.001 {
-                        let _ = writeln!(
-                            self.out,
-                            "BT /{res} {fs_pt:.2} Tf {ls_pt:.3} Tc {lx:.2} {ly:.2} Td ({esc}) Tj 0 Tc ET"
-                        );
-                    } else {
-                        let _ = writeln!(
-                            self.out,
-                            "BT /{res} {fs_pt:.2} Tf {lx:.2} {ly:.2} Td ({esc}) Tj ET"
-                        );
-                    }
+                    self.emit_shaped_line(
+                        &t.font_family,
+                        t.font_weight,
+                        t.font_style,
+                        line,
+                        lx,
+                        ly,
+                        fs_pt,
+                        ls_pt,
+                    );
                     if t.underline {
                         let uy = ly - fs_pt * 0.12;
                         let stroke_w = (fs_pt * 0.06).max(0.5);
@@ -469,11 +549,18 @@ impl PageBuilder<'_> {
                     let _ = writeln!(self.out, "0.1 g");
                     let fs_pt = (s.font_size.max(8.0)) * PX_TO_PT;
                     let line_h_pt = fs_pt * 1.3;
-                    let font = PdfFont::pick("Inter", 400, FontStyle::Normal);
                     let pad = 12.0;
                     let max_w_pt = ((w - pad * 2.0).max(20.0)) * PX_TO_PT;
                     let paras: Vec<String> = s.text.split('\n').map(str::to_owned).collect();
-                    let lines = wrap_lines(&paras, max_w_pt, font, fs_pt, 0.0);
+                    let lines = self.wrap_lines_with_fonts(
+                        &paras,
+                        max_w_pt,
+                        "Inter",
+                        400,
+                        FontStyle::Normal,
+                        fs_pt,
+                        0.0,
+                    );
                     let lx = Self::tx(x + pad);
                     for (i, line) in lines.iter().enumerate() {
                         #[allow(clippy::cast_precision_loss)]
@@ -481,11 +568,15 @@ impl PageBuilder<'_> {
                             - ((y + pad) * PX_TO_PT)
                             - fs_pt
                             - (i as f64 * line_h_pt);
-                        let esc = pdf_escape(line);
-                        let _ = writeln!(
-                            self.out,
-                            "BT /{} {fs_pt:.2} Tf {lx:.2} {ly:.2} Td ({esc}) Tj ET",
-                            font.resource_name()
+                        self.emit_shaped_line(
+                            "Inter",
+                            400,
+                            FontStyle::Normal,
+                            line,
+                            lx,
+                            ly,
+                            fs_pt,
+                            0.0,
                         );
                     }
                 }
@@ -545,6 +636,182 @@ impl PageBuilder<'_> {
         }
         self.out.push_str("Q\n");
         Ok(())
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn emit_shaped_line(
+        &mut self,
+        family: &str,
+        weight: u32,
+        style: FontStyle,
+        line: &str,
+        lx: f64,
+        ly: f64,
+        fs_pt: f64,
+        ls_pt: f64,
+    ) {
+        let runs = self
+            .fonts
+            .shape_line(family, weight, style, line, fs_pt, ls_pt);
+        if runs.is_empty() {
+            return;
+        }
+        let has_ls = ls_pt.abs() > 0.001;
+        let _ = write!(self.out, "BT ");
+        if has_ls {
+            let _ = write!(self.out, "{ls_pt:.3} Tc ");
+        }
+        let _ = write!(self.out, "{lx:.2} {ly:.2} Td ");
+        for run in &runs {
+            let _ = write!(self.out, "/{} {fs_pt:.2} Tf ", run.resource_name);
+            if run.is_embedded {
+                let _ = write!(self.out, "<{}> Tj ", run.payload);
+            } else {
+                let esc = pdf_escape(&run.payload);
+                let _ = write!(self.out, "({esc}) Tj ");
+            }
+        }
+        if has_ls {
+            self.out.push_str("0 Tc ");
+        }
+        self.out.push_str("ET\n");
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn wrap_lines_with_fonts(
+        &self,
+        paragraphs: &[String],
+        max_width_pt: f64,
+        family: &str,
+        weight: u32,
+        style: FontStyle,
+        font_size_pt: f64,
+        letter_spacing_pt: f64,
+    ) -> Vec<String> {
+        if max_width_pt <= font_size_pt {
+            return paragraphs.to_vec();
+        }
+        let mut result = Vec::new();
+        for para in paragraphs {
+            if para.trim().is_empty() {
+                result.push(String::new());
+                continue;
+            }
+            let mut current = String::new();
+            for word in para.split_whitespace() {
+                if current.is_empty() {
+                    if self.fonts.measure_text_pt(
+                        family,
+                        weight,
+                        style,
+                        word,
+                        font_size_pt,
+                        letter_spacing_pt,
+                    ) <= max_width_pt
+                    {
+                        current.push_str(word);
+                    } else {
+                        let broken = self.break_long_word_with_fonts(
+                            word,
+                            max_width_pt,
+                            family,
+                            weight,
+                            style,
+                            font_size_pt,
+                            letter_spacing_pt,
+                        );
+                        for (idx, chunk) in broken.into_iter().enumerate() {
+                            if idx > 0 {
+                                result.push(std::mem::take(&mut current));
+                            }
+                            current = chunk;
+                        }
+                    }
+                    continue;
+                }
+                let candidate = format!("{current} {word}");
+                if self.fonts.measure_text_pt(
+                    family,
+                    weight,
+                    style,
+                    &candidate,
+                    font_size_pt,
+                    letter_spacing_pt,
+                ) <= max_width_pt
+                {
+                    current = candidate;
+                } else {
+                    result.push(std::mem::take(&mut current));
+                    if self.fonts.measure_text_pt(
+                        family,
+                        weight,
+                        style,
+                        word,
+                        font_size_pt,
+                        letter_spacing_pt,
+                    ) <= max_width_pt
+                    {
+                        current.push_str(word);
+                    } else {
+                        let broken = self.break_long_word_with_fonts(
+                            word,
+                            max_width_pt,
+                            family,
+                            weight,
+                            style,
+                            font_size_pt,
+                            letter_spacing_pt,
+                        );
+                        for (idx, chunk) in broken.into_iter().enumerate() {
+                            if idx > 0 {
+                                result.push(std::mem::take(&mut current));
+                            }
+                            current = chunk;
+                        }
+                    }
+                }
+            }
+            if !current.is_empty() {
+                result.push(current);
+            }
+        }
+        result
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn break_long_word_with_fonts(
+        &self,
+        word: &str,
+        max_width_pt: f64,
+        family: &str,
+        weight: u32,
+        style: FontStyle,
+        font_size_pt: f64,
+        letter_spacing_pt: f64,
+    ) -> Vec<String> {
+        let mut chunks = Vec::new();
+        let mut cur = String::new();
+        for ch in word.chars() {
+            let mut next = cur.clone();
+            next.push(ch);
+            if !cur.is_empty()
+                && self.fonts.measure_text_pt(
+                    family,
+                    weight,
+                    style,
+                    &next,
+                    font_size_pt,
+                    letter_spacing_pt,
+                ) > max_width_pt
+            {
+                chunks.push(std::mem::take(&mut cur));
+            }
+            cur.push(ch);
+        }
+        if !cur.is_empty() {
+            chunks.push(cur);
+        }
+        chunks
     }
 
     fn draw_cap(&mut self, cap: Cap, from: (f64, f64), to: (f64, f64), sw: f64) {

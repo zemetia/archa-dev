@@ -22,8 +22,10 @@ flate2 = { workspace = true }
 image = { workspace = true }
 serde = { workspace = true }
 sha2 = { workspace = true }
+subsetter = { workspace = true }
 thiserror = { workspace = true }
 ts-rs = { workspace = true, optional = true }
+ttf-parser = { workspace = true }
 
 [dev-dependencies]
 tempfile = { workspace = true }

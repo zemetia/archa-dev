@@ -170,6 +170,7 @@ impl Api {
             asset_resolver: origin
                 .as_ref()
                 .map(|_| &resolver as archa_export::AssetResolver<'_>),
+            ..ExportOptions::default()
         };
         let job = self.start_job(&request.job_id)?;
         let result = archa_export::export_to_file_with_options(
