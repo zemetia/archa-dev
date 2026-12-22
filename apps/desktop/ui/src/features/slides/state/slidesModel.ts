@@ -295,10 +295,23 @@ function hasControlChar(s: string): boolean {
   return false;
 }
 
-function isLinkLocalIpv4(host: string): boolean {
+function isLinkLocalIp(host: string): boolean {
   const parts = host.split('.');
-  if (parts.length !== 4 || parts[0] !== '169' || parts[1] !== '254') return false;
-  return parts.every((p) => /^\d+$/.test(p) && Number(p) >= 0 && Number(p) <= 255);
+  if (parts.length === 4 && parts[0] === '169' && parts[1] === '254') {
+    return parts.every((p) => /^\d+$/.test(p) && Number(p) >= 0 && Number(p) <= 255);
+  }
+  const bare = host.replace(/^\[|\]$/g, '').toLowerCase();
+  // IPv4-mapped IPv6 forms canonicalized by WHATWG URL: `::ffff:a9fe:a9fe` or `::ffff:169.254.x.x`.
+  if (bare.startsWith('::ffff:')) {
+    const rest = bare.slice(7);
+    if (rest.startsWith('169.254.')) return true;
+    const [hi, lo] = rest.split(':');
+    if (hi && lo && /^[0-9a-f]+$/.test(hi) && /^[0-9a-f]+$/.test(lo)) {
+      const high = Number.parseInt(hi, 16);
+      return ((high >> 8) & 0xff) === 169 && (high & 0xff) === 254;
+    }
+  }
+  return false;
 }
 
 /** Returns true only for http(s) URLs whose canonical host is not the Tauri origin or 169.254.0.0/16. */
@@ -308,7 +321,7 @@ export function isSafeEmbedUrl(raw: string | undefined | null): boolean {
     const parsed = new URL(raw.trim());
     if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return false;
     const host = parsed.hostname.toLowerCase().replace(/\.+$/, '');
-    if (!host || BLOCKED_EMBED_HOSTS.has(host) || isLinkLocalIpv4(host)) return false;
+    if (!host || BLOCKED_EMBED_HOSTS.has(host) || isLinkLocalIp(host)) return false;
     return true;
   } catch {
     return false;

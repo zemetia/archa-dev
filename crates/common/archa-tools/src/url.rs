@@ -16,18 +16,69 @@ fn contains_control_chars(s: &str) -> bool {
     s.chars().any(char::is_control)
 }
 
-fn is_link_local_ipv4(host: &str) -> bool {
-    let mut parts = host.split('.');
-    let (Some(a), Some(b), Some(c), Some(d), None) = (
-        parts.next(),
-        parts.next(),
-        parts.next(),
-        parts.next(),
-        parts.next(),
-    ) else {
-        return false;
+fn parse_ipv4_part(part: &str) -> Option<u32> {
+    if let Some(hex) = part.strip_prefix("0x").or_else(|| part.strip_prefix("0X")) {
+        if hex.is_empty() {
+            return None;
+        }
+        u32::from_str_radix(hex, 16).ok()
+    } else if part.len() > 1 && part.starts_with('0') {
+        u32::from_str_radix(&part[1..], 8).ok()
+    } else {
+        part.parse::<u32>().ok()
+    }
+}
+
+/// Parses standard dotted-quad, integer (`2852039166`), hex (`0xA9FEA9FE`), or octal (`0251.0376.0251.0376`) IPv4.
+fn parse_obfuscated_ipv4(host: &str) -> Option<std::net::Ipv4Addr> {
+    let parts: Vec<&str> = host.split('.').collect();
+    let val = match parts.as_slice() {
+        [a] => parse_ipv4_part(a)?,
+        [a, b] => {
+            let a = parse_ipv4_part(a)?;
+            let b = parse_ipv4_part(b)?;
+            if a > 0xff || b > 0x00ff_ffff {
+                return None;
+            }
+            (a << 24) | b
+        }
+        [a, b, c] => {
+            let a = parse_ipv4_part(a)?;
+            let b = parse_ipv4_part(b)?;
+            let c = parse_ipv4_part(c)?;
+            if a > 0xff || b > 0xff || c > 0xffff {
+                return None;
+            }
+            (a << 24) | (b << 16) | c
+        }
+        [a, b, c, d] => {
+            let a = parse_ipv4_part(a)?;
+            let b = parse_ipv4_part(b)?;
+            let c = parse_ipv4_part(c)?;
+            let d = parse_ipv4_part(d)?;
+            if a > 0xff || b > 0xff || c > 0xff || d > 0xff {
+                return None;
+            }
+            (a << 24) | (b << 16) | (c << 8) | d
+        }
+        _ => return None,
     };
-    a == "169" && b == "254" && c.parse::<u8>().is_ok() && d.parse::<u8>().is_ok()
+    Some(std::net::Ipv4Addr::from(val))
+}
+
+fn is_blocked_metadata_ip(host: &str) -> bool {
+    if let Some(v4) = parse_obfuscated_ipv4(host) {
+        return v4.is_link_local();
+    }
+    if let Ok(v6) = host.parse::<std::net::Ipv6Addr>() {
+        if let Some(mapped) = v6.to_ipv4_mapped() {
+            return mapped.is_link_local();
+        }
+        if let Some(compat) = v6.to_ipv4() {
+            return compat.is_link_local();
+        }
+    }
+    false
 }
 
 /// Normalizes a URL, domain, localhost (`127.0.0.0/8`), or local path (`C:\...`, `\\...`, `/...`).
@@ -116,7 +167,7 @@ pub fn normalize_navigation_url(input: &str) -> Result<String, String> {
     if BLOCKED_HOSTS.contains(&host.as_str()) {
         return Err(format!("host \"{host}\" is not allowed"));
     }
-    if is_link_local_ipv4(&host) {
+    if is_blocked_metadata_ip(&host) {
         return Err(format!(
             "link-local metadata host \"{host}\" (169.254.0.0/16) is not allowed"
         ));
@@ -297,6 +348,11 @@ mod tests {
             "http:\ttauri.localhost",
             "http://169.254.169.254/latest/meta-data/",
             "http://169.254.0.1/",
+            "http://2852039166/",
+            "http://0xA9FEA9FE/",
+            "http://0251.0376.0251.0376/",
+            "http://[::ffff:a9fe:a9fe]/",
+            "http://[::ffff:169.254.169.254]/",
         ] {
             assert!(
                 normalize_navigation_url(bad).is_err(),

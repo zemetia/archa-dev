@@ -50,6 +50,7 @@ pub fn browser_navigate(
     let target = address_to_url(&url).map_err(archa_tauri_browser::BrowserError::Panel)?;
     state.browser.navigate(&target)?;
     state.panel.record_active_url(&target);
+    state.panel.refresh_active_history(&state.browser);
     events::emit_browser_state(&app, &state.panel.state());
     Ok(())
 }

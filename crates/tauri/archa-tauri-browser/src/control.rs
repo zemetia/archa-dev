@@ -1,3 +1,5 @@
+use std::collections::HashMap;
+use std::sync::{Mutex, PoisonError};
 use std::time::Duration;
 
 use archa_tools::{BrowserControl, Result as ToolResult, ToolError};
@@ -15,11 +17,43 @@ pub const MAX_FULL_PAGE_HEIGHT: f64 = 8000.0;
 /// The agent-facing browser over any CDP transport (WebView2 native call, debugging port, a test double).
 pub struct CdpBrowser<T> {
     transport: T,
+    /// Host-side ref map (`"e1"` -> deterministic CSS selector) populated by `snapshot` and cleared on `navigate`.
+    /// Stored outside the page so untrusted scripts cannot tamper with or freeze it.
+    refs: Mutex<HashMap<String, String>>,
 }
 
 impl<T: CdpTransport> CdpBrowser<T> {
     pub fn new(transport: T) -> Self {
-        Self { transport }
+        Self {
+            transport,
+            refs: Mutex::new(HashMap::new()),
+        }
+    }
+
+    /// Resolves a `ref` (from the host-side snapshot map) or explicit `selector` into a CSS selector.
+    pub fn resolve_selector(
+        &self,
+        input: &Value,
+        ref_key: &str,
+        sel_key: &str,
+    ) -> ToolResult<String> {
+        if let Some(sel) = input.get(sel_key).and_then(Value::as_str) {
+            return Ok(sel.to_owned());
+        }
+        if let Some(r) = input.get(ref_key).and_then(Value::as_str) {
+            return self
+                .refs
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .get(r)
+                .cloned()
+                .ok_or_else(|| {
+                    ToolError::Browser(format!("unknown or stale ref `{r}` — run snapshot first"))
+                });
+        }
+        Err(ToolError::Browser(format!(
+            "target requires `{ref_key}` or `{sel_key}`"
+        )))
     }
 
     #[must_use]
@@ -73,7 +107,12 @@ fn quoted(selector: &str) -> String {
 
 impl<T: CdpTransport> BrowserControl for CdpBrowser<T> {
     /// Navigates and, when the transport reports events, waits for the `load` event.
+    /// Clears the host-side snapshot ref map so stale refs from the previous page cannot be reused.
     fn navigate(&self, url: &str) -> ToolResult<()> {
+        self.refs
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clear();
         let log = self.transport.events();
         self.transport.send(&page::enable())?;
         let mark = log.as_ref().map(|l| l.mark());
@@ -193,18 +232,40 @@ impl<T: CdpTransport> BrowserControl for CdpBrowser<T> {
     #[allow(clippy::too_many_lines)]
     fn run_action(&self, action: &str, input: &Value) -> ToolResult<Value> {
         match action {
-            "hover" => {
-                let (x, y) = if let Some(sel) = input.get("selector").and_then(Value::as_str) {
-                    self.center_of(sel)?
-                } else if let (Some(x), Some(y)) = (
+            "click" => {
+                let (x, y) = if let (Some(x), Some(y)) = (
                     input.get("x").and_then(Value::as_f64),
                     input.get("y").and_then(Value::as_f64),
                 ) {
                     (x, y)
                 } else {
-                    return Err(ToolError::Browser(
-                        "hover requires selector or x/y".to_owned(),
-                    ));
+                    let sel = self.resolve_selector(input, "ref", "selector")?;
+                    self.center_of(&sel)?
+                };
+                self.click_at(x, y)?;
+                Ok(serde_json::json!({ "ok": true, "x": x, "y": y }))
+            }
+            "type" => {
+                let text = input
+                    .get("text")
+                    .and_then(Value::as_str)
+                    .ok_or_else(|| ToolError::Browser("type requires text".to_owned()))?;
+                let sel = self.resolve_selector(input, "ref", "selector")?;
+                self.type_text(&sel, text)?;
+                if input.get("submit").and_then(Value::as_bool) == Some(true) {
+                    self.press_key("Enter")?;
+                }
+                Ok(serde_json::json!({ "ok": true, "selector": sel }))
+            }
+            "hover" => {
+                let (x, y) = if let (Some(x), Some(y)) = (
+                    input.get("x").and_then(Value::as_f64),
+                    input.get("y").and_then(Value::as_f64),
+                ) {
+                    (x, y)
+                } else {
+                    let sel = self.resolve_selector(input, "ref", "selector")?;
+                    self.center_of(&sel)?
                 };
                 self.transport.send(&crate::cdp::CdpCommand {
                     method: "Input.dispatchMouseEvent",
@@ -280,17 +341,14 @@ impl<T: CdpTransport> BrowserControl for CdpBrowser<T> {
                 Ok(serde_json::json!({ "ok": true, "width": w, "height": h, "mobile": mobile }))
             }
             "select" => {
-                let sel = input
-                    .get("selector")
-                    .and_then(Value::as_str)
-                    .ok_or_else(|| ToolError::Browser("select requires selector".to_owned()))?;
+                let sel = self.resolve_selector(input, "ref", "selector")?;
                 let val = input
                     .get("value")
                     .and_then(Value::as_str)
                     .ok_or_else(|| ToolError::Browser("select requires value".to_owned()))?;
                 let ok = self.eval(&format!(
                     "(() => {{ const e = document.querySelector({}); if (!e) return false; e.value = {}; e.dispatchEvent(new Event('change', {{ bubbles: true }})); return true; }})()",
-                    quoted(sel),
+                    quoted(&sel),
                     quoted(val)
                 ))?;
                 if ok != Value::Bool(true) {
@@ -299,29 +357,23 @@ impl<T: CdpTransport> BrowserControl for CdpBrowser<T> {
                 Ok(serde_json::json!({ "ok": true }))
             }
             "drag" => {
-                let (x1, y1) = if let Some(sel) = input.get("selector").and_then(Value::as_str) {
-                    self.center_of(sel)?
-                } else if let (Some(x), Some(y)) = (
+                let (x1, y1) = if let (Some(x), Some(y)) = (
                     input.get("x").and_then(Value::as_f64),
                     input.get("y").and_then(Value::as_f64),
                 ) {
                     (x, y)
                 } else {
-                    return Err(ToolError::Browser(
-                        "drag requires source selector or x/y".to_owned(),
-                    ));
+                    let sel = self.resolve_selector(input, "ref", "selector")?;
+                    self.center_of(&sel)?
                 };
-                let (x2, y2) = if let Some(sel) = input.get("toSelector").and_then(Value::as_str) {
-                    self.center_of(sel)?
-                } else if let (Some(x), Some(y)) = (
+                let (x2, y2) = if let (Some(x), Some(y)) = (
                     input.get("toX").and_then(Value::as_f64),
                     input.get("toY").and_then(Value::as_f64),
                 ) {
                     (x, y)
                 } else {
-                    return Err(ToolError::Browser(
-                        "drag requires toSelector or toX/toY".to_owned(),
-                    ));
+                    let sel = self.resolve_selector(input, "toRef", "toSelector")?;
+                    self.center_of(&sel)?
                 };
                 for (kind, x, y, btn) in [
                     ("mouseMoved", x1, y1, "none"),
@@ -342,29 +394,45 @@ impl<T: CdpTransport> BrowserControl for CdpBrowser<T> {
                     .and_then(Value::as_bool)
                     .unwrap_or(false);
                 let expr = format!(
-                    "(() => {{ const map = (window.__archa_refs = {{}}); let n = 0; const q = {}; const lines = []; \
+                    "(() => {{ const pathOf = (el) => {{ if (el.id) return '#' + CSS.escape(el.id); const parts = []; \
+                     for (let cur = el; cur && cur.nodeType === 1 && cur !== document.documentElement; cur = cur.parentElement) {{ \
+                     let idx = 1; for (let s = cur.previousElementSibling; s; s = s.previousElementSibling) if (s.tagName === cur.tagName) idx++; \
+                     parts.unshift(cur.tagName.toLowerCase() + ':nth-of-type(' + idx + ')'); }} return parts.join(' > '); }}; \
+                     const q = {}; const items = []; let n = 0; \
                      for (const el of document.querySelectorAll(q)) {{ const r = el.getBoundingClientRect(); \
-                     if (r.width === 0 || r.height === 0) continue; const ref = 'e' + (++n); map[ref] = el; \
+                     if (r.width === 0 || r.height === 0) continue; const ref = 'e' + (++n); \
                      const label = (el.innerText || el.value || el.getAttribute('aria-label') || el.getAttribute('placeholder') || '').replace(/\\s+/g, ' ').trim().slice(0, 80); \
-                     lines.push(`[ref=${{ref}}] <${{el.tagName.toLowerCase()}}> ${{label}}`); if (n >= 200) break; }} \
-                     return lines.join('\\n'); }})()",
+                     items.push({{ ref, selector: pathOf(el), tag: el.tagName.toLowerCase(), label }}); if (n >= 200) break; }} \
+                     return items; }})()",
                     if interactive {
                         "'a,button,input,select,textarea,[role=button],[role=link]'"
                     } else {
                         "'a,button,input,select,textarea,h1,h2,h3,p,[role=button],[role=link]'"
                     }
                 );
-                let text = self.eval(&expr)?;
-                Ok(serde_json::json!({ "text": text }))
+                let items = self.eval(&expr)?;
+                let mut map = self.refs.lock().unwrap_or_else(PoisonError::into_inner);
+                map.clear();
+                let mut lines = Vec::new();
+                if let Some(arr) = items.as_array() {
+                    for item in arr {
+                        if let (Some(r), Some(sel)) =
+                            (item["ref"].as_str(), item["selector"].as_str())
+                        {
+                            map.insert(r.to_owned(), sel.to_owned());
+                            let tag = item["tag"].as_str().unwrap_or("el");
+                            let label = item["label"].as_str().unwrap_or("");
+                            lines.push(format!("[ref={r}] <{tag}> {label}"));
+                        }
+                    }
+                }
+                Ok(serde_json::json!({ "text": lines.join("\n") }))
             }
             "element" => {
-                let sel = input
-                    .get("selector")
-                    .and_then(Value::as_str)
-                    .ok_or_else(|| ToolError::Browser("element requires selector".to_owned()))?;
+                let sel = self.resolve_selector(input, "ref", "selector")?;
                 let info = self.eval(&format!(
                     "(() => {{ const e = document.querySelector({}); if (!e) return null; const r = e.getBoundingClientRect(); return {{ html: e.outerHTML.slice(0, 4000), x: r.x, y: r.y, width: r.width, height: r.height }}; }})()",
-                    quoted(sel)
+                    quoted(&sel)
                 ))?;
                 Ok(info)
             }

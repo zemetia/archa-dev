@@ -1,8 +1,8 @@
 //! Browser tools. Registered only when the host supplied a real browser (`ToolRegistry::register_browser_tools`).
-//! Exposes Electron 1.20.0's unified `browser` tool (24 Electron actions + `source` for reading HTML with `what`/`offset`,
-//! no non-Electron `navigate`/`read_source` aliases), plus the granular `browser_*` tools.
-//! Note: `upload`, `download`, `tabs`, and dynamic `cdp` require host dispatch from the browser panel; see
-//! `docs/knowledge/browser-stage7.md` for current scope and WebView2 permission caveats.
+//! Exposes Electron 1.20.0's unified `browser` tool (25 actions total: 24 Electron `BROWSER_ACTIONS` + `source`,
+//! with no non-Electron `navigate`/`read_source` aliases), plus the granular `browser_*` tools.
+//! Note: `upload`, `download`, `tabs`, dynamic `cdp`, and `source` modes `css`/`js`/`network` require host dispatch
+//! from the browser panel; see `docs/knowledge/browser-stage7.md`.
 
 use base64::{Engine, engine::general_purpose::STANDARD};
 use serde_json::{Value, json};
@@ -254,7 +254,7 @@ impl Tool for BrowserTool {
         );
         add(
             "what",
-            json!({ "type": "string", "enum": ["html", "text"], "description": "source: return raw HTML (default) or visible text." }),
+            json!({ "type": "string", "enum": ["dom", "raw", "css", "js", "network"], "description": "source: dom (default), raw, css, js, or network." }),
         );
         add(
             "offset",
@@ -349,8 +349,16 @@ impl Tool for BrowserTool {
                 }))
             }
             "source" => {
+                let what = input.get("what").and_then(Value::as_str).unwrap_or("dom");
+                if !matches!(what, "dom" | "raw") {
+                    return Err(ToolError::BadInput {
+                        tool: self.name(),
+                        reason: format!(
+                            "source what=`{what}` requires browser panel host dispatch (supported: dom, raw)"
+                        ),
+                    });
+                }
                 let html = ctx.browser.read_source()?;
-                let what = input.get("what").and_then(Value::as_str).unwrap_or("html");
                 let offset = input
                     .get("offset")
                     .and_then(Value::as_u64)
