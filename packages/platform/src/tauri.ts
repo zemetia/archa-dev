@@ -23,6 +23,7 @@ import { unsupportedAdapter } from './unsupported';
 /** Event names emitted by `apps/desktop/src/events.rs`. Keep in sync. */
 const EVENT_DOCUMENT_CHANGED = 'document:changed';
 const EVENT_AGENTS_CHANGED = 'agents:changed';
+const EVENT_AGENT_EVENT = 'agent:event';
 const EVENT_EXPORT_PROGRESS = 'export:progress';
 const EVENT_PLUGIN_PROGRESS = 'plugin:progress';
 
@@ -110,8 +111,37 @@ export function createTauriAdapter(): PlatformAdapter {
   };
   const agent: PlatformAdapter['agent'] = {
     run: (request: AgentRunRequest) => call<string>('run_agent', { request }),
+    runCli: (request) => call('run_agent_cli', { request }),
+    onEvent: (cb) => subscribe<unknown>(EVENT_AGENT_EVENT, cb),
     getIpcStatus: () => call<IpcStatus>('ipc_status'),
     onChanged: (cb) => subscribe<number>(EVENT_AGENTS_CHANGED, cb),
+    providersOverview: () => call('providers_overview'),
+    providersSetKey: (provider, key) => call('providers_set_key', { provider, key }),
+    providersSelect: (capability, provider, model) =>
+      call('providers_select', { capability, provider, model }),
+    providersModels: (provider, capability, refresh) =>
+      call('providers_models', { provider, capability, refresh: refresh ?? false }),
+    providersTest: (provider, key, capability, model) =>
+      call('providers_test', { provider, key: key ?? null, capability: capability ?? null, model: model ?? null }),
+    aiComplete: (request) => call('ai_complete', { request }),
+    aiGenerateImage: (request) => call('ai_generate_image', { request }),
+    aiDecide: (request) => call('ai_decide', { request }),
+    listAdapters: () => call('list_agent_adapters'),
+    listModels: (agentId) => call('list_agent_models', { agentId }),
+    chatList: (docId) => call('chat_list', { docId }),
+    chatAppend: (docId, message) => call('chat_append', { docId, message }),
+    chatDeleteThread: (docId, threadId) => call('chat_delete_thread', { docId, threadId }),
+    memoryList: (scope) => call('memory_list', { scope: scope ?? null }),
+    memoryRemember: (key, text, scope) =>
+      call('memory_remember', { key, text, scope: scope ?? null }),
+    memoryForget: (key) => call<boolean>('memory_forget', { key }),
+    memoryRecall: (query, scope) =>
+      call('memory_recall', { query: query ?? null, scope: scope ?? null }),
+    orchestraDelegate: (request) => call('orchestra_delegate', { request }),
+    orchestraTell: (worker, message) => call('orchestra_tell', { worker, message }),
+    orchestraWait: (workers) => call('orchestra_wait', { workers: workers ?? null }),
+    orchestraList: (parentThreadId) =>
+      call('orchestra_list', { parentThreadId: parentThreadId ?? null }),
   };
   const files: PlatformAdapter['files'] = {
     ...base.files,

@@ -18,6 +18,7 @@ use image::imageops::FilterType;
 use image::{ColorType, DynamicImage, GenericImageView, ImageReader, Limits};
 use sha2::{Digest, Sha256};
 
+use crate::pdf::shadow::{ShadowShape, render_soft_shadow, shadow_cache_key, shadow_metrics};
 use crate::pdf::writer::{PdfImage, deflate_level9};
 use crate::pipeline::AssetResolver;
 use crate::{ExportError, ExportJob, ExportQuality, ImageFormatMode, Result};
@@ -139,6 +140,35 @@ impl ImageCache {
         }
         self.decoded_bytes = self.decoded_bytes.saturating_add(entry_bytes);
         self.touch_lru(hash);
+    }
+
+    /// Renders (or reuses a cached) Gaussian-blurred soft drop shadow Image XObject + SMask.
+    /// Returns `(xobject_name, pad_css)`.
+    #[allow(clippy::too_many_arguments)]
+    pub fn embed_soft_shadow(
+        &mut self,
+        shape: ShadowShape,
+        blur: f64,
+        rgb: [f64; 3],
+        alpha: f64,
+        grayscale: bool,
+        effect_dpi: u32,
+    ) -> (String, f64) {
+        let key = shadow_cache_key(shape, blur, rgb, alpha, grayscale, effect_dpi);
+        let (pad_css, _, _, _) = match shape {
+            ShadowShape::RoundedRect { w, h, .. } | ShadowShape::Ellipse { w, h } => {
+                shadow_metrics(w, h, blur, effect_dpi)
+            }
+        };
+        if let Some(&idx) = self.index.get(&key) {
+            return (self.images[idx].name.clone(), pad_css);
+        }
+        let name = format!("Im{}", self.images.len());
+        let sh = render_soft_shadow(name.clone(), shape, blur, rgb, alpha, grayscale, effect_dpi);
+        let idx = self.images.len();
+        self.images.push(sh.image);
+        self.index.insert(sh.cache_key, idx);
+        (name, sh.pad_css)
     }
 
     /// Loads, plans (`cover`/`contain`/`fill`), crops, downsamples (if above threshold), compresses,
@@ -385,12 +415,19 @@ fn encode_pdf_image(
     img: &DynamicImage,
     quality: &ExportQuality,
 ) -> Result<PdfImage> {
+    // In `Auto` mode, guard against limited-palette textured illustrations that pass
+    // `!is_photographic` yet compress poorly under FlateDecode (e.g. 9x larger than JPEG).
+    const AUTO_FLATE_COMPARE_THRESHOLD: usize = 8 * 1024;
     let (width, height) = img.dimensions();
     let has_alpha = has_transparency(img);
+    let is_auto = quality.image_format == ImageFormatMode::Auto;
     let use_lossless = match quality.image_format {
         ImageFormatMode::Lossless => true,
         ImageFormatMode::Jpeg => false,
         ImageFormatMode::Auto => !is_photographic(img),
+    };
+    let prefer_jpeg_over_flate = |flate_len: usize, jpeg_len: usize| -> bool {
+        jpeg_len.saturating_mul(4) < flate_len.saturating_mul(3)
     };
 
     if has_alpha {
@@ -403,14 +440,37 @@ fn encode_pdf_image(
                     gray.push(rgb_to_luma(p[0], p[1], p[2]));
                     alpha.push(p[3]);
                 }
+                let flate = deflate_level9(&gray);
+                let smask = Some(deflate_level9(&alpha));
+                if is_auto && flate.len() > AUTO_FLATE_COMPARE_THRESHOLD {
+                    let jpeg = encode_jpeg(
+                        src,
+                        &gray,
+                        width,
+                        height,
+                        ColorType::L8,
+                        quality.jpeg_quality,
+                    )?;
+                    if prefer_jpeg_over_flate(flate.len(), jpeg.len()) {
+                        return Ok(PdfImage {
+                            name,
+                            width,
+                            height,
+                            color_space: "/DeviceGray",
+                            filter: "/DCTDecode",
+                            data: jpeg,
+                            smask,
+                        });
+                    }
+                }
                 return Ok(PdfImage {
                     name,
                     width,
                     height,
                     color_space: "/DeviceGray",
                     filter: "/FlateDecode",
-                    data: deflate_level9(&gray),
-                    smask: Some(deflate_level9(&alpha)),
+                    data: flate,
+                    smask,
                 });
             }
             let mut rgb = Vec::with_capacity((width * height * 3) as usize);
@@ -418,14 +478,37 @@ fn encode_pdf_image(
                 rgb.extend_from_slice(&[p[0], p[1], p[2]]);
                 alpha.push(p[3]);
             }
+            let flate = deflate_level9(&rgb);
+            let smask = Some(deflate_level9(&alpha));
+            if is_auto && flate.len() > AUTO_FLATE_COMPARE_THRESHOLD {
+                let jpeg = encode_jpeg(
+                    src,
+                    &rgb,
+                    width,
+                    height,
+                    ColorType::Rgb8,
+                    quality.jpeg_quality,
+                )?;
+                if prefer_jpeg_over_flate(flate.len(), jpeg.len()) {
+                    return Ok(PdfImage {
+                        name,
+                        width,
+                        height,
+                        color_space: "/DeviceRGB",
+                        filter: "/DCTDecode",
+                        data: jpeg,
+                        smask,
+                    });
+                }
+            }
             return Ok(PdfImage {
                 name,
                 width,
                 height,
                 color_space: "/DeviceRGB",
                 filter: "/FlateDecode",
-                data: deflate_level9(&rgb),
-                smask: Some(deflate_level9(&alpha)),
+                data: flate,
+                smask,
             });
         }
         // Electron's `jpeg-masked`: JPEG color plane + FlateDecode alpha SMask.
@@ -480,24 +563,68 @@ fn encode_pdf_image(
     if use_lossless {
         if quality.grayscale {
             let gray = img.to_luma8();
+            let flate = deflate_level9(gray.as_raw());
+            if is_auto && flate.len() > AUTO_FLATE_COMPARE_THRESHOLD {
+                let jpeg = encode_jpeg(
+                    src,
+                    gray.as_raw(),
+                    width,
+                    height,
+                    ColorType::L8,
+                    quality.jpeg_quality,
+                )?;
+                if prefer_jpeg_over_flate(flate.len(), jpeg.len()) {
+                    return Ok(PdfImage {
+                        name,
+                        width,
+                        height,
+                        color_space: "/DeviceGray",
+                        filter: "/DCTDecode",
+                        data: jpeg,
+                        smask: None,
+                    });
+                }
+            }
             return Ok(PdfImage {
                 name,
                 width,
                 height,
                 color_space: "/DeviceGray",
                 filter: "/FlateDecode",
-                data: deflate_level9(gray.as_raw()),
+                data: flate,
                 smask: None,
             });
         }
         let rgb = img.to_rgb8();
+        let flate = deflate_level9(rgb.as_raw());
+        if is_auto && flate.len() > AUTO_FLATE_COMPARE_THRESHOLD {
+            let jpeg = encode_jpeg(
+                src,
+                rgb.as_raw(),
+                width,
+                height,
+                ColorType::Rgb8,
+                quality.jpeg_quality,
+            )?;
+            if prefer_jpeg_over_flate(flate.len(), jpeg.len()) {
+                return Ok(PdfImage {
+                    name,
+                    width,
+                    height,
+                    color_space: "/DeviceRGB",
+                    filter: "/DCTDecode",
+                    data: jpeg,
+                    smask: None,
+                });
+            }
+        }
         return Ok(PdfImage {
             name,
             width,
             height,
             color_space: "/DeviceRGB",
             filter: "/FlateDecode",
-            data: deflate_level9(rgb.as_raw()),
+            data: flate,
             smask: None,
         });
     }

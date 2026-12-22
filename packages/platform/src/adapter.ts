@@ -131,8 +131,36 @@ export interface IpcStatus {
 
 export interface AgentApi {
   run(request: AgentRunRequest): Promise<string>;
+  runCli(config: unknown): Promise<unknown>;
+  onEvent(cb: (event: unknown) => void): Unsubscribe;
   getIpcStatus(): Promise<IpcStatus>;
   onChanged(cb: (connectedAgents: number) => void): Unsubscribe;
+  providersOverview(): Promise<unknown>;
+  providersSetKey(provider: string, key: string | null): Promise<unknown>;
+  providersSelect(capability: string, provider: string | null, model: string | null): Promise<unknown>;
+  providersModels(provider: string, capability: string, refresh?: boolean): Promise<unknown>;
+  providersTest(
+    provider: string,
+    key?: string,
+    capability?: string,
+    model?: string,
+  ): Promise<unknown>;
+  aiComplete(request: unknown): Promise<unknown>;
+  aiGenerateImage(request: unknown): Promise<unknown>;
+  aiDecide(request: unknown): Promise<unknown>;
+  listAdapters(): Promise<unknown>;
+  listModels(agentId: string): Promise<unknown>;
+  chatList(docId: string): Promise<unknown>;
+  chatAppend(docId: string, message: unknown): Promise<void>;
+  chatDeleteThread(docId: string, threadId: string): Promise<void>;
+  memoryList(scope?: string): Promise<unknown>;
+  memoryRemember(key: string, text: string, scope?: string): Promise<unknown>;
+  memoryForget(key: string): Promise<boolean>;
+  memoryRecall(query?: string, scope?: string): Promise<unknown>;
+  orchestraDelegate(request: unknown): Promise<unknown>;
+  orchestraTell(worker: string, message: string): Promise<unknown>;
+  orchestraWait(workers?: string[]): Promise<unknown>;
+  orchestraList(parentThreadId?: string): Promise<unknown>;
 }
 
 /** Frameless window controls (used by the custom title bar). */

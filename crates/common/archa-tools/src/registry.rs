@@ -146,8 +146,10 @@ impl ToolRegistry {
         r
     }
 
-    /// Adds the `browser_*` tools. Call only when the host injected a real [`BrowserControl`].
+    /// Adds the unified Electron `browser` tool plus the granular `browser_*` tools.
+    /// Call only when the host injected a real [`BrowserControl`].
     pub fn register_browser_tools(&mut self) {
+        self.register(Box::new(builtin::browser::BrowserTool));
         self.register(Box::new(builtin::browser::BrowserNavigate));
         self.register(Box::new(builtin::browser::BrowserClick));
         self.register(Box::new(builtin::browser::BrowserType));

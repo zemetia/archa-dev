@@ -1,6 +1,6 @@
 [package]
 name = "archa-ai"
-description = "AI providers (OpenRouter first) and the agent loop/plan. Builds requests; the HTTP transport is injected."
+description = "AI providers (OpenRouter, Model APIs), OS keyring vault, agent CLI adapters, stream parsers, chat/memory stores, and orchestra delegation."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -11,6 +11,13 @@ publish = false
 workspace = true
 
 [dependencies]
+base64 = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
+sha2 = { workspace = true }
 thiserror = { workspace = true }
+ureq = { workspace = true }
+uuid = { workspace = true }
+
+[dev-dependencies]
+tempfile = { workspace = true }

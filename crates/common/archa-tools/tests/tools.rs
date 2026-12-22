@@ -85,6 +85,62 @@ fn registry_with_browser() -> ToolRegistry {
 }
 
 #[test]
+fn unified_browser_tool_matches_electron_name_and_actions() {
+    let fake = Arc::new(FakeBrowser::default());
+    let mut ctx = ToolContext::global().with_browser(fake.clone());
+    let registry = registry_with_browser();
+    assert_eq!(registry.scope_of("browser"), Some(ToolScope::Global));
+
+    registry
+        .call(
+            "browser",
+            json!({ "action": "open", "url": "https://example.org" }),
+            &mut ctx,
+        )
+        .unwrap();
+    registry
+        .call(
+            "browser",
+            json!({ "action": "click", "selector": "#cta" }),
+            &mut ctx,
+        )
+        .unwrap();
+    registry
+        .call(
+            "browser",
+            json!({ "action": "type", "selector": "#email", "text": "a@b.c" }),
+            &mut ctx,
+        )
+        .unwrap();
+    let shot = registry
+        .call(
+            "browser",
+            json!({ "action": "screenshot", "fullPage": true }),
+            &mut ctx,
+        )
+        .unwrap();
+    assert_eq!(shot["format"], "png");
+    let src = registry
+        .call("browser", json!({ "action": "source" }), &mut ctx)
+        .unwrap();
+    assert_eq!(src["html"], "<html></html>");
+
+    let err = registry
+        .call("browser", json!({ "action": "bogus" }), &mut ctx)
+        .unwrap_err();
+    assert!(matches!(err, ToolError::BadInput { .. }));
+
+    assert_eq!(
+        *fake.log.lock().unwrap(),
+        vec![
+            "navigate https://example.org",
+            "click #cta",
+            "type #email a@b.c"
+        ]
+    );
+}
+
+#[test]
 fn browser_tools_drive_the_injected_browser() {
     let fake = Arc::new(FakeBrowser::default());
     let mut ctx = ToolContext::global().with_browser(fake.clone());

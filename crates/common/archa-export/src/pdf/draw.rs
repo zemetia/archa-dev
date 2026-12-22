@@ -7,13 +7,14 @@ use std::path::Path;
 use archa_core::Id;
 use archa_models::{
     Cap, Color, Document, Effect, FillRule, FontStyle, ImageFit, LineCap, LineJoin, Node, Paint,
-    PaintFit, Stroke, TextAlign, TextSizing,
+    PaintFit, Stroke, StrokeAlign, TextAlign, TextEffectKind, TextSizing,
 };
 
 use crate::color::{oklch_to_rgba, to_gray};
 use crate::pdf::fonts::FontRegistry;
 use crate::pdf::images::{FitMode, ImageCache};
 use crate::pdf::path::write_svg_path_to_pdf;
+use crate::pdf::shadow::ShadowShape;
 use crate::pdf::text::{PdfFont, display_lines};
 use crate::pdf::writer::{PdfFormGroup, PdfShadeStop, PdfShading, pdf_escape};
 use crate::pipeline::AssetResolver;
@@ -128,6 +129,19 @@ impl PageBuilder<'_, '_> {
 
     #[allow(clippy::many_single_char_names)]
     fn draw_drop_shadows(&mut self, effects: &[Effect], x: f64, y: f64, w: f64, h: f64, r: f64) {
+        self.draw_shape_drop_shadows(effects, ShadowShape::RoundedRect { w, h, r }, x, y, w, h);
+    }
+
+    #[allow(clippy::many_single_char_names)]
+    fn draw_shape_drop_shadows(
+        &mut self,
+        effects: &[Effect],
+        shape: ShadowShape,
+        x: f64,
+        y: f64,
+        w: f64,
+        h: f64,
+    ) {
         for fx in effects {
             if let Effect::DropShadow(sh) = fx
                 && sh.visible
@@ -136,31 +150,104 @@ impl PageBuilder<'_, '_> {
                 if rgba[3] <= 0.001 {
                     continue;
                 }
-                let layers = if sh.blur > 1.0 { 4 } else { 1 };
-                for i in (0..layers).rev() {
-                    let frac = f64::from(i + 1) / f64::from(layers);
-                    let spread = sh.blur * 0.35 * frac;
-                    let layer_alpha = rgba[3] * (1.0 / f64::from(layers)) * (1.25 - 0.5 * frac);
+                if sh.blur <= 0.5 {
                     self.out.push_str("q\n");
-                    self.push_opacity(layer_alpha);
-                    if self.quality.grayscale {
-                        let g = to_gray([rgba[0], rgba[1], rgba[2]]);
-                        let _ = writeln!(self.out, "{g:.4} g");
-                    } else {
-                        let _ =
-                            writeln!(self.out, "{:.4} {:.4} {:.4} rg", rgba[0], rgba[1], rgba[2]);
+                    self.color_op(sh.color, true);
+                    match shape {
+                        ShadowShape::RoundedRect { r, .. } => {
+                            self.write_rounded_rect_path(x + sh.x, y + sh.y, w, h, r);
+                        }
+                        ShadowShape::Ellipse { .. } => {
+                            let path =
+                                Self::fmt_ellipse_path(self.page_h_pt, x + sh.x, y + sh.y, w, h);
+                            self.out.push_str(&path);
+                        }
                     }
-                    self.write_rounded_rect_path(
-                        x + sh.x - spread,
-                        y + sh.y - spread,
-                        w + spread * 2.0,
-                        h + spread * 2.0,
-                        r + spread,
-                    );
                     self.out.push_str("f\nQ\n");
+                } else {
+                    let (name, pad) = self.cache.embed_soft_shadow(
+                        shape,
+                        sh.blur,
+                        [rgba[0], rgba[1], rgba[2]],
+                        rgba[3],
+                        self.quality.grayscale,
+                        self.quality.effect_dpi,
+                    );
+                    self.push_image_name(&name);
+                    let sx = x + sh.x - pad;
+                    let sy = y + sh.y - pad;
+                    let sw = w + pad * 2.0;
+                    let sh_h = h + pad * 2.0;
+                    let px = Self::tx(sx);
+                    let py = self.ty(sy, sh_h);
+                    let pw = sw * PX_TO_PT;
+                    let ph = sh_h * PX_TO_PT;
+                    let _ = writeln!(
+                        self.out,
+                        "q\n{pw:.3} 0 0 {ph:.3} {px:.3} {py:.3} cm /{name} Do\nQ"
+                    );
                 }
             }
         }
+    }
+
+    #[allow(clippy::many_single_char_names)]
+    fn draw_path_drop_shadows(&mut self, effects: &[Effect], path_cmd: &str, fill_op: &str) {
+        for fx in effects {
+            if let Effect::DropShadow(sh) = fx
+                && sh.visible
+            {
+                let rgba = oklch_to_rgba(sh.color);
+                if rgba[3] <= 0.001 {
+                    continue;
+                }
+                let shift_horiz_pt = sh.x * PX_TO_PT;
+                let shift_vert_pt = -sh.y * PX_TO_PT;
+                if sh.blur <= 0.5 {
+                    self.out.push_str("q\n");
+                    let _ = writeln!(
+                        self.out,
+                        "1 0 0 1 {shift_horiz_pt:.3} {shift_vert_pt:.3} cm"
+                    );
+                    self.color_op(sh.color, true);
+                    self.out.push_str(path_cmd);
+                    let _ = writeln!(self.out, "{fill_op}\nQ");
+                } else {
+                    // Multi-ring soft fallback for blurred arbitrary SVG paths.
+                    let rings = 3u8;
+                    for i in (0..rings).rev() {
+                        let frac = f64::from(i + 1) / f64::from(rings);
+                        let layer_alpha = rgba[3] * (0.45 / f64::from(rings));
+                        let spread = sh.blur * 0.12 * frac * PX_TO_PT;
+                        self.out.push_str("q\n");
+                        self.push_opacity(layer_alpha);
+                        if self.quality.grayscale {
+                            let g = to_gray([rgba[0], rgba[1], rgba[2]]);
+                            let _ = writeln!(self.out, "{g:.4} g");
+                        } else {
+                            let _ = writeln!(
+                                self.out,
+                                "{:.4} {:.4} {:.4} rg",
+                                rgba[0], rgba[1], rgba[2]
+                            );
+                        }
+                        let _ = writeln!(
+                            self.out,
+                            "1 0 0 1 {:.3} {:.3} cm",
+                            shift_horiz_pt + spread,
+                            shift_vert_pt - spread
+                        );
+                        self.out.push_str(path_cmd);
+                        let _ = writeln!(self.out, "{fill_op}\nQ");
+                    }
+                }
+            }
+        }
+    }
+
+    #[allow(clippy::many_single_char_names)]
+    fn draw_polygon_drop_shadows(&mut self, effects: &[Effect], path_cmd: &str) {
+        self.draw_path_drop_shadows(effects, path_cmd, "f");
     }
 
     #[allow(clippy::too_many_arguments, clippy::many_single_char_names)]
@@ -449,6 +536,14 @@ impl PageBuilder<'_, '_> {
                 self.draw_strokes(&r.visual.strokes, x, y, w, h, r.corner_radius);
             }
             Node::Ellipse(e) => {
+                self.draw_shape_drop_shadows(
+                    &e.visual.effects,
+                    ShadowShape::Ellipse { w, h },
+                    x,
+                    y,
+                    w,
+                    h,
+                );
                 self.draw_ellipse(x, y, w, h, &e.visual.fills, &e.visual.strokes)?;
             }
             Node::Image(im) => {
@@ -462,22 +557,18 @@ impl PageBuilder<'_, '_> {
                 self.draw_strokes(&im.visual.strokes, x, y, w, h, im.corner_radius);
             }
             Node::Text(t) => {
-                let fill = t.visual.fills.iter().rev().find_map(|p| match p {
+                // Distance from em middle to baseline (matches packages/render/src/text.ts MID_TO_BASELINE).
+                const MID_TO_BASELINE: f64 = 0.365;
+                let base_fill = t.visual.fills.iter().rev().find_map(|p| match p {
                     Paint::Solid {
                         color,
                         visible: true,
                     } => Some(*color),
                     _ => None,
                 });
-                if let Some(c) = fill {
-                    self.color_op(c, true);
-                    self.color_op(c, false);
-                } else {
-                    let _ = writeln!(self.out, "0 g 0 G");
-                }
                 let fs_pt = (t.font_size * PX_TO_PT).max(1.0);
                 let ls_pt = t.letter_spacing * PX_TO_PT;
-                let line_h_pt = (t.font_size * t.line_height.max(1.0)) * PX_TO_PT;
+                let line_h_css = t.font_size * t.line_height.max(1.0);
                 let paragraphs = display_lines(&t.text, t.text_case, t.list);
                 let lines = if t.text_sizing == TextSizing::AutoWidth {
                     paragraphs
@@ -493,6 +584,7 @@ impl PageBuilder<'_, '_> {
                     )
                 };
 
+                let mut char_cursor = 0usize;
                 for (i, line) in lines.iter().enumerate() {
                     let advance_pt = self.fonts.measure_text_pt(
                         &t.font_family,
@@ -510,7 +602,119 @@ impl PageBuilder<'_, '_> {
                         TextAlign::Left => Self::tx(x),
                     };
                     #[allow(clippy::cast_precision_loss)]
-                    let ly = self.page_h_pt - (y * PX_TO_PT) - fs_pt - (i as f64 * line_h_pt);
+                    let baseline_css = y
+                        + (i as f64 * line_h_css)
+                        + line_h_css * 0.5
+                        + t.font_size * MID_TO_BASELINE;
+                    let ly = self.page_h_pt - baseline_css * PX_TO_PT;
+
+                    // Pick span fill color when the line starts inside a rich-text span.
+                    let line_len = line.chars().count();
+                    let span_fill = t.spans.iter().find_map(|sp| {
+                        let start = sp.start as usize;
+                        let end = sp.end as usize;
+                        if char_cursor >= start && char_cursor < end {
+                            sp.fills.as_ref()?.iter().rev().find_map(|p| match p {
+                                Paint::Solid {
+                                    color,
+                                    visible: true,
+                                } => Some(*color),
+                                _ => None,
+                            })
+                        } else {
+                            None
+                        }
+                    });
+                    char_cursor = char_cursor.saturating_add(line_len + 1);
+                    let line_fill = span_fill.or(base_fill);
+
+                    // Emit text effect layers (Drop / Echo / Glitch / Outline / Background).
+                    if let Some(fx) = &t.text_effect {
+                        let dist_pt = (fx.offset / 100.0) * fs_pt * 0.25;
+                        let rad = fx.direction.to_radians();
+                        let off_horiz_pt = rad.cos() * dist_pt;
+                        let off_vert_pt = -rad.sin() * dist_pt;
+                        let opaque = (1.0 - fx.transparency / 100.0).clamp(0.0, 1.0);
+                        match fx.kind {
+                            TextEffectKind::Drop => {
+                                self.out.push_str("q\n");
+                                let c = fx.color.unwrap_or(Color {
+                                    l: 0.0,
+                                    c: 0.0,
+                                    h: 0.0,
+                                    a: opaque,
+                                });
+                                let mut sc = c;
+                                sc.a *= opaque;
+                                self.color_op(sc, true);
+                                self.emit_shaped_line(
+                                    &t.font_family,
+                                    t.font_weight,
+                                    t.font_style,
+                                    line,
+                                    lx + off_horiz_pt,
+                                    ly + off_vert_pt,
+                                    fs_pt,
+                                    ls_pt,
+                                );
+                                self.out.push_str("Q\n");
+                            }
+                            TextEffectKind::Echo => {
+                                let base_c = fx.color.or(line_fill).unwrap_or(Color {
+                                    l: 0.0,
+                                    c: 0.0,
+                                    h: 0.0,
+                                    a: 1.0,
+                                });
+                                for (step, alpha_mul) in [(2.0, 0.25), (1.0, 0.5)] {
+                                    self.out.push_str("q\n");
+                                    let mut ec = base_c;
+                                    ec.a *= alpha_mul;
+                                    self.color_op(ec, true);
+                                    self.emit_shaped_line(
+                                        &t.font_family,
+                                        t.font_weight,
+                                        t.font_style,
+                                        line,
+                                        lx + off_horiz_pt * step,
+                                        ly + off_vert_pt * step,
+                                        fs_pt,
+                                        ls_pt,
+                                    );
+                                    self.out.push_str("Q\n");
+                                }
+                            }
+                            TextEffectKind::Background if !line.trim().is_empty() => {
+                                let pad = (fx.spread / 100.0) * t.font_size * 0.5;
+                                let bw = advance_pt / PX_TO_PT + pad * 2.0;
+                                let bh = line_h_css + pad * 0.6;
+                                let bx = lx / PX_TO_PT - pad;
+                                #[allow(clippy::cast_precision_loss)]
+                                let by = y + (i as f64 * line_h_css) - pad * 0.3;
+                                let br = bw.min(bh) * 0.5 * (fx.roundness / 100.0);
+                                self.out.push_str("q\n");
+                                let mut bc = fx.color.unwrap_or(Color {
+                                    l: 0.9,
+                                    c: 0.16,
+                                    h: 98.0,
+                                    a: 1.0,
+                                });
+                                bc.a *= opaque;
+                                self.color_op(bc, true);
+                                self.write_rounded_rect_path(bx, by, bw, bh, br);
+                                self.out.push_str("f\nQ\n");
+                            }
+                            _ => {}
+                        }
+                    }
+
+                    self.out.push_str("q\n");
+                    if let Some(c) = line_fill {
+                        self.color_op(c, true);
+                        self.color_op(c, false);
+                    } else {
+                        let _ = writeln!(self.out, "0 g 0 G");
+                    }
                     self.emit_shaped_line(
                         &t.font_family,
                         t.font_weight,
@@ -526,7 +730,7 @@ impl PageBuilder<'_, '_> {
                         let stroke_w = (fs_pt * 0.06).max(0.5);
                         let _ = writeln!(
                             self.out,
-                            "{stroke_w:.2} w {lx:.2} {uy:.2} m {:.2} {uy:.2} l S",
+                            "{stroke_w:.2} w {lx:.3} {uy:.3} m {:.3} {uy:.3} l S",
                             lx + advance_pt
                         );
                     }
@@ -535,10 +739,11 @@ impl PageBuilder<'_, '_> {
                         let stroke_w = (fs_pt * 0.06).max(0.5);
                         let _ = writeln!(
                             self.out,
-                            "{stroke_w:.2} w {lx:.2} {sy:.2} m {:.2} {sy:.2} l S",
+                            "{stroke_w:.2} w {lx:.3} {sy:.3} m {:.3} {sy:.3} l S",
                             lx + advance_pt
                         );
                     }
+                    self.out.push_str("Q\n");
                 }
             }
             Node::Sticky(s) => {
@@ -583,7 +788,16 @@ impl PageBuilder<'_, '_> {
             }
             Node::Polygon(p) => {
                 let sides = p.sides.max(3);
-                self.draw_polygon(x, y, w, h, sides, &p.visual.fills, &p.visual.strokes)?;
+                self.draw_polygon(
+                    x,
+                    y,
+                    w,
+                    h,
+                    sides,
+                    &p.visual.effects,
+                    &p.visual.fills,
+                    &p.visual.strokes,
+                )?;
             }
             Node::Path(p) => {
                 self.draw_path(
@@ -596,6 +810,7 @@ impl PageBuilder<'_, '_> {
                     p.fill_rule,
                     p.line_cap,
                     p.line_join,
+                    &p.visual.effects,
                     &p.visual.fills,
                     &p.visual.strokes,
                 )?;
@@ -1043,37 +1258,80 @@ impl PageBuilder<'_, '_> {
 
     #[allow(clippy::many_single_char_names)]
     fn draw_strokes(&mut self, strokes: &[Stroke], x: f64, y: f64, w: f64, h: f64, r: f64) {
+        if strokes.iter().all(|s| !s.visible || s.width <= 0.0) {
+            return;
+        }
+        let mut path = String::new();
+        Self::fmt_rounded_rect_path(&mut path, self.page_h_pt, x, y, w, h, r);
+        self.draw_strokes_on_path(strokes, &path, "W n", false, (x, y, w, h), None);
+    }
+
+    #[allow(clippy::too_many_arguments, clippy::many_single_char_names)]
+    fn draw_strokes_on_path(
+        &mut self,
+        strokes: &[Stroke],
+        path_cmd: &str,
+        clip_op: &str,
+        force_center: bool,
+        bounds: (f64, f64, f64, f64),
+        cap_join: Option<(u8, u8)>,
+    ) {
         for s in strokes {
             if !s.visible || s.width <= 0.0 {
                 continue;
             }
+            let align = if force_center {
+                StrokeAlign::Center
+            } else {
+                s.align
+            };
+            let sw = (s.width * PX_TO_PT).max(0.25);
             self.out.push_str("q\n");
-            self.color_op(s.color, false);
-            let _ = writeln!(self.out, "{:.2} w", (s.width * PX_TO_PT).max(0.25));
-            self.write_rounded_rect_path(x, y, w, h, r);
+            match align {
+                StrokeAlign::Center => {
+                    self.color_op(s.color, false);
+                    let _ = writeln!(self.out, "{sw:.3} w");
+                }
+                StrokeAlign::Inside => {
+                    self.out.push_str(path_cmd);
+                    let _ = writeln!(self.out, "{clip_op}");
+                    self.color_op(s.color, false);
+                    let _ = writeln!(self.out, "{:.3} w", sw * 2.0);
+                }
+                StrokeAlign::Outside => {
+                    // Clip to the even-odd complement of the shape so only the outer half of a 2x stroke shows.
+                    let pad = (s.width * 2.0 + 16.0).max(32.0);
+                    let (bx, by, bw, bh) = bounds;
+                    let ox = (bx - pad) * PX_TO_PT;
+                    let oy = self.page_h_pt - (by + bh + pad) * PX_TO_PT;
+                    let ow = (bw + pad * 2.0) * PX_TO_PT;
+                    let oh = (bh + pad * 2.0) * PX_TO_PT;
+                    let _ = writeln!(self.out, "{ox:.3} {oy:.3} {ow:.3} {oh:.3} re");
+                    self.out.push_str(path_cmd);
+                    self.out.push_str("W* n\n");
+                    self.color_op(s.color, false);
+                    let _ = writeln!(self.out, "{:.3} w", sw * 2.0);
+                }
+            }
+            if let Some((cap_num, join_num)) = cap_join {
+                let _ = writeln!(self.out, "{cap_num} J {join_num} j");
+            }
+            self.out.push_str(path_cmd);
             self.out.push_str("S\nQ\n");
         }
     }
 
     #[allow(clippy::many_single_char_names)]
-    fn draw_ellipse(
-        &mut self,
-        x: f64,
-        y: f64,
-        w: f64,
-        h: f64,
-        fills: &[Paint],
-        strokes: &[Stroke],
-    ) -> Result<()> {
+    fn fmt_ellipse_path(page_h_pt: f64, x: f64, y: f64, w: f64, h: f64) -> String {
         let rx = w * PX_TO_PT * 0.5;
         let ry = h * PX_TO_PT * 0.5;
         let cx = Self::tx(x) + rx;
-        let cy = self.ty(y, h) + ry;
+        let cy = (page_h_pt - (y + h) * PX_TO_PT) + ry;
         let k = 0.552_284_749_8;
         let kx = rx * k;
         let ky = ry * k;
-        let path = format!(
-            "{:.2} {:.2} m {:.2} {:.2} {:.2} {:.2} {:.2} {:.2} c {:.2} {:.2} {:.2} {:.2} {:.2} {:.2} c {:.2} {:.2} {:.2} {:.2} {:.2} {:.2} c {:.2} {:.2} {:.2} {:.2} {:.2} {:.2} c h\n",
+        format!(
+            "{:.3} {:.3} m {:.3} {:.3} {:.3} {:.3} {:.3} {:.3} c {:.3} {:.3} {:.3} {:.3} {:.3} {:.3} c {:.3} {:.3} {:.3} {:.3} {:.3} {:.3} c {:.3} {:.3} {:.3} {:.3} {:.3} {:.3} c h\n",
             cx + rx,
             cy,
             cx + rx,
@@ -1100,17 +1358,22 @@ impl PageBuilder<'_, '_> {
             cy - ky,
             cx + rx,
             cy
-        );
+        )
+    }
+
+    #[allow(clippy::many_single_char_names)]
+    fn draw_ellipse(
+        &mut self,
+        x: f64,
+        y: f64,
+        w: f64,
+        h: f64,
+        fills: &[Paint],
+        strokes: &[Stroke],
+    ) -> Result<()> {
+        let path = Self::fmt_ellipse_path(self.page_h_pt, x, y, w, h);
         self.draw_fills_on_path(fills, x, y, w, h, 0.0, &path, "f")?;
-        for s in strokes {
-            if s.visible && s.width > 0.0 {
-                self.out.push_str("q\n");
-                self.color_op(s.color, false);
-                let _ = writeln!(self.out, "{:.2} w", (s.width * PX_TO_PT).max(0.25));
-                self.out.push_str(&path);
-                self.out.push_str("S\nQ\n");
-            }
-        }
+        self.draw_strokes_on_path(strokes, &path, "W n", false, (x, y, w, h), None);
         Ok(())
     }
 
@@ -1122,6 +1385,7 @@ impl PageBuilder<'_, '_> {
         w: f64,
         h: f64,
         sides: u32,
+        effects: &[Effect],
         fills: &[Paint],
         strokes: &[Stroke],
     ) -> Result<()> {
@@ -1136,22 +1400,15 @@ impl PageBuilder<'_, '_> {
             let px = cx + rx * angle.cos();
             let py = cy - ry * angle.sin();
             if i == 0 {
-                let _ = write!(path, "{px:.2} {py:.2} m ");
+                let _ = write!(path, "{px:.3} {py:.3} m ");
             } else {
-                let _ = write!(path, "{px:.2} {py:.2} l ");
+                let _ = write!(path, "{px:.3} {py:.3} l ");
             }
         }
         path.push_str("h\n");
+        self.draw_polygon_drop_shadows(effects, &path);
         self.draw_fills_on_path(fills, x, y, w, h, 0.0, &path, "f")?;
-        for s in strokes {
-            if s.visible && s.width > 0.0 {
-                self.out.push_str("q\n");
-                self.color_op(s.color, false);
-                let _ = writeln!(self.out, "{:.2} w", (s.width * PX_TO_PT).max(0.25));
-                self.out.push_str(&path);
-                self.out.push_str("S\nQ\n");
-            }
-        }
+        self.draw_strokes_on_path(strokes, &path, "W n", false, (x, y, w, h), None);
         Ok(())
     }
 
@@ -1167,6 +1424,7 @@ impl PageBuilder<'_, '_> {
         fill_rule: FillRule,
         line_cap: LineCap,
         line_join: LineJoin,
+        effects: &[Effect],
         fills: &[Paint],
         strokes: &[Stroke],
     ) -> Result<()> {
@@ -1188,6 +1446,11 @@ impl PageBuilder<'_, '_> {
             FillRule::Nonzero => "f",
             FillRule::Evenodd => "f*",
         };
+        let clip_op = match fill_rule {
+            FillRule::Nonzero => "W n",
+            FillRule::Evenodd => "W* n",
+        };
+        self.draw_path_drop_shadows(effects, &path_cmd, fill_op);
         self.draw_fills_on_path(fills, x, y, w, h, 0.0, &path_cmd, fill_op)?;
         let cap_num = match line_cap {
             LineCap::Butt => 0,
@@ -1199,19 +1462,14 @@ impl PageBuilder<'_, '_> {
             LineJoin::Round => 1,
             LineJoin::Bevel => 2,
         };
-        for s in strokes {
-            if s.visible && s.width > 0.0 {
-                self.out.push_str("q\n");
-                self.color_op(s.color, false);
-                let _ = writeln!(
-                    self.out,
-                    "{:.2} w {cap_num} J {join_num} j",
-                    (s.width * PX_TO_PT).max(0.25)
-                );
-                self.out.push_str(&path_cmd);
-                self.out.push_str("S\nQ\n");
-            }
-        }
+        self.draw_strokes_on_path(
+            strokes,
+            &path_cmd,
+            clip_op,
+            true,
+            (x, y, w, h),
+            Some((cap_num, join_num)),
+        );
         Ok(())
     }
 
@@ -1236,13 +1494,13 @@ impl PageBuilder<'_, '_> {
         let ph = h * PX_TO_PT;
         let r = (radius * PX_TO_PT).min(pw * 0.5).min(ph * 0.5).max(0.0);
         if r <= 0.01 {
-            let _ = writeln!(out, "{px:.2} {py:.2} {pw:.2} {ph:.2} re");
+            let _ = writeln!(out, "{px:.3} {py:.3} {pw:.3} {ph:.3} re");
             return;
         }
         let k = r * 0.552_284_749_8;
         let _ = writeln!(
             out,
-            "{:.2} {:.2} m {:.2} {:.2} l {:.2} {:.2} {:.2} {:.2} {:.2} {:.2} c {:.2} {:.2} l {:.2} {:.2} {:.2} {:.2} {:.2} {:.2} c {:.2} {:.2} l {:.2} {:.2} {:.2} {:.2} {:.2} {:.2} c {:.2} {:.2} l {:.2} {:.2} {:.2} {:.2} {:.2} {:.2} c h",
+            "{:.3} {:.3} m {:.3} {:.3} l {:.3} {:.3} {:.3} {:.3} {:.3} {:.3} c {:.3} {:.3} l {:.3} {:.3} {:.3} {:.3} {:.3} {:.3} c {:.3} {:.3} l {:.3} {:.3} {:.3} {:.3} {:.3} {:.3} c {:.3} {:.3} l {:.3} {:.3} {:.3} {:.3} {:.3} {:.3} c h",
             px + r,
             py,
             px + pw - r,
