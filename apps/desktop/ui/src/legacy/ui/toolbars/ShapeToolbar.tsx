@@ -1,5 +1,6 @@
+import type { CSSProperties } from 'react';
 import { LayoutGrid } from 'lucide-react';
-import { colorToHex, hexToColor, paintColor, type EllipseNode, type FrameNode, type PolygonNode, type RectNode, type StickyNode } from '@archa/schema';
+import { colorToHex, hexToColor, paintColor, type Color, type EllipseNode, type FrameNode, type Paint, type PolygonNode, type RectNode, type StickyNode } from '@archa/schema';
 import { commitPatch } from '../../lib/livePatch';
 import { ColorField } from '../controls';
 import { Bar, Divider, NumberInput, Pop, Segments } from './parts';
@@ -7,6 +8,16 @@ import { Border, Effects, Radius, Transparency } from './common';
 import { LayerActions } from './LayerActions';
 
 export type ShapeLike = FrameNode | RectNode | EllipseNode | PolygonNode | StickyNode;
+
+const NO_FILL_SLASH = 'linear-gradient(135deg, transparent 45%, #ef4444 45%, #ef4444 55%, transparent 55%)';
+
+/** Swatch CSS using only longhands so switching between filled and empty layers never mixes `background` with `backgroundImage`. */
+export function shapeSwatchStyle(first: Paint | undefined, color: Color): CSSProperties {
+  return {
+    backgroundColor: first ? colorToHex(color, true) : 'transparent',
+    backgroundImage: first ? 'none' : NO_FILL_SLASH,
+  };
+}
 
 /** Frame and shape tools: fill, border, rounding, transparency, effects, auto-layout spacing, layer actions. */
 export function ShapeToolbar({ n }: { n: ShapeLike }) {
@@ -22,7 +33,7 @@ export function ShapeToolbar({ n }: { n: ShapeLike }) {
   return (
     <Bar>
       <Pop title={n.type === 'frame' ? 'Background colour' : 'Fill colour'} trigger={
-        <span className="h-5 w-5 rounded-md ring-1 ring-line" style={{ background: first ? colorToHex(color, true) : 'transparent', backgroundImage: first ? undefined : 'linear-gradient(135deg, transparent 45%, #ef4444 45%, #ef4444 55%, transparent 55%)' }} />
+        <span className="h-5 w-5 rounded-md ring-1 ring-line" style={shapeSwatchStyle(first, color)} />
       }>
         <div className="w-60 space-y-2">
           <ColorField color={color} onCommit={setFill} />
