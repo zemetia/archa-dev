@@ -427,8 +427,17 @@ impl Api {
         doc_id: Option<&str>,
         thread_id: Option<&str>,
         allowed_tools: Vec<String>,
-    ) -> Option<McpRunConfig> {
-        let command = find_mcp_bin()?;
+    ) -> Result<McpRunConfig> {
+        let Some(command) = find_mcp_bin() else {
+            tracing::warn!(
+                adapter = adapter.bin(),
+                "archa-mcp binary not found; refusing to launch agent CLI without archadev MCP tools"
+            );
+            return Err(ApiError::Ai(archa_ai::AiError::Agent(
+                "archa-mcp binary was not found alongside the app or on PATH; cannot expose archadev MCP tools to the agent CLI"
+                    .to_owned(),
+            )));
+        };
         let mut args = Vec::new();
         let mut env = vec![("ARCHA_AGENT".to_owned(), adapter.bin().to_owned())];
         if let Some(dir) = data_dir {
@@ -443,7 +452,7 @@ impl Api {
         if let Some(tid) = thread_id.map(str::trim).filter(|s| !s.is_empty()) {
             env.push(("ARCHA_THREAD_ID".to_owned(), tid.to_owned()));
         }
-        Some(McpRunConfig {
+        Ok(McpRunConfig {
             command,
             args,
             env,
@@ -465,13 +474,13 @@ impl Api {
             .into_iter()
             .map(|t| t.name.to_owned())
             .collect();
-        cfg.mcp = Self::build_mcp_config(
+        cfg.mcp = Some(Self::build_mcp_config(
             self.data_dir.as_deref(),
             req.adapter,
             req.doc_id.as_deref(),
             None,
             allowed_tools,
-        );
+        )?);
         Ok(spawn_and_stream(&cfg, on_event)?)
     }
 
@@ -507,7 +516,8 @@ impl Api {
                     None,
                     Some(wid),
                     allowed_tools.clone(),
-                );
+                )
+                .map_err(|e| e.to_string())?;
                 let cfg = CliRunConfig {
                     adapter,
                     bin: None,
@@ -519,7 +529,7 @@ impl Api {
                     env,
                     extra_args: Vec::new(),
                     timeout_ms: Some(240_000),
-                    mcp,
+                    mcp: Some(mcp),
                     include_designer_prompt: true,
                 };
                 match spawn_and_stream(&cfg, |_| {}) {

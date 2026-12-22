@@ -28,11 +28,14 @@ use uuid::Uuid;
 
 use super::adapters::{AdapterId, find_bin, parser_for};
 use super::events::AgentEvent;
-use super::prompts::{DESIGNER_PROMPT, claude_design_system};
+use super::prompts::{
+    CORE_GUIDES, DESIGNER_PROMPT, EXECUTE_API_DOC, agy_tools_note, claude_design_system,
+};
 use crate::{AiError, Result};
 
 const PIPE_JOIN_TIMEOUT: Duration = Duration::from_secs(2);
 const AGY_PREPARE_TIMEOUT: Duration = Duration::from_secs(30);
+const ORPHAN_MCP_MAX_AGE: Duration = Duration::from_secs(3600);
 /// Matches Electron's `MCP_TIMEOUT_MS` (11 min) so `wait_workers` can block without timing out.
 const MCP_TIMEOUT_MS: &str = "660000";
 
@@ -270,6 +273,42 @@ pub fn find_mcp_bin() -> Option<PathBuf> {
     find_bin("archa-mcp")
 }
 
+/// Returns the dedicated temp directory for per-run MCP config files (`<temp_dir>/archadev-mcp`).
+#[must_use]
+pub fn mcp_temp_dir() -> PathBuf {
+    std::env::temp_dir().join("archadev-mcp")
+}
+
+/// Removes orphaned `mcp-*.json` files older than one hour from `dir` (best-effort, ignores errors).
+pub fn cleanup_orphan_mcp_configs(dir: &Path) {
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return;
+    };
+    let now = std::time::SystemTime::now();
+    for entry in entries.flatten() {
+        let path = entry.path();
+        let Some(name) = path.file_name().and_then(|n| n.to_str()) else {
+            continue;
+        };
+        if !name.starts_with("mcp-")
+            || !Path::new(name)
+                .extension()
+                .is_some_and(|ext| ext.eq_ignore_ascii_case("json"))
+        {
+            continue;
+        }
+        let is_stale = entry
+            .metadata()
+            .and_then(|m| m.modified())
+            .ok()
+            .and_then(|modified| now.duration_since(modified).ok())
+            .is_some_and(|age| age > ORPHAN_MCP_MAX_AGE);
+        if is_stale {
+            let _ = std::fs::remove_file(&path);
+        }
+    }
+}
+
 /// Writes a per-run MCP config JSON file (`mcp-<run_id>.json`) with mode `0600` on Unix.
 /// Only allowlisted MCP environment keys are written so API keys are never leaked.
 pub fn write_mcp_config_file(
@@ -314,16 +353,26 @@ pub fn write_mcp_config_file(
 }
 
 /// Registers (or refreshes) the `archadev` MCP server with Antigravity (`agy mcp add ...`).
-/// Cached per `(bin, mcp)` configuration so repeated runs avoid redundant subprocess calls.
+/// Serialized with `AGY_REGISTERED_KEY` so parallel runs with different `ARCHA_DOC_ID` /
+/// `ARCHA_THREAD_ID` do not interleave registration with each other.
 pub fn prepare_agy_mcp(bin: &Path, mcp: &McpRunConfig) -> Result<()> {
+    let mut guard = AGY_REGISTERED_KEY
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner);
+    prepare_agy_mcp_locked(&mut guard, bin, mcp)
+}
+
+fn prepare_agy_mcp_locked(
+    cached: &mut Option<String>,
+    bin: &Path,
+    mcp: &McpRunConfig,
+) -> Result<()> {
     for (k, _) in &mcp.env {
         validate_mcp_env_key(k)?;
     }
     let cache_key =
         serde_json::to_string(&(bin, &mcp.command, &mcp.args, &mcp.env)).unwrap_or_default();
-    if let Ok(guard) = AGY_REGISTERED_KEY.lock()
-        && guard.as_deref() == Some(cache_key.as_str())
-    {
+    if cached.as_deref() == Some(cache_key.as_str()) {
         return Ok(());
     }
 
@@ -390,13 +439,7 @@ pub fn prepare_agy_mcp(bin: &Path, mcp: &McpRunConfig) -> Result<()> {
             "Could not register the ArchaDev MCP server with agy: {detail}"
         )));
     }
-    if let Ok(mut guard) = AGY_REGISTERED_KEY.lock() {
-        *guard = Some(cache_key);
-    } else {
-        *AGY_REGISTERED_KEY
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner) = Some(cache_key);
-    }
+    *cached = Some(cache_key);
     Ok(())
 }
 
@@ -531,7 +574,23 @@ pub fn build_cli_command(cfg: &CliRunConfig) -> Result<BuiltCliCommand> {
                 args.push(allowed);
             }
             if cfg.include_designer_prompt {
-                args.push("--system-prompt".to_owned());
+                // Match Electron 1.20.0 `claudeArgs`: adaptive summarized thinking, no user hooks,
+                // built-in coding tools switched off, and our full design system prompt.
+                args.extend(
+                    [
+                        "--thinking",
+                        "adaptive",
+                        "--thinking-display",
+                        "summarized",
+                        "--setting-sources",
+                        "project,local",
+                        "--tools",
+                        "",
+                        "--system-prompt",
+                    ]
+                    .into_iter()
+                    .map(str::to_owned),
+                );
                 args.push(claude_design_system());
             }
             if let Some(model) = clean_opt(cfg.model.as_deref()) {
@@ -573,12 +632,19 @@ pub fn build_cli_command(cfg: &CliRunConfig) -> Result<BuiltCliCommand> {
                 args.push(validate_identifier("session_id", sid)?);
             }
             args.push("-p=".to_owned());
-            let content =
-                if cfg.include_designer_prompt && clean_opt(cfg.session_id.as_deref()).is_none() {
-                    format!("{DESIGNER_PROMPT}\n\n---\n{}", cfg.prompt)
+            let content = if cfg.include_designer_prompt {
+                let note = agy_tools_note();
+                if clean_opt(cfg.session_id.as_deref()).is_none() {
+                    format!(
+                        "{DESIGNER_PROMPT}\n\n{CORE_GUIDES}\n\n{note}\n\n---\n{}",
+                        cfg.prompt
+                    )
                 } else {
-                    cfg.prompt.clone()
-                };
+                    format!("{note}\n\n---\n{}", cfg.prompt)
+                }
+            } else {
+                cfg.prompt.clone()
+            };
             let ndjson = json!({ "event": "user", "message": { "content": content } });
             Some(format!("{ndjson}\n"))
         }
@@ -621,12 +687,16 @@ pub fn build_cli_command(cfg: &CliRunConfig) -> Result<BuiltCliCommand> {
                 args.push(validate_identifier("session_id", sid)?);
             }
             args.push("-".to_owned());
-            let prompt =
-                if cfg.include_designer_prompt && clean_opt(cfg.session_id.as_deref()).is_none() {
-                    format!("{DESIGNER_PROMPT}\n\n---\n{}", cfg.prompt)
-                } else {
-                    cfg.prompt.clone()
-                };
+            let prompt = if cfg.include_designer_prompt
+                && clean_opt(cfg.session_id.as_deref()).is_none()
+            {
+                format!(
+                    "{DESIGNER_PROMPT}\n\n{CORE_GUIDES}\n\nexecute tool documentation:\n{EXECUTE_API_DOC}\n\n---\n{}",
+                    cfg.prompt
+                )
+            } else {
+                cfg.prompt.clone()
+            };
             Some(prompt)
         }
     };
@@ -677,10 +747,8 @@ where
         match cfg.adapter {
             AdapterId::Claude => {
                 if mcp.config_file.is_none() {
-                    let dir = cfg
-                        .cwd
-                        .as_deref()
-                        .map_or_else(std::env::temp_dir, Path::to_path_buf);
+                    let dir = mcp_temp_dir();
+                    cleanup_orphan_mcp_configs(&dir);
                     let run_id = Uuid::new_v4().simple().to_string();
                     let guard = write_mcp_config_file(&dir, &run_id, mcp)?;
                     if let Some(eff_mcp) = effective_cfg.mcp.as_mut() {
@@ -703,7 +771,23 @@ where
                         ))
                     })?,
                 };
-                prepare_agy_mcp(&bin, mcp)?;
+                // Hold the global lock across `prepare_agy_mcp_locked` AND `Command::spawn`
+                // so parallel `agy` runs with distinct `ARCHA_DOC_ID`/`ARCHA_THREAD_ID` cannot
+                // overwrite each other's global MCP registration before the process starts.
+                let mut agy_guard = AGY_REGISTERED_KEY
+                    .lock()
+                    .unwrap_or_else(PoisonError::into_inner);
+                prepare_agy_mcp_locked(&mut agy_guard, &bin, mcp)?;
+                let built = build_cli_command(&effective_cfg)?;
+                return spawn_built_and_stream_with_guard(
+                    effective_cfg.adapter,
+                    &built,
+                    effective_cfg.cwd.as_deref(),
+                    &effective_cfg.env,
+                    effective_cfg.timeout_ms,
+                    &mut on_event,
+                    Some(agy_guard),
+                );
             }
             AdapterId::Codex => {}
         }
@@ -725,7 +809,6 @@ where
 /// - Writes `stdin` on a separate thread concurrently with draining `stdout`/`stderr`.
 /// - Checks `child.try_wait()` so grandchildren holding pipes open do not trigger false timeouts.
 /// - Kills the full process tree on timeout and waits on reader threads with a bounded timeout.
-#[allow(clippy::too_many_lines)]
 pub fn spawn_built_and_stream(
     adapter: AdapterId,
     built: &BuiltCliCommand,
@@ -733,6 +816,19 @@ pub fn spawn_built_and_stream(
     env: &[(String, String)],
     timeout_ms: Option<u64>,
     on_event: &mut dyn FnMut(&AgentEvent),
+) -> Result<CliRunOutcome> {
+    spawn_built_and_stream_with_guard(adapter, built, cwd, env, timeout_ms, on_event, None)
+}
+
+#[allow(clippy::too_many_lines)]
+fn spawn_built_and_stream_with_guard(
+    adapter: AdapterId,
+    built: &BuiltCliCommand,
+    cwd: Option<&Path>,
+    env: &[(String, String)],
+    timeout_ms: Option<u64>,
+    on_event: &mut dyn FnMut(&AgentEvent),
+    spawn_lock: Option<std::sync::MutexGuard<'static, Option<String>>>,
 ) -> Result<CliRunOutcome> {
     let mut cmd = Command::new(&built.bin);
     cmd.args(&built.args)
@@ -771,6 +867,8 @@ pub fn spawn_built_and_stream(
             built.bin.display()
         ))
     })?;
+    // Release the global agy MCP registration lock immediately after spawning.
+    drop(spawn_lock);
 
     // Write stdin on a dedicated thread so large prompts never deadlock against full stdout/stderr pipes.
     let stdin_pipe = child.stdin.take();
@@ -857,7 +955,10 @@ pub fn spawn_built_and_stream(
         }
 
         let wait = if let Some(grace) = exit_grace_deadline {
-            // Drain any remaining buffered lines quickly once the direct child exited.
+            // Once the direct child exits, allow a short grace window (`PIPE_JOIN_TIMEOUT`) to
+            // drain any final buffered output, then break without killing detached grandchildren
+            // or reporting a false timeout. Any grandchild that inherited stdout/stderr stays
+            // orphaned by design so a successful CLI exit cannot hang the runner.
             if let Some(rem) = grace.checked_duration_since(Instant::now()) {
                 rem.min(Duration::from_millis(50))
             } else {

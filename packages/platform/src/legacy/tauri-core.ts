@@ -172,7 +172,15 @@ export function createTauriCore(docsApi: DocumentsApi, agentApi: AgentApi): Core
         : activeChatRuns.size === 1
           ? activeChatRuns.values().next().value
           : undefined;
-      if (!run) return;
+      if (!run) {
+        if (!ev.runId && activeChatRuns.size > 1) {
+          console.warn('[tauri-core] dropping agent event without runId while multiple runs are active', {
+            activeRuns: activeChatRuns.size,
+            kind: ev.kind,
+          });
+        }
+        return;
+      }
       const ts = Date.now();
       const baseMsg = {
         docId: run.docId,

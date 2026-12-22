@@ -816,7 +816,9 @@ fn mcp_config_file_allowlists_env_and_deletes_on_drop() {
 #[test]
 #[allow(clippy::too_many_lines)]
 fn build_cli_command_wires_mcp_and_designer_prompt_for_all_adapters() {
-    use archa_ai::agent::{DESIGNER_PROMPT, McpRunConfig};
+    use archa_ai::agent::{
+        CORE_GUIDES, DESIGNER_PROMPT, EXECUTE_API_DOC, GUIDE_INDEX, McpRunConfig,
+    };
     let cfg_path = std::path::PathBuf::from("mcp-test.json");
     let mcp = McpRunConfig {
         command: std::path::PathBuf::from("archa-mcp"),
@@ -826,7 +828,7 @@ fn build_cli_command_wires_mcp_and_designer_prompt_for_all_adapters() {
         allowed_tools: vec!["execute".to_owned(), "say".to_owned()],
     };
 
-    // Claude: --mcp-config, --strict-mcp-config, --allowedTools, --system-prompt
+    // Claude: --mcp-config, --strict-mcp-config, --allowedTools, --thinking, --setting-sources, --tools '', --system-prompt
     let claude = build_cli_command(&CliRunConfig {
         adapter: AdapterId::Claude,
         bin: Some(std::path::PathBuf::from("claude")),
@@ -849,11 +851,21 @@ fn build_cli_command_wires_mcp_and_designer_prompt_for_all_adapters() {
             .args
             .contains(&"mcp__archadev__execute,mcp__archadev__say".to_owned())
     );
+    assert!(claude.args.contains(&"--thinking".to_owned()));
+    assert!(claude.args.contains(&"adaptive".to_owned()));
+    assert!(claude.args.contains(&"--thinking-display".to_owned()));
+    assert!(claude.args.contains(&"summarized".to_owned()));
+    assert!(claude.args.contains(&"--setting-sources".to_owned()));
+    assert!(claude.args.contains(&"project,local".to_owned()));
+    assert!(claude.args.contains(&"--tools".to_owned()));
+    assert!(claude.args.contains(&String::new()));
     assert!(claude.args.contains(&"--system-prompt".to_owned()));
     assert!(claude.args.iter().any(|a| a.contains(DESIGNER_PROMPT)));
+    assert!(claude.args.iter().any(|a| a.contains(CORE_GUIDES)));
+    assert!(claude.args.iter().any(|a| a.contains(GUIDE_INDEX)));
     assert_eq!(claude.stdin.as_deref(), Some("Build hero"));
 
-    // Agy: DESIGNER_PROMPT on fresh session stdin, omitted on resumed session
+    // Agy: DESIGNER_PROMPT + CORE_GUIDES + EXECUTE_API_DOC on fresh stdin; tools note on resumed stdin
     let agy_fresh = build_cli_command(&CliRunConfig {
         adapter: AdapterId::Agy,
         bin: Some(std::path::PathBuf::from("agy")),
@@ -871,12 +883,10 @@ fn build_cli_command_wires_mcp_and_designer_prompt_for_all_adapters() {
     .unwrap();
     let fresh_json: serde_json::Value =
         serde_json::from_str(agy_fresh.stdin.as_deref().unwrap().trim()).unwrap();
-    assert!(
-        fresh_json["message"]["content"]
-            .as_str()
-            .unwrap()
-            .contains(DESIGNER_PROMPT)
-    );
+    let fresh_content = fresh_json["message"]["content"].as_str().unwrap();
+    assert!(fresh_content.contains(DESIGNER_PROMPT));
+    assert!(fresh_content.contains(CORE_GUIDES));
+    assert!(fresh_content.contains(EXECUTE_API_DOC));
 
     let agy_resume = build_cli_command(&CliRunConfig {
         adapter: AdapterId::Agy,
@@ -895,12 +905,12 @@ fn build_cli_command_wires_mcp_and_designer_prompt_for_all_adapters() {
     .unwrap();
     let resume_json: serde_json::Value =
         serde_json::from_str(agy_resume.stdin.as_deref().unwrap().trim()).unwrap();
-    assert_eq!(
-        resume_json["message"]["content"].as_str().unwrap(),
-        "Tweaks"
-    );
+    let resume_content = resume_json["message"]["content"].as_str().unwrap();
+    assert!(resume_content.contains(EXECUTE_API_DOC));
+    assert!(!resume_content.contains(DESIGNER_PROMPT));
+    assert!(resume_content.ends_with("Tweaks"));
 
-    // Codex: -c mcp_servers.archadev.*, tool_timeout_sec=660, DESIGNER_PROMPT on fresh stdin
+    // Codex: -c mcp_servers.archadev.*, tool_timeout_sec=660, DESIGNER_PROMPT + CORE_GUIDES + EXECUTE_API_DOC on fresh stdin
     let codex = build_cli_command(&CliRunConfig {
         adapter: AdapterId::Codex,
         bin: Some(std::path::PathBuf::from("codex")),
@@ -940,14 +950,16 @@ fn build_cli_command_wires_mcp_and_designer_prompt_for_all_adapters() {
             .iter()
             .any(|a| a == "mcp_servers.archadev.tool_timeout_sec=660")
     );
-    assert!(codex.stdin.as_deref().unwrap().contains(DESIGNER_PROMPT));
+    let codex_stdin = codex.stdin.as_deref().unwrap();
+    assert!(codex_stdin.contains(DESIGNER_PROMPT));
+    assert!(codex_stdin.contains(CORE_GUIDES));
+    assert!(codex_stdin.contains(EXECUTE_API_DOC));
 }
 
 #[test]
 fn child_exit_with_grandchild_holding_pipe_does_not_false_timeout() {
-    let Some(node) = archa_ai::agent::find_bin("node") else {
-        return;
-    };
+    let node =
+        archa_ai::agent::find_bin("node").expect("node must be installed for grandchild pipe test");
     // Direct child prints result and exits 0 immediately, while spawning a grandchild
     // that inherits stdout and sleeps for 5 seconds. Timeout is 1500ms (< 5s), and the
     // runner MUST finish cleanly with timed_out == false and failed == false.
@@ -996,14 +1008,18 @@ process.exit(0);
 
 #[test]
 fn orchestra_atomic_drain_or_complete_never_loses_tell_messages() {
-    use std::sync::Arc;
     use std::sync::atomic::{AtomicUsize, Ordering};
+    use std::sync::{Arc, Barrier};
 
     for _ in 0..50 {
         let hub = OrchestraHub::new();
         let queued_count = Arc::new(AtomicUsize::new(0));
         let seen_count = Arc::new(AtomicUsize::new(0));
         let seen_clone = seen_count.clone();
+        let barrier = Arc::new(Barrier::new(2));
+        let worker_barrier = barrier.clone();
+        let first_turn = Arc::new(AtomicUsize::new(0));
+        let ft = first_turn.clone();
 
         let w = hub
             .delegate_and_spawn(
@@ -1013,8 +1029,11 @@ fn orchestra_atomic_drain_or_complete_never_loses_tell_messages() {
                     task: "initial".to_owned(),
                 },
                 move |_wid, prompt| {
+                    if ft.fetch_add(1, Ordering::SeqCst) == 0 {
+                        // Synchronize with teller thread so tell() races directly with completion.
+                        worker_barrier.wait();
+                    }
                     if prompt != "initial" {
-                        // Multiple messages may be joined with "\n\n".
                         let n = prompt.split("\n\n").filter(|s| !s.is_empty()).count();
                         seen_clone.fetch_add(n, Ordering::SeqCst);
                     }
@@ -1023,11 +1042,11 @@ fn orchestra_atomic_drain_or_complete_never_loses_tell_messages() {
             )
             .unwrap();
 
-        // Race tell() calls from another thread directly against worker completion.
         let hub_tell = hub.clone();
         let wid = w.thread_id.clone();
         let q = queued_count.clone();
         let teller = std::thread::spawn(move || {
+            barrier.wait();
             for i in 0..10 {
                 if let Ok(res) = hub_tell.tell(&wid, &format!("msg-{i}"))
                     && res.queued
@@ -1051,4 +1070,82 @@ fn orchestra_atomic_drain_or_complete_never_loses_tell_messages() {
             "a queued tell_worker message was lost during completion"
         );
     }
+}
+
+#[cfg(unix)]
+#[test]
+fn mcp_config_file_has_mode_0600_on_unix() {
+    use archa_ai::agent::{McpRunConfig, write_mcp_config_file};
+    use std::os::unix::fs::PermissionsExt;
+    let tmp = tempfile::tempdir().unwrap();
+    let cfg = McpRunConfig {
+        command: std::path::PathBuf::from("archa-mcp"),
+        args: vec![],
+        env: vec![("ARCHA_AGENT".to_owned(), "claude".to_owned())],
+        config_file: None,
+        allowed_tools: vec![],
+    };
+    let guard = write_mcp_config_file(tmp.path(), "perm-test", &cfg).unwrap();
+    let mode = std::fs::metadata(guard.path())
+        .unwrap()
+        .permissions()
+        .mode()
+        & 0o777;
+    assert_eq!(mode, 0o600, "MCP config must be owner-only (0600)");
+}
+
+#[cfg(unix)]
+#[test]
+fn unix_timeout_kills_entire_process_group() {
+    let node = archa_ai::agent::find_bin("node").expect("node must be installed for pgid test");
+    let pid_file = tempfile::NamedTempFile::new().unwrap();
+    let pid_path = pid_file.path().to_string_lossy().into_owned();
+    let script = format!(
+        r"
+const fs = require('node:fs');
+const {{ spawn }} = require('node:child_process');
+const gc = spawn(process.execPath, ['-e', 'setTimeout(() => {{}}, 30000)'], {{ stdio: 'ignore' }});
+fs.writeFileSync({pid_json}, String(gc.pid));
+setTimeout(() => {{}}, 30000);
+",
+        pid_json = serde_json::to_string(&pid_path).unwrap()
+    );
+    let built = BuiltCliCommand {
+        bin: node,
+        args: vec!["-e".to_owned(), script],
+        stdin: None,
+    };
+    let outcome =
+        spawn_built_and_stream(AdapterId::Claude, &built, None, &[], Some(400), &mut |_| {})
+            .unwrap();
+    assert!(outcome.timed_out);
+    assert!(outcome.failed);
+    let gc_pid: i32 = std::fs::read_to_string(&pid_path)
+        .unwrap()
+        .trim()
+        .parse()
+        .unwrap();
+    std::thread::sleep(Duration::from_millis(200));
+    let still_alive = std::process::Command::new("kill")
+        .args(["-0", &gc_pid.to_string()])
+        .status()
+        .map(|s| s.success())
+        .unwrap_or(false);
+    assert!(
+        !still_alive,
+        "grandchild pid {gc_pid} should have been killed with its process group"
+    );
+}
+
+#[test]
+fn cleanup_orphan_mcp_configs_keeps_recent_and_unrelated_files() {
+    use archa_ai::agent::cleanup_orphan_mcp_configs;
+    let tmp = tempfile::tempdir().unwrap();
+    let recent = tmp.path().join("mcp-recent.json");
+    let other = tmp.path().join("notes.txt");
+    std::fs::write(&recent, "{}").unwrap();
+    std::fs::write(&other, "keep").unwrap();
+    cleanup_orphan_mcp_configs(tmp.path());
+    assert!(recent.exists());
+    assert!(other.exists());
 }
