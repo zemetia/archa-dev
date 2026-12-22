@@ -5,6 +5,7 @@
 mod color;
 mod error;
 mod format;
+pub mod html;
 mod job;
 pub mod pdf;
 mod pipeline;
@@ -15,6 +16,7 @@ pub mod svg;
 
 pub use error::{ExportError, Result};
 pub use format::ExportFormat;
+pub use html::{WebsiteWriteOptions, WebsiteWriteOutcome};
 pub use job::ExportJob;
 pub use pdf::fonts::FontResolver;
 pub use pipeline::{

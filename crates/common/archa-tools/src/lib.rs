@@ -2,6 +2,7 @@
 
 pub mod browser;
 pub mod builtin;
+pub mod capture;
 mod error;
 mod registry;
 pub mod url;

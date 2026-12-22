@@ -6,7 +6,7 @@ const formats: ExportFormat[] = ['pdf', 'svg', 'png'];
 const qualities: QualityPreset[] = ['draft', 'standard', 'print'];
 
 export function ExportPanel() {
-  const { format, quality, error, setFormat, setQuality, canRun, run } = useExport();
+  const { format, quality, error, setFormat, setQuality, canRun, run, runWebsite } = useExport();
   return (
     <Panel title="Export">
       <label className="mr-4">
@@ -27,6 +27,9 @@ export function ExportPanel() {
       </label>
       <Button disabled={!canRun} onClick={() => void run()}>
         Export…
+      </Button>{' '}
+      <Button disabled={!canRun} onClick={() => void runWebsite()}>
+        Export website…
       </Button>
       {!canRun && <p className="mt-2">Select a document in Canvas first.</p>}
       {error && <p className="mt-2 text-danger">{error}</p>}

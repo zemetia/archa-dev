@@ -234,6 +234,124 @@ impl Api {
         Ok(result?)
     }
 
+    /// Exports frames of a stored document as a static responsive website into `request.dir`.
+    pub fn export_website_to_dir(
+        &self,
+        request: &crate::dto::ExportWebsiteRequest,
+        on_progress: &mut dyn FnMut(ExportProgress),
+    ) -> Result<archa_export::html::WebsiteWriteOutcome> {
+        let doc = self.get_document(&request.id)?;
+        let origin = self.with_workspace(|w| w.find(&request.id).and_then(|s| s.origin.clone()));
+        let ids: Vec<archa_core::Id> = if let Some(explicit) = &request.node_ids {
+            explicit.clone()
+        } else {
+            doc.frames()
+                .into_iter()
+                .filter(|f| f.base().visible)
+                .map(|f| f.id().clone())
+                .collect()
+        };
+        let site_name = request
+            .site_name
+            .as_deref()
+            .filter(|s| !s.trim().is_empty())
+            .unwrap_or(&doc.meta.name);
+        let site = archa_export::html::export_website(&doc, &ids, site_name, |src| {
+            src.strip_prefix("asset:")
+                .map(|rest| format!("assets/{rest}"))
+        })?;
+        let resolver = |src: &str| -> std::result::Result<Vec<u8>, String> {
+            let Some(ref path) = origin else {
+                return Err(format!(
+                    "document {} has no .archa file to resolve {src}",
+                    request.id
+                ));
+            };
+            archa_storage::legacy::electron::read_asset(path, src).map_err(|e| e.to_string())
+        };
+        let job = self.start_job(&request.job_id)?;
+        let write_opts = archa_export::html::WebsiteWriteOptions {
+            optimize_images: request.optimize_images,
+            zip: request.zip,
+        };
+        let result = archa_export::html::write_website_to_dir(
+            &site,
+            Path::new(&request.dir),
+            &write_opts,
+            origin
+                .as_ref()
+                .map(|_| &resolver as archa_export::AssetResolver<'_>),
+            &job,
+            on_progress,
+        );
+        self.end_job(&request.job_id);
+        Ok(result?)
+    }
+
+    /// Captures an `http(s)` URL via the in-app browser, sanitizes the HTML, and inserts canvas layers.
+    pub fn import_capture_url(
+        &self,
+        request: &crate::dto::ImportCaptureRequest,
+    ) -> Result<crate::dto::ImportCaptureOutcome> {
+        let doc_ref = request.doc_id.as_ref().map(archa_core::Id::as_str);
+        let doc_id = self.resolve_document(doc_ref)?;
+        let mut input = serde_json::json!({ "url": request.url });
+        if let Some(vp) = &request.viewport {
+            input["viewport"] = serde_json::Value::String(vp.clone());
+        }
+        if let Some(name) = &request.name {
+            input["name"] = serde_json::Value::String(name.clone());
+        }
+        if let Some(x) = request.x {
+            input["x"] = serde_json::json!(x);
+        }
+        if let Some(y) = request.y {
+            input["y"] = serde_json::json!(y);
+        }
+        let value = self.call_tool(Some(doc_id.as_str()), "import_capture", input)?;
+        let root_id_str = value
+            .get("rootId")
+            .and_then(Value::as_str)
+            .ok_or_else(|| ApiError::NotFound("import_capture did not return rootId".to_owned()))?;
+        let root_id = archa_core::Id::parse(root_id_str)
+            .map_err(|e| ApiError::NotFound(format!("invalid rootId: {e}")))?;
+        let counts = value.get("counts");
+        Ok(crate::dto::ImportCaptureOutcome {
+            doc_id,
+            root_id,
+            url: value
+                .get("url")
+                .and_then(Value::as_str)
+                .unwrap_or(&request.url)
+                .to_owned(),
+            frames: counts
+                .and_then(|c| c.get("frames"))
+                .and_then(Value::as_u64)
+                .and_then(|n| u32::try_from(n).ok())
+                .unwrap_or(0),
+            texts: counts
+                .and_then(|c| c.get("texts"))
+                .and_then(Value::as_u64)
+                .and_then(|n| u32::try_from(n).ok())
+                .unwrap_or(0),
+            images: counts
+                .and_then(|c| c.get("images"))
+                .and_then(Value::as_u64)
+                .and_then(|n| u32::try_from(n).ok())
+                .unwrap_or(0),
+            vectors: counts
+                .and_then(|c| c.get("vectors"))
+                .and_then(Value::as_u64)
+                .and_then(|n| u32::try_from(n).ok())
+                .unwrap_or(0),
+            dropped: value
+                .get("dropped")
+                .and_then(Value::as_u64)
+                .and_then(|n| u32::try_from(n).ok())
+                .unwrap_or(0),
+        })
+    }
+
     /// Asks a running export to stop. Returns whether such a job was running.
     pub fn cancel_export(&self, job_id: &JobId) -> bool {
         let jobs = self.jobs.lock().unwrap_or_else(PoisonError::into_inner);

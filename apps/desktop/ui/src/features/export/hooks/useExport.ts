@@ -38,5 +38,40 @@ export function useExport() {
     }
   }, [documentId, format, quality, setError, addJob, finishJob]);
 
-  return { format, quality, error, setFormat, setQuality, canRun: documentId !== null, run };
+  const runWebsite = useCallback(async () => {
+    if (!documentId) return;
+    let dir: string | null;
+    try {
+      dir = await exportApi.pickFolder('Export website to…');
+    } catch (e) {
+      setError(message(e));
+      return;
+    }
+    if (!dir) return;
+    const jobId = crypto.randomUUID();
+    addJob(jobId, `Website → ${baseName(dir)}`);
+    try {
+      const out = await exportApi.website({
+        id: documentId,
+        dir,
+        jobId,
+        optimizeImages: true,
+        zip: true,
+      });
+      finishJob(jobId, 'done', `Saved ${out.files} files to ${out.dir} (${out.bytes} bytes)`);
+    } catch (e) {
+      finishJob(jobId, exportApi.isCancelled(e) ? 'cancelled' : 'error', message(e));
+    }
+  }, [documentId, setError, addJob, finishJob]);
+
+  return {
+    format,
+    quality,
+    error,
+    setFormat,
+    setQuality,
+    canRun: documentId !== null,
+    run,
+    runWebsite,
+  };
 }

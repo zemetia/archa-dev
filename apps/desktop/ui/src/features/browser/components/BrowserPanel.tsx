@@ -63,6 +63,9 @@ export function BrowserPanel() {
           onKeyDown={(e) => e.key === 'Enter' && void b.go()}
         />
         <Button onClick={() => void b.go()}>Go</Button>
+        <Button disabled={b.capturing} onClick={() => void b.capture()}>
+          {b.capturing ? 'Capturing…' : 'Capture'}
+        </Button>
         <div className="relative">
           <Button onClick={() => (b.menuOpen ? b.closeMenu() : void b.openMenu())}>Menu</Button>
           {b.menuOpen && (
@@ -135,6 +138,7 @@ export function BrowserPanel() {
         </div>
       </div>
       {b.error && <p className="mt-2 text-xs text-danger">{b.error}</p>}
+      {b.captureNote && <p className="mt-2 text-xs text-ink-muted">{b.captureNote}</p>}
       <div
         ref={slotRef}
         data-browser-slot

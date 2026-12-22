@@ -1,5 +1,5 @@
 use archa_api::BrowserControl;
-use archa_api::dto::BrowserStatus;
+use archa_api::dto::{BrowserStatus, ImportCaptureOutcome, ImportCaptureRequest};
 use archa_tauri_browser::url::address_to_url;
 use archa_tauri_browser::{BrowserPanelState, BrowserProfile, PanelBounds};
 use base64::{Engine, engine::general_purpose::STANDARD};
@@ -95,4 +95,17 @@ pub fn browser_read_source(state: State<'_, AppState>) -> Result<String, Command
 pub fn browser_snapshot(state: State<'_, AppState>) -> Result<String, CommandError> {
     let png = state.browser.screenshot(false)?;
     Ok(format!("data:image/png;base64,{}", STANDARD.encode(png)))
+}
+
+/// Captures an `http(s)` web page via the in-app browser, sanitizes the HTML (no scripts executed on host),
+/// and inserts frames, text, and images into the active or requested document.
+#[tauri::command(async)]
+pub fn import_capture_to_canvas(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    request: ImportCaptureRequest,
+) -> Result<ImportCaptureOutcome, CommandError> {
+    let outcome = state.api.import_capture_url(&request)?;
+    events::emit_document_changed(&app, outcome.doc_id.as_str());
+    Ok(outcome)
 }

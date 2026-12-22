@@ -22,3 +22,14 @@ pub fn pick_save_path(app: &AppHandle, suggested_name: &str) -> Option<String> {
     let path = picked.into_path().ok()?;
     Some(path.display().to_string())
 }
+
+/// Blocks until the person picks a folder (call from an `async` command, never the main thread).
+pub fn pick_folder_path(app: &AppHandle, title: &str) -> Option<String> {
+    let picked = app
+        .dialog()
+        .file()
+        .set_title(title)
+        .blocking_pick_folder()?;
+    let path = picked.into_path().ok()?;
+    Some(path.display().to_string())
+}

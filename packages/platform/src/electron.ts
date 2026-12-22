@@ -45,6 +45,7 @@ export function createElectronAdapter(
       onPdfProgress: (cb) => bridge.onPdfProgress(cb),
     },
     browser: {
+      ...base.browser,
       setBounds: (r) => bridge.browser.setBounds(r),
       getState: () => bridge.browser.getState(),
       navigate: async (url) => {

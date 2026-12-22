@@ -9,6 +9,8 @@ export function useBrowser() {
   const { status, setStatus } = useBrowserStore();
   const [url, setUrl] = useState('https://example.com');
   const [error, setError] = useState<string | null>(null);
+  const [capturing, setCapturing] = useState(false);
+  const [captureNote, setCaptureNote] = useState<string | null>(null);
   const [view, setView] = useState<BrowserViewState>({
     tabs: [],
     activeId: null,
@@ -63,5 +65,34 @@ export function useBrowser() {
     setStill(null);
   }, []);
 
-  return { status, view, url, setUrl, go, runUi, error, still, menuOpen, openMenu, closeMenu };
+  const capture = useCallback(async () => {
+    setError(null);
+    setCaptureNote(null);
+    setCapturing(true);
+    try {
+      const out = await browserApi.importCapture({ url });
+      setCaptureNote(`Captured ${out.texts} text, ${out.images} images → canvas`);
+    } catch (e) {
+      setError(message(e));
+    } finally {
+      setCapturing(false);
+    }
+  }, [url]);
+
+  return {
+    status,
+    view,
+    url,
+    setUrl,
+    go,
+    runUi,
+    capture,
+    capturing,
+    captureNote,
+    error,
+    still,
+    menuOpen,
+    openMenu,
+    closeMenu,
+  };
 }

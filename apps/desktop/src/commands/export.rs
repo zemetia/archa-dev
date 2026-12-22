@@ -1,7 +1,7 @@
 use std::time::Instant;
 
-use archa_api::dto::ExportDocumentRequest;
-use archa_api::{ExportOutcome, JobId};
+use archa_api::dto::{ExportDocumentRequest, ExportWebsiteRequest};
+use archa_api::{ExportOutcome, JobId, WebsiteWriteOutcome};
 use tauri::{AppHandle, State};
 
 use super::CommandError;
@@ -22,6 +22,19 @@ pub fn export_document(
         .export_document_to_file(&request, &mut on_progress)?;
     notifications::export_finished(&app, &outcome, started.elapsed());
     Ok(outcome)
+}
+
+/// Exports frames as a static responsive website directory (and optional `.zip`), emitting `export:progress`.
+#[tauri::command(async)]
+pub fn export_website(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    request: ExportWebsiteRequest,
+) -> Result<WebsiteWriteOutcome, CommandError> {
+    let mut on_progress = events::export_progress_sink(app);
+    Ok(state
+        .api
+        .export_website_to_dir(&request, &mut on_progress)?)
 }
 
 /// Returns whether a job with that id was running.

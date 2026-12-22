@@ -40,7 +40,10 @@ pub use archa_ai::{
     ImageRequest, ImageResponse, LlmResponse, Message, Role, Usage,
 };
 pub use archa_core::{CancelToken, Id, JobId};
-pub use archa_export::{ExportFormat, ExportOutcome, ExportPhase, ExportProgress, QualityPreset};
+pub use archa_export::{
+    ExportFormat, ExportOutcome, ExportPhase, ExportProgress, QualityPreset, WebsiteWriteOptions,
+    WebsiteWriteOutcome,
+};
 pub use archa_models::{
     self as models, ApplyResult, Document, DocumentSource, DocumentSummary, ImportReport, Op,
     apply_ops,
