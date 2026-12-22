@@ -49,12 +49,15 @@ impl<R: Runtime> WebviewCdp<R> {
         let tokens = crate::native::subscribe(&webview, WATCHED_EVENTS, &log)?;
         #[cfg(not(windows))]
         let tokens = Vec::new();
-        Ok(Self {
+        let cdp = Self {
             webview,
             log,
             timeout: Mutex::new(DEFAULT_TIMEOUT),
             tokens: Mutex::new(tokens),
-        })
+        };
+        // Enable Network domain early so initial page requests are captured for `source: "network"`.
+        let _ = cdp.send_dynamic("Network.enable", &serde_json::json!({}));
+        Ok(cdp)
     }
 
     #[must_use]
@@ -189,13 +192,12 @@ impl<R: Runtime> TauriBrowser<R> {
         }
     }
 
-    /// Clears snapshot refs on the currently attached tab (called on native `NavigationStarting`).
-    pub fn clear_refs(&self) {
-        if let Some((_, existing)) = self
-            .attached
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .as_ref()
+    /// Clears snapshot refs only if `label` matches the currently attached tab (never wipes active tab refs
+    /// when a background tab navigates). Uses `try_lock` so it can never deadlock if called from a UI callback.
+    pub fn clear_refs_for_label(&self, label: &str) {
+        if let Ok(guard) = self.attached.try_lock()
+            && let Some((attached_label, existing)) = guard.as_ref()
+            && attached_label == label
         {
             existing.clear_refs();
         }
@@ -215,19 +217,25 @@ impl<R: Runtime> TauriBrowser<R> {
     }
 
     /// The agent-facing browser over the live active tab's webview, attached once per tab and reused.
+    ///
+    /// **Deadlock rule:** NEVER hold `self.attached` while calling `WebviewCdp::attach`, which does a
+    /// synchronous round-trip to the WebView2 UI thread.
     pub fn control(&self) -> ToolResult<Arc<CdpBrowser<WebviewCdp<R>>>> {
         let label = self
             .active_label
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
             .clone();
-        let mut attached = self.attached.lock().unwrap_or_else(PoisonError::into_inner);
-        if let Some((attached_label, existing)) = attached.as_ref()
-            && attached_label == &label
-            && self.app.get_webview(&label).is_some()
         {
-            return Ok(Arc::clone(existing));
+            let attached = self.attached.lock().unwrap_or_else(PoisonError::into_inner);
+            if let Some((attached_label, existing)) = attached.as_ref()
+                && attached_label == &label
+                && self.app.get_webview(&label).is_some()
+            {
+                return Ok(Arc::clone(existing));
+            }
         }
+        // Attach outside any mutex so UI-thread callbacks can never deadlock against `self.attached`.
         let webview = self
             .app
             .get_webview(&label)
@@ -243,7 +251,15 @@ impl<R: Runtime> TauriBrowser<R> {
         {
             control.set_downloads_dir(dir);
         }
-        *attached = Some((actual_label, Arc::clone(&control)));
+        let still_active = self
+            .active_label
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone();
+        if still_active == label {
+            let mut attached = self.attached.lock().unwrap_or_else(PoisonError::into_inner);
+            *attached = Some((actual_label, Arc::clone(&control)));
+        }
         Ok(control)
     }
 }

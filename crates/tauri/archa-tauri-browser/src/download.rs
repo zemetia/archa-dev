@@ -17,6 +17,39 @@ pub const MAX_DOWNLOAD_BYTES: usize = 30 * 1024 * 1024;
 pub const MAX_RAW_SOURCE_BYTES: usize = 5 * 1024 * 1024;
 /// HTTP request timeout matching Electron v1.20.0 (30 s).
 const FETCH_TIMEOUT: Duration = Duration::from_secs(30);
+/// Maximum manual HTTP redirect hops (every hop is validated with `normalize_navigation_url`).
+const MAX_REDIRECTS: usize = 5;
+
+const WINDOWS_RESERVED_NAMES: &[&str] = &[
+    "CON", "PRN", "AUX", "NUL", "COM1", "COM2", "COM3", "COM4", "COM5", "COM6", "COM7", "COM8",
+    "COM9", "LPT1", "LPT2", "LPT3", "LPT4", "LPT5", "LPT6", "LPT7", "LPT8", "LPT9",
+];
+
+fn sanitize_filename(raw: &str) -> String {
+    // Strip Windows Alternate Data Stream suffix (`file.png:stream`).
+    let no_ads = raw.split(':').next().unwrap_or(raw);
+    let trimmed = no_ads.trim_end_matches(['.', ' ']);
+    let replaced: String = trimmed
+        .chars()
+        .map(|c| {
+            if c.is_ascii_alphanumeric() || c == '_' || c == '.' || c == '-' {
+                c
+            } else {
+                '-'
+            }
+        })
+        .collect();
+    let cleaned = replaced.trim_matches(['-', ' ']).trim_end_matches('.');
+    if cleaned.is_empty() {
+        return "image".to_owned();
+    }
+    let stem = cleaned.split('.').next().unwrap_or(cleaned);
+    if WINDOWS_RESERVED_NAMES.contains(&stem.to_ascii_uppercase().as_str()) {
+        format!("_{cleaned}")
+    } else {
+        cleaned.to_owned()
+    }
+}
 
 /// Sniffs real image MIME type from the first magic bytes (servers often send the wrong Content-Type).
 #[must_use]
@@ -84,16 +117,7 @@ pub fn file_name_for(source: &str, mime: &str) -> String {
             (2..=5).contains(&ext.len()) && ext.chars().all(|c| c.is_ascii_alphanumeric())
         })
         .map_or(raw_base, |(s, _)| s);
-    let cleaned: String = stem
-        .chars()
-        .map(|c| {
-            if c.is_ascii_alphanumeric() || c == '_' || c == '.' || c == '-' {
-                c
-            } else {
-                '-'
-            }
-        })
-        .collect();
+    let cleaned = sanitize_filename(stem);
     let trimmed = cleaned.trim_matches('-');
     let final_stem = if trimmed.is_empty() {
         "image"
@@ -107,47 +131,81 @@ fn has_parent_dir(path: &Path) -> bool {
     path.components().any(|c| matches!(c, Component::ParentDir))
 }
 
+/// Checks that no existing component in `target` (relative to `base`) is a symlink/junction.
+fn ensure_no_symlink(base: &Path, target: &Path) -> Result<(), String> {
+    if let Ok(meta) = std::fs::symlink_metadata(target)
+        && meta.file_type().is_symlink()
+    {
+        return Err(format!(
+            "refusing to write through symlink: {}",
+            target.display()
+        ));
+    }
+    if let Ok(canon_base) = std::fs::canonicalize(base)
+        && target.exists()
+        && let Ok(canon_target) = std::fs::canonicalize(target)
+        && !canon_target.starts_with(&canon_base)
+    {
+        return Err(format!(
+            "resolved path escapes destination directory: {}",
+            target.display()
+        ));
+    }
+    Ok(())
+}
+
 /// Resolves a safe destination path inside `default_dir` or an explicit absolute `dest`.
-/// Rejects relative paths and `..` traversal components. Never overwrites when saving to a directory.
+/// Rejects relative paths, `..` traversal components, and symlinks/junctions escaping the folder.
+/// Never overwrites existing files (appends `-2`, `-3`, ... matching Electron `saveImage`).
 pub fn safe_save_path(
     default_dir: &Path,
     dest: Option<&str>,
     fallback_name: &str,
 ) -> Result<PathBuf, String> {
-    let (dir, wanted, allow_overwrite) =
-        if let Some(d) = dest.map(str::trim).filter(|s| !s.is_empty()) {
-            let p = Path::new(d);
-            if !p.is_absolute() {
-                return Err("download path must be absolute".to_owned());
-            }
-            if has_parent_dir(p) {
-                return Err("download path must not contain `..`".to_owned());
-            }
-            let as_file = p.extension().and_then(|e| e.to_str()).is_some_and(|e| {
-                (2..=5).contains(&e.len()) && e.chars().all(|c| c.is_ascii_alphanumeric())
-            });
-            if as_file {
-                let parent = p
-                    .parent()
-                    .ok_or_else(|| "download file path has no parent directory".to_owned())?;
-                let name = p
-                    .file_name()
-                    .and_then(|n| n.to_str())
-                    .unwrap_or(fallback_name);
-                (parent.to_path_buf(), name.to_owned(), true)
-            } else {
-                (p.to_path_buf(), fallback_name.to_owned(), false)
-            }
+    let (dir, raw_wanted) = if let Some(d) = dest.map(str::trim).filter(|s| !s.is_empty()) {
+        let p = Path::new(d);
+        if !p.is_absolute() {
+            return Err("download path must be absolute".to_owned());
+        }
+        if has_parent_dir(p) {
+            return Err("download path must not contain `..`".to_owned());
+        }
+        let as_file = p.extension().and_then(|e| e.to_str()).is_some_and(|e| {
+            let clean_ext = e
+                .split(':')
+                .next()
+                .unwrap_or(e)
+                .trim_end_matches(['.', ' ']);
+            (2..=5).contains(&clean_ext.len())
+                && clean_ext.chars().all(|c| c.is_ascii_alphanumeric())
+        });
+        if as_file {
+            let parent = p
+                .parent()
+                .ok_or_else(|| "download file path has no parent directory".to_owned())?;
+            let name = p
+                .file_name()
+                .and_then(|n| n.to_str())
+                .unwrap_or(fallback_name);
+            (parent.to_path_buf(), name.to_owned())
         } else {
-            (default_dir.to_path_buf(), fallback_name.to_owned(), false)
-        };
+            (p.to_path_buf(), fallback_name.to_owned())
+        }
+    } else {
+        (default_dir.to_path_buf(), fallback_name.to_owned())
+    };
 
     std::fs::create_dir_all(&dir).map_err(|e| format!("failed to create download dir: {e}"))?;
-
-    if allow_overwrite {
-        return Ok(dir.join(wanted));
+    if let Ok(meta) = std::fs::symlink_metadata(&dir)
+        && meta.file_type().is_symlink()
+    {
+        return Err(format!(
+            "refusing to save into symlink directory: {}",
+            dir.display()
+        ));
     }
 
+    let wanted = sanitize_filename(&raw_wanted);
     let wanted_path = Path::new(&wanted);
     let stem = wanted_path
         .file_stem()
@@ -160,9 +218,11 @@ pub fn safe_save_path(
     let mut candidate = dir.join(format!("{stem}{ext}"));
     let mut i = 2_u32;
     while candidate.exists() {
+        ensure_no_symlink(&dir, &candidate)?;
         candidate = dir.join(format!("{stem}-{i}{ext}"));
         i += 1;
     }
+    ensure_no_symlink(&dir, &candidate)?;
     Ok(candidate)
 }
 
@@ -221,72 +281,119 @@ fn percent_decode(input: &str) -> Result<Vec<u8>, String> {
     Ok(out)
 }
 
-/// Fetches bytes from an `http(s)` URL with SSRF validation, timeout, and hard size cap.
+fn resolve_redirect_url(current: &str, location: &str) -> Result<String, String> {
+    let loc = location.trim();
+    if loc.is_empty() {
+        return Err("redirect missing Location header".to_owned());
+    }
+    // Absolute URL or explicit scheme (validated immediately by `normalize_navigation_url`).
+    if loc.contains("://")
+        || loc.starts_with("javascript:")
+        || loc.starts_with("file:")
+        || loc.starts_with("data:")
+    {
+        return normalize_navigation_url(loc);
+    }
+    let Some((scheme, rest)) = current.split_once("://") else {
+        return Err("invalid base URL for redirect".to_owned());
+    };
+    let origin_end = rest.find(['/', '?', '#']).unwrap_or(rest.len());
+    let origin = format!("{scheme}://{}", &rest[..origin_end]);
+    let resolved = if let Some(rel) = loc.strip_prefix("//") {
+        format!("{scheme}://{rel}")
+    } else if loc.starts_with('/') {
+        format!("{origin}{loc}")
+    } else {
+        let path_part = &rest[origin_end..];
+        let dir = path_part.rfind('/').map_or("/", |idx| &path_part[..=idx]);
+        format!("{origin}{dir}{loc}")
+    };
+    normalize_navigation_url(&resolved)
+}
+
+/// Fetches bytes from an `http(s)` URL with SSRF validation on EVERY redirect hop, timeout, and hard size cap.
 pub fn fetch_url_bytes(
     raw_url: &str,
     max_bytes: usize,
     accept: &str,
     referer: Option<&str>,
 ) -> Result<(Vec<u8>, String, String), String> {
-    let url = normalize_navigation_url(raw_url)?;
+    let mut url = normalize_navigation_url(raw_url)?;
     let config = ureq::Agent::config_builder()
         .timeout_global(Some(FETCH_TIMEOUT))
+        .max_redirects(0)
         .http_status_as_error(false)
         .build();
     let agent: ureq::Agent = config.into();
-    let mut req = agent.get(&url).header("Accept", accept);
-    if let Some(r) = referer.filter(|r| r.starts_with("http://") || r.starts_with("https://")) {
-        req = req.header("Referer", r);
+
+    for hop in 0..=MAX_REDIRECTS {
+        let mut req = agent.get(&url).header("Accept", accept);
+        if let Some(r) = referer.filter(|r| r.starts_with("http://") || r.starts_with("https://")) {
+            req = req.header("Referer", r);
+        }
+        let resp = req.call().map_err(|e| format!("request failed: {e}"))?;
+        let status = resp.status().as_u16();
+        if matches!(status, 301 | 302 | 303 | 307 | 308) {
+            if hop >= MAX_REDIRECTS {
+                return Err(format!("too many redirects (limit {MAX_REDIRECTS})"));
+            }
+            let loc = resp
+                .headers()
+                .get("location")
+                .and_then(|v| v.to_str().ok())
+                .ok_or_else(|| format!("redirect HTTP {status} missing Location header"))?;
+            url = resolve_redirect_url(&url, loc)?;
+            continue;
+        }
+        let final_url = resp.get_uri().to_string();
+        let _ = normalize_navigation_url(&final_url)?;
+
+        if status >= 400 {
+            return Err(format!("server answered HTTP {status} for {final_url}"));
+        }
+        if let Some(len) = resp
+            .headers()
+            .get("content-length")
+            .and_then(|v| v.to_str().ok())
+            .and_then(|s| s.parse::<usize>().ok())
+            && len > max_bytes
+        {
+            return Err(format!(
+                "file is {} KB; the limit is {} MB",
+                len / 1024,
+                max_bytes / (1024 * 1024)
+            ));
+        }
+
+        let content_type = resp
+            .headers()
+            .get("content-type")
+            .and_then(|v| v.to_str().ok())
+            .unwrap_or("")
+            .split(';')
+            .next()
+            .unwrap_or("")
+            .trim()
+            .to_ascii_lowercase();
+
+        let mut body = Vec::new();
+        resp.into_body()
+            .into_reader()
+            .take(u64::try_from(max_bytes + 1).unwrap_or(u64::MAX))
+            .read_to_end(&mut body)
+            .map_err(|e| format!("failed reading response body: {e}"))?;
+
+        if body.len() > max_bytes {
+            return Err(format!(
+                "downloaded file exceeds {} MB limit",
+                max_bytes / (1024 * 1024)
+            ));
+        }
+
+        return Ok((body, content_type, final_url));
     }
-    let resp = req.call().map_err(|e| format!("request failed: {e}"))?;
-    let final_url = resp.get_uri().to_string();
-    // Re-validate final URL after any redirects to prevent redirect-based SSRF.
-    let _ = normalize_navigation_url(&final_url)?;
 
-    let status = resp.status().as_u16();
-    if status >= 400 {
-        return Err(format!("server answered HTTP {status} for {final_url}"));
-    }
-    if let Some(len) = resp
-        .headers()
-        .get("content-length")
-        .and_then(|v| v.to_str().ok())
-        .and_then(|s| s.parse::<usize>().ok())
-        && len > max_bytes
-    {
-        return Err(format!(
-            "file is {} KB; the limit is {} MB",
-            len / 1024,
-            max_bytes / (1024 * 1024)
-        ));
-    }
-
-    let content_type = resp
-        .headers()
-        .get("content-type")
-        .and_then(|v| v.to_str().ok())
-        .unwrap_or("")
-        .split(';')
-        .next()
-        .unwrap_or("")
-        .trim()
-        .to_ascii_lowercase();
-
-    let mut body = Vec::new();
-    resp.into_body()
-        .into_reader()
-        .take(u64::try_from(max_bytes + 1).unwrap_or(u64::MAX))
-        .read_to_end(&mut body)
-        .map_err(|e| format!("failed reading response body: {e}"))?;
-
-    if body.len() > max_bytes {
-        return Err(format!(
-            "downloaded file exceeds {} MB limit",
-            max_bytes / (1024 * 1024)
-        ));
-    }
-
-    Ok((body, content_type, final_url))
+    Err(format!("too many redirects (limit {MAX_REDIRECTS})"))
 }
 
 /// Validates that `buf` is an image (via magic bytes or declared `image/*`), picks a safe path, and writes it.
@@ -369,6 +476,52 @@ mod tests {
 
         let second = safe_save_path(dir.path(), None, "hero.png").unwrap();
         assert_eq!(second.file_name().unwrap(), "hero-2.png");
+
+        // Explicit file path also MUST NOT overwrite existing file.
+        let explicit = safe_save_path(dir.path(), first.to_str(), "hero.png").unwrap();
+        assert_eq!(explicit.file_name().unwrap(), "hero-2.png");
+
+        // Windows reserved names, ADS colons, and trailing dots/spaces are sanitized.
+        assert_eq!(sanitize_filename("CON.png"), "_CON.png");
+        assert_eq!(sanitize_filename("nul"), "_nul");
+        assert_eq!(sanitize_filename("file.png:stream"), "file.png");
+        assert_eq!(sanitize_filename("hero.png. "), "hero.png");
+    }
+
+    #[test]
+    fn fetch_blocks_redirect_to_metadata_and_file_and_loops() {
+        use std::io::Write;
+        use std::net::TcpListener;
+
+        fn spawn_redirect(location: &'static str) -> String {
+            let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+            let addr = listener.local_addr().unwrap();
+            std::thread::spawn(move || {
+                for stream in listener.incoming().flatten().take(8) {
+                    let mut s = stream;
+                    let mut buf = [0u8; 1024];
+                    let _ = s.read(&mut buf);
+                    let resp = format!(
+                        "HTTP/1.1 302 Found\r\nLocation: {location}\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
+                    );
+                    let _ = s.write_all(resp.as_bytes());
+                }
+            });
+            format!("http://{addr}/start")
+        }
+
+        let ssrf = spawn_redirect("http://169.254.169.254/latest/meta-data/");
+        assert!(fetch_url_bytes(&ssrf, 1024, "*/*", None).is_err());
+
+        let file_redir = spawn_redirect("file:///etc/passwd");
+        assert!(fetch_url_bytes(&file_redir, 1024, "*/*", None).is_err());
+
+        let nat64 = spawn_redirect("http://[64:ff9b::a9fe:a9fe]/");
+        assert!(fetch_url_bytes(&nat64, 1024, "*/*", None).is_err());
+
+        let loop_url = spawn_redirect("/start");
+        let err = fetch_url_bytes(&loop_url, 1024, "*/*", None).unwrap_err();
+        assert!(err.contains("too many redirects"), "got: {err}");
     }
 
     #[test]

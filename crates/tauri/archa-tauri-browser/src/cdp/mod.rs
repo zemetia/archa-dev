@@ -19,47 +19,56 @@ pub struct CdpCommand {
 }
 
 /// Safe CDP method allowlist for the dynamic `cdp` browser action.
-/// Matches Electron's general debugging/inspection surface while blocking destructive
-/// browser-level commands (`Browser.*`, `SystemInfo.*`, `Tracing.*`, `Fetch.*`, etc.).
+/// Explicit list only (no wildcards): excludes `Page.navigate` (must go through `normalize_navigation_url`),
+/// `Page.setDownloadBehavior`, `Page.setBypassCSP`, `Page.addScriptToEvaluateOnNewDocument`, `Page.printToPDF`,
+/// `Runtime.evaluate` / `Runtime.callFunctionOn` (use the dedicated `evaluate` action),
+/// `Network.getCookies` / `Network.getAllCookies` (cross-origin cookie exfiltration),
+/// `Target.setAutoAttach`, `Emulation.setUserAgentOverride`, `Browser.*`, `SystemInfo.*`, `Tracing.*`, and `Fetch.*`.
 pub fn is_allowed_cdp_method(method: &str) -> bool {
-    let m = method.trim();
-    if m.is_empty() {
-        return false;
-    }
-    if m.starts_with("Page.") || m.starts_with("DOM.") || m.starts_with("CSS.") {
-        return true;
-    }
     matches!(
-        m,
-        "Runtime.evaluate"
-            | "Runtime.callFunctionOn"
-            | "Runtime.getProperties"
-            | "Runtime.releaseObject"
-            | "Runtime.enable"
-            | "Runtime.disable"
+        method.trim(),
+        // Page inspection / capture (no navigation, CSP bypass, download hijack, or script injection)
+        "Page.getLayoutMetrics"
+            | "Page.captureScreenshot"
+            | "Page.getNavigationHistory"
+            | "Page.getFrameTree"
+            // DOM inspection
+            | "DOM.getDocument"
+            | "DOM.getOuterHTML"
+            | "DOM.querySelector"
+            | "DOM.querySelectorAll"
+            | "DOM.getAttributes"
+            | "DOM.getBoxModel"
+            | "DOM.getNodeForLocation"
+            | "DOM.focus"
+            // CSS inspection
+            | "CSS.enable"
+            | "CSS.disable"
+            | "CSS.getComputedStyleForNode"
+            | "CSS.getMatchedStylesForNode"
+            | "CSS.getInlineStylesForNode"
+            | "CSS.getStyleSheetText"
+            // Input dispatch
             | "Input.dispatchMouseEvent"
             | "Input.dispatchKeyEvent"
             | "Input.insertText"
             | "Input.dispatchDragEvent"
             | "Input.dispatchTouchEvent"
+            // Viewport emulation
             | "Emulation.setDeviceMetricsOverride"
             | "Emulation.clearDeviceMetricsOverride"
             | "Emulation.setTouchEmulationEnabled"
             | "Emulation.setEmulatedMedia"
-            | "Emulation.setUserAgentOverride"
+            // Network monitoring (read-only response body + enable/disable; no cookie dump or header override)
             | "Network.enable"
             | "Network.disable"
-            | "Network.getCookies"
-            | "Network.getAllCookies"
             | "Network.getResponseBody"
-            | "Network.setExtraHTTPHeaders"
+            // Console / Log & Accessibility tree
             | "Log.enable"
             | "Log.disable"
             | "Log.clear"
             | "Accessibility.getFullAXTree"
             | "Accessibility.getPartialAXTree"
-            | "Target.getTargets"
-            | "Target.setAutoAttach"
     )
 }
 

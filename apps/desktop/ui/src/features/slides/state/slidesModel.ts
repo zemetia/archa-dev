@@ -338,8 +338,7 @@ function expandIpv6(addr: string): number[] | null {
   return [...left, ...new Array<number>(missing).fill(0), ...right];
 }
 
-function isLinkLocalIpv4Parts(hi: number, lo: number): boolean {
-  void lo;
+function isLinkLocalIpv4Hextet(hi: number): boolean {
   return ((hi >> 8) & 0xff) === 169 && (hi & 0xff) === 254;
 }
 
@@ -352,26 +351,39 @@ function isLinkLocalIp(host: string): boolean {
   if (!bare.includes(':')) return false;
   const seg = expandIpv6(bare);
   if (!seg) return false;
+  const [s0, s1, s2, s3, s4, s5, s6, s7] = seg;
+  if (
+    s0 === undefined ||
+    s1 === undefined ||
+    s2 === undefined ||
+    s3 === undefined ||
+    s4 === undefined ||
+    s5 === undefined ||
+    s6 === undefined ||
+    s7 === undefined
+  ) {
+    return false;
+  }
   // IPv4-mapped (`::ffff:a9fe:a9fe`)
-  const isMapped =
-    seg[0] === 0 && seg[1] === 0 && seg[2] === 0 && seg[3] === 0 && seg[4] === 0 && seg[5] === 0xffff;
+  const isMapped = s0 === 0 && s1 === 0 && s2 === 0 && s3 === 0 && s4 === 0 && s5 === 0xffff;
   // IPv4-compatible (`::a9fe:a9fe` / `::169.254.169.254`)
-  const isCompat =
-    seg[0] === 0 && seg[1] === 0 && seg[2] === 0 && seg[3] === 0 && seg[4] === 0 && seg[5] === 0;
+  const isCompat = s0 === 0 && s1 === 0 && s2 === 0 && s3 === 0 && s4 === 0 && s5 === 0;
+  // SIIT IPv4-translated (`::ffff:0:a9fe:a9fe`)
+  const isSiit = s0 === 0 && s1 === 0 && s2 === 0 && s3 === 0 && s4 === 0xffff && s5 === 0;
   // NAT64 well-known `64:ff9b::/96` (RFC 6052) and local-use `64:ff9b:1::/48` (RFC 8215)
   const isNat64WellKnown =
-    seg[0] === 0x0064 &&
-    seg[1] === 0xff9b &&
-    seg[2] === 0 &&
-    seg[3] === 0 &&
-    seg[4] === 0 &&
-    seg[5] === 0;
-  const isNat64Local = seg[0] === 0x0064 && seg[1] === 0xff9b && seg[2] === 0x0001;
-  if (isMapped || isCompat || isNat64WellKnown || isNat64Local) {
-    const hi = seg[6];
-    const lo = seg[7];
-    if (hi === undefined || lo === undefined) return false;
-    return isLinkLocalIpv4Parts(hi, lo);
+    s0 === 0x0064 && s1 === 0xff9b && s2 === 0 && s3 === 0 && s4 === 0 && s5 === 0;
+  const isNat64Local = s0 === 0x0064 && s1 === 0xff9b && s2 === 0x0001;
+  if (isMapped || isCompat || isSiit || isNat64WellKnown || isNat64Local) {
+    return isLinkLocalIpv4Hextet(s6);
+  }
+  // 6to4 (`2002:a9fe:a9fe::/48`, RFC 3056) embeds IPv4 in segments 1..2
+  if (s0 === 0x2002) {
+    return isLinkLocalIpv4Hextet(s1);
+  }
+  // Teredo (`2001:0000::/32`, RFC 4380) embeds server IPv4 in 2..3 and XOR-inverted client IPv4 in 6..7
+  if (s0 === 0x2001 && s1 === 0x0000) {
+    return isLinkLocalIpv4Hextet(s2) || isLinkLocalIpv4Hextet(s6 ^ 0xffff);
   }
   return false;
 }

@@ -85,6 +85,8 @@ impl CdpTransport for SnapshotAndClick {
                             ]
                         }
                     })
+                } else if expr.contains("tagName.toLowerCase()") {
+                    json!({ "result": { "value": { "tag": "button", "label": "Buy" } } })
                 } else if expr.contains("#cta") {
                     json!({ "result": { "value": { "x": 10.0, "y": 20.0 } } })
                 } else {
@@ -130,6 +132,8 @@ struct RichPage {
     log: std::sync::Mutex<Vec<(String, Value)>>,
     history_index: i64,
     mismatched_tag: std::sync::atomic::AtomicBool,
+    mismatched_label: std::sync::atomic::AtomicBool,
+    fail_verify_eval: std::sync::atomic::AtomicBool,
 }
 
 impl RichPage {
@@ -139,6 +143,8 @@ impl RichPage {
             log: std::sync::Mutex::new(Vec::new()),
             history_index: 1,
             mismatched_tag: std::sync::atomic::AtomicBool::new(false),
+            mismatched_label: std::sync::atomic::AtomicBool::new(false),
+            fail_verify_eval: std::sync::atomic::AtomicBool::new(false),
         }
     }
 }
@@ -183,17 +189,40 @@ impl CdpTransport for RichPage {
                     })
                 } else if expr.contains("tagName.toLowerCase()") {
                     if self
+                        .fail_verify_eval
+                        .load(std::sync::atomic::Ordering::SeqCst)
+                    {
+                        return Ok(json!({ "exceptionDetails": { "text": "eval failed" } }));
+                    }
+                    let tag = if self
                         .mismatched_tag
                         .load(std::sync::atomic::Ordering::SeqCst)
                     {
-                        json!({ "result": { "value": "span" } })
+                        "span"
                     } else if expr.contains("#email") || expr.contains("#avatar") {
-                        json!({ "result": { "value": "input" } })
+                        "input"
                     } else if expr.contains("#country") {
-                        json!({ "result": { "value": "select" } })
+                        "select"
                     } else {
-                        json!({ "result": { "value": "div" } })
-                    }
+                        "div"
+                    };
+                    let label = if self
+                        .mismatched_label
+                        .load(std::sync::atomic::Ordering::SeqCst)
+                    {
+                        "Delete account"
+                    } else if expr.contains("#email") {
+                        "Email"
+                    } else if expr.contains("#country") {
+                        "Country"
+                    } else if expr.contains("#card") {
+                        "Card"
+                    } else if expr.contains("#dropzone") {
+                        "Drop"
+                    } else {
+                        "Avatar"
+                    };
+                    json!({ "result": { "value": { "tag": tag, "label": label } } })
                 } else if expr.contains(".focus()") || expr.contains("new Event('change'") {
                     json!({ "result": { "value": true } })
                 } else if expr.contains("getBoundingClientRect") && expr.contains("outerHTML") {
@@ -277,6 +306,34 @@ fn type_select_drag_to_ref_and_element_use_host_refs_and_verify_tags() {
         .run_action("element", &json!({ "ref": "e1" }))
         .unwrap_err();
     assert!(matches!(err, ToolError::Browser(msg) if msg.contains("stale ref")));
+
+    // Stale ref label mismatch must fail clearly.
+    browser
+        .transport()
+        .mismatched_tag
+        .store(false, std::sync::atomic::Ordering::SeqCst);
+    browser
+        .transport()
+        .mismatched_label
+        .store(true, std::sync::atomic::Ordering::SeqCst);
+    let err = browser
+        .run_action("element", &json!({ "ref": "e1" }))
+        .unwrap_err();
+    assert!(matches!(err, ToolError::Browser(msg) if msg.contains("expected label")));
+
+    // Verification eval failure must fail-closed (never silently proceed).
+    browser
+        .transport()
+        .mismatched_label
+        .store(false, std::sync::atomic::Ordering::SeqCst);
+    browser
+        .transport()
+        .fail_verify_eval
+        .store(true, std::sync::atomic::Ordering::SeqCst);
+    let err = browser
+        .run_action("element", &json!({ "ref": "e1" }))
+        .unwrap_err();
+    assert!(matches!(err, ToolError::Browser(msg) if msg.contains("fail-closed")));
 }
 
 #[test]
@@ -331,7 +388,7 @@ fn upload_validates_files_and_dispatches_set_file_input_files() {
             .any(|(m, _)| m == "DOM.setFileInputFiles")
     );
 
-    // Rejects missing files, relative paths, and directories.
+    // Rejects missing files, relative paths, directories, empty list, and >20 files.
     assert!(
         browser
             .run_action(
@@ -353,6 +410,15 @@ fn upload_validates_files_and_dispatches_set_file_input_files() {
             .run_action("upload", &json!({ "selector": "#avatar", "files": [] }))
             .is_err()
     );
+    let too_many: Vec<&str> = vec![file_path.to_str().unwrap(); 21];
+    assert!(
+        browser
+            .run_action(
+                "upload",
+                &json!({ "selector": "#avatar", "files": too_many })
+            )
+            .is_err()
+    );
 }
 
 #[test]
@@ -364,6 +430,19 @@ fn dynamic_cdp_enforces_allowlist() {
     assert_eq!(allowed["result"]["root"]["nodeId"], 42);
 
     for denied in [
+        "Page.navigate",
+        "Page.setDownloadBehavior",
+        "Page.setBypassCSP",
+        "Page.addScriptToEvaluateOnNewDocument",
+        "Page.printToPDF",
+        "Runtime.evaluate",
+        "Runtime.callFunctionOn",
+        "Network.getCookies",
+        "Network.getAllCookies",
+        "Network.setExtraHTTPHeaders",
+        "Target.setAutoAttach",
+        "Target.getTargets",
+        "Emulation.setUserAgentOverride",
         "Browser.close",
         "Browser.crash",
         "SystemInfo.getInfo",
@@ -423,8 +502,15 @@ fn source_supports_dom_css_js_network_and_pagination() {
         net["html"]
             .as_str()
             .unwrap()
+            .contains("STATUS  SIZE    MIME")
+    );
+    assert!(
+        net["html"]
+            .as_str()
+            .unwrap()
             .contains("https://example.com/app.js")
     );
+    assert_eq!(net["entries"][0]["url"], "https://example.com/app.js");
 
     assert!(
         browser

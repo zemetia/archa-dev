@@ -48,8 +48,12 @@ pub fn init(app: &mut App) -> Result<(), Box<dyn Error>> {
         events::emit_browser_state(&app_handle_browser, st);
     }));
     let browser_for_nav = browser.clone();
-    panel.set_on_navigation_start(Arc::new(move || {
-        browser_for_nav.clear_refs();
+    panel.set_on_navigation_start(Arc::new(move |tab_label| {
+        browser_for_nav.clear_refs_for_label(tab_label);
+    }));
+    let browser_for_active = browser.clone();
+    panel.set_on_active_change(Arc::new(move |active_label| {
+        browser_for_active.set_active_label(active_label);
     }));
     browser.set_panel_host(
         Arc::downgrade(&panel) as std::sync::Weak<dyn archa_tauri_browser::BrowserPanelHost>

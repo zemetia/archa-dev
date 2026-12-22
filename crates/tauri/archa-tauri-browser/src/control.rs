@@ -19,6 +19,12 @@ pub const MAX_FULL_PAGE_HEIGHT: f64 = 8000.0;
 const SOURCE_PAGE_CHARS: usize = 50_000;
 /// Maximum characters returned for dynamic `cdp` JSON replies (matches Electron `browser.ts`).
 const CDP_MAX_CHARS: usize = 20_000;
+/// Maximum number of files accepted by a single `upload` call (matches Electron Zod `.max(20)`).
+const MAX_UPLOAD_FILES: usize = 20;
+/// Maximum size per uploaded file (50 MiB).
+const MAX_UPLOAD_FILE_BYTES: u64 = 50 * 1024 * 1024;
+/// Maximum total size across all files in one `upload` call (100 MiB).
+const MAX_UPLOAD_TOTAL_BYTES: u64 = 100 * 1024 * 1024;
 
 #[derive(Clone, Debug)]
 struct RefEntry {
@@ -81,17 +87,47 @@ impl<T: CdpTransport> CdpBrowser<T> {
                 .ok_or_else(|| {
                     ToolError::Browser(format!("unknown or stale ref `{r}` — run snapshot first"))
                 })?;
-            // Best-effort verification that the element's tag still matches what snapshot saw.
+            // Fail-closed verification that the element still exists and its tag/label match snapshot.
             if !entry.tag.is_empty() {
                 let sel_q = quoted(&entry.selector);
-                if let Ok(actual) = self.eval(&format!(
-                    "(() => {{ const e = document.querySelector({sel_q}); if (!e) return null; return e.tagName.toLowerCase(); }})()"
-                )) && let Some(actual_tag) = actual.as_str()
-                    && actual_tag != entry.tag
-                {
+                let actual = self
+                    .eval(&format!(
+                        "(() => {{ const e = document.querySelector({sel_q}); if (!e) return null; \
+                         const label = (e.innerText || e.value || e.getAttribute('aria-label') || e.getAttribute('placeholder') || '').replace(/\\s+/g, ' ').trim().slice(0, 80); \
+                         return {{ tag: e.tagName.toLowerCase(), label }}; }})()"
+                    ))
+                    .map_err(|e| {
+                        ToolError::Browser(format!(
+                            "failed to verify ref `{r}` before action (fail-closed): {e}"
+                        ))
+                    })?;
+                if actual.is_null() {
+                    return Err(ToolError::Browser(format!(
+                        "stale ref `{r}`: element no longer exists — run snapshot again"
+                    )));
+                }
+                let actual_tag = actual["tag"]
+                    .as_str()
+                    .or_else(|| actual.as_str())
+                    .ok_or_else(|| {
+                        ToolError::Browser(format!(
+                            "failed to verify ref `{r}` tag (fail-closed) — run snapshot again"
+                        ))
+                    })?;
+                if actual_tag != entry.tag {
                     return Err(ToolError::Browser(format!(
                         "stale ref `{r}`: expected <{}> ({}) but found <{actual_tag}> — run snapshot again",
                         entry.tag, entry.label
+                    )));
+                }
+                if !entry.label.is_empty()
+                    && let Some(actual_label) = actual["label"].as_str()
+                    && !actual_label.is_empty()
+                    && actual_label != entry.label
+                {
+                    return Err(ToolError::Browser(format!(
+                        "stale ref `{r}`: expected label \"{}\" but found \"{actual_label}\" — run snapshot again",
+                        entry.label
                     )));
                 }
             }
@@ -530,19 +566,35 @@ impl<T: CdpTransport> BrowserControl for CdpBrowser<T> {
                         "upload requires a non-empty `files` array of absolute paths".to_owned(),
                     ));
                 }
-                let bad: Vec<&str> = files
-                    .iter()
-                    .map(String::as_str)
-                    .filter(|f| {
-                        let p = Path::new(f);
-                        !p.is_absolute() || !p.exists() || !p.is_file()
-                    })
-                    .collect();
-                if !bad.is_empty() {
+                if files.len() > MAX_UPLOAD_FILES {
                     return Err(ToolError::Browser(format!(
-                        "files must be existing absolute file paths: {}",
-                        bad.join(", ")
+                        "upload accepts at most {MAX_UPLOAD_FILES} files per call"
                     )));
+                }
+                let mut total_bytes = 0_u64;
+                for f in &files {
+                    let p = Path::new(f);
+                    if !p.is_absolute() || !p.exists() || !p.is_file() {
+                        return Err(ToolError::Browser(format!(
+                            "files must be existing absolute file paths: {f}"
+                        )));
+                    }
+                    let meta = std::fs::metadata(p).map_err(|e| {
+                        ToolError::Browser(format!("cannot stat upload file {f}: {e}"))
+                    })?;
+                    if meta.len() > MAX_UPLOAD_FILE_BYTES {
+                        return Err(ToolError::Browser(format!(
+                            "upload file {f} exceeds {} MB limit",
+                            MAX_UPLOAD_FILE_BYTES / (1024 * 1024)
+                        )));
+                    }
+                    total_bytes = total_bytes.saturating_add(meta.len());
+                    if total_bytes > MAX_UPLOAD_TOTAL_BYTES {
+                        return Err(ToolError::Browser(format!(
+                            "total upload size exceeds {} MB limit",
+                            MAX_UPLOAD_TOTAL_BYTES / (1024 * 1024)
+                        )));
+                    }
                 }
                 let eval_reply = self.transport.send(&CdpCommand {
                     method: "Runtime.evaluate",
@@ -676,8 +728,8 @@ impl<T: CdpTransport> BrowserControl for CdpBrowser<T> {
                     .and_then(Value::as_u64)
                     .and_then(|n| usize::try_from(n).ok())
                     .unwrap_or(0);
-                let content = match what {
-                    "dom" => self.read_source()?,
+                let (content, extra) = match what {
+                    "dom" => (self.read_source()?, serde_json::json!({})),
                     "raw" => {
                         let href = self
                             .eval("location.href")?
@@ -686,7 +738,7 @@ impl<T: CdpTransport> BrowserControl for CdpBrowser<T> {
                             .to_owned();
                         if href.is_empty() || href == "about:blank" {
                             return Err(ToolError::Browser(
-                                "source raw requires an active http(s) page URL".to_owned(),
+                                "source raw requires an active http(s) page URL (note: fetches anonymously without WebView2 cookies)".to_owned(),
                             ));
                         }
                         let (bytes, _ct, _final_url) = download::fetch_url_bytes(
@@ -695,49 +747,113 @@ impl<T: CdpTransport> BrowserControl for CdpBrowser<T> {
                             "text/html,application/xhtml+xml;q=0.9,*/*;q=0.8",
                             None,
                         )
-                        .map_err(ToolError::Browser)?;
-                        String::from_utf8_lossy(&bytes).into_owned()
+                        .map_err(|e| {
+                            ToolError::Browser(format!(
+                                "source raw anonymous fetch failed (WebView2 cookie jar is not shared): {e}"
+                            ))
+                        })?;
+                        (
+                            String::from_utf8_lossy(&bytes).into_owned(),
+                            serde_json::json!({ "anonymous": true }),
+                        )
                     }
                     "css" => {
-                        let val = self.eval(
-                            "(() => { const out = []; \
-                             for (const s of document.querySelectorAll('style')) out.push('/* <style> */\\n' + (s.textContent || '')); \
-                             for (const l of document.querySelectorAll('link[rel~=\"stylesheet\"]')) { \
-                               let rules = ''; try { const sheet = l.sheet; if (sheet && sheet.cssRules) rules = [...sheet.cssRules].slice(0, 500).map(r => r.cssText).join('\\n'); } catch {} \
-                               out.push('/* <link> ' + (l.href || '') + ' */\\n' + rules); } \
-                             return out.join('\\n\\n'); })()",
-                        )?;
-                        val.as_str().unwrap_or("").to_owned()
+                        if let Some(target_url) = input.get("url").and_then(Value::as_str) {
+                            let (bytes, _ct, final_url) = download::fetch_url_bytes(
+                                target_url,
+                                download::MAX_RAW_SOURCE_BYTES,
+                                "text/css,*/*;q=0.1",
+                                None,
+                            )
+                            .map_err(ToolError::Browser)?;
+                            (
+                                String::from_utf8_lossy(&bytes).into_owned(),
+                                serde_json::json!({ "url": final_url, "anonymous": true }),
+                            )
+                        } else {
+                            let val = self.eval(
+                                "(() => { const sheets = []; const parts = []; \
+                                 for (const s of document.querySelectorAll('style')) parts.push('/* <style> */\\n' + (s.textContent || '')); \
+                                 for (const l of document.querySelectorAll('link[rel~=\"stylesheet\"]')) { \
+                                   const href = l.href || ''; sheets.push({ url: href }); \
+                                   let rules = ''; try { const sheet = l.sheet; if (sheet && sheet.cssRules) rules = [...sheet.cssRules].slice(0, 500).map(r => r.cssText).join('\\n'); } catch {} \
+                                   parts.push('/* <link> ' + href + ' */\\n' + rules); } \
+                                 return { sheets, text: parts.join('\\n\\n') }; })()",
+                            )?;
+                            if let Some(text) = val.as_str() {
+                                (text.to_owned(), serde_json::json!({ "sheets": [] }))
+                            } else {
+                                (
+                                    val["text"].as_str().unwrap_or("").to_owned(),
+                                    serde_json::json!({ "sheets": val["sheets"].clone() }),
+                                )
+                            }
+                        }
                     }
                     "js" => {
-                        let val = self.eval(
-                            "(() => { const out = []; \
-                             for (const s of document.querySelectorAll('script')) { \
-                               if (s.src) out.push('// <script src=\"' + s.src + '\">'); \
-                               else if (s.textContent && s.textContent.trim()) out.push('// inline <script>\\n' + s.textContent); } \
-                             return out.join('\\n\\n'); })()",
-                        )?;
-                        val.as_str().unwrap_or("").to_owned()
+                        if let Some(target_url) = input.get("url").and_then(Value::as_str) {
+                            let (bytes, _ct, final_url) = download::fetch_url_bytes(
+                                target_url,
+                                download::MAX_RAW_SOURCE_BYTES,
+                                "text/javascript,application/javascript,*/*;q=0.1",
+                                None,
+                            )
+                            .map_err(ToolError::Browser)?;
+                            (
+                                String::from_utf8_lossy(&bytes).into_owned(),
+                                serde_json::json!({ "url": final_url, "anonymous": true }),
+                            )
+                        } else {
+                            let val = self.eval(
+                                "(() => { const scripts = []; const parts = []; \
+                                 for (const s of document.querySelectorAll('script')) { \
+                                   if (s.src) { scripts.push({ url: s.src, inline: false }); parts.push('// <script src=\"' + s.src + '\">'); } \
+                                   else if (s.textContent && s.textContent.trim()) { scripts.push({ url: null, inline: true, bytes: s.textContent.length }); parts.push('// inline <script>\\n' + s.textContent); } } \
+                                 return { scripts, text: parts.join('\\n\\n') }; })()",
+                            )?;
+                            if let Some(text) = val.as_str() {
+                                (text.to_owned(), serde_json::json!({ "scripts": [] }))
+                            } else {
+                                (
+                                    val["text"].as_str().unwrap_or("").to_owned(),
+                                    serde_json::json!({ "scripts": val["scripts"].clone() }),
+                                )
+                            }
+                        }
                     }
                     "network" => {
                         let _ = self
                             .transport
                             .send_dynamic("Network.enable", &serde_json::json!({}));
-                        let entries: Vec<Value> = self
-                            .transport
-                            .events()
-                            .map(|log| {
-                                log.since(0)
-                                    .into_iter()
-                                    .filter(|e| {
-                                        e.method == "Network.requestWillBeSent"
-                                            || e.method == "Network.responseReceived"
-                                    })
-                                    .map(|e| serde_json::json!({ "method": e.method, "params": e.params }))
-                                    .collect()
-                            })
-                            .unwrap_or_default();
-                        serde_json::to_string_pretty(&entries).unwrap_or_else(|_| "[]".to_owned())
+                        let mut rows =
+                            vec!["STATUS  SIZE    MIME                      URL".to_owned()];
+                        let mut entries = Vec::new();
+                        if let Some(log) = self.transport.events() {
+                            for e in log.since(0) {
+                                if e.method == "Network.responseReceived" {
+                                    let resp = &e.params["response"];
+                                    let status = resp["status"].as_i64().unwrap_or(0);
+                                    let size = resp["encodedDataLength"].as_i64().unwrap_or(0);
+                                    let mime = resp["mimeType"].as_str().unwrap_or("-");
+                                    let url = resp["url"].as_str().unwrap_or("-");
+                                    rows.push(format!("{status:<6}  {size:<6}  {mime:<24}  {url}"));
+                                    entries.push(serde_json::json!({
+                                        "status": status, "size": size, "mime": mime, "url": url
+                                    }));
+                                } else if e.method == "Network.requestWillBeSent" {
+                                    let url = e.params["request"]["url"].as_str().unwrap_or("-");
+                                    let method =
+                                        e.params["request"]["method"].as_str().unwrap_or("GET");
+                                    rows.push(format!(
+                                        "{method:<6}  -       -                         {url}"
+                                    ));
+                                    entries.push(serde_json::json!({
+                                        "method": method, "url": url
+                                    }));
+                                }
+                            }
+                        }
+                        (rows.join("\n"), serde_json::json!({ "entries": entries }))
                     }
                     other => {
                         return Err(ToolError::Browser(format!(
@@ -751,12 +867,18 @@ impl<T: CdpTransport> BrowserControl for CdpBrowser<T> {
                     .skip(offset)
                     .take(SOURCE_PAGE_CHARS)
                     .collect();
-                Ok(serde_json::json!({
+                let mut reply = serde_json::json!({
                     "what": what,
                     "offset": offset,
                     "total": total,
                     "html": slice
-                }))
+                });
+                if let (Some(dst), Some(src)) = (reply.as_object_mut(), extra.as_object()) {
+                    for (k, v) in src {
+                        dst.insert(k.clone(), v.clone());
+                    }
+                }
+                Ok(reply)
             }
             "cdp" => {
                 let method = input

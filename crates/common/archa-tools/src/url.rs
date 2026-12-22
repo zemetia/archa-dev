@@ -66,6 +66,15 @@ fn parse_obfuscated_ipv4(host: &str) -> Option<std::net::Ipv4Addr> {
     Some(std::net::Ipv4Addr::from(val))
 }
 
+fn ipv4_from_hextets(hi: u16, lo: u16) -> std::net::Ipv4Addr {
+    std::net::Ipv4Addr::new(
+        (hi >> 8) as u8,
+        (hi & 0xff) as u8,
+        (lo >> 8) as u8,
+        (lo & 0xff) as u8,
+    )
+}
+
 fn is_blocked_metadata_ip(host: &str) -> bool {
     if let Some(v4) = parse_obfuscated_ipv4(host) {
         return v4.is_link_local();
@@ -81,6 +90,13 @@ fn is_blocked_metadata_ip(host: &str) -> bool {
         // IPv4-compatible IPv6 (`::a9fe:a9fe` / `::169.254.169.254`)
         let is_ipv4_compat =
             seg[0] == 0 && seg[1] == 0 && seg[2] == 0 && seg[3] == 0 && seg[4] == 0 && seg[5] == 0;
+        // SIIT IPv4-translated (`::ffff:0:a9fe:a9fe`)
+        let is_siit = seg[0] == 0
+            && seg[1] == 0
+            && seg[2] == 0
+            && seg[3] == 0
+            && seg[4] == 0xffff
+            && seg[5] == 0;
         // NAT64 well-known prefix `64:ff9b::/96` (RFC 6052) and local-use `64:ff9b:1::/48` (RFC 8215)
         let is_nat64_well_known = seg[0] == 0x0064
             && seg[1] == 0xff9b
@@ -89,14 +105,17 @@ fn is_blocked_metadata_ip(host: &str) -> bool {
             && seg[4] == 0
             && seg[5] == 0;
         let is_nat64_local = seg[0] == 0x0064 && seg[1] == 0xff9b && seg[2] == 0x0001;
-        if is_ipv4_compat || is_nat64_well_known || is_nat64_local {
-            let embedded = std::net::Ipv4Addr::new(
-                (seg[6] >> 8) as u8,
-                (seg[6] & 0xff) as u8,
-                (seg[7] >> 8) as u8,
-                (seg[7] & 0xff) as u8,
-            );
-            return embedded.is_link_local();
+        if is_ipv4_compat || is_siit || is_nat64_well_known || is_nat64_local {
+            return ipv4_from_hextets(seg[6], seg[7]).is_link_local();
+        }
+        // 6to4 (`2002:a9fe:a9fe::/48`, RFC 3056) embeds IPv4 in segments 1..2
+        if seg[0] == 0x2002 {
+            return ipv4_from_hextets(seg[1], seg[2]).is_link_local();
+        }
+        // Teredo (`2001:0000::/32`, RFC 4380) embeds server IPv4 in 2..3 and XOR-inverted client IPv4 in 6..7
+        if seg[0] == 0x2001 && seg[1] == 0x0000 {
+            return ipv4_from_hextets(seg[2], seg[3]).is_link_local()
+                || ipv4_from_hextets(seg[6] ^ 0xffff, seg[7] ^ 0xffff).is_link_local();
         }
     }
     false
@@ -379,6 +398,10 @@ mod tests {
             "http://[64:ff9b::a9fe:a9fe]/",
             "http://[64:ff9b::169.254.169.254]/",
             "http://[64:ff9b:1::a9fe:a9fe]/",
+            "http://[::ffff:0:a9fe:a9fe]/",
+            "http://[2002:a9fe:a9fe::]/",
+            "http://[2001:0:a9fe:a9fe::]/",
+            "http://[2001:0::5601:5601]/",
         ] {
             assert!(
                 normalize_navigation_url(bad).is_err(),

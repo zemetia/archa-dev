@@ -1,5 +1,5 @@
 use std::collections::HashMap;
-use std::sync::{Arc, Mutex, PoisonError, Weak};
+use std::sync::{Arc, Mutex, PoisonError, mpsc};
 
 use archa_tools::{Result as ToolResult, ToolError};
 use serde::{Deserialize, Serialize};
@@ -10,6 +10,11 @@ use tauri::{AppHandle, LogicalPosition, LogicalSize, Manager, Runtime, Webview, 
 use crate::cdp::CdpTransport;
 use crate::url::{address_to_url, normalize_navigation_url};
 use crate::{BrowserError, BrowserPanelHost, BrowserProfile, Result, TauriBrowser};
+
+/// Maximum concurrent browser tabs (prevents runaway popup loops from exhausting WebView2 processes).
+pub const MAX_TABS: usize = 16;
+/// Bounded queue capacity for native COM callback events dispatched off the UI thread.
+const EVENT_QUEUE_CAPACITY: usize = 64;
 
 /// Events forwarded from native WebView2 COM handlers in `native.rs` to `BrowserPanel`.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -52,7 +57,10 @@ impl<R: Runtime> Drop for TabHandlerGuard<R> {
 }
 
 type StateListener = Arc<dyn Fn(&BrowserPanelState) + Send + Sync>;
-type NavStartListener = Arc<dyn Fn() + Send + Sync>;
+type NavStartListener = Arc<dyn Fn(&str) + Send + Sync>;
+type ActiveLabelListener = Arc<dyn Fn(&str) + Send + Sync>;
+type TabIdentity = (String, String);
+type QueuedEvent = (String, String, NativeTabEvent);
 
 /// Where the browser sits inside the main window, in logical (CSS) pixels measured from the window's client area,
 /// which is exactly what `getBoundingClientRect()` returns for the React panel that reserves the space.
@@ -191,7 +199,8 @@ pub struct BrowserPanel<R: Runtime> {
     guards: Mutex<HashMap<String, TabHandlerGuard<R>>>,
     on_state_change: Mutex<Option<StateListener>>,
     on_navigation_start: Mutex<Option<NavStartListener>>,
-    self_weak: Mutex<Option<Weak<Self>>>,
+    on_active_change: Mutex<Option<ActiveLabelListener>>,
+    event_tx: Mutex<Option<mpsc::SyncSender<QueuedEvent>>>,
 }
 
 fn panel_error(e: impl std::fmt::Display) -> BrowserError {
@@ -213,17 +222,31 @@ impl<R: Runtime> BrowserPanel<R> {
             guards: Mutex::new(HashMap::new()),
             on_state_change: Mutex::new(None),
             on_navigation_start: Mutex::new(None),
-            self_weak: Mutex::new(None),
+            on_active_change: Mutex::new(None),
+            event_tx: Mutex::new(None),
         }
     }
 
-    /// Binds a `Weak<Self>` so newly created tabs receive full native WebView2 event hooks
-    /// (`NewWindowRequested`, `NavigationStarting`/`Completed`, `HistoryChanged`, `DocumentTitleChanged`).
+    /// Starts the single bounded background event dispatcher thread so COM callbacks on the UI thread
+    /// only `try_send` into a channel and never block on `inner.lock()` or spawn unbounded threads per popup.
     pub fn bind_self(self: &Arc<Self>) {
-        *self
-            .self_weak
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner) = Some(Arc::downgrade(self));
+        let mut slot = self.event_tx.lock().unwrap_or_else(PoisonError::into_inner);
+        if slot.is_some() {
+            return;
+        }
+        let (tx, rx) = mpsc::sync_channel::<QueuedEvent>(EVENT_QUEUE_CAPACITY);
+        let weak = Arc::downgrade(self);
+        let _ = std::thread::Builder::new()
+            .name("archa-browser-events".to_owned())
+            .spawn(move || {
+                while let Ok((tab_id, tab_label, ev)) = rx.recv() {
+                    let Some(panel) = weak.upgrade() else {
+                        break;
+                    };
+                    panel.handle_native_event(&tab_id, &tab_label, ev);
+                }
+            });
+        *slot = Some(tx);
     }
 
     /// Registers a listener invoked whenever native tab events update `BrowserPanelState`.
@@ -234,12 +257,33 @@ impl<R: Runtime> BrowserPanel<R> {
             .unwrap_or_else(PoisonError::into_inner) = Some(listener);
     }
 
-    /// Registers a listener invoked on `NavigationStarting` (used to clear snapshot refs).
+    /// Registers a listener invoked on `NavigationStarting` with the navigating tab's webview label
+    /// (used to clear snapshot refs only for that tab).
     pub fn set_on_navigation_start(&self, listener: NavStartListener) {
         *self
             .on_navigation_start
             .lock()
             .unwrap_or_else(PoisonError::into_inner) = Some(listener);
+    }
+
+    /// Registers a listener invoked whenever the active tab webview label changes (`new`/`switch`/`close`).
+    pub fn set_on_active_change(&self, listener: ActiveLabelListener) {
+        *self
+            .on_active_change
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner) = Some(listener);
+    }
+
+    fn notify_active_label(&self) {
+        let label = self.active_label();
+        if let Some(cb) = self
+            .on_active_change
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone()
+        {
+            cb(&label);
+        }
     }
 
     fn emit_state(&self) {
@@ -254,32 +298,18 @@ impl<R: Runtime> BrowserPanel<R> {
         }
     }
 
-    fn handle_native_event(&self, tab_id: &str, event: NativeTabEvent) {
+    fn handle_native_event(&self, tab_id: &str, tab_label: &str, event: NativeTabEvent) {
         match event {
             NativeTabEvent::NewWindowRequested { url } => {
-                // Avoid calling `window.add_child` synchronously from inside a WebView2 callback thread.
-                let app = self.app.clone();
-                let profile = self.profile.clone();
-                let cb = self
-                    .on_state_change
-                    .lock()
-                    .unwrap_or_else(PoisonError::into_inner)
-                    .clone();
-                let _ = app;
-                let _ = profile;
-                if let Some(cb) = cb {
-                    // Emit current state so the UI stays responsive; full tab creation is triggered via
-                    // `BrowserPanel::open_popup_tab` when wired with an `Arc<BrowserPanel>`.
-                    let mut st = self.state();
-                    st.tabs.push(BrowserTabState {
-                        id: format!("pending-popup-{tab_id}"),
-                        title: url.clone(),
-                        url,
-                        loading: true,
-                        can_go_back: false,
-                        can_go_forward: false,
-                    });
-                    cb(&st);
+                // Runs on the single background dispatcher thread (never on the COM UI thread).
+                if let Ok(state) = self.new_tab(&url)
+                    && let Some(cb) = self
+                        .on_state_change
+                        .lock()
+                        .unwrap_or_else(PoisonError::into_inner)
+                        .clone()
+                {
+                    cb(&state);
                 }
             }
             NativeTabEvent::NavigationStarting { url } => {
@@ -298,7 +328,7 @@ impl<R: Runtime> BrowserPanel<R> {
                     .unwrap_or_else(PoisonError::into_inner)
                     .clone()
                 {
-                    cb();
+                    cb(tab_label);
                 }
                 self.emit_state();
             }
@@ -341,6 +371,40 @@ impl<R: Runtime> BrowserPanel<R> {
                 self.emit_state();
             }
         }
+    }
+
+    /// Attaches WebView2 COM event handlers outside `inner` Mutex so UI-thread callbacks can never deadlock.
+    fn attach_handlers_outside_lock(&self, tab_id: &str, tab_label: &str, webview: &Webview<R>) {
+        #[cfg(windows)]
+        {
+            let tx = self
+                .event_tx
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .clone();
+            let tid = tab_id.to_owned();
+            let tlabel = tab_label.to_owned();
+            let on_event: Arc<dyn Fn(NativeTabEvent) + Send + Sync> = Arc::new(move |ev| {
+                // Non-blocking try_send: COM callback on UI thread NEVER waits on a mutex or blocks.
+                if let Some(tx) = &tx {
+                    let _ = tx.try_send((tid.clone(), tlabel.clone(), ev));
+                }
+            });
+            if let Ok(tokens) = crate::native::attach_tab_handlers(webview, on_event) {
+                self.guards
+                    .lock()
+                    .unwrap_or_else(PoisonError::into_inner)
+                    .insert(
+                        tab_id.to_owned(),
+                        TabHandlerGuard {
+                            webview: webview.clone(),
+                            tokens,
+                        },
+                    );
+            }
+        }
+        #[cfg(not(windows))]
+        let _ = (tab_id, tab_label, webview);
     }
 
     #[must_use]
@@ -391,12 +455,19 @@ impl<R: Runtime> BrowserPanel<R> {
         }
     }
 
+    /// Creates the child webview under `inner` lock and returns `(id, label, webview)` so callers
+    /// can attach COM event handlers AFTER dropping `inner` (prevents UI-thread deadlock).
     fn create_tab_inner(
         &self,
         inner: &mut PanelInner,
         bounds: &PanelBounds,
         url: &str,
-    ) -> Result<Webview<R>> {
+    ) -> Result<(String, String, Webview<R>)> {
+        if inner.tabs.len() >= MAX_TABS {
+            return Err(panel_error(format!(
+                "maximum tab limit ({MAX_TABS}) reached"
+            )));
+        }
         let window = self
             .app
             .get_window(Self::HOST_WINDOW)
@@ -425,52 +496,9 @@ impl<R: Runtime> BrowserPanel<R> {
             .map_err(panel_error)?;
         inner
             .tabs
-            .push(TabRecord::new(id.clone(), label, normalized));
+            .push(TabRecord::new(id.clone(), label.clone(), normalized));
         inner.active_id = Some(id.clone());
-        #[cfg(windows)]
-        {
-            let weak_self = self
-                .self_weak
-                .lock()
-                .unwrap_or_else(PoisonError::into_inner)
-                .clone();
-            let panel_nav_cb = self
-                .on_navigation_start
-                .lock()
-                .unwrap_or_else(PoisonError::into_inner)
-                .clone();
-            let tab_id_for_cb = id.clone();
-            let on_event: Arc<dyn Fn(NativeTabEvent) + Send + Sync> = Arc::new(move |ev| {
-                if let Some(panel) = weak_self.as_ref().and_then(Weak::upgrade) {
-                    if let NativeTabEvent::NewWindowRequested { url } = ev {
-                        std::thread::spawn(move || {
-                            if panel.new_tab(&url).is_ok() {
-                                panel.emit_state();
-                            }
-                        });
-                    } else {
-                        panel.handle_native_event(&tab_id_for_cb, ev);
-                    }
-                } else if matches!(ev, NativeTabEvent::NavigationStarting { .. })
-                    && let Some(cb) = &panel_nav_cb
-                {
-                    cb();
-                }
-            });
-            if let Ok(tokens) = crate::native::attach_tab_handlers(&webview, on_event) {
-                self.guards
-                    .lock()
-                    .unwrap_or_else(PoisonError::into_inner)
-                    .insert(
-                        id,
-                        TabHandlerGuard {
-                            webview: webview.clone(),
-                            tokens,
-                        },
-                    );
-            }
-        }
-        Ok(webview)
+        Ok((id, label, webview))
     }
 
     fn apply_layout(&self, inner: &PanelInner) -> Result<()> {
@@ -498,13 +526,13 @@ impl<R: Runtime> BrowserPanel<R> {
         inner: &mut PanelInner,
         bounds: &PanelBounds,
         url: &str,
-    ) -> Result<Webview<R>> {
+    ) -> Result<(Webview<R>, Option<TabIdentity>)> {
         inner.bounds = Some(*bounds);
         if let Some(active_id) = inner.active_id.clone()
             && let Some(tab) = inner.tabs.iter().find(|t| t.id == active_id)
             && let Some(existing) = self.app.get_webview(&tab.label)
         {
-            return Ok(existing);
+            return Ok((existing, None));
         }
         if let Some(existing) = self.app.get_webview(TauriBrowser::<R>::WEBVIEW_LABEL) {
             if inner.tabs.is_empty() {
@@ -518,73 +546,99 @@ impl<R: Runtime> BrowserPanel<R> {
                 ));
                 inner.active_id = Some("t1".to_owned());
             }
-            return Ok(existing);
+            return Ok((existing, None));
         }
-        self.create_tab_inner(inner, bounds, url)
+        let (id, label, wv) = self.create_tab_inner(inner, bounds, url)?;
+        Ok((wv, Some((id, label))))
     }
 
     /// Creates the first webview at `bounds` showing `url` (or returns the active one).
     /// Its data directory is the profile's, so cookies and logins live apart from the UI webview and survive restarts.
     pub fn ensure(&self, bounds: &PanelBounds, url: &str) -> Result<Webview<R>> {
-        let mut inner = self.inner.lock().unwrap_or_else(PoisonError::into_inner);
-        self.ensure_locked(&mut inner, bounds, url)
+        let (wv, created) = {
+            let mut inner = self.inner.lock().unwrap_or_else(PoisonError::into_inner);
+            self.ensure_locked(&mut inner, bounds, url)?
+        };
+        if let Some((id, label)) = created {
+            self.attach_handlers_outside_lock(&id, &label, &wv);
+            self.notify_active_label();
+        }
+        Ok(wv)
     }
 
     /// Moves and resizes the active webview (creating it on first use) and shows it atomically under one lock.
     pub fn set_bounds(&self, bounds: &PanelBounds, url: &str) -> Result<()> {
-        let mut inner = self.inner.lock().unwrap_or_else(PoisonError::into_inner);
-        let _ = self.ensure_locked(&mut inner, bounds, url)?;
-        inner.bounds = Some(*bounds);
-        self.apply_layout(&inner)
+        let (wv, created) = {
+            let mut inner = self.inner.lock().unwrap_or_else(PoisonError::into_inner);
+            let (wv, created) = self.ensure_locked(&mut inner, bounds, url)?;
+            inner.bounds = Some(*bounds);
+            self.apply_layout(&inner)?;
+            (wv, created)
+        };
+        if let Some((id, label)) = created {
+            self.attach_handlers_outside_lock(&id, &label, &wv);
+            self.notify_active_label();
+        }
+        Ok(())
     }
 
     /// Opens a new tab in the shared persistent profile and activates it.
     pub fn new_tab(&self, url: &str) -> Result<BrowserPanelState> {
-        let mut inner = self.inner.lock().unwrap_or_else(PoisonError::into_inner);
-        let bounds = inner.bounds.unwrap_or(PanelBounds {
-            x: PARKED,
-            y: PARKED,
-            width: 1024.0,
-            height: 768.0,
-        });
-        let _ = self.create_tab_inner(&mut inner, &bounds, url)?;
-        self.apply_layout(&inner)?;
-        drop(inner);
+        let (id, label, wv) = {
+            let mut inner = self.inner.lock().unwrap_or_else(PoisonError::into_inner);
+            let bounds = inner.bounds.unwrap_or(PanelBounds {
+                x: PARKED,
+                y: PARKED,
+                width: 1024.0,
+                height: 768.0,
+            });
+            let (id, label, wv) = self.create_tab_inner(&mut inner, &bounds, url)?;
+            self.apply_layout(&inner)?;
+            (id, label, wv)
+        };
+        // CRITICAL: attach WebView2 COM handlers AFTER dropping `inner` lock (prevents UI-thread deadlock).
+        self.attach_handlers_outside_lock(&id, &label, &wv);
+        self.notify_active_label();
         Ok(self.state())
     }
 
     /// Activates tab `id` and parks the previously active tab off-screen.
     pub fn switch_tab(&self, id: &str) -> Result<BrowserPanelState> {
-        let mut inner = self.inner.lock().unwrap_or_else(PoisonError::into_inner);
-        if !inner.tabs.iter().any(|t| t.id == id) {
-            return Err(panel_error(format!("tab not found: {id}")));
+        {
+            let mut inner = self.inner.lock().unwrap_or_else(PoisonError::into_inner);
+            if !inner.tabs.iter().any(|t| t.id == id) {
+                return Err(panel_error(format!("tab not found: {id}")));
+            }
+            inner.active_id = Some(id.to_owned());
+            self.apply_layout(&inner)?;
         }
-        inner.active_id = Some(id.to_owned());
-        self.apply_layout(&inner)?;
-        drop(inner);
+        self.notify_active_label();
         Ok(self.state())
     }
 
     /// Closes tab `id` and activates the previous remaining tab if any.
     pub fn close_tab(&self, id: &str) -> Result<BrowserPanelState> {
-        let mut inner = self.inner.lock().unwrap_or_else(PoisonError::into_inner);
-        let Some(pos) = inner.tabs.iter().position(|t| t.id == id) else {
-            return Ok(inner.state_snapshot());
+        let removed_label = {
+            let mut inner = self.inner.lock().unwrap_or_else(PoisonError::into_inner);
+            let Some(pos) = inner.tabs.iter().position(|t| t.id == id) else {
+                return Ok(inner.state_snapshot());
+            };
+            let removed = inner.tabs.remove(pos);
+            if inner.active_id.as_deref() == Some(id) {
+                inner.active_id = inner.tabs.last().map(|t| t.id.clone());
+            }
+            self.apply_layout(&inner)?;
+            removed.label
         };
-        let removed = inner.tabs.remove(pos);
-        // Drop COM event handler guard before closing the webview so handlers detach cleanly.
+        // Drop COM event handler guard BEFORE closing the webview (outside `inner` lock).
         self.guards
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
-            .remove(&removed.id);
-        if let Some(wv) = self.app.get_webview(&removed.label) {
+            .remove(id);
+        if let Some(wv) = self.app.get_webview(&removed_label) {
             let _ = wv.close();
         }
-        if inner.active_id.as_deref() == Some(id) {
-            inner.active_id = inner.tabs.last().map(|t| t.id.clone());
-        }
-        self.apply_layout(&inner)?;
-        drop(inner);
+        self.notify_active_label();
         Ok(self.state())
     }
 
@@ -729,9 +783,9 @@ impl<R: Runtime> BrowserPanel<R> {
         Ok(())
     }
 
-    /// Processes a native event for `tab_id` (callable from tests or an `Arc<BrowserPanel>` hook).
-    pub fn dispatch_native_event(&self, tab_id: &str, event: NativeTabEvent) {
-        self.handle_native_event(tab_id, event);
+    /// Processes a native event for `tab_id`/`tab_label` (callable from tests or dispatcher thread).
+    pub fn dispatch_native_event(&self, tab_id: &str, tab_label: &str, event: NativeTabEvent) {
+        self.handle_native_event(tab_id, tab_label, event);
     }
 }
 
