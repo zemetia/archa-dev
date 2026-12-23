@@ -261,7 +261,9 @@ dependencies = [
  "serde",
  "serde_json",
  "tauri",
+ "tempfile",
  "thiserror 2.0.21",
+ "ureq",
  "webview2-com",
  "windows-core 0.61.2",
 ]

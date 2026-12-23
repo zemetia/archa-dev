@@ -1,4 +1,5 @@
 use std::collections::HashMap;
+use std::path::{Path, PathBuf};
 use std::sync::{Mutex, PoisonError};
 use std::time::Duration;
 
@@ -7,19 +8,38 @@ use base64::{Engine, engine::general_purpose::STANDARD};
 use serde_json::Value;
 
 use crate::BrowserError;
-use crate::cdp::{CdpTransport, dom, input, page, screenshot};
+use crate::cdp::{CdpCommand, CdpTransport, dom, input, is_allowed_cdp_method, page, screenshot};
+use crate::download;
 
 /// How long `navigate` waits for the page's `load` event before returning anyway.
 const LOAD_TIMEOUT: Duration = Duration::from_secs(20);
 /// A full-page screenshot is cut at this height (CSS px) so a endless page cannot produce a gigantic PNG.
 pub const MAX_FULL_PAGE_HEIGHT: f64 = 8000.0;
+/// Maximum characters returned per `source` page.
+const SOURCE_PAGE_CHARS: usize = 50_000;
+/// Maximum characters returned for dynamic `cdp` JSON replies (matches Electron `browser.ts`).
+const CDP_MAX_CHARS: usize = 20_000;
+/// Maximum number of files accepted by a single `upload` call (matches Electron Zod `.max(20)`).
+const MAX_UPLOAD_FILES: usize = 20;
+/// Maximum size per uploaded file (50 MiB).
+const MAX_UPLOAD_FILE_BYTES: u64 = 50 * 1024 * 1024;
+/// Maximum total size across all files in one `upload` call (100 MiB).
+const MAX_UPLOAD_TOTAL_BYTES: u64 = 100 * 1024 * 1024;
+
+#[derive(Clone, Debug)]
+struct RefEntry {
+    selector: String,
+    tag: String,
+    label: String,
+}
 
 /// The agent-facing browser over any CDP transport (WebView2 native call, debugging port, a test double).
 pub struct CdpBrowser<T> {
     transport: T,
-    /// Host-side ref map (`"e1"` -> deterministic CSS selector) populated by `snapshot` and cleared on `navigate`.
+    /// Host-side ref map (`"e1"` -> selector + expected tag/label) populated by `snapshot` and cleared on any navigation.
     /// Stored outside the page so untrusted scripts cannot tamper with or freeze it.
-    refs: Mutex<HashMap<String, String>>,
+    refs: Mutex<HashMap<String, RefEntry>>,
+    downloads_dir: Mutex<PathBuf>,
 }
 
 impl<T: CdpTransport> CdpBrowser<T> {
@@ -27,10 +47,27 @@ impl<T: CdpTransport> CdpBrowser<T> {
         Self {
             transport,
             refs: Mutex::new(HashMap::new()),
+            downloads_dir: Mutex::new(std::env::temp_dir().join("archa-downloads")),
         }
     }
 
-    /// Resolves a `ref` (from the host-side snapshot map) or explicit `selector` into a CSS selector.
+    /// Sets the default directory used by `download` when no explicit `path` argument is passed.
+    pub fn set_downloads_dir(&self, dir: PathBuf) {
+        *self
+            .downloads_dir
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner) = dir;
+    }
+
+    /// Clears the host-side snapshot ref map (called on navigate, back, forward, reload, and native navigation events).
+    pub fn clear_refs(&self) {
+        self.refs
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clear();
+    }
+
+    /// Resolves a `ref` (from the host-side snapshot map, verifying tag matches when known) or explicit `selector`.
     pub fn resolve_selector(
         &self,
         input: &Value,
@@ -41,7 +78,7 @@ impl<T: CdpTransport> CdpBrowser<T> {
             return Ok(sel.to_owned());
         }
         if let Some(r) = input.get(ref_key).and_then(Value::as_str) {
-            return self
+            let entry = self
                 .refs
                 .lock()
                 .unwrap_or_else(PoisonError::into_inner)
@@ -49,7 +86,52 @@ impl<T: CdpTransport> CdpBrowser<T> {
                 .cloned()
                 .ok_or_else(|| {
                     ToolError::Browser(format!("unknown or stale ref `{r}` — run snapshot first"))
-                });
+                })?;
+            // Fail-closed verification that the element still exists and its tag/label match snapshot.
+            if !entry.tag.is_empty() {
+                let sel_q = quoted(&entry.selector);
+                let actual = self
+                    .eval(&format!(
+                        "(() => {{ const e = document.querySelector({sel_q}); if (!e) return null; \
+                         const label = (e.innerText || e.value || e.getAttribute('aria-label') || e.getAttribute('placeholder') || '').replace(/\\s+/g, ' ').trim().slice(0, 80); \
+                         return {{ tag: e.tagName.toLowerCase(), label }}; }})()"
+                    ))
+                    .map_err(|e| {
+                        ToolError::Browser(format!(
+                            "failed to verify ref `{r}` before action (fail-closed): {e}"
+                        ))
+                    })?;
+                if actual.is_null() {
+                    return Err(ToolError::Browser(format!(
+                        "stale ref `{r}`: element no longer exists — run snapshot again"
+                    )));
+                }
+                let actual_tag = actual["tag"]
+                    .as_str()
+                    .or_else(|| actual.as_str())
+                    .ok_or_else(|| {
+                        ToolError::Browser(format!(
+                            "failed to verify ref `{r}` tag (fail-closed) — run snapshot again"
+                        ))
+                    })?;
+                if actual_tag != entry.tag {
+                    return Err(ToolError::Browser(format!(
+                        "stale ref `{r}`: expected <{}> ({}) but found <{actual_tag}> — run snapshot again",
+                        entry.tag, entry.label
+                    )));
+                }
+                if !entry.label.is_empty()
+                    && let Some(actual_label) = actual["label"].as_str()
+                    && !actual_label.is_empty()
+                    && actual_label != entry.label
+                {
+                    return Err(ToolError::Browser(format!(
+                        "stale ref `{r}`: expected label \"{}\" but found \"{actual_label}\" — run snapshot again",
+                        entry.label
+                    )));
+                }
+            }
+            return Ok(entry.selector);
         }
         Err(ToolError::Browser(format!(
             "target requires `{ref_key}` or `{sel_key}`"
@@ -109,10 +191,7 @@ impl<T: CdpTransport> BrowserControl for CdpBrowser<T> {
     /// Navigates and, when the transport reports events, waits for the `load` event.
     /// Clears the host-side snapshot ref map so stale refs from the previous page cannot be reused.
     fn navigate(&self, url: &str) -> ToolResult<()> {
-        self.refs
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .clear();
+        self.clear_refs();
         let log = self.transport.events();
         self.transport.send(&page::enable())?;
         let mark = log.as_ref().map(|l| l.mark());
@@ -202,6 +281,7 @@ impl<T: CdpTransport> BrowserControl for CdpBrowser<T> {
             .and_then(|arr| arr.get(usize::try_from(idx - 1).ok()?))
             .and_then(|e| e["id"].as_i64())
             .ok_or_else(|| ToolError::Browser("missing previous history entry".to_owned()))?;
+        self.clear_refs();
         self.transport
             .send(&page::navigate_to_history_entry(target))?;
         Ok(())
@@ -219,12 +299,14 @@ impl<T: CdpTransport> BrowserControl for CdpBrowser<T> {
         else {
             return Ok(());
         };
+        self.clear_refs();
         self.transport
             .send(&page::navigate_to_history_entry(target))?;
         Ok(())
     }
 
     fn reload(&self) -> ToolResult<()> {
+        self.clear_refs();
         self.transport.send(&page::reload())?;
         Ok(())
     }
@@ -419,9 +501,16 @@ impl<T: CdpTransport> BrowserControl for CdpBrowser<T> {
                         if let (Some(r), Some(sel)) =
                             (item["ref"].as_str(), item["selector"].as_str())
                         {
-                            map.insert(r.to_owned(), sel.to_owned());
-                            let tag = item["tag"].as_str().unwrap_or("el");
-                            let label = item["label"].as_str().unwrap_or("");
+                            let tag = item["tag"].as_str().unwrap_or("el").to_owned();
+                            let label = item["label"].as_str().unwrap_or("").to_owned();
+                            map.insert(
+                                r.to_owned(),
+                                RefEntry {
+                                    selector: sel.to_owned(),
+                                    tag: tag.clone(),
+                                    label: label.clone(),
+                                },
+                            );
                             lines.push(format!("[ref={r}] <{tag}> {label}"));
                         }
                     }
@@ -460,23 +549,377 @@ impl<T: CdpTransport> BrowserControl for CdpBrowser<T> {
                     .unwrap_or_default();
                 Ok(serde_json::json!({ "entries": entries }))
             }
+            "upload" => {
+                let sel = self.resolve_selector(input, "ref", "selector")?;
+                let files: Vec<String> = input
+                    .get("files")
+                    .and_then(Value::as_array)
+                    .map(|arr| {
+                        arr.iter()
+                            .filter_map(Value::as_str)
+                            .map(ToOwned::to_owned)
+                            .collect()
+                    })
+                    .unwrap_or_default();
+                if files.is_empty() {
+                    return Err(ToolError::Browser(
+                        "upload requires a non-empty `files` array of absolute paths".to_owned(),
+                    ));
+                }
+                if files.len() > MAX_UPLOAD_FILES {
+                    return Err(ToolError::Browser(format!(
+                        "upload accepts at most {MAX_UPLOAD_FILES} files per call"
+                    )));
+                }
+                let mut total_bytes = 0_u64;
+                for f in &files {
+                    let p = Path::new(f);
+                    if !p.is_absolute() || !p.exists() || !p.is_file() {
+                        return Err(ToolError::Browser(format!(
+                            "files must be existing absolute file paths: {f}"
+                        )));
+                    }
+                    let meta = std::fs::metadata(p).map_err(|e| {
+                        ToolError::Browser(format!("cannot stat upload file {f}: {e}"))
+                    })?;
+                    if meta.len() > MAX_UPLOAD_FILE_BYTES {
+                        return Err(ToolError::Browser(format!(
+                            "upload file {f} exceeds {} MB limit",
+                            MAX_UPLOAD_FILE_BYTES / (1024 * 1024)
+                        )));
+                    }
+                    total_bytes = total_bytes.saturating_add(meta.len());
+                    if total_bytes > MAX_UPLOAD_TOTAL_BYTES {
+                        return Err(ToolError::Browser(format!(
+                            "total upload size exceeds {} MB limit",
+                            MAX_UPLOAD_TOTAL_BYTES / (1024 * 1024)
+                        )));
+                    }
+                }
+                let eval_reply = self.transport.send(&CdpCommand {
+                    method: "Runtime.evaluate",
+                    params: serde_json::json!({
+                        "expression": format!("document.querySelector({})", quoted(&sel)),
+                        "returnByValue": false
+                    }),
+                })?;
+                if let Some(ex) = eval_reply.get("exceptionDetails") {
+                    return Err(ToolError::Browser(format!("upload target failed: {ex}")));
+                }
+                let object_id = eval_reply["result"]["objectId"]
+                    .as_str()
+                    .ok_or_else(|| ToolError::Browser(format!("no file input matches {sel}")))?;
+                self.transport.send(&CdpCommand {
+                    method: "DOM.setFileInputFiles",
+                    params: serde_json::json!({
+                        "files": files,
+                        "objectId": object_id
+                    }),
+                })?;
+                Ok(serde_json::json!({
+                    "ok": true,
+                    "count": files.len(),
+                    "text": format!("Attached {} file(s).", files.len())
+                }))
+            }
+            "download" => {
+                let default_dir = self
+                    .downloads_dir
+                    .lock()
+                    .unwrap_or_else(PoisonError::into_inner)
+                    .clone();
+                let dest = input.get("path").and_then(Value::as_str);
+                let capture = input
+                    .get("capture")
+                    .and_then(Value::as_bool)
+                    .unwrap_or(false);
+
+                let (bytes, declared_mime, source) = if capture {
+                    let sel = self.resolve_selector(input, "ref", "selector")?;
+                    let rect = self.eval(&format!(
+                        "(() => {{ const e = document.querySelector({}); if (!e) return null; const r = e.getBoundingClientRect(); return {{ x: r.left + scrollX, y: r.top + scrollY, width: r.width, height: r.height }}; }})()",
+                        quoted(&sel)
+                    ))?;
+                    let (Some(x), Some(y), Some(w), Some(h)) = (
+                        rect["x"].as_f64(),
+                        rect["y"].as_f64(),
+                        rect["width"].as_f64(),
+                        rect["height"].as_f64(),
+                    ) else {
+                        return Err(ToolError::Browser(format!(
+                            "download capture target not found: {sel}"
+                        )));
+                    };
+                    if w < 1.0 || h < 1.0 {
+                        return Err(ToolError::Browser(format!(
+                            "download capture target has no size: {sel}"
+                        )));
+                    }
+                    let shot = self.transport.send(&CdpCommand {
+                        method: "Page.captureScreenshot",
+                        params: serde_json::json!({
+                            "format": "png",
+                            "fromSurface": true,
+                            "captureBeyondViewport": true,
+                            "clip": { "x": x, "y": y, "width": w, "height": h, "scale": 1 }
+                        }),
+                    })?;
+                    let data = shot["data"].as_str().ok_or_else(|| {
+                        ToolError::Browser("screenshot reply had no data".to_owned())
+                    })?;
+                    let png = STANDARD
+                        .decode(data)
+                        .map_err(|e| ToolError::Browser(e.to_string()))?;
+                    (png, "image/png".to_owned(), format!("screenshot of {sel}"))
+                } else {
+                    let src = if let Some(url) = input.get("url").and_then(Value::as_str) {
+                        url.trim().to_owned()
+                    } else {
+                        let sel = self.resolve_selector(input, "ref", "selector")?;
+                        let found = self.eval(&format!(
+                            "(() => {{ const e = document.querySelector({}); if (!e) return ''; const t = e.tagName.toLowerCase(); if (t === 'img') return e.currentSrc || e.src || ''; if (t === 'video') return e.poster || ''; const img = e.querySelector('img'); if (img) return img.currentSrc || img.src || ''; const m = /url\\([\"']?([^\"')]+)[\"']?\\)/.exec(getComputedStyle(e).backgroundImage || ''); return m ? new URL(m[1], location.href).href : ''; }})()",
+                            quoted(&sel)
+                        ))?;
+                        found.as_str().unwrap_or("").to_owned()
+                    };
+                    if src.is_empty() {
+                        return Err(ToolError::Browser(
+                            "download target has no image URL — use capture: true to screenshot it"
+                                .to_owned(),
+                        ));
+                    }
+                    if src.starts_with("data:") {
+                        let (data, mime) =
+                            download::decode_data_url(&src, download::MAX_DOWNLOAD_BYTES)
+                                .map_err(ToolError::Browser)?;
+                        (data, mime, "inline data: URL".to_owned())
+                    } else {
+                        let referer = self
+                            .eval("location.href")
+                            .ok()
+                            .and_then(|v| v.as_str().map(ToOwned::to_owned));
+                        download::fetch_url_bytes(
+                            &src,
+                            download::MAX_DOWNLOAD_BYTES,
+                            "image/avif,image/webp,image/apng,image/svg+xml,image/*,*/*;q=0.8",
+                            referer.as_deref(),
+                        )
+                        .map_err(ToolError::Browser)?
+                    }
+                };
+
+                let (saved_path, mime) =
+                    download::save_image_bytes(&bytes, &declared_mime, &source, &default_dir, dest)
+                        .map_err(ToolError::Browser)?;
+                let path_str = saved_path.to_string_lossy().into_owned();
+                Ok(serde_json::json!({
+                    "ok": true,
+                    "path": path_str,
+                    "mime": mime,
+                    "bytes": bytes.len(),
+                    "source": source,
+                    "text": format!("Saved {path_str}\n{mime} · {} KB · from {source}", bytes.len() / 1024)
+                }))
+            }
+            "source" => {
+                let what = input.get("what").and_then(Value::as_str).unwrap_or("dom");
+                let offset = input
+                    .get("offset")
+                    .and_then(Value::as_u64)
+                    .and_then(|n| usize::try_from(n).ok())
+                    .unwrap_or(0);
+                let (content, extra) = match what {
+                    "dom" => (self.read_source()?, serde_json::json!({})),
+                    "raw" => {
+                        let href = self
+                            .eval("location.href")?
+                            .as_str()
+                            .unwrap_or("")
+                            .to_owned();
+                        if href.is_empty() || href == "about:blank" {
+                            return Err(ToolError::Browser(
+                                "source raw requires an active http(s) page URL (note: fetches anonymously without WebView2 cookies)".to_owned(),
+                            ));
+                        }
+                        let (bytes, _ct, _final_url) = download::fetch_url_bytes(
+                            &href,
+                            download::MAX_RAW_SOURCE_BYTES,
+                            "text/html,application/xhtml+xml;q=0.9,*/*;q=0.8",
+                            None,
+                        )
+                        .map_err(|e| {
+                            ToolError::Browser(format!(
+                                "source raw anonymous fetch failed (WebView2 cookie jar is not shared): {e}"
+                            ))
+                        })?;
+                        (
+                            String::from_utf8_lossy(&bytes).into_owned(),
+                            serde_json::json!({ "anonymous": true }),
+                        )
+                    }
+                    "css" => {
+                        if let Some(target_url) = input.get("url").and_then(Value::as_str) {
+                            let (bytes, _ct, final_url) = download::fetch_url_bytes(
+                                target_url,
+                                download::MAX_RAW_SOURCE_BYTES,
+                                "text/css,*/*;q=0.1",
+                                None,
+                            )
+                            .map_err(ToolError::Browser)?;
+                            (
+                                String::from_utf8_lossy(&bytes).into_owned(),
+                                serde_json::json!({ "url": final_url, "anonymous": true }),
+                            )
+                        } else {
+                            let val = self.eval(
+                                "(() => { const sheets = []; const parts = []; \
+                                 for (const s of document.querySelectorAll('style')) parts.push('/* <style> */\\n' + (s.textContent || '')); \
+                                 for (const l of document.querySelectorAll('link[rel~=\"stylesheet\"]')) { \
+                                   const href = l.href || ''; sheets.push({ url: href }); \
+                                   let rules = ''; try { const sheet = l.sheet; if (sheet && sheet.cssRules) rules = [...sheet.cssRules].slice(0, 500).map(r => r.cssText).join('\\n'); } catch {} \
+                                   parts.push('/* <link> ' + href + ' */\\n' + rules); } \
+                                 return { sheets, text: parts.join('\\n\\n') }; })()",
+                            )?;
+                            if let Some(text) = val.as_str() {
+                                (text.to_owned(), serde_json::json!({ "sheets": [] }))
+                            } else {
+                                (
+                                    val["text"].as_str().unwrap_or("").to_owned(),
+                                    serde_json::json!({ "sheets": val["sheets"].clone() }),
+                                )
+                            }
+                        }
+                    }
+                    "js" => {
+                        if let Some(target_url) = input.get("url").and_then(Value::as_str) {
+                            let (bytes, _ct, final_url) = download::fetch_url_bytes(
+                                target_url,
+                                download::MAX_RAW_SOURCE_BYTES,
+                                "text/javascript,application/javascript,*/*;q=0.1",
+                                None,
+                            )
+                            .map_err(ToolError::Browser)?;
+                            (
+                                String::from_utf8_lossy(&bytes).into_owned(),
+                                serde_json::json!({ "url": final_url, "anonymous": true }),
+                            )
+                        } else {
+                            let val = self.eval(
+                                "(() => { const scripts = []; const parts = []; \
+                                 for (const s of document.querySelectorAll('script')) { \
+                                   if (s.src) { scripts.push({ url: s.src, inline: false }); parts.push('// <script src=\"' + s.src + '\">'); } \
+                                   else if (s.textContent && s.textContent.trim()) { scripts.push({ url: null, inline: true, bytes: s.textContent.length }); parts.push('// inline <script>\\n' + s.textContent); } } \
+                                 return { scripts, text: parts.join('\\n\\n') }; })()",
+                            )?;
+                            if let Some(text) = val.as_str() {
+                                (text.to_owned(), serde_json::json!({ "scripts": [] }))
+                            } else {
+                                (
+                                    val["text"].as_str().unwrap_or("").to_owned(),
+                                    serde_json::json!({ "scripts": val["scripts"].clone() }),
+                                )
+                            }
+                        }
+                    }
+                    "network" => {
+                        let _ = self
+                            .transport
+                            .send_dynamic("Network.enable", &serde_json::json!({}));
+                        let mut rows =
+                            vec!["STATUS  SIZE    MIME                      URL".to_owned()];
+                        let mut entries = Vec::new();
+                        if let Some(log) = self.transport.events() {
+                            for e in log.since(0) {
+                                if e.method == "Network.responseReceived" {
+                                    let resp = &e.params["response"];
+                                    let status = resp["status"].as_i64().unwrap_or(0);
+                                    let size = resp["encodedDataLength"].as_i64().unwrap_or(0);
+                                    let mime = resp["mimeType"].as_str().unwrap_or("-");
+                                    let url = resp["url"].as_str().unwrap_or("-");
+                                    rows.push(format!("{status:<6}  {size:<6}  {mime:<24}  {url}"));
+                                    entries.push(serde_json::json!({
+                                        "status": status, "size": size, "mime": mime, "url": url
+                                    }));
+                                } else if e.method == "Network.requestWillBeSent" {
+                                    let url = e.params["request"]["url"].as_str().unwrap_or("-");
+                                    let method =
+                                        e.params["request"]["method"].as_str().unwrap_or("GET");
+                                    rows.push(format!(
+                                        "{method:<6}  -       -                         {url}"
+                                    ));
+                                    entries.push(serde_json::json!({
+                                        "method": method, "url": url
+                                    }));
+                                }
+                            }
+                        }
+                        (rows.join("\n"), serde_json::json!({ "entries": entries }))
+                    }
+                    other => {
+                        return Err(ToolError::Browser(format!(
+                            "unknown source mode `{other}` (supported: dom, raw, css, js, network)"
+                        )));
+                    }
+                };
+                let total = content.chars().count();
+                let slice: String = content
+                    .chars()
+                    .skip(offset)
+                    .take(SOURCE_PAGE_CHARS)
+                    .collect();
+                let mut reply = serde_json::json!({
+                    "what": what,
+                    "offset": offset,
+                    "total": total,
+                    "html": slice
+                });
+                if let (Some(dst), Some(src)) = (reply.as_object_mut(), extra.as_object()) {
+                    for (k, v) in src {
+                        dst.insert(k.clone(), v.clone());
+                    }
+                }
+                Ok(reply)
+            }
             "cdp" => {
                 let method = input
                     .get("method")
                     .and_then(Value::as_str)
                     .ok_or_else(|| ToolError::Browser("cdp requires method".to_owned()))?;
+                if !is_allowed_cdp_method(method) {
+                    return Err(ToolError::Browser(format!(
+                        "cdp method `{method}` is not in the allowlist"
+                    )));
+                }
                 let params = input
                     .get("params")
                     .cloned()
                     .unwrap_or_else(|| serde_json::json!({}));
-                // Leak not allowed: cdp() takes &'static str on CdpCommand; forward via unsupported for arbitrary runtime names.
-                Err(ToolError::Browser(format!(
-                    "dynamic cdp method `{method}` ({params}) requires host dispatch"
-                )))
+                let reply = self.transport.send_dynamic(method, &params)?;
+                if method == "Page.captureScreenshot"
+                    && let Some(data) = reply["data"].as_str()
+                {
+                    return Ok(serde_json::json!({
+                        "format": "png",
+                        "data": data,
+                        "text": "Screenshot (device pixels)."
+                    }));
+                }
+                let json =
+                    serde_json::to_string_pretty(&reply).unwrap_or_else(|_| "null".to_owned());
+                let truncated = if json.chars().count() > CDP_MAX_CHARS {
+                    let head: String = json.chars().take(CDP_MAX_CHARS).collect();
+                    format!(
+                        "{head}\n… ({} more chars)",
+                        json.chars().count() - CDP_MAX_CHARS
+                    )
+                } else {
+                    json
+                };
+                Ok(serde_json::json!({ "result": reply, "text": truncated }))
             }
-            "upload" | "download" | "tabs" => Err(ToolError::Browser(format!(
-                "action `{action}` must be handled by the browser panel host"
-            ))),
+            "tabs" => Err(ToolError::Browser(
+                "action `tabs` must be handled by the browser panel host".to_owned(),
+            )),
             other => Err(ToolError::Browser(format!(
                 "unsupported browser action `{other}`"
             ))),

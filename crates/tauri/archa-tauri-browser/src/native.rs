@@ -5,22 +5,28 @@
 //! channel to the (non-UI) thread that asked. Callers therefore must never run on the UI thread themselves.
 #![allow(unsafe_code)]
 
+use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::sync::{Arc, mpsc};
 use std::time::Duration;
 
 use serde_json::Value;
 use tauri::{Runtime, Webview};
 use webview2_com::Microsoft::Web::WebView2::Win32::{
-    ICoreWebView2_11, ICoreWebView2Controller3,
+    COREWEBVIEW2_PERMISSION_KIND, COREWEBVIEW2_PERMISSION_STATE,
+    COREWEBVIEW2_PERMISSION_STATE_DENY, ICoreWebView2_11, ICoreWebView2Controller3,
     ICoreWebView2DevToolsProtocolEventReceivedEventArgs2,
+    ICoreWebView2PermissionRequestedEventArgs2,
 };
 use webview2_com::{
     CallDevToolsProtocolMethodCompletedHandler, DevToolsProtocolEventReceivedEventHandler,
-    take_pwstr,
+    DocumentTitleChangedEventHandler, HistoryChangedEventHandler, NavigationCompletedEventHandler,
+    NavigationStartingEventHandler, NewWindowRequestedEventHandler,
+    PermissionRequestedEventHandler, take_pwstr,
 };
 use windows_core::{HSTRING, Interface, PWSTR};
 
-use crate::{BrowserError, CdpEvent, EventLog, Result};
+use crate::url::normalize_navigation_url;
+use crate::{BrowserError, CdpEvent, EventLog, NativeTabEvent, Result};
 
 /// How long a CDP call may take before the caller gives up (also what a call made *from* the UI thread costs).
 pub const CALL_TIMEOUT: Duration = Duration::from_secs(20);
@@ -166,6 +172,256 @@ fn register(
     Ok(tokens)
 }
 
+/// Registration tokens for WebView2 tab-level COM event handlers, removed cleanly on drop.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct WebviewEventTokens {
+    pub permission_requested: Option<i64>,
+    pub new_window_requested: Option<i64>,
+    pub navigation_starting: Option<i64>,
+    pub navigation_completed: Option<i64>,
+    pub history_changed: Option<i64>,
+    pub document_title_changed: Option<i64>,
+}
+
+/// Permission policy matching Electron `setPermissionRequestHandler` (`browser.ts:59`).
+/// Electron allows only `clipboard-sanitized-write` and `fullscreen`.
+/// WebView2 has no separate `clipboard-sanitized-write` or `fullscreen` enum variant, so
+/// `CLIPBOARD_READ` and every other permission kind (camera, mic, geolocation, notifications, etc.)
+/// are explicitly DENIED.
+#[cfg_attr(not(windows), allow(dead_code))]
+fn permission_decision(kind: COREWEBVIEW2_PERMISSION_KIND) -> COREWEBVIEW2_PERMISSION_STATE {
+    let _ = kind;
+    COREWEBVIEW2_PERMISSION_STATE_DENY
+}
+
+/// Attaches `PermissionRequested`, `NewWindowRequested`, `NavigationStarting`, `NavigationCompleted`,
+/// `HistoryChanged`, and `DocumentTitleChanged` handlers to a child WebView2.
+///
+/// Every callback is wrapped in `catch_unwind` so no Rust panic can ever cross the COM boundary.
+/// Call [`detach_tab_handlers`] when closing or dropping the tab to remove all handlers cleanly.
+pub fn attach_tab_handlers<R: Runtime>(
+    webview: &Webview<R>,
+    on_event: Arc<dyn Fn(NativeTabEvent) + Send + Sync>,
+) -> Result<WebviewEventTokens> {
+    on_ui_thread(webview, CALL_TIMEOUT, move |platform, tx| {
+        let res = register_tab_handlers(&platform, &on_event).map_err(cdp);
+        let _ = tx.send(res);
+    })
+}
+
+/// Removes previously attached WebView2 tab-level COM event handlers.
+/// Best-effort: call before `webview.close()` so listeners detach cleanly while `CoreWebView2` is still alive.
+pub fn detach_tab_handlers<R: Runtime>(webview: &Webview<R>, tokens: WebviewEventTokens) {
+    let _ = webview.with_webview(move |platform| {
+        // SAFETY: UI thread (inside `with_webview`); tokens came from `attach_tab_handlers` on this webview.
+        // Errors are ignored if the webview is already tearing down.
+        unsafe {
+            let Ok(core) = platform.controller().CoreWebView2() else {
+                return;
+            };
+            remove_tokens(&core, tokens);
+        }
+    });
+}
+
+/// Removes any registered tokens from `core` (used for both rollback on partial registration failure and drop).
+/// Must only be called on the UI thread while `core` is valid.
+fn remove_tokens(
+    core: &webview2_com::Microsoft::Web::WebView2::Win32::ICoreWebView2,
+    tokens: WebviewEventTokens,
+) {
+    // SAFETY: caller ensures UI thread and valid `core`.
+    unsafe {
+        if let Some(t) = tokens.permission_requested {
+            let _ = core.remove_PermissionRequested(t);
+        }
+        if let Some(t) = tokens.new_window_requested {
+            let _ = core.remove_NewWindowRequested(t);
+        }
+        if let Some(t) = tokens.navigation_starting {
+            let _ = core.remove_NavigationStarting(t);
+        }
+        if let Some(t) = tokens.navigation_completed {
+            let _ = core.remove_NavigationCompleted(t);
+        }
+        if let Some(t) = tokens.history_changed {
+            let _ = core.remove_HistoryChanged(t);
+        }
+        if let Some(t) = tokens.document_title_changed {
+            let _ = core.remove_DocumentTitleChanged(t);
+        }
+    }
+}
+
+#[allow(clippy::too_many_lines)]
+fn register_tab_handlers(
+    platform: &tauri::webview::PlatformWebview,
+    on_event: &Arc<dyn Fn(NativeTabEvent) + Send + Sync>,
+) -> windows_core::Result<WebviewEventTokens> {
+    let mut tokens = WebviewEventTokens::default();
+    // SAFETY: UI thread (inside `with_webview`); COM keeps handlers alive until `detach_tab_handlers`.
+    unsafe {
+        let core = platform.controller().CoreWebView2()?;
+
+        // 1. PermissionRequested: deny all except clipboard (Electron parity).
+        let perm_handler = PermissionRequestedEventHandler::create(Box::new(|_sender, args| {
+            let _ = catch_unwind(AssertUnwindSafe(|| {
+                let Some(args) = args else { return };
+                let mut kind = COREWEBVIEW2_PERMISSION_KIND::default();
+                if args.PermissionKind(&raw mut kind).is_ok() {
+                    let _ = args.SetState(permission_decision(kind));
+                } else {
+                    let _ = args.SetState(COREWEBVIEW2_PERMISSION_STATE_DENY);
+                }
+                if let Ok(args2) = args.cast::<ICoreWebView2PermissionRequestedEventArgs2>() {
+                    let _ = args2.SetHandled(true);
+                }
+            }));
+            Ok(())
+        }));
+        let mut perm_token = 0_i64;
+        if let Err(e) = core.add_PermissionRequested(&perm_handler, &raw mut perm_token) {
+            remove_tokens(&core, tokens);
+            return Err(e);
+        }
+        tokens.permission_requested = Some(perm_token);
+
+        // 2. NewWindowRequested: always deny native popup and open safe URLs as a new tab.
+        let cb_new = Arc::clone(on_event);
+        let new_win_handler =
+            NewWindowRequestedEventHandler::create(Box::new(move |_sender, args| {
+                let _ = catch_unwind(AssertUnwindSafe(|| {
+                    let Some(args) = args else { return };
+                    let _ = args.SetHandled(true);
+                    let mut uri = PWSTR::null();
+                    if args.Uri(&raw mut uri).is_ok() {
+                        let raw = take_pwstr(uri);
+                        if raw == "about:blank" || normalize_navigation_url(&raw).is_ok() {
+                            let url = if raw == "about:blank" {
+                                raw
+                            } else {
+                                normalize_navigation_url(&raw).unwrap_or(raw)
+                            };
+                            cb_new(NativeTabEvent::NewWindowRequested { url });
+                        }
+                    }
+                }));
+                Ok(())
+            }));
+        let mut new_win_token = 0_i64;
+        if let Err(e) = core.add_NewWindowRequested(&new_win_handler, &raw mut new_win_token) {
+            remove_tokens(&core, tokens);
+            return Err(e);
+        }
+        tokens.new_window_requested = Some(new_win_token);
+
+        // 3. NavigationStarting: mark tab loading and clear snapshot refs.
+        let cb_start = Arc::clone(on_event);
+        let nav_start_handler =
+            NavigationStartingEventHandler::create(Box::new(move |_sender, args| {
+                let _ = catch_unwind(AssertUnwindSafe(|| {
+                    let Some(args) = args else { return };
+                    let mut uri = PWSTR::null();
+                    let url = if args.Uri(&raw mut uri).is_ok() {
+                        take_pwstr(uri)
+                    } else {
+                        String::new()
+                    };
+                    cb_start(NativeTabEvent::NavigationStarting { url });
+                }));
+                Ok(())
+            }));
+        let mut nav_start_token = 0_i64;
+        if let Err(e) = core.add_NavigationStarting(&nav_start_handler, &raw mut nav_start_token) {
+            remove_tokens(&core, tokens);
+            return Err(e);
+        }
+        tokens.navigation_starting = Some(nav_start_token);
+
+        // 4. NavigationCompleted: update loading=false and current URL.
+        let cb_done = Arc::clone(on_event);
+        let nav_done_handler =
+            NavigationCompletedEventHandler::create(Box::new(move |sender, args| {
+                let _ = catch_unwind(AssertUnwindSafe(|| {
+                    let mut is_success = windows_core::BOOL::default();
+                    if let Some(args) = args {
+                        let _ = args.IsSuccess(&raw mut is_success);
+                    }
+                    let url = sender
+                        .and_then(|s| {
+                            let mut uri = PWSTR::null();
+                            s.Source(&raw mut uri).ok().map(|()| take_pwstr(uri))
+                        })
+                        .unwrap_or_default();
+                    cb_done(NativeTabEvent::NavigationCompleted {
+                        url,
+                        is_success: is_success.as_bool(),
+                    });
+                }));
+                Ok(())
+            }));
+        let mut nav_done_token = 0_i64;
+        if let Err(e) = core.add_NavigationCompleted(&nav_done_handler, &raw mut nav_done_token) {
+            remove_tokens(&core, tokens);
+            return Err(e);
+        }
+        tokens.navigation_completed = Some(nav_done_token);
+
+        // 5. HistoryChanged: live canGoBack / canGoForward + URL directly from ICoreWebView2.
+        let cb_hist = Arc::clone(on_event);
+        let hist_handler = HistoryChangedEventHandler::create(Box::new(move |sender, _args| {
+            let _ = catch_unwind(AssertUnwindSafe(|| {
+                let Some(s) = sender else { return };
+                let mut can_back = windows_core::BOOL::default();
+                let mut can_fwd = windows_core::BOOL::default();
+                let _ = s.CanGoBack(&raw mut can_back);
+                let _ = s.CanGoForward(&raw mut can_fwd);
+                let mut uri = PWSTR::null();
+                let url = if s.Source(&raw mut uri).is_ok() {
+                    take_pwstr(uri)
+                } else {
+                    String::new()
+                };
+                cb_hist(NativeTabEvent::HistoryChanged {
+                    url,
+                    can_go_back: can_back.as_bool(),
+                    can_go_forward: can_fwd.as_bool(),
+                });
+            }));
+            Ok(())
+        }));
+        let mut hist_token = 0_i64;
+        if let Err(e) = core.add_HistoryChanged(&hist_handler, &raw mut hist_token) {
+            remove_tokens(&core, tokens);
+            return Err(e);
+        }
+        tokens.history_changed = Some(hist_token);
+
+        // 6. DocumentTitleChanged: live page title directly from ICoreWebView2.
+        let cb_title = Arc::clone(on_event);
+        let title_handler =
+            DocumentTitleChangedEventHandler::create(Box::new(move |sender, _args| {
+                let _ = catch_unwind(AssertUnwindSafe(|| {
+                    let Some(s) = sender else { return };
+                    let mut title = PWSTR::null();
+                    if s.DocumentTitle(&raw mut title).is_ok() {
+                        cb_title(NativeTabEvent::TitleChanged {
+                            title: take_pwstr(title),
+                        });
+                    }
+                }));
+                Ok(())
+            }));
+        let mut title_token = 0_i64;
+        if let Err(e) = core.add_DocumentTitleChanged(&title_handler, &raw mut title_token) {
+            remove_tokens(&core, tokens);
+            return Err(e);
+        }
+        tokens.document_title_changed = Some(title_token);
+    }
+    Ok(tokens)
+}
+
 /// Forces the webview's rasterization scale (DPI) to `scale`, or back to following the monitor with `None`.
 /// Only for tests of DPI handling: it makes a 100% screen behave like 125/150/200%.
 pub fn force_scale<R: Runtime>(webview: &Webview<R>, scale: Option<f64>) -> Result<f64> {
@@ -185,4 +441,45 @@ pub fn force_scale<R: Runtime>(webview: &Webview<R>, scale: Option<f64>) -> Resu
         };
         let _ = tx.send(done().map_err(cdp));
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use webview2_com::Microsoft::Web::WebView2::Win32::{
+        COREWEBVIEW2_PERMISSION_KIND_AUTOPLAY, COREWEBVIEW2_PERMISSION_KIND_CAMERA,
+        COREWEBVIEW2_PERMISSION_KIND_CLIPBOARD_READ, COREWEBVIEW2_PERMISSION_KIND_FILE_READ_WRITE,
+        COREWEBVIEW2_PERMISSION_KIND_GEOLOCATION, COREWEBVIEW2_PERMISSION_KIND_LOCAL_FONTS,
+        COREWEBVIEW2_PERMISSION_KIND_MICROPHONE,
+        COREWEBVIEW2_PERMISSION_KIND_MIDI_SYSTEM_EXCLUSIVE_MESSAGES,
+        COREWEBVIEW2_PERMISSION_KIND_MULTIPLE_AUTOMATIC_DOWNLOADS,
+        COREWEBVIEW2_PERMISSION_KIND_NOTIFICATIONS, COREWEBVIEW2_PERMISSION_KIND_OTHER_SENSORS,
+        COREWEBVIEW2_PERMISSION_KIND_UNKNOWN_PERMISSION,
+        COREWEBVIEW2_PERMISSION_KIND_WINDOW_MANAGEMENT,
+    };
+
+    #[test]
+    fn permission_decision_denies_all_kinds_including_clipboard_read() {
+        for kind in [
+            COREWEBVIEW2_PERMISSION_KIND_CLIPBOARD_READ,
+            COREWEBVIEW2_PERMISSION_KIND_CAMERA,
+            COREWEBVIEW2_PERMISSION_KIND_MICROPHONE,
+            COREWEBVIEW2_PERMISSION_KIND_GEOLOCATION,
+            COREWEBVIEW2_PERMISSION_KIND_NOTIFICATIONS,
+            COREWEBVIEW2_PERMISSION_KIND_OTHER_SENSORS,
+            COREWEBVIEW2_PERMISSION_KIND_MULTIPLE_AUTOMATIC_DOWNLOADS,
+            COREWEBVIEW2_PERMISSION_KIND_FILE_READ_WRITE,
+            COREWEBVIEW2_PERMISSION_KIND_AUTOPLAY,
+            COREWEBVIEW2_PERMISSION_KIND_LOCAL_FONTS,
+            COREWEBVIEW2_PERMISSION_KIND_MIDI_SYSTEM_EXCLUSIVE_MESSAGES,
+            COREWEBVIEW2_PERMISSION_KIND_WINDOW_MANAGEMENT,
+            COREWEBVIEW2_PERMISSION_KIND_UNKNOWN_PERMISSION,
+        ] {
+            assert_eq!(
+                permission_decision(kind),
+                COREWEBVIEW2_PERMISSION_STATE_DENY,
+                "permission kind {kind:?} must be denied"
+            );
+        }
+    }
 }

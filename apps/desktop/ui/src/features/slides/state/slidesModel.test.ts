@@ -176,6 +176,15 @@ describe('slidesModel', () => {
       'http://0251.0376.0251.0376/',
       'http://[::ffff:a9fe:a9fe]/',
       'http://[::ffff:169.254.169.254]/',
+      'http://[::a9fe:a9fe]/',
+      'http://[::169.254.169.254]/',
+      'http://[64:ff9b::a9fe:a9fe]/',
+      'http://[64:ff9b::169.254.169.254]/',
+      'http://[64:ff9b:1::a9fe:a9fe]/',
+      'http://[::ffff:0:a9fe:a9fe]/',
+      'http://[2002:a9fe:a9fe::]/',
+      'http://[2001:0:a9fe:a9fe::]/',
+      'http://[2001:0::5601:5601]/',
       'file:///C:/Windows/System32',
       'C:\\Windows\\System32',
       'data:text/html,<script>alert(1)</script>',
@@ -188,6 +197,8 @@ describe('slidesModel', () => {
     }
     expect(isSafeEmbedUrl('https://example.com')).toBe(true);
     expect(isSafeEmbedUrl('http://localhost:3000')).toBe(true);
+    expect(isSafeEmbedUrl('http://[64:ff9b::93.184.216.34]/')).toBe(true);
+    expect(isSafeEmbedUrl('http://[::1]:3000/')).toBe(true);
     const [, s2] = slideFrames(makeDoc(), 'root');
     expect(s2).toBeDefined();
     if (!s2) return;

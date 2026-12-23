@@ -5,6 +5,7 @@
 
 pub mod cdp;
 mod control;
+pub mod download;
 mod error;
 mod events;
 #[cfg(windows)]
@@ -20,7 +21,7 @@ pub use error::{BrowserError, Result};
 pub use events::{CdpEvent, EventLog};
 pub use panel::{
     BrowserAgentBanner, BrowserEmulatedViewport, BrowserPanel, BrowserPanelState, BrowserTabState,
-    PanelBounds,
+    NativeTabEvent, PanelBounds,
 };
 pub use profile::BrowserProfile;
-pub use webview::{TauriBrowser, WATCHED_EVENTS, WebviewCdp};
+pub use webview::{BrowserPanelHost, TauriBrowser, WATCHED_EVENTS, WebviewCdp};

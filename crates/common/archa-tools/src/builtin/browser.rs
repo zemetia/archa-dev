@@ -1,8 +1,6 @@
 //! Browser tools. Registered only when the host supplied a real browser (`ToolRegistry::register_browser_tools`).
 //! Exposes Electron 1.20.0's unified `browser` tool (25 actions total: 24 Electron `BROWSER_ACTIONS` + `source`,
 //! with no non-Electron `navigate`/`read_source` aliases), plus the granular `browser_*` tools.
-//! Note: `upload`, `download`, `tabs`, dynamic `cdp`, and `source` modes `css`/`js`/`network` require host dispatch
-//! from the browser panel; see `docs/knowledge/browser-stage7.md`.
 
 use base64::{Engine, engine::general_purpose::STANDARD};
 use serde_json::{Value, json};
@@ -350,27 +348,15 @@ impl Tool for BrowserTool {
             }
             "source" => {
                 let what = input.get("what").and_then(Value::as_str).unwrap_or("dom");
-                if !matches!(what, "dom" | "raw") {
+                if !matches!(what, "dom" | "raw" | "css" | "js" | "network") {
                     return Err(ToolError::BadInput {
                         tool: self.name(),
                         reason: format!(
-                            "source what=`{what}` requires browser panel host dispatch (supported: dom, raw)"
+                            "unknown source mode `{what}` (supported: dom, raw, css, js, network)"
                         ),
                     });
                 }
-                let html = ctx.browser.read_source()?;
-                let offset = input
-                    .get("offset")
-                    .and_then(Value::as_u64)
-                    .and_then(|n| usize::try_from(n).ok())
-                    .unwrap_or(0);
-                let slice: String = html.chars().skip(offset).take(50_000).collect();
-                Ok(json!({
-                    "what": what,
-                    "offset": offset,
-                    "total": html.chars().count(),
-                    "html": slice
-                }))
+                ctx.browser.run_action("source", &input)
             }
             "tabs" => {
                 let op = input.get("op").and_then(Value::as_str).unwrap_or("list");
