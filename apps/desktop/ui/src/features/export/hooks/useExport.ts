@@ -1,4 +1,4 @@
-import { useCallback } from 'react';
+import { useCallback, useState } from 'react';
 import { useSelectedDocumentId } from '../../canvas'; // another feature: public entry only
 import { exportApi } from '../api/exportApi';
 import { useExportStore } from '../state/exportStore';
@@ -11,6 +11,8 @@ export function useExport() {
   const documentId = useSelectedDocumentId();
   const { format, quality, error, setFormat, setQuality, setError, addJob, finishJob } =
     useExportStore();
+  const [optimizeImages, setOptimizeImages] = useState(true);
+  const [zipWebsite, setZipWebsite] = useState(true);
 
   const run = useCallback(async () => {
     if (!documentId) return;
@@ -38,5 +40,44 @@ export function useExport() {
     }
   }, [documentId, format, quality, setError, addJob, finishJob]);
 
-  return { format, quality, error, setFormat, setQuality, canRun: documentId !== null, run };
+  const runWebsite = useCallback(async () => {
+    if (!documentId) return;
+    let dir: string | null;
+    try {
+      dir = await exportApi.pickFolder('Export website to…');
+    } catch (e) {
+      setError(message(e));
+      return;
+    }
+    if (!dir) return;
+    const jobId = crypto.randomUUID();
+    addJob(jobId, `Website → ${baseName(dir)}`);
+    try {
+      const out = await exportApi.website({
+        id: documentId,
+        dir,
+        jobId,
+        optimizeImages,
+        zip: zipWebsite,
+      });
+      finishJob(jobId, 'done', `Saved ${out.files} files to ${out.dir} (${out.bytes} bytes)`);
+    } catch (e) {
+      finishJob(jobId, exportApi.isCancelled(e) ? 'cancelled' : 'error', message(e));
+    }
+  }, [documentId, optimizeImages, zipWebsite, setError, addJob, finishJob]);
+
+  return {
+    format,
+    quality,
+    error,
+    setFormat,
+    setQuality,
+    optimizeImages,
+    setOptimizeImages,
+    zipWebsite,
+    setZipWebsite,
+    canRun: documentId !== null,
+    run,
+    runWebsite,
+  };
 }

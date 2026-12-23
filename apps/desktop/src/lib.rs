@@ -38,6 +38,7 @@ pub fn run() {
             commands::documents::redo_document,
             commands::documents::rename_document,
             commands::export::export_document,
+            commands::export::export_website,
             commands::export::cancel_export,
             commands::plugins::list_plugins,
             commands::plugins::install_plugin,
@@ -47,6 +48,7 @@ pub fn run() {
             commands::imaging::process_image,
             commands::files::open_dialog,
             commands::files::save_dialog,
+            commands::files::pick_folder,
             commands::agent::run_agent,
             commands::agent::run_agent_cli,
             commands::agent::ipc_status,
@@ -80,6 +82,7 @@ pub fn run() {
             commands::browser::browser_press_key,
             commands::browser::browser_read_source,
             commands::browser::browser_snapshot,
+            commands::browser::import_capture_to_canvas,
             updater::check_for_updates,
         ])
         .run(tauri::generate_context!())

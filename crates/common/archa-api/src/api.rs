@@ -234,6 +234,138 @@ impl Api {
         Ok(result?)
     }
 
+    /// Exports frames of a stored document as a static responsive website into `request.dir`.
+    pub fn export_website_to_dir(
+        &self,
+        request: &crate::dto::ExportWebsiteRequest,
+        on_progress: &mut dyn FnMut(ExportProgress),
+    ) -> Result<archa_export::html::WebsiteWriteOutcome> {
+        let doc = self.get_document(&request.id)?;
+        let origin = self.with_workspace(|w| w.find(&request.id).and_then(|s| s.origin.clone()));
+        let ids: Vec<archa_core::Id> = if let Some(explicit) = &request.node_ids {
+            explicit.clone()
+        } else {
+            doc.frames()
+                .into_iter()
+                .filter(|f| f.base().visible)
+                .map(|f| f.id().clone())
+                .collect()
+        };
+        let site_name = request
+            .site_name
+            .as_deref()
+            .filter(|s| !s.trim().is_empty())
+            .unwrap_or(&doc.meta.name);
+        let picked_dir = Path::new(&request.dir);
+        let site_dir = archa_export::html::resolve_website_output_dir(picked_dir, site_name);
+        let site = archa_export::html::export_website(&doc, &ids, site_name, |src| {
+            src.strip_prefix("asset:")
+                .map(|rest| format!("assets/{rest}"))
+        })?;
+        let resolver = |src: &str| -> std::result::Result<Vec<u8>, String> {
+            let Some(ref path) = origin else {
+                return Err(format!(
+                    "document {} has no .archa file to resolve {src}",
+                    request.id
+                ));
+            };
+            archa_storage::legacy::electron::read_asset(path, src).map_err(|e| e.to_string())
+        };
+        let job = self.start_job(&request.job_id)?;
+        let write_opts = archa_export::html::WebsiteWriteOptions {
+            optimize_images: request.optimize_images,
+            zip: request.zip,
+        };
+        let result = archa_export::html::write_website_to_dir(
+            &site,
+            &site_dir,
+            &write_opts,
+            origin
+                .as_ref()
+                .map(|_| &resolver as archa_export::AssetResolver<'_>),
+            &job,
+            on_progress,
+        );
+        self.end_job(&request.job_id);
+        Ok(result?)
+    }
+
+    /// Captures an `http(s)` URL via the in-app browser's CDP measurement script, downloads safe
+    /// remote `http(s)` images into `data:` URLs (manual redirect validation, private/loopback
+    /// blocked, size-capped, timeout-bounded), and inserts measured canvas layers using the typed
+    /// `archa_tools::capture` API. Shared by both the UI command and MCP `import_capture`.
+    pub fn import_capture_url(
+        &self,
+        request: &crate::dto::ImportCaptureRequest,
+    ) -> Result<crate::dto::ImportCaptureOutcome> {
+        const MAX_REMOTE_IMAGES: usize = 64;
+        const MAX_TOTAL_FETCH_SECS: u64 = 30;
+
+        let doc_ref = request.doc_id.as_ref().map(archa_core::Id::as_str);
+        let doc_id = self.resolve_document(doc_ref)?;
+        let viewport = request.viewport.as_deref().unwrap_or("desktop").to_owned();
+        let section = request.section.and_then(|n| usize::try_from(n).ok());
+        let cache = Mutex::new(HashMap::<String, Option<String>>::new());
+        let fetched_count = Mutex::new(0_usize);
+        let deadline = std::time::Instant::now() + Duration::from_secs(MAX_TOTAL_FETCH_SECS);
+        let image_for = |raw_src: &str| -> Option<String> {
+            let trimmed = raw_src.trim();
+            if let Some(hit) = cache
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .get(trimmed)
+                .cloned()
+            {
+                return hit;
+            }
+            if !trimmed.starts_with("data:image/") {
+                if std::time::Instant::now() >= deadline {
+                    return None;
+                }
+                let mut count = fetched_count.lock().unwrap_or_else(PoisonError::into_inner);
+                if *count >= MAX_REMOTE_IMAGES {
+                    return None;
+                }
+                *count += 1;
+            }
+            let fetched = crate::safe_fetch::fetch_safe_image_data_url(trimmed);
+            cache
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .insert(trimmed.to_owned(), fetched.clone());
+            fetched
+        };
+        let captured = Mutex::new(None::<archa_tools::capture::ImportCaptureResult>);
+        self.with_document_tool(&doc_id, |ctx| {
+            let result = archa_tools::capture::import_capture_via_browser(
+                ctx,
+                &request.url,
+                &viewport,
+                section,
+                request.x,
+                request.y,
+                request.name.as_deref(),
+                &image_for,
+            )?;
+            *captured.lock().unwrap_or_else(PoisonError::into_inner) = Some(result);
+            Ok(Value::Null)
+        })?;
+        let res = captured
+            .into_inner()
+            .unwrap_or_else(PoisonError::into_inner)
+            .ok_or_else(|| ApiError::NotFound("import_capture returned no result".to_owned()))?;
+        Ok(crate::dto::ImportCaptureOutcome {
+            doc_id,
+            root_id: res.root_id,
+            url: res.url,
+            frames: res.counts.frames,
+            texts: res.counts.texts,
+            images: res.counts.images,
+            vectors: res.counts.vectors,
+            dropped: res.dropped,
+        })
+    }
+
     /// Asks a running export to stop. Returns whether such a job was running.
     pub fn cancel_export(&self, job_id: &JobId) -> bool {
         let jobs = self.jobs.lock().unwrap_or_else(PoisonError::into_inner);
@@ -322,6 +454,48 @@ impl Api {
         }
         if crate::ai_tools::is_ai_tool(name) {
             return self.call_ai_tool(name, &input);
+        }
+        // Unify MCP `import_capture` with the UI path so both download remote images safely.
+        if name == "import_capture" {
+            let url =
+                input
+                    .get("url")
+                    .and_then(Value::as_str)
+                    .ok_or_else(|| ToolError::BadInput {
+                        tool: "import_capture",
+                        reason: "missing string argument `url`".to_owned(),
+                    })?;
+            let req = crate::dto::ImportCaptureRequest {
+                doc_id: doc.and_then(|d| archa_core::Id::parse(d).ok()),
+                url: url.to_owned(),
+                section: input
+                    .get("section")
+                    .and_then(Value::as_u64)
+                    .and_then(|n| u32::try_from(n).ok()),
+                viewport: input
+                    .get("viewport")
+                    .and_then(Value::as_str)
+                    .map(ToOwned::to_owned),
+                name: input
+                    .get("name")
+                    .and_then(Value::as_str)
+                    .map(ToOwned::to_owned),
+                x: input.get("x").and_then(Value::as_f64),
+                y: input.get("y").and_then(Value::as_f64),
+            };
+            let out = self.import_capture_url(&req)?;
+            return Ok(serde_json::json!({
+                "ok": true,
+                "url": out.url,
+                "rootId": out.root_id,
+                "counts": {
+                    "frames": out.frames,
+                    "texts": out.texts,
+                    "images": out.images,
+                    "vectors": out.vectors
+                },
+                "dropped": out.dropped
+            }));
         }
         let scope = self
             .tools

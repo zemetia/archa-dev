@@ -16,6 +16,7 @@ const COMMANDS: &[&str] = &[
     "redo_document",
     "rename_document",
     "export_document",
+    "export_website",
     "cancel_export",
     "list_plugins",
     "install_plugin",
@@ -25,6 +26,7 @@ const COMMANDS: &[&str] = &[
     "process_image",
     "open_dialog",
     "save_dialog",
+    "pick_folder",
     "run_agent",
     "run_agent_cli",
     "ipc_status",
@@ -53,6 +55,7 @@ const COMMANDS: &[&str] = &[
     "browser_set_bounds",
     "browser_navigate",
     "browser_snapshot",
+    "import_capture_to_canvas",
     "check_for_updates",
 ];
 

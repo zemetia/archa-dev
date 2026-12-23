@@ -9,7 +9,10 @@ import type {
   ExportDocumentRequest,
   ExportOutcome,
   ExportProgress,
+  ExportWebsiteRequest,
   Id,
+  ImportCaptureOutcome,
+  ImportCaptureRequest,
   JobId,
   OpenedDocument,
   PluginDownloadProgress,
@@ -19,6 +22,7 @@ import type {
   RemoveBackgroundRequest,
   RemoveBackgroundResult,
   UpdateStatus,
+  WebsiteWriteOutcome,
 } from '@archa/bindings';
 
 import type { ArchaBridge } from './legacy/bridge';
@@ -97,6 +101,8 @@ export interface ExportApi {
    * file and answers with its path and size. No file content crosses the IPC. Rejects with code `cancelled` after `cancel`.
    */
   document(request: ExportDocumentRequest): Promise<ExportOutcome>;
+  /** Exports frames as a static responsive website directory (and optional `.zip`). */
+  website(request: ExportWebsiteRequest): Promise<WebsiteWriteOutcome>;
   /** Stops a running `document(...)` job; resolves to whether it was running. */
   cancel(jobId: JobId): Promise<boolean>;
   /** Progress of every running `document(...)` job (Tauri: the `export:progress` event; each report has `job_id`). */
@@ -113,6 +119,8 @@ export interface BrowserApi {
   /** Shape differs per platform until the browser port (porting-order row 8). */
   getState(): Promise<BrowserStatus | unknown>;
   ui(action: string, arg?: string): Promise<string | null>;
+  /** Captures an `http(s)` web page from the in-app browser, sanitizes HTML, and inserts canvas layers. */
+  importCapture(request: ImportCaptureRequest): Promise<ImportCaptureOutcome>;
   onState(cb: (state: unknown) => void): Unsubscribe;
 }
 

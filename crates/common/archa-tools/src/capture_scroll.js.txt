@@ -1,0 +1,17 @@
+(async () => {
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  const H = () => Math.max(document.documentElement.scrollHeight, document.body ? document.body.scrollHeight : 0);
+  const step = Math.max(200, Math.round(window.innerHeight * 0.8));
+  for (let y = 0, i = 0; y < H() && i < 80; y += step, i++) { window.scrollTo(0, y); await sleep(70); }
+  window.scrollTo(0, H()); await sleep(150);
+  window.scrollTo(0, 0); await sleep(120);
+  document.querySelectorAll('img[loading="lazy"]').forEach((img) => { img.loading = 'eager'; });
+  document.querySelectorAll('img[data-src]').forEach((img) => {
+    if (!img.getAttribute('src') || img.getAttribute('src').startsWith('data:image/svg')) {
+      img.setAttribute('src', img.getAttribute('data-src'));
+    }
+  });
+  await Promise.race([Promise.all([...document.images].filter((i) => !i.complete).map((i) => new Promise((r) => { i.onload = i.onerror = r; }))), sleep(4000)]);
+  if (document.fonts && document.fonts.ready) await Promise.race([document.fonts.ready, sleep(3000)]);
+  return H();
+})()

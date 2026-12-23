@@ -148,6 +148,7 @@ export function createTauriAdapter(): PlatformAdapter {
     ...base.files,
     openDialog: () => call<string | null>('open_dialog'),
     saveDialog: (suggestedName) => call<string | null>('save_dialog', { suggestedName }),
+    pickFolder: (title) => call<string | null>('pick_folder', { title }),
   };
   const currentWindow = () => getCurrentWindow();
   return {
@@ -258,6 +259,7 @@ export function createTauriAdapter(): PlatformAdapter {
     export: {
       ...base.export,
       document: (request) => call('export_document', { request }),
+      website: (request) => call('export_website', { request }),
       cancel: (jobId) => call<boolean>('cancel_export', { jobId }),
       onProgress: (cb) => subscribe<ExportProgress>(EVENT_EXPORT_PROGRESS, cb),
     },
@@ -293,6 +295,7 @@ export function createTauriAdapter(): PlatformAdapter {
           return e instanceof Error ? e.message : String(e);
         }
       },
+      importCapture: (request) => call('import_capture_to_canvas', { request }),
       onState: (cb) => subscribe(EVENT_BROWSER_STATE, cb),
     },
     updater: { check: () => call<UpdateStatus>('check_for_updates') },

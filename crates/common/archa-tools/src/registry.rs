@@ -146,10 +146,12 @@ impl ToolRegistry {
         r
     }
 
-    /// Adds the unified Electron `browser` tool plus the granular `browser_*` tools.
+    /// Adds the unified Electron `browser` tool, `capture`, `import_capture`, plus the granular `browser_*` tools.
     /// Call only when the host injected a real [`BrowserControl`].
     pub fn register_browser_tools(&mut self) {
         self.register(Box::new(builtin::browser::BrowserTool));
+        self.register(Box::new(crate::capture::CaptureTool));
+        self.register(Box::new(crate::capture::ImportCaptureTool));
         self.register(Box::new(builtin::browser::BrowserNavigate));
         self.register(Box::new(builtin::browser::BrowserClick));
         self.register(Box::new(builtin::browser::BrowserType));

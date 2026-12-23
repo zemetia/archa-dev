@@ -1,3 +1,4 @@
+import type { ImportCaptureRequest } from '@archa/bindings';
 import { getPlatform } from '@archa/platform';
 
 export interface BrowserTabInfo {
@@ -23,6 +24,7 @@ export const browserApi = {
   navigate: (url: string) => getPlatform().browser.navigate(url),
   snapshot: () => getPlatform().browser.snapshot(),
   ui: (action: string, arg?: string) => getPlatform().browser.ui(action, arg),
+  importCapture: (request: ImportCaptureRequest) => getPlatform().browser.importCapture(request),
   onState: (cb: (state: BrowserViewState) => void) =>
     getPlatform().browser.onState((raw) => cb(raw as BrowserViewState)),
 };
