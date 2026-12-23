@@ -16,7 +16,8 @@
       "!packages/legacy/icons/data",
       "!packages/legacy/core/src/text-metrics-data.ts",
       "!packages/legacy/protocol/src/fonts.ts",
-      "!apps/desktop/ui/src/legacy/lib/bundled-fonts.ts"
+      "!apps/desktop/ui/src/legacy/lib/bundled-fonts.ts",
+      "!skills"
     ]
   },
   "formatter": {
