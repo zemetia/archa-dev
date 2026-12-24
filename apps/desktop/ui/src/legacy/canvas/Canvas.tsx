@@ -51,6 +51,8 @@ const NAMES: Record<CreateTool, string> = { frame: 'Frame', rect: 'Rectangle', e
 const cache = new FrameBitmapCache();
 /** Drops cached frame bitmaps after a live (uncommitted) edit of the view model, e.g. a slider preview. */
 export const invalidateCanvas = () => cache.invalidate();
+/** Frame bitmap cache counters (bench and diagnostics). */
+export const canvasCacheStats = () => cache.stats();
 /** Width of a text box placed with the text tool. */
 const TEXT_BOX_WIDTH = 240;
 /** Smart guides pull a dragged layer into line from this many screen pixels away. */

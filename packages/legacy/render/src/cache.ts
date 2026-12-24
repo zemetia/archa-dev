@@ -14,6 +14,7 @@ export class FrameBitmapCache {
   private hashes = new Map<string, string>();
   hits = 0;
   misses = 0;
+  evictions = 0;
 
   constructor(private budgetBytes = 256 * 1024 * 1024) {}
 
@@ -68,6 +69,7 @@ export class FrameBitmapCache {
       if (this.bytes <= this.budgetBytes * 0.8) break;
       this.entries.delete(id);
       this.bytes -= e.bytes;
+      this.evictions++;
     }
   }
 
@@ -77,7 +79,7 @@ export class FrameBitmapCache {
   }
 
   stats() {
-    return { entries: this.entries.size, mb: Math.round(this.bytes / 1048576), hits: this.hits, misses: this.misses };
+    return { entries: this.entries.size, mb: Math.round(this.bytes / 1048576), hits: this.hits, misses: this.misses, evictions: this.evictions };
   }
 
   clear() {
