@@ -111,7 +111,7 @@ struct Inner {
     announced_version: Option<String>,
     in_flight: bool,
     probe_seq: u64,
-    pending_probes: HashMap<u64, SyncSender<WindowBlockersReply>>,
+    pending_probes: HashMap<u64, (String, SyncSender<WindowBlockersReply>)>,
 }
 
 /// Managed Tauri state for the updater.
@@ -272,12 +272,12 @@ impl UpdaterState {
         inner.state.clone()
     }
 
-    fn register_probe(&self) -> (u64, mpsc::Receiver<WindowBlockersReply>) {
+    fn register_probe(&self, target_label: String) -> (u64, mpsc::Receiver<WindowBlockersReply>) {
         let (tx, rx) = mpsc::sync_channel(1);
         let mut inner = self.inner.lock().expect("updater state lock poisoned");
         inner.probe_seq += 1;
         let id = inner.probe_seq;
-        inner.pending_probes.insert(id, tx);
+        inner.pending_probes.insert(id, (target_label, tx));
         (id, rx)
     }
 
@@ -286,14 +286,23 @@ impl UpdaterState {
         inner.pending_probes.remove(&id);
     }
 
-    fn resolve_probe(&self, id: u64, reply: WindowBlockersReply) {
+    /// Resolves a pending probe only if `caller_label` matches the window label the probe was
+    /// issued for; replies from other windows are ignored without consuming the probe.
+    fn resolve_probe(&self, id: u64, caller_label: &str, reply: WindowBlockersReply) -> bool {
         let tx = {
             let mut inner = self.inner.lock().expect("updater state lock poisoned");
-            inner.pending_probes.remove(&id)
+            match inner.pending_probes.get(&id) {
+                Some((expected_label, _)) if expected_label == caller_label => {
+                    inner.pending_probes.remove(&id).map(|(_, tx)| tx)
+                }
+                _ => None,
+            }
         };
         if let Some(tx) = tx {
             let _ = tx.try_send(reply);
+            return true;
         }
+        false
     }
 }
 
@@ -369,7 +378,7 @@ async fn probe_all_windows(app: &AppHandle, state: &UpdaterState) -> Vec<WindowB
     let mut handles = Vec::with_capacity(windows.len());
     for win in windows {
         let title = win.title().unwrap_or_else(|_| win.label().to_owned());
-        let (id, rx) = state.register_probe();
+        let (id, rx) = state.register_probe(win.label().to_owned());
         if let Err(e) = win.emit(events::UPDATE_PROBE, id) {
             tracing::warn!(error = %e, window = %title, "failed to emit update probe");
             state.remove_probe(id);
@@ -668,14 +677,29 @@ pub async fn check_update_state(
 }
 
 /// Receives a window's answer to an `update:probe` event.
+///
+/// Only accepts replies whose calling `webview` label matches the window the probe targeted,
+/// preventing another window from spoofing or racing a clean reply over an unsaved window.
 #[tauri::command]
 pub fn reply_update_probe(
+    webview: tauri::WebviewWindow,
     state: State<'_, UpdaterState>,
     id: u64,
     unsaved: Vec<String>,
     running: u32,
 ) {
-    state.resolve_probe(id, WindowBlockersReply { unsaved, running });
+    let accepted = state.resolve_probe(
+        id,
+        webview.label(),
+        WindowBlockersReply { unsaved, running },
+    );
+    if !accepted {
+        tracing::debug!(
+            probe_id = id,
+            caller = %webview.label(),
+            "ignored update probe reply for another or expired window"
+        );
+    }
 }
 
 /// Installs the downloaded (already signature-verified) update and restarts the app.
@@ -936,16 +960,54 @@ mod tests {
     #[test]
     fn resolve_probe_delivers_reply_once() {
         let state = UpdaterState::new("2.0.0".into(), None);
-        let (id, rx) = state.register_probe();
-        state.resolve_probe(
+        let (id, rx) = state.register_probe("main".into());
+        assert!(state.resolve_probe(
             id,
+            "main",
             WindowBlockersReply {
                 unsaved: vec!["Landing".into()],
                 running: 2,
             },
-        );
+        ));
         let got = rx.recv_timeout(Duration::from_millis(200)).unwrap();
         assert_eq!(got.unsaved, vec!["Landing"]);
         assert_eq!(got.running, 2);
+        assert!(!state.resolve_probe(
+            id,
+            "main",
+            WindowBlockersReply {
+                unsaved: Vec::new(),
+                running: 0,
+            },
+        ));
+    }
+
+    #[test]
+    fn resolve_probe_ignores_wrong_window_label() {
+        let state = UpdaterState::new("2.0.0".into(), None);
+        let (id_a, rx_a) = state.register_probe("window-a".into());
+        // Window B tries to answer window A's probe with a "clean" reply: must be ignored.
+        assert!(!state.resolve_probe(
+            id_a,
+            "window-b",
+            WindowBlockersReply {
+                unsaved: Vec::new(),
+                running: 0,
+            },
+        ));
+        assert!(rx_a.try_recv().is_err());
+
+        // Window A's real reply still resolves the probe intact.
+        assert!(state.resolve_probe(
+            id_a,
+            "window-a",
+            WindowBlockersReply {
+                unsaved: vec!["Unsaved Doc".into()],
+                running: 1,
+            },
+        ));
+        let got = rx_a.recv_timeout(Duration::from_millis(200)).unwrap();
+        assert_eq!(got.unsaved, vec!["Unsaved Doc"]);
+        assert_eq!(got.running, 1);
     }
 }

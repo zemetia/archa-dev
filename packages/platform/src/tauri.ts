@@ -260,10 +260,14 @@ export function createTauriAdapter(): PlatformAdapter {
       onOpenIntent: (cb) => {
         void listen<{ kind: string; path?: string }>(EVENT_OPEN_INTENT, (e) => cb(e.payload)).then(
           async () => {
-            const pending = await call<Array<{ kind: string; path?: string }>>(
-              'take_pending_open_intents',
-            );
-            for (const intent of pending) cb(intent);
+            try {
+              const pending = await call<Array<{ kind: string; path?: string }>>(
+                'take_pending_open_intents',
+              );
+              for (const intent of pending) cb(intent);
+            } catch {
+              // Listener stays active even if replaying buffered intents fails.
+            }
           },
         );
       },
