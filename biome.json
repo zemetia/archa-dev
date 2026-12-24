@@ -127,7 +127,7 @@
       }
     },
     {
-      "includes": ["apps/desktop/ui/src/legacy/**", "packages/legacy/**"],
+      "includes": ["apps/desktop/ui/src/legacy/**", "packages/legacy/**", "apps/desktop/ui/bench/**"],
       "linter": {
         "rules": {
           "a11y": {
