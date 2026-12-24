@@ -6,16 +6,15 @@ import type {
 } from '@archa/bindings';
 import { getPlatform } from '@archa/platform';
 
-export function listPlugins(baseUrl?: string): Promise<PluginStatus[]> {
-  return getPlatform().plugins.list(baseUrl);
+export function listPlugins(): Promise<PluginStatus[]> {
+  return getPlatform().plugins.list();
 }
 
 export function installPlugin(
   pluginId: string,
   includeOptional: boolean,
-  baseUrl?: string,
 ): Promise<PluginStatus> {
-  return getPlatform().plugins.install(pluginId, includeOptional, baseUrl);
+  return getPlatform().plugins.install(pluginId, includeOptional);
 }
 
 export function uninstallPlugin(pluginId: string): Promise<boolean> {

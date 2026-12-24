@@ -28,7 +28,7 @@ pub struct PluginFile {
     pub path: String,
     pub url: String,
     pub bytes: u64,
-    /// Lowercase hex SHA-256 digest (empty string skips verification during local dev).
+    /// Lowercase hex SHA-256 digest (64 chars). Required: an empty/malformed value makes install fail closed.
     pub sha256: String,
     pub kind: PluginFileKind,
     pub required: bool,
@@ -112,19 +112,38 @@ pub struct PluginDownloadProgress {
     pub overall_total: u64,
 }
 
-/// Resolves the configured plugin base URL (`override_url` > `ARCHA_PLUGIN_BASE_URL` > GitHub Releases default).
+/// Resolves the plugin release base URL.
+///
+/// Production builds always use [`DEFAULT_PLUGIN_BASE_URL`]. Debug builds (dev and tests) may
+/// point `ARCHA_PLUGIN_BASE_URL` at a mirror, but only an `https://` URL is honoured. No
+/// webview/IPC parameter can influence this.
 #[must_use]
-pub fn resolve_base_url(override_url: Option<&str>) -> String {
-    if let Some(u) = override_url.map(str::trim).filter(|s| !s.is_empty()) {
-        return u.trim_end_matches('/').to_owned();
-    }
-    if let Ok(env_url) = std::env::var("ARCHA_PLUGIN_BASE_URL") {
-        let trimmed = env_url.trim();
-        if !trimmed.is_empty() {
-            return trimmed.trim_end_matches('/').to_owned();
-        }
+pub fn resolve_base_url() -> String {
+    #[cfg(debug_assertions)]
+    if let Ok(env_url) = std::env::var("ARCHA_PLUGIN_BASE_URL")
+        && let Some(url) = sanitize_override_url(&env_url)
+    {
+        return url;
     }
     DEFAULT_PLUGIN_BASE_URL.to_owned()
+}
+
+/// Accepts only a plain `https://host[/path]` URL (no credentials, whitespace or control chars).
+#[cfg(any(debug_assertions, test))]
+fn sanitize_override_url(raw: &str) -> Option<String> {
+    let trimmed = raw.trim().trim_end_matches('/');
+    let rest = trimmed.strip_prefix("https://")?;
+    let host = rest.split(['/', '?', '#']).next().unwrap_or_default();
+    let bad = host.is_empty()
+        || host.contains('@')
+        || trimmed.chars().any(|c| c.is_whitespace() || c.is_control());
+    (!bad).then(|| trimmed.to_owned())
+}
+
+/// True for exactly 64 hex digits (either case).
+#[must_use]
+pub fn is_valid_sha256_hex(s: &str) -> bool {
+    s.len() == 64 && s.bytes().all(|b| b.is_ascii_hexdigit())
 }
 
 /// Built-in catalog of official first-party plugins.
@@ -204,4 +223,38 @@ pub fn builtin_manifests(base_url: &str) -> Vec<PluginManifest> {
             },
         ],
     }]
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn override_url_must_be_plain_https() {
+        assert_eq!(
+            sanitize_override_url(" https://mirror.example/rel/ ").as_deref(),
+            Some("https://mirror.example/rel")
+        );
+        for bad in [
+            "http://evil.example",
+            "ftp://x",
+            "file:///c:/x",
+            "https://",
+            "https://user@evil.example/x",
+            "https://a b.example",
+            "//evil.example",
+            "",
+        ] {
+            assert_eq!(sanitize_override_url(bad), None, "{bad}");
+        }
+    }
+
+    #[test]
+    fn sha256_hex_format() {
+        assert!(is_valid_sha256_hex(&"a".repeat(64)));
+        assert!(is_valid_sha256_hex(&"A".repeat(64)));
+        assert!(!is_valid_sha256_hex(""));
+        assert!(!is_valid_sha256_hex(&"a".repeat(63)));
+        assert!(!is_valid_sha256_hex(&"g".repeat(64)));
+    }
 }

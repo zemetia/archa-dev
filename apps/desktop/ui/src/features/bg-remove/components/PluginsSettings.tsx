@@ -9,19 +9,17 @@ function formatMb(bytes: bigint | number): string {
 
 export function PluginsSettings() {
   const [plugins, setPlugins] = useState<PluginStatus[]>([]);
-  const [baseUrl, setBaseUrl] = useState('');
   const [busyId, setBusyId] = useState<string | null>(null);
   const [pct, setPct] = useState<number>(0);
   const [error, setError] = useState<string | null>(null);
 
-  const refresh = useCallback(async (overrideUrl?: string) => {
+  const refresh = useCallback(async () => {
     try {
-      const url = (overrideUrl ?? baseUrl).trim() || undefined;
-      setPlugins(await listPlugins(url));
+      setPlugins(await listPlugins());
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
     }
-  }, [baseUrl]);
+  }, []);
 
   useEffect(() => {
     void refresh();
@@ -40,9 +38,8 @@ export function PluginsSettings() {
     setPct(0);
     setError(null);
     try {
-      const url = baseUrl.trim() || undefined;
-      await installPlugin(id, false, url);
-      await refresh(baseUrl);
+      await installPlugin(id, false);
+      await refresh();
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
     } finally {
@@ -55,7 +52,7 @@ export function PluginsSettings() {
     setError(null);
     try {
       await uninstallPlugin(id);
-      await refresh(baseUrl);
+      await refresh();
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
     } finally {
@@ -66,16 +63,6 @@ export function PluginsSettings() {
   return (
     <div className="mt-4 border-t pt-3 text-xs">
       <h3 className="mb-2 font-semibold">Plugin resmi</h3>
-      <label className="mb-2 flex flex-col gap-1">
-        <span>URL server plugin (opsional; default: GitHub Releases)</span>
-        <input
-          type="text"
-          className="rounded border px-2 py-1"
-          placeholder="https://github.com/zemetia/archa-dev/releases/download"
-          value={baseUrl}
-          onChange={(e) => setBaseUrl(e.target.value)}
-        />
-      </label>
       {error && <p className="mb-2 text-red-500">{error}</p>}
       <div className="flex flex-col gap-2">
         {plugins.map((p) => (
