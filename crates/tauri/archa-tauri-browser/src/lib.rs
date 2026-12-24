@@ -12,6 +12,7 @@ mod events;
 mod native;
 mod panel;
 mod profile;
+#[cfg(feature = "cdp-spike")]
 pub mod spike;
 pub mod url;
 mod webview;
