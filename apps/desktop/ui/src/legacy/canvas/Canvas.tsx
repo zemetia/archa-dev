@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { attachedBox, connectorRoute, insertOpsFor, routeConnectors, runLayout, type ArchaDocument } from '@archa/core';
 import { drawNode, drawPage, FrameBitmapCache } from '@archa/render';
 import { isContainer, type ConnectorEnd, type ConnectorNode, type Node, type NodeInput, type Op } from '@archa/schema';
-import { commit, select, setTool, useStore, type Camera, type Tool } from '../lib/store';
+import { commit, resync, select, setTool, useStore, type Camera, type Tool } from '../lib/store';
 import { applyMat, selectionBounds, connectorEnds, containerAt, fitCamera, handlesFor, hitPath, nodeHandlePoint, nodeMatrix, normalizeAngle, originOf, pageRoot, pageRotation, pickFromPath, resizedBox, resizeFrame, rotateHandlePoint, toWorld, turnedCursor, type Handle, type ResizeFrame } from '../lib/geometry';
 import { drawOverlay, type OverlayExtras } from './overlay';
 import { cursorAlive, drawCursors } from './cursors';
@@ -13,6 +13,7 @@ import { CommentsLayer } from './CommentsLayer';
 import { onFontLoaded, onImageLoaded } from '@archa/render';
 import { penBounds, penPath, type PenPoint } from './pen';
 import { scaleOps } from './scale';
+import { abandonPreview, PreviewTracker } from './preview';
 import { snapMove, snapTargets, type Guide } from '../lib/snap';
 import { groupHandleAt, groupPatches, groupScale, groupStart, mappedCorners, pivotOf, rotateAbout, scaleAbout, type GroupStart } from '../lib/groupTransform';
 import type { Mat } from '../lib/geometry';
@@ -125,6 +126,15 @@ export function Canvas() {
     return () => ro.disconnect();
   }, []);
 
+  // Moving the window to another monitor, or changing the OS or browser zoom, changes the pixel ratio without a resize.
+  const [dprKey, setDprKey] = useState(() => window.devicePixelRatio || 1);
+  useEffect(() => {
+    const mq = window.matchMedia(`(resolution: ${dprKey}dppx)`);
+    const onChange = () => setDprKey(window.devicePixelRatio || 1);
+    mq.addEventListener('change', onChange);
+    return () => mq.removeEventListener('change', onChange);
+  }, [dprKey]);
+
   useLayoutEffect(() => {
     const dpr = window.devicePixelRatio || 1;
     const w = Math.round(size.width * dpr), h = Math.round(size.height * dpr);
@@ -137,8 +147,7 @@ export function Canvas() {
       c.style.height = `${size.height}px`;
     }
     redraw();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [size]);
+  }, [size, dprKey]);
 
   useEffect(() => {
     const d = useStore.getState().doc;
@@ -151,8 +160,8 @@ export function Canvas() {
   useEffect(redraw, [doc, rev, camera, selection, hover, editingText, size, pixelGrid]);
 
   // `redraw` only reads refs and the store, so one subscription lives as long as the canvas.
-  useEffect(() => onImageLoaded(() => { cache.invalidate(); redraw(); }), []); // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => onFontLoaded(() => { cache.invalidate(); redraw(); }), []); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => onImageLoaded(() => { cache.invalidate(); redraw(); }), []);
+  useEffect(() => onFontLoaded(() => { cache.invalidate(); redraw(); }), []);
 
   // Leaving the pen tool finishes the path in progress.
   useEffect(() => {
@@ -360,30 +369,43 @@ export function Canvas() {
    * A drag edits the local view model and repaints straight away; it does not bump the global `rev`, so the
    * layers panel, inspector and thumbnails are not re-rendered per pointer event. The core gets one transaction on release.
    */
-  const previewDirty = useRef(false);
+  const [preview] = useState(() => new PreviewTracker());
   const previewed = (...touched: string[]) => {
-    previewDirty.current = true;
+    preview.mark();
     const d = useStore.getState().doc;
-    if (d) {
-      // Bitmaps are cached per top-level node: only the ones holding a touched layer (or a connector, which routing may have moved) go stale.
-      const root = pageRoot(d);
-      const stale = new Set<string>();
-      for (const id of touched) {
-        let n = d.get(id);
-        while (n?.parentId && n.parentId !== root) n = d.get(n.parentId);
-        if (n) stale.add(n.id);
-      }
-      cache.invalidate(stale);
-      // Connectors are routed after each edit; any may have moved.
-      for (const n of d.nodes.values()) {
-        if (n.type !== 'connector') continue;
-        let top: Node | undefined = n;
-        while (top?.parentId && top.parentId !== root) top = d.get(top.parentId);
-        if (top) cache.invalidate([top.id]);
-      }
-    } else cache.invalidate();
+    // Bitmaps are cached per top-level node: only the ones holding a touched layer (or a connector, which routing may have moved) go stale.
+    if (d) cache.invalidate(preview.staleTopLevels(d, pageRoot(d), touched));
+    else cache.invalidate();
     redraw();
   };
+
+  /**
+   * The pointer was cancelled, lost its capture or Esc was pressed mid-gesture: nothing is committed, and a view model the
+   * preview already edited is reloaded from the core so it does not stay mutated.
+   */
+  const cancelGesture = () => {
+    const g = gesture.current;
+    if (!g) return;
+    gesture.current = null;
+    extras.current = {};
+    cancelAnimationFrame(moveFrame.current);
+    moveFrame.current = 0;
+    pendingMove.current = null;
+    if (g.kind === 'pan') setCursor(spaceDown.current ? 'grab' : 'default');
+    abandonPreview(preview, { invalidateAll: () => cache.invalidate(), resync: () => void resync(), redraw });
+  };
+
+  // Esc abandons a drag in progress (the pen has its own Esc handling).
+  useEffect(() => {
+    const key = (e: KeyboardEvent) => {
+      const g = gesture.current;
+      if (e.key !== 'Escape' || !g || g.kind === 'pen') return;
+      e.stopImmediatePropagation();
+      cancelGesture();
+    };
+    window.addEventListener('keydown', key, true);
+    return () => window.removeEventListener('keydown', key, true);
+  }, []);
   const onPointerMove = (e: React.PointerEvent) => {
     pendingMove.current = { clientX: e.clientX, clientY: e.clientY, shiftKey: e.shiftKey, ctrlKey: e.ctrlKey, metaKey: e.metaKey, altKey: e.altKey };
     if (!moveFrame.current) moveFrame.current = requestAnimationFrame(flushMove);
@@ -580,15 +602,15 @@ export function Canvas() {
   };
 
   const onPointerUp = async (e: React.PointerEvent) => {
+    flushPendingMove();
+    // Taken before the commit is awaited: a gesture that starts meanwhile keeps its own flag.
+    const edited = preview.take();
     try {
       await finishGesture(e);
     } finally {
       // The gesture edited the view model without a revision bump: tell the panels once. (A commit's echo bumps it too; this
       // covers a release that commits nothing, e.g. dragged back to where it started.)
-      if (previewDirty.current) {
-        previewDirty.current = false;
-        useStore.setState((s) => ({ rev: s.rev + 1 }));
-      }
+      if (edited) useStore.setState((s) => ({ rev: s.rev + 1 }));
     }
   };
 
@@ -818,7 +840,7 @@ export function Canvas() {
 
   return (
     <div ref={wrap} className="absolute inset-0 overflow-hidden bg-canvas" style={{ cursor }}
-      onWheel={onWheel} onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp}
+      onWheel={onWheel} onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp} onPointerCancel={cancelGesture} onLostPointerCapture={cancelGesture}
       onPointerLeave={() => { if (!gesture.current) pendingMove.current = null; useStore.setState({ hover: null }); }} onDoubleClick={onDoubleClick} onContextMenu={(e) => e.preventDefault()}
       onDragOver={(e) => {
         if (!e.dataTransfer.types.includes(ASSET_MIME) && !e.dataTransfer.types.includes('Files')) return;
