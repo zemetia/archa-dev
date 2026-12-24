@@ -41,6 +41,8 @@ type Gesture =
   /** Several layers scaled (`handle`) or turned (`rotate`) as one unit about their shared box; `t` is the live page-space map. */
   | { kind: 'group'; handle: Handle | 'rotate'; ids: string[]; start: Pt; from: GroupStart; scaleTool: boolean; scaleAll: boolean; t: Mat };
 
+/** What a pointer move needs from the event, kept so it can be applied a frame later. */
+type MoveEvent = Pick<React.PointerEvent, 'clientX' | 'clientY' | 'shiftKey' | 'ctrlKey' | 'metaKey' | 'altKey'>;
 type Ends = { start: ConnectorEnd; end: ConnectorEnd };
 type CreateTool = 'frame' | 'rect' | 'ellipse' | 'polygon' | 'sticky' | 'embed';
 const CREATE_TOOLS: ReadonlySet<Tool> = new Set<Tool>(['frame', 'rect', 'ellipse', 'polygon', 'sticky', 'embed']);
@@ -180,7 +182,7 @@ export function Canvas() {
     return () => cancelAnimationFrame(raf);
   }, [cursors, size]);
 
-  const pointer = (e: React.PointerEvent | React.WheelEvent) => {
+  const pointer = (e: { clientX: number; clientY: number }) => {
     const r = wrap.current!.getBoundingClientRect();
     return { sx: e.clientX - r.left, sy: e.clientY - r.top };
   };
@@ -210,6 +212,7 @@ export function Canvas() {
 
   /* ------------------------------ pointer ------------------------------ */
   const onPointerDown = (e: React.PointerEvent) => {
+    flushPendingMove();
     const st = useStore.getState();
     if (!st.doc || st.editingText) return;
     if (st.interactEmbed) useStore.setState({ interactEmbed: null });
@@ -335,7 +338,30 @@ export function Canvas() {
     gesture.current = { kind: 'move', start: w, ids, orig, ends, moved: false, reorder: null, drop: null, box };
   };
 
+  /**
+   * Pointer moves are coalesced to one per animation frame (the last one wins): a 1000 Hz mouse would
+   * otherwise run hit tests, layout and a store update hundreds of times a second for frames never shown.
+   */
+  const pendingMove = useRef<MoveEvent | null>(null);
+  const moveFrame = useRef(0);
+  const flushMove = () => {
+    moveFrame.current = 0;
+    const e = pendingMove.current;
+    pendingMove.current = null;
+    if (e) applyMove(e);
+  };
+  /** Applies a queued move now (before a press or release acts on stale state) and cancels its frame. */
+  const flushPendingMove = () => {
+    cancelAnimationFrame(moveFrame.current);
+    flushMove();
+  };
+  useEffect(() => () => cancelAnimationFrame(moveFrame.current), []);
   const onPointerMove = (e: React.PointerEvent) => {
+    pendingMove.current = { clientX: e.clientX, clientY: e.clientY, shiftKey: e.shiftKey, ctrlKey: e.ctrlKey, metaKey: e.metaKey, altKey: e.altKey };
+    if (!moveFrame.current) moveFrame.current = requestAnimationFrame(flushMove);
+  };
+
+  const applyMove = (e: MoveEvent) => {
     const st = useStore.getState();
     const d = st.doc;
     if (!d) return;
@@ -465,7 +491,7 @@ export function Canvas() {
       // The dragged layers draw on top, so a clipping frame never hides them on the way out.
       extras.current = { dropTarget: g.drop, insertLine: slot?.line, lifted: g.ids, guides };
       cache.invalidate();
-      useStore.setState((s) => ({ rev: s.rev + 1 }));
+        useStore.setState((s) => ({ rev: s.rev + 1 }));
     } else if (g.kind === 'resize') {
       // Every frame starts from the layer as it was, so Alt can be pressed or let go mid-drag.
       for (const b of g.before) d.nodes.set(b.id, b);
@@ -497,7 +523,7 @@ export function Canvas() {
       d.nodes.set(g.id, { ...n, ...patch, ...sizing } as Node);
       runLayout(d);
       cache.invalidate();
-      useStore.setState((s) => ({ rev: s.rev + 1 }));
+        useStore.setState((s) => ({ rev: s.rev + 1 }));
     } else if (g.kind === 'group') {
       const { box, items } = g.from;
       let label: string, pivot: Pt | undefined;
@@ -521,18 +547,19 @@ export function Canvas() {
       runLayout(d);
       extras.current = { group: { corners: mappedCorners(box, g.t), pivot, label } };
       cache.invalidate();
-      useStore.setState((s) => ({ rev: s.rev + 1 }));
+        useStore.setState((s) => ({ rev: s.rev + 1 }));
     } else if (g.kind === 'rotate') {
       const n = d.require(g.id);
       let deg = g.orig + angleOf(g.center, w) - g.startAngle;
       if (e.shiftKey) deg = Math.round(deg / 15) * 15;
       d.nodes.set(g.id, { ...n, rotation: normalizeAngle(deg) } as Node);
       cache.invalidate();
-      useStore.setState((s) => ({ rev: s.rev + 1 }));
+        useStore.setState((s) => ({ rev: s.rev + 1 }));
     }
   };
 
   const onPointerUp = async (e: React.PointerEvent) => {
+    flushPendingMove();
     const g = gesture.current;
     gesture.current = null;
     extras.current = {};
@@ -758,7 +785,7 @@ export function Canvas() {
   return (
     <div ref={wrap} className="absolute inset-0 overflow-hidden bg-canvas" style={{ cursor }}
       onWheel={onWheel} onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp}
-      onPointerLeave={() => useStore.setState({ hover: null })} onDoubleClick={onDoubleClick} onContextMenu={(e) => e.preventDefault()}
+      onPointerLeave={() => { if (!gesture.current) pendingMove.current = null; useStore.setState({ hover: null }); }} onDoubleClick={onDoubleClick} onContextMenu={(e) => e.preventDefault()}
       onDragOver={(e) => {
         if (!e.dataTransfer.types.includes(ASSET_MIME) && !e.dataTransfer.types.includes('Files')) return;
         e.preventDefault();
