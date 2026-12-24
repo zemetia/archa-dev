@@ -210,6 +210,10 @@ pub fn init(app: &mut App) {
 /// Turns raw network/updater errors into short UI messages; full errors stay in tracing logs.
 pub fn friendly_error(raw: &str) -> String {
     let lower = raw.to_ascii_lowercase();
+    // Checked first: a signature failure must never be masked as a network error.
+    if lower.contains("signature") || lower.contains("minisign") || lower.contains("invalid sig") {
+        return "Update signature verification failed. The download was discarded.".to_owned();
+    }
     if [
         "enotfound",
         "enetunreach",
@@ -232,9 +236,6 @@ pub fn friendly_error(raw: &str) -> String {
     }
     if lower.contains("404") || lower.contains("latest.json") || lower.contains("not found") {
         return "No update information was found for the latest release.".to_owned();
-    }
-    if lower.contains("signature") || lower.contains("minisign") || lower.contains("invalid sig") {
-        return "Update signature verification failed. The download was discarded.".to_owned();
     }
     raw.lines()
         .next()

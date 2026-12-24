@@ -45,10 +45,10 @@ jobs:
           TAURI_SIGNING_PUBLIC_KEY: ${{ secrets.TAURI_SIGNING_PUBLIC_KEY }}
         run: |
           if ([string]::IsNullOrWhiteSpace($env:TAURI_SIGNING_PRIVATE_KEY)) {
-            Write-Host "enabled=false" >> $env:GITHUB_OUTPUT
+            "enabled=false" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
             Write-Warning "TAURI_SIGNING_PRIVATE_KEY is not set; building unsigned installer without updater artifacts (latest.json)."
           } else {
-            Write-Host "enabled=true" >> $env:GITHUB_OUTPUT
+            "enabled=true" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
             if (-not [string]::IsNullOrWhiteSpace($env:TAURI_SIGNING_PUBLIC_KEY)) {
               $confPath = "apps/desktop/tauri.conf.json"
               $conf = Get-Content $confPath -Raw | ConvertFrom-Json
