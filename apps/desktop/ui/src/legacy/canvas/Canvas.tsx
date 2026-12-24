@@ -361,9 +361,27 @@ export function Canvas() {
    * layers panel, inspector and thumbnails are not re-rendered per pointer event. The core gets one transaction on release.
    */
   const previewDirty = useRef(false);
-  const previewed = () => {
+  const previewed = (...touched: string[]) => {
     previewDirty.current = true;
-    cache.invalidate();
+    const d = useStore.getState().doc;
+    if (d) {
+      // Bitmaps are cached per top-level node: only the ones holding a touched layer (or a connector, which routing may have moved) go stale.
+      const root = pageRoot(d);
+      const stale = new Set<string>();
+      for (const id of touched) {
+        let n = d.get(id);
+        while (n?.parentId && n.parentId !== root) n = d.get(n.parentId);
+        if (n) stale.add(n.id);
+      }
+      cache.invalidate(stale);
+      // Connectors are routed after each edit; any may have moved.
+      for (const n of d.nodes.values()) {
+        if (n.type !== 'connector') continue;
+        let top: Node | undefined = n;
+        while (top?.parentId && top.parentId !== root) top = d.get(top.parentId);
+        if (top) cache.invalidate([top.id]);
+      }
+    } else cache.invalidate();
     redraw();
   };
   const onPointerMove = (e: React.PointerEvent) => {
@@ -437,7 +455,7 @@ export function Canvas() {
         d.nodes.set(g.id, { ...n, [g.which]: g.end });
         routeConnectors(d);
         extras.current = { connect: { points: null, target: hit.box } };
-        previewed();
+        previewed(g.id!);
       } else {
         g.end = hit.end;
         const from = { box: attachedBox(d, g.fixed.nodeId), point: { x: g.fixed.x, y: g.fixed.y }, side: g.fixed.side };
@@ -464,7 +482,7 @@ export function Canvas() {
         g.reorder = { parentId: parent.id, index: slot.index };
         g.drop = null;
         extras.current = { insertLine: slot.line };
-        previewed();
+        previewed(...g.ids);
         return;
       }
       g.reorder = null;
@@ -498,7 +516,7 @@ export function Canvas() {
       const slot = g.drop && target.type === 'frame' && target.layout !== 'none' ? layoutSlot(d, target.id, w, exclude) : null;
       // The dragged layers draw on top, so a clipping frame never hides them on the way out.
       extras.current = { dropTarget: g.drop, insertLine: slot?.line, lifted: g.ids, guides };
-      previewed();
+      previewed(...g.ids);
     } else if (g.kind === 'resize') {
       // Every frame starts from the layer as it was, so Alt can be pressed or let go mid-drag.
       for (const b of g.before) d.nodes.set(b.id, b);
@@ -515,7 +533,7 @@ export function Canvas() {
         for (const op of ops) if (op.op === 'update') d.nodes.set(op.id, { ...d.require(op.id), ...op.patch } as Node);
         g.scaled = ops;
         runLayout(d);
-        previewed();
+        previewed(g.id);
         return;
       }
       const patch: Record<string, unknown> = { x: snap(b.x), y: snap(b.y), width: Math.max(1, snap(b.width)), height: Math.max(1, snap(b.height)) };
@@ -528,7 +546,7 @@ export function Canvas() {
       }
       d.nodes.set(g.id, { ...n, ...patch, ...sizing } as Node);
       runLayout(d);
-      previewed();
+      previewed(g.id);
     } else if (g.kind === 'group') {
       const { box, items } = g.from;
       let label: string, pivot: Pt | undefined;
@@ -551,13 +569,13 @@ export function Canvas() {
       routeConnectors(d);
       runLayout(d);
       extras.current = { group: { corners: mappedCorners(box, g.t), pivot, label } };
-      previewed();
+      previewed(...g.ids);
     } else if (g.kind === 'rotate') {
       const n = d.require(g.id);
       let deg = g.orig + angleOf(g.center, w) - g.startAngle;
       if (e.shiftKey) deg = Math.round(deg / 15) * 15;
       d.nodes.set(g.id, { ...n, rotation: normalizeAngle(deg) } as Node);
-      previewed();
+      previewed(g.id);
     }
   };
 

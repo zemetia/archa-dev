@@ -73,9 +73,16 @@ export class FrameBitmapCache {
     }
   }
 
-  /** Forget memoised hashes, e.g. while the mirror is mutated during a drag preview. */
-  invalidate() {
-    this.hashRevision = -1;
+  /**
+   * Forget memoised hashes after the mirror was edited without a revision bump (drag previews, live sliders).
+   * With ids (the top-level nodes whose subtree changed) only those are rehashed; without, every one is.
+   */
+  invalidate(ids?: Iterable<string>) {
+    if (!ids) {
+      this.hashRevision = -1;
+      return;
+    }
+    for (const id of ids) this.hashes.delete(id);
   }
 
   stats() {
