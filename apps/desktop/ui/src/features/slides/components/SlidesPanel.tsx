@@ -1,10 +1,10 @@
 import { Button, Panel } from '@archa/ui-kit';
-import { type DragEvent, type PointerEvent as ReactPointerEvent, useEffect, useRef, useState } from 'react';
+import { type DragEvent, useEffect, useMemo, useRef, useState } from 'react';
 import { useSlides } from '../hooks/useSlides';
+import { toArchaDocument } from '../state/slideDocAdapter';
 import {
   defaultSizeAt,
   firstFillHex,
-  isSafeEmbedUrl,
   normalizeEmbedUrl,
   parseSize,
   SLIDE_PRESETS,
@@ -12,6 +12,7 @@ import {
   type SlideNode,
   type SlideSize,
 } from '../state/slidesModel';
+import { SlideCanvasStage, SlideThumb } from './SlideCanvasStage';
 
 export function SlidesPanel() {
   const s = useSlides();
@@ -22,6 +23,7 @@ export function SlidesPanel() {
   const [editingTextId, setEditingTextId] = useState<string | null>(null);
   const [dragSlide, setDragSlide] = useState<{ id: string; over: number } | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
+  const archaDoc = useMemo(() => toArchaDocument(s.doc), [s.doc]);
 
   if (!s.documentId) {
     return (
@@ -271,9 +273,9 @@ export function SlidesPanel() {
             </Button>
           </div>
         ) : (
-          <SlideStage
+          <SlideCanvasStage
+            doc={archaDoc}
             slide={active}
-            allNodes={s.allNodes}
             selectedNodeId={s.selectedNodeId}
             editingTextId={editingTextId}
             onSelect={s.setSelectedNodeId}
@@ -327,10 +329,16 @@ export function SlidesPanel() {
                   s.setActiveSlideId(sl.id);
                   s.setSelectedNodeId(null);
                 }}
-                className="flex h-16 w-28 items-center justify-center overflow-hidden rounded border border-line bg-white text-[10px] text-ink-muted"
-                style={{ backgroundColor: firstFillHex(sl, '#ffffff') }}
+                className="block overflow-hidden rounded border-0 bg-transparent p-0"
               >
-                <span className="truncate px-1">{sl.name}</span>
+                <SlideThumb
+                  doc={archaDoc}
+                  slideId={sl.id}
+                  name={sl.name}
+                  width={sl.width}
+                  height={sl.height}
+                  fallbackColor={firstFillHex(sl, '#ffffff')}
+                />
               </button>
               <div className="flex items-center justify-between text-[10px] text-ink-muted">
                 <span className="font-mono">
@@ -361,231 +369,14 @@ export function SlidesPanel() {
 
       {presenting !== null && s.slides.length > 0 && (
         <Presenter
+          doc={archaDoc}
           slides={s.slides}
-          allNodes={s.allNodes}
           start={Math.min(presenting, s.slides.length - 1)}
           onClose={(at) => {
             setPresenting(null);
             const target = s.slides[at];
             if (target) s.setActiveSlideId(target.id);
           }}
-        />
-      )}
-    </div>
-  );
-}
-
-function SlideStage({
-  slide,
-  allNodes,
-  selectedNodeId,
-  editingTextId,
-  onSelect,
-  onEditText,
-  onUpdateNode,
-}: {
-  slide: SlideNode;
-  allNodes: Record<string, SlideNode>;
-  selectedNodeId: string | null;
-  editingTextId: string | null;
-  onSelect: (id: string | null) => void;
-  onEditText: (id: string | null) => void;
-  onUpdateNode: (id: string, patch: Record<string, unknown>) => void;
-}) {
-  const wrapRef = useRef<HTMLDivElement>(null);
-  const [scale, setScale] = useState(0.35);
-
-  useEffect(() => {
-    const el = wrapRef.current;
-    if (!el) return;
-    const measure = () => {
-      const r = el.getBoundingClientRect();
-      const s = Math.min(r.width / Math.max(1, slide.width), r.height / Math.max(1, slide.height));
-      setScale(Math.max(0.05, Math.min(2, s)));
-    };
-    measure();
-    const ro = new ResizeObserver(measure);
-    ro.observe(el);
-    return () => ro.disconnect();
-  }, [slide.width, slide.height]);
-
-  const children = (slide.children ?? [])
-    .map((id) => allNodes[id])
-    .filter((n): n is SlideNode => Boolean(n && n.visible !== false));
-
-  return (
-    <div ref={wrapRef} className="flex size-full items-center justify-center">
-      <div
-        role="presentation"
-        onPointerDown={() => {
-          onSelect(null);
-          onEditText(null);
-        }}
-        className="relative shrink-0 overflow-hidden shadow-xl"
-        style={{
-          width: slide.width * scale,
-          height: slide.height * scale,
-          backgroundColor: firstFillHex(slide, '#ffffff'),
-        }}
-      >
-        {children.map((node) => (
-          <EditableElement
-            key={node.id}
-            node={node}
-            scale={scale}
-            selected={selectedNodeId === node.id}
-            editing={editingTextId === node.id}
-            onSelect={() => onSelect(node.id)}
-            onEdit={() => onEditText(node.id)}
-            onStopEdit={() => onEditText(null)}
-            onCommit={(patch) => onUpdateNode(node.id, patch)}
-          />
-        ))}
-      </div>
-    </div>
-  );
-}
-
-function EditableElement({
-  node,
-  scale,
-  selected,
-  editing,
-  onSelect,
-  onEdit,
-  onStopEdit,
-  onCommit,
-}: {
-  node: SlideNode;
-  scale: number;
-  selected: boolean;
-  editing: boolean;
-  onSelect: () => void;
-  onEdit: () => void;
-  onStopEdit: () => void;
-  onCommit: (patch: Record<string, unknown>) => void;
-}) {
-  const textRef = useRef<HTMLTextAreaElement>(null);
-  const dragCleanupRef = useRef<(() => void) | null>(null);
-  useEffect(() => {
-    if (editing) textRef.current?.focus();
-  }, [editing]);
-  useEffect(() => () => dragCleanupRef.current?.(), []);
-
-  const startDrag = (e: ReactPointerEvent, mode: 'move' | 'resize') => {
-    e.stopPropagation();
-    onSelect();
-    if (editing) return;
-    dragCleanupRef.current?.();
-    const startX = e.clientX;
-    const startY = e.clientY;
-    const orig = { x: node.x, y: node.y, width: node.width, height: node.height };
-    const cleanup = () => {
-      window.removeEventListener('pointerup', up);
-      window.removeEventListener('pointercancel', cancel);
-      dragCleanupRef.current = null;
-    };
-    const cancel = () => cleanup();
-    const up = (ev: PointerEvent) => {
-      cleanup();
-      const dx = Math.round((ev.clientX - startX) / scale);
-      const dy = Math.round((ev.clientY - startY) / scale);
-      if (dx === 0 && dy === 0) return;
-      if (mode === 'move') {
-        onCommit({ x: orig.x + dx, y: orig.y + dy });
-      } else {
-        onCommit({
-          width: Math.max(40, orig.width + dx),
-          height: Math.max(24, orig.height + dy),
-        });
-      }
-    };
-    dragCleanupRef.current = cleanup;
-    window.addEventListener('pointerup', up);
-    window.addEventListener('pointercancel', cancel);
-  };
-
-  return (
-    <div
-      role="application"
-      aria-label={node.name}
-      onPointerDown={(e) => startDrag(e, 'move')}
-      onDoubleClick={(e) => {
-        e.stopPropagation();
-        if (node.type === 'text') onEdit();
-      }}
-      className={`absolute select-none ${selected ? 'ring-2 ring-accent' : ''}`}
-      style={{
-        left: node.x * scale,
-        top: node.y * scale,
-        width: Math.max(20, node.width) * scale,
-        height: Math.max(16, node.height) * scale,
-        borderRadius: (node.cornerRadius ?? 0) * scale,
-        backgroundColor:
-          node.type === 'frame' || node.type === 'rect' || node.type === 'ellipse'
-            ? firstFillHex(node, '#e5e7eb')
-            : undefined,
-        overflow: 'hidden',
-      }}
-    >
-      {node.type === 'text' &&
-        (editing ? (
-          <textarea
-            ref={textRef}
-            defaultValue={node.text ?? ''}
-            onBlur={(e) => {
-              onCommit({ text: e.target.value });
-              onStopEdit();
-            }}
-            onPointerDown={(e) => e.stopPropagation()}
-            className="size-full resize-none bg-transparent outline-none"
-            style={{
-              fontSize: Math.max(10, (node.fontSize ?? 32) * scale),
-              fontWeight: node.fontWeight ?? 400,
-              color: firstFillHex(node, '#111827'),
-            }}
-          />
-        ) : (
-          <div
-            className="size-full whitespace-pre-wrap break-words"
-            style={{
-              fontSize: Math.max(10, (node.fontSize ?? 32) * scale),
-              fontWeight: node.fontWeight ?? 400,
-              color: firstFillHex(node, '#111827'),
-            }}
-          >
-            {node.text ?? ''}
-          </div>
-        ))}
-      {node.type === 'image' && node.src && (
-        <img
-          src={node.src}
-          alt={node.name}
-          draggable={false}
-          className="size-full object-cover"
-        />
-      )}
-      {node.type === 'embed' &&
-        (isSafeEmbedUrl(node.url) ? (
-          <iframe
-            src={node.url}
-            title={node.name}
-            sandbox="allow-scripts allow-forms"
-            referrerPolicy="no-referrer"
-            className="pointer-events-none size-full border-0 bg-white"
-          />
-        ) : (
-          <div className="flex size-full items-center justify-center bg-surface-muted p-2 text-center text-xs text-danger">
-            Blocked unsafe embed URL
-          </div>
-        ))}
-      {selected && (
-        <button
-          type="button"
-          aria-label="Resize element"
-          onPointerDown={(e) => startDrag(e, 'resize')}
-          className="absolute bottom-0 right-0 size-3 cursor-se-resize bg-accent"
-          title="Resize"
         />
       )}
     </div>
@@ -655,13 +446,13 @@ function SizeMenu({
 }
 
 function Presenter({
+  doc,
   slides,
-  allNodes,
   start,
   onClose,
 }: {
+  doc: ReturnType<typeof toArchaDocument>;
   slides: SlideNode[];
-  allNodes: Record<string, SlideNode>;
   start: number;
   onClose: (at: number) => void;
 }) {
@@ -727,11 +518,12 @@ function Presenter({
       onKeyDown={() => undefined}
     >
       <div className="size-full max-h-full max-w-full">
-        <SlideStage
+        <SlideCanvasStage
+          doc={doc}
           slide={active}
-          allNodes={allNodes}
           selectedNodeId={null}
           editingTextId={null}
+          readOnly
           onSelect={() => undefined}
           onEditText={() => undefined}
           onUpdateNode={() => undefined}
