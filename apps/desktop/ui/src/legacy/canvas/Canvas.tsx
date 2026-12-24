@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { attachedBox, connectorRoute, insertOpsFor, routeConnectors, runLayout, type ArchaDocument } from '@archa/core';
 import { drawNode, drawPage, FrameBitmapCache } from '@archa/render';
 import { isContainer, type ConnectorEnd, type ConnectorNode, type Node, type NodeInput, type Op } from '@archa/schema';
-import { commit, select, setTool, useStore, type Camera, type Tool } from '../lib/store';
+import { commit, resync, select, setTool, useStore, type Camera, type Tool } from '../lib/store';
 import { applyMat, selectionBounds, connectorEnds, containerAt, fitCamera, handlesFor, hitPath, nodeHandlePoint, nodeMatrix, normalizeAngle, originOf, pageRoot, pageRotation, pickFromPath, resizedBox, resizeFrame, rotateHandlePoint, toWorld, turnedCursor, type Handle, type ResizeFrame } from '../lib/geometry';
 import { drawOverlay, type OverlayExtras } from './overlay';
 import { cursorAlive, drawCursors } from './cursors';
@@ -13,6 +13,7 @@ import { CommentsLayer } from './CommentsLayer';
 import { onFontLoaded, onImageLoaded } from '@archa/render';
 import { penBounds, penPath, type PenPoint } from './pen';
 import { scaleOps } from './scale';
+import { abandonPreview, PreviewTracker } from './preview';
 import { snapMove, snapTargets, type Guide } from '../lib/snap';
 import { groupHandleAt, groupPatches, groupScale, groupStart, mappedCorners, pivotOf, rotateAbout, scaleAbout, type GroupStart } from '../lib/groupTransform';
 import type { Mat } from '../lib/geometry';
@@ -41,6 +42,8 @@ type Gesture =
   /** Several layers scaled (`handle`) or turned (`rotate`) as one unit about their shared box; `t` is the live page-space map. */
   | { kind: 'group'; handle: Handle | 'rotate'; ids: string[]; start: Pt; from: GroupStart; scaleTool: boolean; scaleAll: boolean; t: Mat };
 
+/** What a pointer move needs from the event, kept so it can be applied a frame later. */
+type MoveEvent = Pick<React.PointerEvent, 'clientX' | 'clientY' | 'shiftKey' | 'ctrlKey' | 'metaKey' | 'altKey'>;
 type Ends = { start: ConnectorEnd; end: ConnectorEnd };
 type CreateTool = 'frame' | 'rect' | 'ellipse' | 'polygon' | 'sticky' | 'embed';
 const CREATE_TOOLS: ReadonlySet<Tool> = new Set<Tool>(['frame', 'rect', 'ellipse', 'polygon', 'sticky', 'embed']);
@@ -51,6 +54,8 @@ const NAMES: Record<CreateTool, string> = { frame: 'Frame', rect: 'Rectangle', e
 const cache = new FrameBitmapCache();
 /** Drops cached frame bitmaps after a live (uncommitted) edit of the view model, e.g. a slider preview. */
 export const invalidateCanvas = () => cache.invalidate();
+/** Frame bitmap cache counters (bench and diagnostics). */
+export const canvasCacheStats = () => cache.stats();
 /** Width of a text box placed with the text tool. */
 const TEXT_BOX_WIDTH = 240;
 /** Smart guides pull a dragged layer into line from this many screen pixels away. */
@@ -71,6 +76,9 @@ export function Canvas() {
   /** Points of the path being drawn with the pen (page coordinates). */
   const pen = useRef<PenPoint[]>([]);
   const [size, setSize] = useState({ width: 800, height: 600 });
+  /** Latest size for `redraw`, which long-lived callbacks (image/font loaded) call. */
+  const sizeRef = useRef(size);
+  sizeRef.current = size;
   const [cursor, setCursor] = useState('default');
   const frame = useRef(0);
 
@@ -91,6 +99,7 @@ export function Canvas() {
     frame.current = requestAnimationFrame(() => {
       const st = useStore.getState();
       const dpr = window.devicePixelRatio || 1;
+      const size = sizeRef.current;
       const c = content.current, o = overlay.current;
       if (!c || !o) return;
       const ctx = c.getContext('2d')!;
@@ -117,17 +126,28 @@ export function Canvas() {
     return () => ro.disconnect();
   }, []);
 
+  // Moving the window to another monitor, or changing the OS or browser zoom, changes the pixel ratio without a resize.
+  const [dprKey, setDprKey] = useState(() => window.devicePixelRatio || 1);
+  useEffect(() => {
+    const mq = window.matchMedia(`(resolution: ${dprKey}dppx)`);
+    const onChange = () => setDprKey(window.devicePixelRatio || 1);
+    mq.addEventListener('change', onChange);
+    return () => mq.removeEventListener('change', onChange);
+  }, [dprKey]);
+
   useLayoutEffect(() => {
     const dpr = window.devicePixelRatio || 1;
+    const w = Math.round(size.width * dpr), h = Math.round(size.height * dpr);
     for (const c of [content.current, overlay.current, cursorLayer.current]) {
       if (!c) continue;
-      c.width = Math.round(size.width * dpr);
-      c.height = Math.round(size.height * dpr);
+      // Assigning width/height clears and reallocates the bitmap even when unchanged: only when it differs.
+      if (c.width !== w) c.width = w;
+      if (c.height !== h) c.height = h;
       c.style.width = `${size.width}px`;
       c.style.height = `${size.height}px`;
     }
     redraw();
-  });
+  }, [size, dprKey]);
 
   useEffect(() => {
     const d = useStore.getState().doc;
@@ -139,8 +159,9 @@ export function Canvas() {
   useEffect(() => cache.invalidate(), [editingText]);
   useEffect(redraw, [doc, rev, camera, selection, hover, editingText, size, pixelGrid]);
 
-  useEffect(() => onImageLoaded(() => { cache.invalidate(); redraw(); }));
-  useEffect(() => onFontLoaded(() => { cache.invalidate(); redraw(); }));
+  // `redraw` only reads refs and the store, so one subscription lives as long as the canvas.
+  useEffect(() => onImageLoaded(() => { cache.invalidate(); redraw(); }), []);
+  useEffect(() => onFontLoaded(() => { cache.invalidate(); redraw(); }), []);
 
   // Leaving the pen tool finishes the path in progress.
   useEffect(() => {
@@ -170,7 +191,7 @@ export function Canvas() {
     return () => cancelAnimationFrame(raf);
   }, [cursors, size]);
 
-  const pointer = (e: React.PointerEvent | React.WheelEvent) => {
+  const pointer = (e: { clientX: number; clientY: number }) => {
     const r = wrap.current!.getBoundingClientRect();
     return { sx: e.clientX - r.left, sy: e.clientY - r.top };
   };
@@ -200,6 +221,7 @@ export function Canvas() {
 
   /* ------------------------------ pointer ------------------------------ */
   const onPointerDown = (e: React.PointerEvent) => {
+    flushPendingMove();
     const st = useStore.getState();
     if (!st.doc || st.editingText) return;
     if (st.interactEmbed) useStore.setState({ interactEmbed: null });
@@ -325,7 +347,71 @@ export function Canvas() {
     gesture.current = { kind: 'move', start: w, ids, orig, ends, moved: false, reorder: null, drop: null, box };
   };
 
+  /**
+   * Pointer moves are coalesced to one per animation frame (the last one wins): a 1000 Hz mouse would
+   * otherwise run hit tests, layout and a store update hundreds of times a second for frames never shown.
+   */
+  const pendingMove = useRef<MoveEvent | null>(null);
+  const moveFrame = useRef(0);
+  const flushMove = () => {
+    moveFrame.current = 0;
+    const e = pendingMove.current;
+    pendingMove.current = null;
+    if (e) applyMove(e);
+  };
+  /** Applies a queued move now (before a press or release acts on stale state) and cancels its frame. */
+  const flushPendingMove = () => {
+    cancelAnimationFrame(moveFrame.current);
+    flushMove();
+  };
+  useEffect(() => () => cancelAnimationFrame(moveFrame.current), []);
+  /**
+   * A drag edits the local view model and repaints straight away; it does not bump the global `rev`, so the
+   * layers panel, inspector and thumbnails are not re-rendered per pointer event. The core gets one transaction on release.
+   */
+  const [preview] = useState(() => new PreviewTracker());
+  const previewed = (...touched: string[]) => {
+    preview.mark();
+    const d = useStore.getState().doc;
+    // Bitmaps are cached per top-level node: only the ones holding a touched layer (or a connector, which routing may have moved) go stale.
+    if (d) cache.invalidate(preview.staleTopLevels(d, pageRoot(d), touched));
+    else cache.invalidate();
+    redraw();
+  };
+
+  /**
+   * The pointer was cancelled, lost its capture or Esc was pressed mid-gesture: nothing is committed, and a view model the
+   * preview already edited is reloaded from the core so it does not stay mutated.
+   */
+  const cancelGesture = () => {
+    const g = gesture.current;
+    if (!g) return;
+    gesture.current = null;
+    extras.current = {};
+    cancelAnimationFrame(moveFrame.current);
+    moveFrame.current = 0;
+    pendingMove.current = null;
+    if (g.kind === 'pan') setCursor(spaceDown.current ? 'grab' : 'default');
+    abandonPreview(preview, { invalidateAll: () => cache.invalidate(), resync: () => void resync(), redraw });
+  };
+
+  // Esc abandons a drag in progress (the pen has its own Esc handling).
+  useEffect(() => {
+    const key = (e: KeyboardEvent) => {
+      const g = gesture.current;
+      if (e.key !== 'Escape' || !g || g.kind === 'pen') return;
+      e.stopImmediatePropagation();
+      cancelGesture();
+    };
+    window.addEventListener('keydown', key, true);
+    return () => window.removeEventListener('keydown', key, true);
+  }, []);
   const onPointerMove = (e: React.PointerEvent) => {
+    pendingMove.current = { clientX: e.clientX, clientY: e.clientY, shiftKey: e.shiftKey, ctrlKey: e.ctrlKey, metaKey: e.metaKey, altKey: e.altKey };
+    if (!moveFrame.current) moveFrame.current = requestAnimationFrame(flushMove);
+  };
+
+  const applyMove = (e: MoveEvent) => {
     const st = useStore.getState();
     const d = st.doc;
     if (!d) return;
@@ -391,8 +477,7 @@ export function Canvas() {
         d.nodes.set(g.id, { ...n, [g.which]: g.end });
         routeConnectors(d);
         extras.current = { connect: { points: null, target: hit.box } };
-        cache.invalidate();
-        useStore.setState((s) => ({ rev: s.rev + 1 }));
+        previewed(g.id!);
       } else {
         g.end = hit.end;
         const from = { box: attachedBox(d, g.fixed.nodeId), point: { x: g.fixed.x, y: g.fixed.y }, side: g.fixed.side };
@@ -419,8 +504,7 @@ export function Canvas() {
         g.reorder = { parentId: parent.id, index: slot.index };
         g.drop = null;
         extras.current = { insertLine: slot.line };
-        cache.invalidate();
-        useStore.setState((s) => ({ rev: s.rev + 1 }));
+        previewed(...g.ids);
         return;
       }
       g.reorder = null;
@@ -454,8 +538,7 @@ export function Canvas() {
       const slot = g.drop && target.type === 'frame' && target.layout !== 'none' ? layoutSlot(d, target.id, w, exclude) : null;
       // The dragged layers draw on top, so a clipping frame never hides them on the way out.
       extras.current = { dropTarget: g.drop, insertLine: slot?.line, lifted: g.ids, guides };
-      cache.invalidate();
-      useStore.setState((s) => ({ rev: s.rev + 1 }));
+      previewed(...g.ids);
     } else if (g.kind === 'resize') {
       // Every frame starts from the layer as it was, so Alt can be pressed or let go mid-drag.
       for (const b of g.before) d.nodes.set(b.id, b);
@@ -472,8 +555,7 @@ export function Canvas() {
         for (const op of ops) if (op.op === 'update') d.nodes.set(op.id, { ...d.require(op.id), ...op.patch } as Node);
         g.scaled = ops;
         runLayout(d);
-        cache.invalidate();
-        useStore.setState((s) => ({ rev: s.rev + 1 }));
+        previewed(g.id);
         return;
       }
       const patch: Record<string, unknown> = { x: snap(b.x), y: snap(b.y), width: Math.max(1, snap(b.width)), height: Math.max(1, snap(b.height)) };
@@ -486,8 +568,7 @@ export function Canvas() {
       }
       d.nodes.set(g.id, { ...n, ...patch, ...sizing } as Node);
       runLayout(d);
-      cache.invalidate();
-      useStore.setState((s) => ({ rev: s.rev + 1 }));
+      previewed(g.id);
     } else if (g.kind === 'group') {
       const { box, items } = g.from;
       let label: string, pivot: Pt | undefined;
@@ -510,19 +591,31 @@ export function Canvas() {
       routeConnectors(d);
       runLayout(d);
       extras.current = { group: { corners: mappedCorners(box, g.t), pivot, label } };
-      cache.invalidate();
-      useStore.setState((s) => ({ rev: s.rev + 1 }));
+      previewed(...g.ids);
     } else if (g.kind === 'rotate') {
       const n = d.require(g.id);
       let deg = g.orig + angleOf(g.center, w) - g.startAngle;
       if (e.shiftKey) deg = Math.round(deg / 15) * 15;
       d.nodes.set(g.id, { ...n, rotation: normalizeAngle(deg) } as Node);
-      cache.invalidate();
-      useStore.setState((s) => ({ rev: s.rev + 1 }));
+      previewed(g.id);
     }
   };
 
   const onPointerUp = async (e: React.PointerEvent) => {
+    flushPendingMove();
+    // Taken before the commit is awaited: a gesture that starts meanwhile keeps its own flag.
+    const edited = preview.take();
+    try {
+      await finishGesture(e);
+    } finally {
+      // The gesture edited the view model without a revision bump: tell the panels once. (A commit's echo bumps it too; this
+      // covers a release that commits nothing, e.g. dragged back to where it started.)
+      if (edited) useStore.setState((s) => ({ rev: s.rev + 1 }));
+    }
+  };
+
+  const finishGesture = async (e: React.PointerEvent) => {
+    flushPendingMove();
     const g = gesture.current;
     gesture.current = null;
     extras.current = {};
@@ -747,8 +840,8 @@ export function Canvas() {
 
   return (
     <div ref={wrap} className="absolute inset-0 overflow-hidden bg-canvas" style={{ cursor }}
-      onWheel={onWheel} onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp}
-      onPointerLeave={() => useStore.setState({ hover: null })} onDoubleClick={onDoubleClick} onContextMenu={(e) => e.preventDefault()}
+      onWheel={onWheel} onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp} onPointerCancel={cancelGesture} onLostPointerCapture={cancelGesture}
+      onPointerLeave={() => { if (!gesture.current) pendingMove.current = null; useStore.setState({ hover: null }); }} onDoubleClick={onDoubleClick} onContextMenu={(e) => e.preventDefault()}
       onDragOver={(e) => {
         if (!e.dataTransfer.types.includes(ASSET_MIME) && !e.dataTransfer.types.includes('Files')) return;
         e.preventDefault();

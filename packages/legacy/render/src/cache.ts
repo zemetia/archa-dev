@@ -14,6 +14,7 @@ export class FrameBitmapCache {
   private hashes = new Map<string, string>();
   hits = 0;
   misses = 0;
+  evictions = 0;
 
   constructor(private budgetBytes = 256 * 1024 * 1024) {}
 
@@ -68,16 +69,24 @@ export class FrameBitmapCache {
       if (this.bytes <= this.budgetBytes * 0.8) break;
       this.entries.delete(id);
       this.bytes -= e.bytes;
+      this.evictions++;
     }
   }
 
-  /** Forget memoised hashes, e.g. while the mirror is mutated during a drag preview. */
-  invalidate() {
-    this.hashRevision = -1;
+  /**
+   * Forget memoised hashes after the mirror was edited without a revision bump (drag previews, live sliders).
+   * With ids (the top-level nodes whose subtree changed) only those are rehashed; without, every one is.
+   */
+  invalidate(ids?: Iterable<string>) {
+    if (!ids) {
+      this.hashRevision = -1;
+      return;
+    }
+    for (const id of ids) this.hashes.delete(id);
   }
 
   stats() {
-    return { entries: this.entries.size, mb: Math.round(this.bytes / 1048576), hits: this.hits, misses: this.misses };
+    return { entries: this.entries.size, mb: Math.round(this.bytes / 1048576), hits: this.hits, misses: this.misses, evictions: this.evictions };
   }
 
   clear() {
