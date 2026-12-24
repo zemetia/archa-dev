@@ -726,12 +726,6 @@ mod tests {
         use std::sync::Arc;
         use std::sync::atomic::{AtomicUsize, Ordering};
 
-        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
-        let addr = listener.local_addr().unwrap();
-        let hits = Arc::new(AtomicUsize::new(0));
-        let hits_bg = Arc::clone(&hits);
-        listener.set_nonblocking(true).unwrap();
-
         #[derive(Debug)]
         struct RebindResolver(std::net::SocketAddr);
         impl Resolver for RebindResolver {
@@ -746,6 +740,12 @@ mod tests {
                 Ok(out)
             }
         }
+
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let addr = listener.local_addr().unwrap();
+        let hits = Arc::new(AtomicUsize::new(0));
+        let hits_bg = Arc::clone(&hits);
+        listener.set_nonblocking(true).unwrap();
 
         let agent = ureq::Agent::with_parts(
             Config::builder()
