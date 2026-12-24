@@ -18,7 +18,7 @@ try {
   foreach ($phase in 'all', 'persist-set', 'persist-check') {
     Write-Host "== ARCHA_CDP_SPIKE=$phase"
     $env:ARCHA_CDP_SPIKE = $phase
-    cargo tauri dev
+    cargo tauri dev -- --features cdp-spike
     if ($LASTEXITCODE -ne 0) { Write-Host "phase $phase reported failures (exit $LASTEXITCODE)" }
   }
 } finally {

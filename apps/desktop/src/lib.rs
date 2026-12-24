@@ -8,6 +8,7 @@ mod dialogs;
 mod events;
 mod notifications;
 mod setup;
+#[cfg(feature = "cdp-spike")]
 mod spike;
 mod state;
 mod updater;

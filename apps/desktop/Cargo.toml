@@ -17,6 +17,11 @@ workspace = true
 [build-dependencies]
 tauri-build = { workspace = true }
 
+[features]
+default = []
+# Enables the developer-only CDP spike hook (`ARCHA_CDP_SPIKE`). Off by default in production builds.
+cdp-spike = ["archa-tauri-browser/cdp-spike"]
+
 [dependencies]
 archa-api = { workspace = true }
 archa-tauri-browser = { workspace = true }

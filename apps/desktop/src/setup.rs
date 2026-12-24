@@ -5,7 +5,9 @@ use archa_api::ipc::IpcServer;
 use archa_tauri_browser::{BrowserPanel, BrowserProfile, TauriBrowser};
 use tauri::{App, Manager};
 
-use crate::{events, spike, state::AppState, windows};
+#[cfg(feature = "cdp-spike")]
+use crate::spike;
+use crate::{events, state::AppState, windows};
 
 /// App start: open the shared database (the same file the CLI and MCP server use), inject the in-app browser,
 /// start the local IPC endpoint for `archa-mcp`, and register state.
@@ -74,6 +76,7 @@ pub fn init(app: &mut App) -> Result<(), Box<dyn Error>> {
         picked_dirs: std::sync::Mutex::default(),
     });
     windows::focus_main(app.handle());
+    #[cfg(feature = "cdp-spike")]
     spike::start_if_requested(app.handle());
     tracing::info!(data_dir = %data_dir.display(), "archadev started");
     Ok(())
