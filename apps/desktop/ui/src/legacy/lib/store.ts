@@ -351,6 +351,7 @@ export async function init() {
 
   getPlatform().archa.onOpenIntent(async (intent) => { // TAURI-PORT:
     if (intent.kind === 'file' && intent.path) await openPath(intent.path);
+    else if (intent.kind === 'project' && intent.path) await openProject(intent.path);
   });
 
   // Reopens the files this window's context had open last time (and creates `.design/` for a project).

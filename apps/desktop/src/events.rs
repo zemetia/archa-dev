@@ -15,6 +15,8 @@ pub const PLUGIN_PROGRESS: &str = "plugin:progress";
 pub const BROWSER_STATE: &str = "browser:state";
 /// Payload: `UpdateStatePayload` matching Electron's `update:state`.
 pub const UPDATE_STATE: &str = "update:state";
+/// Payload: probe request id (`u64`) asking each window for unsaved docs / running agents.
+pub const UPDATE_PROBE: &str = "update:probe";
 /// Payload: `OpenIntent` forwarded from a second app instance.
 pub const OPEN_INTENT: &str = "open-intent";
 

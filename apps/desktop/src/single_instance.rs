@@ -7,9 +7,10 @@
 //! Argument parsing mirrors Electron 1.20.0's `parseArgv` / `projectRoot` in `apps/desktop/src/main/index.ts`.
 
 use std::path::{Path, PathBuf};
+use std::sync::Mutex;
 
 use serde::Serialize;
-use tauri::{AppHandle, Runtime};
+use tauri::{AppHandle, Manager, Runtime, State};
 
 use crate::{events, windows};
 
@@ -20,6 +21,45 @@ pub enum OpenIntent {
     File { path: String },
     Project { path: String },
     None,
+}
+
+#[derive(Default)]
+struct BufferInner {
+    listener_ready: bool,
+    pending: Vec<OpenIntent>,
+}
+
+/// Buffers `open-intent` events emitted before the frontend listener finishes subscribing,
+/// then replays them on `take_pending_open_intents`.
+#[derive(Default)]
+pub struct OpenIntentBuffer {
+    inner: Mutex<BufferInner>,
+}
+
+impl OpenIntentBuffer {
+    /// Records an intent if the frontend is not ready yet; returns `true` when it should be
+    /// emitted immediately instead.
+    pub fn push_or_should_emit(&self, intent: &OpenIntent) -> bool {
+        let mut inner = self.inner.lock().expect("open-intent buffer lock poisoned");
+        if inner.listener_ready {
+            return true;
+        }
+        inner.pending.push(intent.clone());
+        false
+    }
+
+    /// Marks the frontend listener ready and drains any buffered intents.
+    pub fn take_pending(&self) -> Vec<OpenIntent> {
+        let mut inner = self.inner.lock().expect("open-intent buffer lock poisoned");
+        inner.listener_ready = true;
+        std::mem::take(&mut inner.pending)
+    }
+}
+
+/// Returns and clears any `open-intent` events buffered before the UI listener subscribed.
+#[tauri::command]
+pub fn take_pending_open_intents(buffer: State<'_, OpenIntentBuffer>) -> Vec<OpenIntent> {
+    buffer.take_pending()
 }
 
 /// Registers the single-instance plugin. Must be registered **first** on `tauri::Builder` so a
@@ -33,10 +73,26 @@ pub fn plugin<R: Runtime>() -> tauri::plugin::TauriPlugin<R> {
 fn handle_second_instance<R: Runtime>(app: &AppHandle<R>, argv: &[String], cwd: &str) {
     windows::focus_main(app);
     let intent = parse_argv(argv, Path::new(cwd));
-    if !matches!(intent, OpenIntent::None) {
-        tracing::info!(?intent, "forwarded open intent from second instance");
-        events::emit_open_intent(app, &intent);
+    if matches!(intent, OpenIntent::None) {
+        return;
     }
+    if let Some(buffer) = app.try_state::<OpenIntentBuffer>()
+        && !buffer.push_or_should_emit(&intent)
+    {
+        tracing::info!(
+            ?intent,
+            "buffered open intent until frontend listener ready"
+        );
+        return;
+    }
+    tracing::info!(?intent, "forwarded open intent from second instance");
+    events::emit_open_intent(app, &intent);
+}
+
+/// Returns `true` when `path` has a supported ArchaDev document extension (`.archa`).
+fn is_archa_file(path: &Path) -> bool {
+    path.extension()
+        .is_some_and(|e| e.eq_ignore_ascii_case("archa"))
 }
 
 /// Resolves relative paths against `cwd`, matching Node's `path.resolve(cwd, raw)`.
@@ -73,6 +129,7 @@ fn project_root(path: &Path) -> PathBuf {
 ///
 /// Mirrors Electron's `parseArgv`: flags (`--file`, `--project`) accept either `--flag=value`,
 /// `--flag value`, or the first positional argument if a switch landed immediately after the flag.
+/// Bare positional file arguments must have a `.archa` extension.
 pub fn parse_argv(argv: &[String], cwd: &Path) -> OpenIntent {
     let tail = argv.get(1..).unwrap_or(&[]);
     let positional: Vec<&str> = tail
@@ -121,11 +178,7 @@ pub fn parse_argv(argv: &[String], cwd: &Path) -> OpenIntent {
                 path: project_root(&resolved).to_string_lossy().into_owned(),
             };
         }
-        if resolved.exists()
-            || resolved
-                .extension()
-                .is_some_and(|e| e.eq_ignore_ascii_case("archa"))
-        {
+        if is_archa_file(&resolved) {
             return OpenIntent::File {
                 path: resolved.to_string_lossy().into_owned(),
             };
@@ -227,5 +280,33 @@ mod tests {
                 path: proj.to_string_lossy().into_owned()
             }
         );
+    }
+
+    #[test]
+    fn rejects_non_archa_positional_file() {
+        let dir = tempfile::tempdir().unwrap();
+        let txt_file = dir.path().join("notes.txt");
+        std::fs::write(&txt_file, b"hello").unwrap();
+        assert_eq!(
+            parse_argv(&args(&["archadev", "notes.txt"]), dir.path()),
+            OpenIntent::None
+        );
+        assert_eq!(
+            parse_argv(&args(&["archadev", "missing.png"]), dir.path()),
+            OpenIntent::None
+        );
+    }
+
+    #[test]
+    fn open_intent_buffer_replays_once_and_then_emits_directly() {
+        let buffer = OpenIntentBuffer::default();
+        let intent = OpenIntent::File {
+            path: "a.archa".into(),
+        };
+        assert!(!buffer.push_or_should_emit(&intent));
+        let replayed = buffer.take_pending();
+        assert_eq!(replayed, vec![intent.clone()]);
+        assert_eq!(buffer.take_pending(), Vec::<OpenIntent>::new());
+        assert!(buffer.push_or_should_emit(&intent));
     }
 }

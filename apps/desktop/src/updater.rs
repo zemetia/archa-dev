@@ -1,18 +1,23 @@
 //! Auto-updater backed by `tauri-plugin-updater` and GitHub Releases (`latest.json`).
 //!
-//! Mirrors Electron 1.20.0's `apps/desktop/src/main/updater.ts` state machine:
+//! Mirrors Electron 1.20.0's `apps/desktop/src/main/updater.ts` and `update-gate.ts`:
 //! - Background check starts after [`FIRST_CHECK_DELAY`] (30s) and repeats every [`CHECK_INTERVAL`] (4h).
 //! - Background failures are logged quietly; only manual checks surface an `error` state in the UI.
+//! - Manual check while a background check is in flight transitions state to `checking`.
 //! - Downloaded installers are signature-verified by `tauri-plugin-updater` (minisign) using
 //!   `plugins.updater.pubkey` in `tauri.conf.json`. When no public key is configured (or in dev builds
 //!   or when `ARCHA_DISABLE_UPDATES=1`), updates stay `disabled`.
+//! - `install_update` probes every open window before restarting; unsaved documents, active agents,
+//!   or unresponsive windows block the restart unless `force: true` is passed.
 
+use std::collections::HashMap;
+use std::sync::mpsc::{self, SyncSender};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use archa_api::dto::UpdateStatus;
-use serde::Serialize;
-use tauri::{App, AppHandle, Manager, State};
+use serde::{Deserialize, Serialize};
+use tauri::{App, AppHandle, Emitter, Manager, State};
 use tauri_plugin_notification::NotificationExt;
 use tauri_plugin_updater::{Update, UpdaterExt};
 
@@ -23,6 +28,8 @@ use crate::{events, windows};
 pub const FIRST_CHECK_DELAY: Duration = Duration::from_secs(30);
 /// Interval between subsequent background update checks.
 pub const CHECK_INTERVAL: Duration = Duration::from_secs(4 * 60 * 60);
+/// Timeout per open window when probing for unsaved documents / active agents.
+pub const PROBE_TIMEOUT: Duration = Duration::from_millis(1500);
 const MAX_NOTES_LEN: usize = 6000;
 
 /// Status values matching `updateStateSchema` in `packages/legacy/protocol/src/update.ts`.
@@ -58,11 +65,39 @@ pub struct UpdateStatePayload {
     pub reason: Option<String>,
 }
 
+/// Per-window blocker report matching `windowBlockersSchema` in `packages/legacy/protocol/src/update.ts`.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct WindowBlockers {
+    pub window: String,
+    pub unsaved: Vec<String>,
+    pub running: u32,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub unresponsive: Option<bool>,
+}
+
+/// Answer from a single window to an `update:probe` event.
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+pub struct WindowBlockersReply {
+    pub unsaved: Vec<String>,
+    pub running: u32,
+}
+
 /// Reply shape matching Electron's `InstallReply`.
-#[derive(Clone, Debug, Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub struct InstallReply {
     pub installed: bool,
-    pub blocked: Vec<serde_json::Value>,
+    pub blocked: Vec<WindowBlockers>,
+}
+
+/// Outcome of requesting to begin a check on the state machine.
+#[derive(Clone, Debug, PartialEq, Eq)]
+enum BeginCheckOutcome {
+    /// Caller should execute the network check (and emit `state` if `manual`).
+    Start,
+    /// A check is already in flight; caller must NOT start a second one, but should return/emit `state`.
+    AlreadyInFlight { emit: bool },
+    /// Updates are disabled or already ready to install.
+    Ignored,
 }
 
 struct PendingUpdate {
@@ -75,6 +110,8 @@ struct Inner {
     pending: Option<PendingUpdate>,
     announced_version: Option<String>,
     in_flight: bool,
+    probe_seq: u64,
+    pending_probes: HashMap<u64, SyncSender<WindowBlockersReply>>,
 }
 
 /// Managed Tauri state for the updater.
@@ -113,6 +150,8 @@ impl UpdaterState {
                 pending: None,
                 announced_version: None,
                 in_flight: false,
+                probe_seq: 0,
+                pending_probes: HashMap::new(),
             })),
         }
     }
@@ -125,14 +164,136 @@ impl UpdaterState {
             .clone()
     }
 
-    fn update_and_emit(&self, app: &AppHandle, f: impl FnOnce(&mut Inner)) -> UpdateStatePayload {
-        let snapshot = {
+    fn begin_check(&self, manual: bool) -> (BeginCheckOutcome, UpdateStatePayload) {
+        let mut inner = self.inner.lock().expect("updater state lock poisoned");
+        if inner.state.status == UpdatePhase::Disabled || inner.state.status == UpdatePhase::Ready {
+            return (BeginCheckOutcome::Ignored, inner.state.clone());
+        }
+        if inner.in_flight {
+            let emit = if manual && inner.state.status != UpdatePhase::Downloading {
+                inner.state.status = UpdatePhase::Checking;
+                inner.state.error = None;
+                inner.state.percent = None;
+                true
+            } else {
+                false
+            };
+            return (
+                BeginCheckOutcome::AlreadyInFlight { emit },
+                inner.state.clone(),
+            );
+        }
+        inner.in_flight = true;
+        if manual {
+            inner.state.status = UpdatePhase::Checking;
+            inner.state.error = None;
+            inner.state.percent = None;
+        }
+        (BeginCheckOutcome::Start, inner.state.clone())
+    }
+
+    fn mark_up_to_date(&self, checked_at: u64) -> UpdateStatePayload {
+        let mut inner = self.inner.lock().expect("updater state lock poisoned");
+        inner.in_flight = false;
+        inner.state.status = UpdatePhase::UpToDate;
+        inner.state.version = None;
+        inner.state.notes = None;
+        inner.state.percent = None;
+        inner.state.error = None;
+        inner.state.checked_at = Some(checked_at);
+        inner.state.clone()
+    }
+
+    fn mark_downloading(
+        &self,
+        version: String,
+        notes: Option<String>,
+        checked_at: u64,
+    ) -> UpdateStatePayload {
+        let mut inner = self.inner.lock().expect("updater state lock poisoned");
+        inner.state.status = UpdatePhase::Downloading;
+        inner.state.version = Some(version);
+        inner.state.notes = notes;
+        inner.state.percent = Some(0);
+        inner.state.error = None;
+        inner.state.checked_at = Some(checked_at);
+        inner.state.clone()
+    }
+
+    fn mark_progress(&self, percent: u8) -> Option<UpdateStatePayload> {
+        let mut inner = self.inner.lock().expect("updater state lock poisoned");
+        if inner.state.status != UpdatePhase::Downloading {
+            return None;
+        }
+        inner.state.percent = Some(percent);
+        Some(inner.state.clone())
+    }
+
+    fn mark_ready_state(
+        &self,
+        version: String,
+        notes: Option<String>,
+        checked_at: u64,
+        pending: Option<PendingUpdate>,
+    ) -> (UpdateStatePayload, bool) {
+        let mut inner = self.inner.lock().expect("updater state lock poisoned");
+        inner.in_flight = false;
+        if let Some(p) = pending {
+            inner.pending = Some(p);
+        }
+        inner.state.status = UpdatePhase::Ready;
+        inner.state.version = Some(version.clone());
+        inner.state.notes = notes;
+        inner.state.percent = Some(100);
+        inner.state.error = None;
+        inner.state.checked_at = Some(checked_at);
+        let first_time = inner.announced_version.as_deref() != Some(version.as_str());
+        if first_time {
+            inner.announced_version = Some(version);
+        }
+        (inner.state.clone(), first_time)
+    }
+
+    fn mark_error(&self, manual: bool, raw_err: &str, checked_at: u64) -> UpdateStatePayload {
+        let mut inner = self.inner.lock().expect("updater state lock poisoned");
+        inner.in_flight = false;
+        if inner.state.status == UpdatePhase::Ready {
+            return inner.state.clone();
+        }
+        if manual {
+            inner.state.status = UpdatePhase::Error;
+            inner.state.error = Some(friendly_error(raw_err));
+            inner.state.percent = None;
+            inner.state.checked_at = Some(checked_at);
+        } else {
+            inner.state.status = UpdatePhase::Idle;
+            inner.state.percent = None;
+        }
+        inner.state.clone()
+    }
+
+    fn register_probe(&self) -> (u64, mpsc::Receiver<WindowBlockersReply>) {
+        let (tx, rx) = mpsc::sync_channel(1);
+        let mut inner = self.inner.lock().expect("updater state lock poisoned");
+        inner.probe_seq += 1;
+        let id = inner.probe_seq;
+        inner.pending_probes.insert(id, tx);
+        (id, rx)
+    }
+
+    fn remove_probe(&self, id: u64) {
+        let mut inner = self.inner.lock().expect("updater state lock poisoned");
+        inner.pending_probes.remove(&id);
+    }
+
+    fn resolve_probe(&self, id: u64, reply: WindowBlockersReply) {
+        let tx = {
             let mut inner = self.inner.lock().expect("updater state lock poisoned");
-            f(&mut inner);
-            inner.state.clone()
+            inner.pending_probes.remove(&id)
         };
-        events::emit_update_state(app, &snapshot);
-        snapshot
+        if let Some(tx) = tx {
+            let _ = tx.try_send(reply);
+        }
     }
 }
 
@@ -140,6 +301,99 @@ fn now_ms() -> u64 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map_or(0, |d| u64::try_from(d.as_millis()).unwrap_or(u64::MAX))
+}
+
+/// Pure helper mirroring Electron's `probeWindows`: merges per-window replies, marks timed-out
+/// windows as `unresponsive: true` (fail-closed), and numbers duplicate window titles.
+fn collect_blockers(results: Vec<(String, Option<WindowBlockersReply>)>) -> Vec<WindowBlockers> {
+    let mut totals: HashMap<String, usize> = HashMap::new();
+    for (title, _) in &results {
+        *totals.entry(title.clone()).or_insert(0) += 1;
+    }
+    let mut seen: HashMap<String, usize> = HashMap::new();
+    let mut blocked = Vec::new();
+    for (title, reply) in results {
+        let n = seen.entry(title.clone()).or_insert(0);
+        *n += 1;
+        let display = if totals.get(&title).copied().unwrap_or(0) > 1 {
+            format!("{title} ({n})")
+        } else {
+            title
+        };
+        match reply {
+            None => blocked.push(WindowBlockers {
+                window: display,
+                unsaved: Vec::new(),
+                running: 0,
+                unresponsive: Some(true),
+            }),
+            Some(r) if !r.unsaved.is_empty() || r.running > 0 => blocked.push(WindowBlockers {
+                window: display,
+                unsaved: r.unsaved,
+                running: r.running,
+                unresponsive: None,
+            }),
+            Some(_) => {}
+        }
+    }
+    blocked
+}
+
+/// Evaluates whether an install attempt may proceed given readiness, `force`, and probed blockers.
+fn evaluate_install_gate(
+    status: UpdatePhase,
+    force: bool,
+    blocked: Vec<WindowBlockers>,
+) -> Option<InstallReply> {
+    if status != UpdatePhase::Ready {
+        return Some(InstallReply {
+            installed: false,
+            blocked: Vec::new(),
+        });
+    }
+    if !force && !blocked.is_empty() {
+        return Some(InstallReply {
+            installed: false,
+            blocked,
+        });
+    }
+    None
+}
+
+async fn probe_all_windows(app: &AppHandle, state: &UpdaterState) -> Vec<WindowBlockers> {
+    let windows: Vec<_> = app.webview_windows().into_values().collect();
+    if windows.is_empty() {
+        return Vec::new();
+    }
+
+    let mut handles = Vec::with_capacity(windows.len());
+    for win in windows {
+        let title = win.title().unwrap_or_else(|_| win.label().to_owned());
+        let (id, rx) = state.register_probe();
+        if let Err(e) = win.emit(events::UPDATE_PROBE, id) {
+            tracing::warn!(error = %e, window = %title, "failed to emit update probe");
+            state.remove_probe(id);
+            handles.push((title, None));
+            continue;
+        }
+        let state_for_wait = state.clone();
+        let waiter = tauri::async_runtime::spawn_blocking(move || {
+            let reply = rx.recv_timeout(PROBE_TIMEOUT).ok();
+            state_for_wait.remove_probe(id);
+            reply
+        });
+        handles.push((title, Some(waiter)));
+    }
+
+    let mut results = Vec::with_capacity(handles.len());
+    for (title, waiter) in handles {
+        let reply = match waiter {
+            None => None,
+            Some(h) => h.await.ok().flatten(),
+        };
+        results.push((title, reply));
+    }
+    collect_blockers(results)
 }
 
 /// Returns why auto-updates are disabled, or `None` when active.
@@ -271,23 +525,10 @@ fn notify_ready(app: &AppHandle, version: &str) {
     }
 }
 
-fn finish_error(app: &AppHandle, state: &UpdaterState, manual: bool, raw_err: &str) {
+fn emit_error(app: &AppHandle, state: &UpdaterState, manual: bool, raw_err: &str) {
     tracing::warn!(manual, error = %raw_err, "update check/download failed");
-    state.update_and_emit(app, |inner| {
-        inner.in_flight = false;
-        if inner.state.status == UpdatePhase::Ready {
-            return;
-        }
-        if manual {
-            inner.state.status = UpdatePhase::Error;
-            inner.state.error = Some(friendly_error(raw_err));
-            inner.state.percent = None;
-            inner.state.checked_at = Some(now_ms());
-        } else {
-            inner.state.status = UpdatePhase::Idle;
-            inner.state.percent = None;
-        }
-    });
+    let snap = state.mark_error(manual, raw_err, now_ms());
+    events::emit_update_state(app, &snap);
 }
 
 async fn download_with_progress(
@@ -316,11 +557,9 @@ async fn download_with_progress(
                 if pct != guard.1 {
                     guard.1 = pct;
                     drop(guard);
-                    state_for_progress.update_and_emit(&app_for_progress, |inner| {
-                        if inner.state.status == UpdatePhase::Downloading {
-                            inner.state.percent = Some(pct);
-                        }
-                    });
+                    if let Some(snap) = state_for_progress.mark_progress(pct) {
+                        events::emit_update_state(&app_for_progress, &snap);
+                    }
                 }
             },
             || {},
@@ -330,29 +569,26 @@ async fn download_with_progress(
 
 /// Checks GitHub Releases (`latest.json`) and, if a newer version exists, downloads and verifies it.
 pub async fn run_check(app: &AppHandle, state: &UpdaterState, manual: bool) -> UpdateStatePayload {
-    {
-        let mut inner = state.inner.lock().expect("updater state lock poisoned");
-        if inner.state.status == UpdatePhase::Disabled
-            || inner.state.status == UpdatePhase::Ready
-            || inner.in_flight
-        {
-            return inner.state.clone();
+    let (outcome, snap) = state.begin_check(manual);
+    match outcome {
+        BeginCheckOutcome::Ignored => return snap,
+        BeginCheckOutcome::AlreadyInFlight { emit } => {
+            if emit {
+                events::emit_update_state(app, &snap);
+            }
+            return snap;
         }
-        inner.in_flight = true;
-        if manual {
-            inner.state.status = UpdatePhase::Checking;
-            inner.state.error = None;
-            inner.state.percent = None;
+        BeginCheckOutcome::Start => {
+            if manual {
+                events::emit_update_state(app, &snap);
+            }
         }
-    }
-    if manual {
-        events::emit_update_state(app, &state.snapshot());
     }
 
     let updater = match app.updater() {
         Ok(u) => u,
         Err(e) => {
-            finish_error(app, state, manual, &e.to_string());
+            emit_error(app, state, manual, &e.to_string());
             return state.snapshot();
         }
     };
@@ -360,59 +596,36 @@ pub async fn run_check(app: &AppHandle, state: &UpdaterState, manual: bool) -> U
     let maybe_update = match updater.check().await {
         Ok(u) => u,
         Err(e) => {
-            finish_error(app, state, manual, &e.to_string());
+            emit_error(app, state, manual, &e.to_string());
             return state.snapshot();
         }
     };
 
     let Some(update) = maybe_update else {
-        return state.update_and_emit(app, |inner| {
-            inner.in_flight = false;
-            inner.state.status = UpdatePhase::UpToDate;
-            inner.state.version = None;
-            inner.state.notes = None;
-            inner.state.percent = None;
-            inner.state.error = None;
-            inner.state.checked_at = Some(now_ms());
-        });
+        let up_to_date = state.mark_up_to_date(now_ms());
+        events::emit_update_state(app, &up_to_date);
+        return up_to_date;
     };
 
     let next_version = update.version.clone();
     let notes = sanitize_notes(update.body.clone());
-    state.update_and_emit(app, |inner| {
-        inner.state.status = UpdatePhase::Downloading;
-        inner.state.version = Some(next_version.clone());
-        inner.state.notes.clone_from(&notes);
-        inner.state.percent = Some(0);
-        inner.state.error = None;
-        inner.state.checked_at = Some(now_ms());
-    });
+    let dl_state = state.mark_downloading(next_version.clone(), notes.clone(), now_ms());
+    events::emit_update_state(app, &dl_state);
 
     let bytes = match download_with_progress(app, state, &update).await {
         Ok(b) => b,
         Err(e) => {
-            finish_error(app, state, manual, &e.to_string());
+            emit_error(app, state, manual, &e.to_string());
             return state.snapshot();
         }
     };
 
-    let should_announce = {
-        let mut inner = state.inner.lock().expect("updater state lock poisoned");
-        inner.in_flight = false;
-        inner.pending = Some(PendingUpdate { update, bytes });
-        inner.state.status = UpdatePhase::Ready;
-        inner.state.version = Some(next_version.clone());
-        inner.state.notes = notes;
-        inner.state.percent = Some(100);
-        inner.state.error = None;
-        inner.state.checked_at = Some(now_ms());
-        let first_time = inner.announced_version.as_deref() != Some(next_version.as_str());
-        if first_time {
-            inner.announced_version = Some(next_version.clone());
-        }
-        first_time
-    };
-    let final_state = state.snapshot();
+    let (final_state, should_announce) = state.mark_ready_state(
+        next_version.clone(),
+        notes,
+        now_ms(),
+        Some(PendingUpdate { update, bytes }),
+    );
     events::emit_update_state(app, &final_state);
     if should_announce {
         notify_ready(app, &next_version);
@@ -454,12 +667,40 @@ pub async fn check_update_state(
     Ok(run_check(&app, &state, true).await)
 }
 
-/// Installs the downloaded (already signature-verified) update and restarts the app.
+/// Receives a window's answer to an `update:probe` event.
 #[tauri::command]
-pub fn install_update(
+pub fn reply_update_probe(
+    state: State<'_, UpdaterState>,
+    id: u64,
+    unsaved: Vec<String>,
+    running: u32,
+) {
+    state.resolve_probe(id, WindowBlockersReply { unsaved, running });
+}
+
+/// Installs the downloaded (already signature-verified) update and restarts the app.
+///
+/// Unless `force` is `true`, probes every open window first and refuses to restart if any window
+/// reports unsaved documents, active agent runs, or fails to respond within [`PROBE_TIMEOUT`].
+#[tauri::command]
+pub async fn install_update(
     app: AppHandle,
     state: State<'_, UpdaterState>,
+    force: Option<bool>,
 ) -> Result<InstallReply, CommandError> {
+    let status = state.snapshot().status;
+    if let Some(early) = evaluate_install_gate(status, force.unwrap_or(false), Vec::new()) {
+        return Ok(early);
+    }
+
+    let forced = force.unwrap_or(false);
+    if !forced {
+        let blocked = probe_all_windows(&app, &state).await;
+        if let Some(early) = evaluate_install_gate(status, false, blocked) {
+            return Ok(early);
+        }
+    }
+
     let pending = {
         let mut inner = state.inner.lock().expect("updater state lock poisoned");
         if inner.state.status != UpdatePhase::Ready {
@@ -481,12 +722,8 @@ pub fn install_update(
     if let Err(e) = pending.update.install(pending.bytes) {
         let msg = e.to_string();
         tracing::error!(error = %msg, "failed to install update");
-        state.update_and_emit(&app, |inner| {
-            inner.state.status = UpdatePhase::Error;
-            inner.state.error = Some(friendly_error(&msg));
-            inner.state.percent = None;
-            inner.state.checked_at = Some(now_ms());
-        });
+        let snap = state.mark_error(true, &msg, now_ms());
+        events::emit_update_state(&app, &snap);
         return Err(CommandError::new("update_install_failed", msg));
     }
 
@@ -532,6 +769,10 @@ mod tests {
             friendly_error("minisign signature verification failed"),
             "Update signature verification failed. The download was discarded."
         );
+        assert_eq!(
+            friendly_error("invalid signature on connection stream"),
+            "Update signature verification failed. The download was discarded."
+        );
     }
 
     #[test]
@@ -553,5 +794,158 @@ mod tests {
         let snap = on.snapshot();
         assert_eq!(snap.status, UpdatePhase::Idle);
         assert_eq!(snap.reason, None);
+    }
+
+    #[test]
+    fn manual_check_during_background_check_returns_checking() {
+        let state = UpdaterState::new("2.0.0".into(), None);
+        let (bg_outcome, bg_snap) = state.begin_check(false);
+        assert_eq!(bg_outcome, BeginCheckOutcome::Start);
+        assert_eq!(bg_snap.status, UpdatePhase::Idle);
+
+        let (manual_outcome, manual_snap) = state.begin_check(true);
+        assert_eq!(
+            manual_outcome,
+            BeginCheckOutcome::AlreadyInFlight { emit: true }
+        );
+        assert_eq!(manual_snap.status, UpdatePhase::Checking);
+    }
+
+    #[test]
+    fn state_machine_full_update_lifecycle() {
+        let state = UpdaterState::new("2.0.0".into(), None);
+        assert_eq!(state.begin_check(true).0, BeginCheckOutcome::Start);
+
+        let dl = state.mark_downloading("2.1.0".into(), Some("Fixes".into()), 100);
+        assert_eq!(dl.status, UpdatePhase::Downloading);
+        assert_eq!(dl.percent, Some(0));
+
+        // Manual check while downloading must preserve Downloading state.
+        let (during_dl, snap_dl) = state.begin_check(true);
+        assert_eq!(
+            during_dl,
+            BeginCheckOutcome::AlreadyInFlight { emit: false }
+        );
+        assert_eq!(snap_dl.status, UpdatePhase::Downloading);
+
+        let prog = state.mark_progress(55).unwrap();
+        assert_eq!(prog.percent, Some(55));
+
+        let (ready, announce_first) =
+            state.mark_ready_state("2.1.0".into(), Some("Fixes".into()), 200, None);
+        assert_eq!(ready.status, UpdatePhase::Ready);
+        assert_eq!(ready.percent, Some(100));
+        assert!(announce_first);
+
+        // Background failure after Ready must not clobber Ready.
+        let after_err = state.mark_error(false, "dns error", 300);
+        assert_eq!(after_err.status, UpdatePhase::Ready);
+
+        // Re-marking same version does not re-announce.
+        let (_, announce_second) =
+            state.mark_ready_state("2.1.0".into(), Some("Fixes".into()), 400, None);
+        assert!(!announce_second);
+
+        // Ignored once Ready.
+        assert_eq!(state.begin_check(true).0, BeginCheckOutcome::Ignored);
+    }
+
+    #[test]
+    fn background_vs_manual_error_and_up_to_date() {
+        let state = UpdaterState::new("2.0.0".into(), None);
+        let _ = state.begin_check(false);
+        let bg_err = state.mark_error(false, "offline", 10);
+        assert_eq!(bg_err.status, UpdatePhase::Idle);
+        assert_eq!(bg_err.error, None);
+
+        let _ = state.begin_check(true);
+        let manual_err = state.mark_error(true, "offline", 20);
+        assert_eq!(manual_err.status, UpdatePhase::Error);
+        assert_eq!(
+            manual_err.error.as_deref(),
+            Some("Could not reach GitHub. Check your internet connection.")
+        );
+
+        let _ = state.begin_check(true);
+        let up = state.mark_up_to_date(30);
+        assert_eq!(up.status, UpdatePhase::UpToDate);
+        assert_eq!(up.error, None);
+        assert_eq!(up.checked_at, Some(30));
+    }
+
+    #[test]
+    fn install_gate_blocks_unsaved_or_running_unless_forced() {
+        let blocker = WindowBlockers {
+            window: "ArchaDev".into(),
+            unsaved: vec!["Hero".into()],
+            running: 1,
+            unresponsive: None,
+        };
+
+        assert_eq!(
+            evaluate_install_gate(UpdatePhase::Idle, false, vec![blocker.clone()]),
+            Some(InstallReply {
+                installed: false,
+                blocked: Vec::new(),
+            })
+        );
+        assert_eq!(
+            evaluate_install_gate(UpdatePhase::Ready, false, vec![blocker.clone()]),
+            Some(InstallReply {
+                installed: false,
+                blocked: vec![blocker.clone()],
+            })
+        );
+        assert_eq!(
+            evaluate_install_gate(UpdatePhase::Ready, false, Vec::new()),
+            None
+        );
+        assert_eq!(
+            evaluate_install_gate(UpdatePhase::Ready, true, vec![blocker]),
+            None
+        );
+    }
+
+    #[test]
+    fn collect_blockers_marks_unresponsive_and_numbers_duplicates() {
+        let blocked = collect_blockers(vec![
+            (
+                "ArchaDev".into(),
+                Some(WindowBlockersReply {
+                    unsaved: Vec::new(),
+                    running: 0,
+                }),
+            ),
+            (
+                "ArchaDev".into(),
+                Some(WindowBlockersReply {
+                    unsaved: vec!["Deck".into()],
+                    running: 0,
+                }),
+            ),
+            ("ArchaDev".into(), None),
+        ]);
+        assert_eq!(blocked.len(), 2);
+        assert_eq!(blocked[0].window, "ArchaDev (2)");
+        assert_eq!(blocked[0].unsaved, vec!["Deck"]);
+        assert_eq!(blocked[0].unresponsive, None);
+        assert_eq!(blocked[1].window, "ArchaDev (3)");
+        assert_eq!(blocked[1].unresponsive, Some(true));
+    }
+
+    #[test]
+    fn resolve_probe_delivers_reply_once() {
+        let state = UpdaterState::new("2.0.0".into(), None);
+        let (id, rx) = state.register_probe();
+        state.resolve_probe(
+            id,
+            WindowBlockersReply {
+                unsaved: vec!["Landing".into()],
+                running: 2,
+            },
+        );
+        let got = rx.recv_timeout(Duration::from_millis(200)).unwrap();
+        assert_eq!(got.unsaved, vec!["Landing"]);
+        assert_eq!(got.running, 2);
     }
 }

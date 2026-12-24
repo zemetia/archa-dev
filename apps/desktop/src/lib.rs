@@ -94,7 +94,9 @@ pub fn run() {
             updater::check_for_updates,
             updater::get_update_state,
             updater::check_update_state,
+            updater::reply_update_probe,
             updater::install_update,
+            single_instance::take_pending_open_intents,
         ])
         .run(tauri::generate_context!())
         .expect("error while running ArchaDev");
