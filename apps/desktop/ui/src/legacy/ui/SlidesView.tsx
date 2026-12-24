@@ -3,7 +3,7 @@ import { ArrowLeft, Check, ChevronDown, Circle, Copy, Globe, Image as ImageIcon,
 import type { NodeInput } from '@archa/schema';
 import { commit, select, toast, useStore } from '../lib/store';
 import { pageRoot } from '../lib/geometry';
-import { revealNode, useNodeThumb } from '../lib/thumbs';
+import { revealNode, useInViewport, useNodeThumb } from '../lib/thumbs';
 import { importFile, place } from '../lib/importers';
 import {
   SLIDE_PRESETS, defaultSizeAt, duplicateSlideOps, moveSlideOps, newSlideOps, parseSize, presetFor, resizeSlideOps, sizeLabel, slideFrames, type SlideSize,
@@ -312,12 +312,14 @@ function StripItem({ id, index, active, dragging, onOpen, onDuplicate, onDelete,
   onDragStart: (e: React.DragEvent) => void; onDragEnd: () => void;
 }) {
   const node = useStore((s) => s.doc?.get(id));
-  const url = useNodeThumb(id, 200);
+  const itemRef = useRef<HTMLDivElement>(null);
+  const inView = useInViewport(itemRef, '200px');
+  const url = useNodeThumb(id, 200, inView || active);
   if (!node) return null;
   const ratio = Math.max(1, node.width) / Math.max(1, node.height);
   const h = 84;
   return (
-    <div data-strip-id={id} draggable onDragStart={onDragStart} onDragEnd={onDragEnd}
+    <div ref={itemRef} data-strip-id={id} draggable onDragStart={onDragStart} onDragEnd={onDragEnd}
       className={cn('group relative flex flex-col items-start gap-1', dragging && 'opacity-40')}>
       <button onClick={onOpen} title={`${index}. ${node.name}`} style={{ height: h, width: Math.min(220, h * ratio) }}
         className={cn('block overflow-hidden rounded-md bg-panel-2 outline-none ring-offset-2 ring-offset-panel',

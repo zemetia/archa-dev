@@ -3,7 +3,7 @@ import { Copy, Frame, Presentation, Trash2 } from 'lucide-react';
 import { componentMeta, instanceOf } from '@archa/core';
 import { commit, select, useStore } from '../lib/store';
 import { pageRoot } from '../lib/geometry';
-import { revealNode, useNodeThumb } from '../lib/thumbs';
+import { revealNode, useInViewport, useNodeThumb } from '../lib/thumbs';
 import { closeSlidesView, openSlidesView, scrollToSlide } from './SlidesView';
 import { cn } from './controls';
 import { duplicateSlideOps, moveSlideOps, slideFrames } from '../lib/slides';
@@ -93,13 +93,15 @@ function Slide({ id, index, dragging, onDuplicate, onDelete, onDragStart, onDrag
 }) {
   const node = useStore((s) => s.doc?.get(id));
   const selected = useStore((s) => s.selection.includes(id));
-  const url = useNodeThumb(id, THUMB);
+  const slideRef = useRef<HTMLDivElement>(null);
+  const inView = useInViewport(slideRef, '240px');
+  const url = useNodeThumb(id, THUMB, inView || selected);
   if (!node) return null;
   // Tall pages are capped so one long landing page does not push everything else out of view.
   const h = Math.min(420, Math.round((THUMB * node.height) / Math.max(1, node.width)));
   const tag = componentMeta(node) ? 'Component' : instanceOf(node) ? 'Instance' : null;
   return (
-    <div data-slide-id={id} draggable onDragStart={onDragStart} onDragEnd={onDragEnd}
+    <div ref={slideRef} data-slide-id={id} draggable onDragStart={onDragStart} onDragEnd={onDragEnd}
       className={cn('group relative', dragging && 'opacity-40')}>
       <div className="mb-1 flex items-center gap-1.5 px-0.5 text-[11px]">
         <span className="font-mono text-fg-subtle">{String(index).padStart(2, '0')}</span>
