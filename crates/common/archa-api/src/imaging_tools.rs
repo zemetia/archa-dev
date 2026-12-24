@@ -2,7 +2,6 @@
 //! Implements `place_image` (with URL/file/data-URL loading, resize/compress, chroma-key greenscreen,
 //! and automatic fallback to the installed `background-remover` plugin when a backdrop isn't flat).
 
-use std::io::Read;
 use std::path::Path;
 use std::time::Duration;
 
@@ -195,27 +194,13 @@ fn load_source_bytes(url: &str) -> Result<(Vec<u8>, &'static str)> {
     }
 
     if trimmed.starts_with("http://") || trimmed.starts_with("https://") {
-        let agent = ureq::Agent::config_builder()
-            .timeout_global(Some(Duration::from_secs(DOWNLOAD_TIMEOUT_SECS)))
-            .build()
-            .new_agent();
-        let mut response = agent
-            .get(trimmed)
-            .call()
-            .map_err(|e| ApiError::Unsupported(format!("failed to download image: {e}")))?;
-        let mut buf = Vec::new();
-        response
-            .body_mut()
-            .as_reader()
-            .take(MAX_DOWNLOAD_BYTES + 1)
-            .read_to_end(&mut buf)
-            .map_err(|e| ApiError::Unsupported(format!("failed to read image body: {e}")))?;
-        if buf.len() as u64 > MAX_DOWNLOAD_BYTES {
-            return Err(ApiError::Unsupported(format!(
-                "image exceeds {} MB limit",
-                MAX_DOWNLOAD_BYTES / (1024 * 1024)
-            )));
-        }
+        let buf = crate::safe_fetch::fetch_safe_remote_bytes(
+            trimmed,
+            MAX_DOWNLOAD_BYTES,
+            Duration::from_secs(DOWNLOAD_TIMEOUT_SECS),
+            crate::safe_fetch::MAX_REDIRECT_HOPS,
+        )
+        .map_err(ApiError::Unsupported)?;
         let mime = sniff_mime(&buf).ok_or_else(|| {
             ApiError::Unsupported(format!(
                 "{trimmed} did not return a recognized image format"

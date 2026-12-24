@@ -8,8 +8,12 @@ use std::time::Duration;
 
 use base64::{Engine, engine::general_purpose::STANDARD};
 use ureq::ResponseExt;
+use ureq::config::Config;
+use ureq::http::Uri;
+use ureq::unversioned::resolver::{DefaultResolver, ResolvedSocketAddrs, Resolver};
+use ureq::unversioned::transport::{DefaultConnector, NextTimeout};
 
-use crate::url::normalize_navigation_url;
+use archa_tools::url::{is_forbidden_ip, validate_public_url};
 
 /// Maximum downloaded asset size (30 MiB), matching Electron v1.20.0 `MAX_DOWNLOAD_BYTES`.
 pub const MAX_DOWNLOAD_BYTES: usize = 30 * 1024 * 1024;
@@ -17,8 +21,38 @@ pub const MAX_DOWNLOAD_BYTES: usize = 30 * 1024 * 1024;
 pub const MAX_RAW_SOURCE_BYTES: usize = 5 * 1024 * 1024;
 /// HTTP request timeout matching Electron v1.20.0 (30 s).
 const FETCH_TIMEOUT: Duration = Duration::from_secs(30);
-/// Maximum manual HTTP redirect hops (every hop is validated with `normalize_navigation_url`).
+/// Maximum manual HTTP redirect hops (every hop is validated with `validate_public_url`).
 const MAX_REDIRECTS: usize = 5;
+
+/// `ureq` resolver that resolves once, rejects if **any** returned IP is forbidden (loopback,
+/// RFC1918, CGNAT `100.64.0.0/10`, `192.0.0.0/24`, link-local, ULA, unspecified, broadcast,
+/// multicast, or IPv6-embedded private IPv4), and pins the validated socket addresses so `ureq`
+/// connects directly without a second DNS lookup (no DNS rebinding window).
+#[derive(Debug, Default)]
+struct PublicOnlyResolver<R = DefaultResolver>(R);
+
+impl<R: Resolver> Resolver for PublicOnlyResolver<R> {
+    fn resolve(
+        &self,
+        uri: &Uri,
+        config: &Config,
+        timeout: NextTimeout,
+    ) -> Result<ResolvedSocketAddrs, ureq::Error> {
+        let host = uri
+            .host()
+            .unwrap_or_default()
+            .trim_end_matches('.')
+            .to_ascii_lowercase();
+        if host == "localhost" || host.ends_with(".localhost") || host == "tauri.localhost" {
+            return Err(ureq::Error::HostNotFound);
+        }
+        let addrs = self.0.resolve(uri, config, timeout)?;
+        if addrs.iter().any(|addr| is_forbidden_ip(addr.ip())) {
+            return Err(ureq::Error::HostNotFound);
+        }
+        Ok(addrs)
+    }
+}
 
 const WINDOWS_RESERVED_NAMES: &[&str] = &[
     "CON", "PRN", "AUX", "NUL", "COM1", "COM2", "COM3", "COM4", "COM5", "COM6", "COM7", "COM8",
@@ -281,18 +315,17 @@ fn percent_decode(input: &str) -> Result<Vec<u8>, String> {
     Ok(out)
 }
 
-fn resolve_redirect_url(current: &str, location: &str) -> Result<String, String> {
+fn resolve_redirect_url_raw(current: &str, location: &str) -> Result<String, String> {
     let loc = location.trim();
     if loc.is_empty() {
         return Err("redirect missing Location header".to_owned());
     }
-    // Absolute URL or explicit scheme (validated immediately by `normalize_navigation_url`).
     if loc.contains("://")
         || loc.starts_with("javascript:")
         || loc.starts_with("file:")
         || loc.starts_with("data:")
     {
-        return normalize_navigation_url(loc);
+        return Ok(loc.to_owned());
     }
     let Some((scheme, rest)) = current.split_once("://") else {
         return Err("invalid base URL for redirect".to_owned());
@@ -308,23 +341,46 @@ fn resolve_redirect_url(current: &str, location: &str) -> Result<String, String>
         let dir = path_part.rfind('/').map_or("/", |idx| &path_part[..=idx]);
         format!("{origin}{dir}{loc}")
     };
-    normalize_navigation_url(&resolved)
+    Ok(resolved)
 }
 
-/// Fetches bytes from an `http(s)` URL with SSRF validation on EVERY redirect hop, timeout, and hard size cap.
+/// Fetches bytes from a public `http(s)` URL with DNS pinning and SSRF validation on the initial
+/// URL, EVERY redirect hop, and final URL, plus timeout and hard size cap.
 pub fn fetch_url_bytes(
     raw_url: &str,
     max_bytes: usize,
     accept: &str,
     referer: Option<&str>,
 ) -> Result<(Vec<u8>, String, String), String> {
-    let mut url = normalize_navigation_url(raw_url)?;
-    let config = ureq::Agent::config_builder()
+    let config = Config::builder()
         .timeout_global(Some(FETCH_TIMEOUT))
         .max_redirects(0)
         .http_status_as_error(false)
         .build();
-    let agent: ureq::Agent = config.into();
+    let agent = ureq::Agent::with_parts(
+        config,
+        DefaultConnector::default(),
+        PublicOnlyResolver::<DefaultResolver>::default(),
+    );
+    fetch_url_bytes_with_agent(
+        raw_url,
+        max_bytes,
+        accept,
+        referer,
+        &agent,
+        &validate_public_url,
+    )
+}
+
+fn fetch_url_bytes_with_agent(
+    raw_url: &str,
+    max_bytes: usize,
+    accept: &str,
+    referer: Option<&str>,
+    agent: &ureq::Agent,
+    validate: &dyn Fn(&str) -> Result<String, String>,
+) -> Result<(Vec<u8>, String, String), String> {
+    let mut url = validate(raw_url)?;
 
     for hop in 0..=MAX_REDIRECTS {
         let mut req = agent.get(&url).header("Accept", accept);
@@ -342,11 +398,12 @@ pub fn fetch_url_bytes(
                 .get("location")
                 .and_then(|v| v.to_str().ok())
                 .ok_or_else(|| format!("redirect HTTP {status} missing Location header"))?;
-            url = resolve_redirect_url(&url, loc)?;
+            let next_raw = resolve_redirect_url_raw(&url, loc)?;
+            url = validate(&next_raw)?;
             continue;
         }
         let final_url = resp.get_uri().to_string();
-        let _ = normalize_navigation_url(&final_url)?;
+        let _ = validate(&final_url)?;
 
         if status >= 400 {
             return Err(format!("server answered HTTP {status} for {final_url}"));
@@ -510,17 +567,45 @@ mod tests {
             format!("http://{addr}/start")
         }
 
+        let agent = ureq::Agent::with_parts(
+            Config::builder()
+                .timeout_global(Some(Duration::from_secs(5)))
+                .max_redirects(0)
+                .http_status_as_error(false)
+                .build(),
+            DefaultConnector::default(),
+            DefaultResolver::default(),
+        );
+        let allow_start_only = |u: &str| {
+            if u.starts_with("http://127.0.0.1:") {
+                Ok(u.to_owned())
+            } else {
+                Err("forbidden target".to_owned())
+            }
+        };
+
         let ssrf = spawn_redirect("http://169.254.169.254/latest/meta-data/");
-        assert!(fetch_url_bytes(&ssrf, 1024, "*/*", None).is_err());
+        assert!(
+            fetch_url_bytes_with_agent(&ssrf, 1024, "*/*", None, &agent, &allow_start_only)
+                .is_err()
+        );
 
         let file_redir = spawn_redirect("file:///etc/passwd");
-        assert!(fetch_url_bytes(&file_redir, 1024, "*/*", None).is_err());
+        assert!(
+            fetch_url_bytes_with_agent(&file_redir, 1024, "*/*", None, &agent, &allow_start_only)
+                .is_err()
+        );
 
         let nat64 = spawn_redirect("http://[64:ff9b::a9fe:a9fe]/");
-        assert!(fetch_url_bytes(&nat64, 1024, "*/*", None).is_err());
+        assert!(
+            fetch_url_bytes_with_agent(&nat64, 1024, "*/*", None, &agent, &allow_start_only)
+                .is_err()
+        );
 
         let loop_url = spawn_redirect("/start");
-        let err = fetch_url_bytes(&loop_url, 1024, "*/*", None).unwrap_err();
+        let err =
+            fetch_url_bytes_with_agent(&loop_url, 1024, "*/*", None, &agent, &allow_start_only)
+                .unwrap_err();
         assert!(err.contains("too many redirects"), "got: {err}");
     }
 
@@ -538,19 +623,156 @@ mod tests {
     }
 
     #[test]
+    fn public_only_resolver_blocks_dns_rebinding_to_private_ips() {
+        use std::net::SocketAddr;
+        use std::sync::Arc;
+        use std::sync::atomic::{AtomicUsize, Ordering};
+
+        #[derive(Debug)]
+        struct MockResolver {
+            addr: SocketAddr,
+            calls: Arc<AtomicUsize>,
+        }
+
+        impl Resolver for MockResolver {
+            fn resolve(
+                &self,
+                _uri: &Uri,
+                _config: &Config,
+                _timeout: NextTimeout,
+            ) -> Result<ResolvedSocketAddrs, ureq::Error> {
+                self.calls.fetch_add(1, Ordering::SeqCst);
+                let mut out = self.empty();
+                out.push(self.addr);
+                Ok(out)
+            }
+        }
+
+        for forbidden in [
+            "127.0.0.1:8080",
+            "10.0.0.5:80",
+            "172.16.0.1:80",
+            "192.168.1.10:80",
+            "100.64.0.1:80",
+            "192.0.0.1:80",
+            "169.254.169.254:80",
+            "[::1]:8080",
+            "[::ffff:127.0.0.1]:80",
+            "[fc00::1]:80",
+            "[fe80::1]:80",
+        ] {
+            let calls = Arc::new(AtomicUsize::new(0));
+            let resolver = PublicOnlyResolver(MockResolver {
+                addr: forbidden.parse().unwrap(),
+                calls: Arc::clone(&calls),
+            });
+            let uri: Uri = "http://public.example/image.png".parse().unwrap();
+            assert!(
+                resolver
+                    .resolve(&uri, &Config::default(), NextTimeout::default())
+                    .is_err(),
+                "mock DNS resolving to {forbidden} must be rejected"
+            );
+            assert_eq!(calls.load(Ordering::SeqCst), 1, "must resolve exactly once");
+        }
+
+        // Public IP passes and resolves exactly once (pinned address returned).
+        let calls = Arc::new(AtomicUsize::new(0));
+        let resolver = PublicOnlyResolver(MockResolver {
+            addr: "93.184.216.34:80".parse().unwrap(),
+            calls: Arc::clone(&calls),
+        });
+        let uri: Uri = "http://public.example/image.png".parse().unwrap();
+        let addrs = resolver
+            .resolve(&uri, &Config::default(), NextTimeout::default())
+            .expect("public IP should be allowed");
+        assert_eq!(addrs.len(), 1);
+        assert_eq!(calls.load(Ordering::SeqCst), 1);
+    }
+
+    #[test]
     fn fetch_rejects_blocked_urls_before_network() {
         for bad in [
             "javascript:alert(1)",
             "file:///etc/passwd",
             "http://tauri.localhost/",
+            "http://localhost/secret",
+            "http://sub.localhost/secret",
+            "http://127.0.0.1/secret",
+            "http://10.0.0.1/secret",
+            "http://172.16.0.1/secret",
+            "http://192.168.1.1/secret",
+            "http://100.64.0.1/secret",
+            "http://192.0.0.1/secret",
             "http://169.254.169.254/latest/meta-data/",
+            "http://[::1]/secret",
+            "http://[::ffff:127.0.0.1]/secret",
             "http://[64:ff9b::a9fe:a9fe]/",
             "http://[::a9fe:a9fe]/",
+            "http://[fc00::1]/secret",
+            "http://[fe80::1]/secret",
         ] {
             assert!(
                 fetch_url_bytes(bad, 1024, "*/*", None).is_err(),
                 "should reject: {bad}"
             );
         }
+    }
+
+    #[test]
+    fn fetch_url_bytes_rejects_hostname_resolving_to_local_listener() {
+        use std::io::Write;
+        use std::net::TcpListener;
+        use std::sync::Arc;
+        use std::sync::atomic::{AtomicUsize, Ordering};
+
+        #[derive(Debug)]
+        struct RebindResolver(std::net::SocketAddr);
+        impl Resolver for RebindResolver {
+            fn resolve(
+                &self,
+                _uri: &Uri,
+                _config: &Config,
+                _timeout: NextTimeout,
+            ) -> Result<ResolvedSocketAddrs, ureq::Error> {
+                let mut out = self.empty();
+                out.push(self.0);
+                Ok(out)
+            }
+        }
+
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let addr = listener.local_addr().unwrap();
+        let hits = Arc::new(AtomicUsize::new(0));
+        let hits_bg = Arc::clone(&hits);
+        listener.set_nonblocking(true).unwrap();
+
+        let agent = ureq::Agent::with_parts(
+            Config::builder()
+                .timeout_global(Some(Duration::from_secs(5)))
+                .max_redirects(0)
+                .http_status_as_error(false)
+                .build(),
+            DefaultConnector::default(),
+            PublicOnlyResolver(RebindResolver(addr)),
+        );
+        let res = fetch_url_bytes_with_agent(
+            "http://evil-rebind.example/secret.png",
+            1024,
+            "*/*",
+            None,
+            &agent,
+            &validate_public_url,
+        );
+        assert!(res.is_err(), "DNS rebinding to loopback must fail");
+        if let Ok((mut s, _)) = listener.accept() {
+            hits_bg.fetch_add(1, Ordering::SeqCst);
+            let _ = s.write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 0\r\n\r\n");
+        }
+        assert_eq!(
+            hits.load(Ordering::SeqCst),
+            0,
+            "local listener must NEVER be contacted"
+        );
     }
 }
