@@ -73,6 +73,9 @@ export function Canvas() {
   /** Points of the path being drawn with the pen (page coordinates). */
   const pen = useRef<PenPoint[]>([]);
   const [size, setSize] = useState({ width: 800, height: 600 });
+  /** Latest size for `redraw`, which long-lived callbacks (image/font loaded) call. */
+  const sizeRef = useRef(size);
+  sizeRef.current = size;
   const [cursor, setCursor] = useState('default');
   const frame = useRef(0);
 
@@ -93,6 +96,7 @@ export function Canvas() {
     frame.current = requestAnimationFrame(() => {
       const st = useStore.getState();
       const dpr = window.devicePixelRatio || 1;
+      const size = sizeRef.current;
       const c = content.current, o = overlay.current;
       if (!c || !o) return;
       const ctx = c.getContext('2d')!;
@@ -121,15 +125,18 @@ export function Canvas() {
 
   useLayoutEffect(() => {
     const dpr = window.devicePixelRatio || 1;
+    const w = Math.round(size.width * dpr), h = Math.round(size.height * dpr);
     for (const c of [content.current, overlay.current, cursorLayer.current]) {
       if (!c) continue;
-      c.width = Math.round(size.width * dpr);
-      c.height = Math.round(size.height * dpr);
+      // Assigning width/height clears and reallocates the bitmap even when unchanged: only when it differs.
+      if (c.width !== w) c.width = w;
+      if (c.height !== h) c.height = h;
       c.style.width = `${size.width}px`;
       c.style.height = `${size.height}px`;
     }
     redraw();
-  });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [size]);
 
   useEffect(() => {
     const d = useStore.getState().doc;
@@ -141,8 +148,9 @@ export function Canvas() {
   useEffect(() => cache.invalidate(), [editingText]);
   useEffect(redraw, [doc, rev, camera, selection, hover, editingText, size, pixelGrid]);
 
-  useEffect(() => onImageLoaded(() => { cache.invalidate(); redraw(); }));
-  useEffect(() => onFontLoaded(() => { cache.invalidate(); redraw(); }));
+  // `redraw` only reads refs and the store, so one subscription lives as long as the canvas.
+  useEffect(() => onImageLoaded(() => { cache.invalidate(); redraw(); }), []); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => onFontLoaded(() => { cache.invalidate(); redraw(); }), []); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Leaving the pen tool finishes the path in progress.
   useEffect(() => {
