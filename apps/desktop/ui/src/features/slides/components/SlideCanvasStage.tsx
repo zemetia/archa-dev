@@ -539,7 +539,10 @@ export function SlideCanvasStage({
               }
             }}
             onBlur={(e) => {
-              onUpdateNode(editingTextNode.id, { text: e.target.value });
+              // Skip a no-op commit so a plain click-in/click-out adds no revision or undo entry.
+              if (e.target.value !== editingTextNode.text) {
+                onUpdateNode(editingTextNode.id, { text: e.target.value });
+              }
               onEditText(null);
             }}
             className="absolute resize-none bg-white/90 outline-none ring-2 ring-accent"
