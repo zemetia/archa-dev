@@ -1,0 +1,160 @@
+name: plugin-background-remover
+
+on:
+  push:
+    tags:
+      - 'plugin-background-remover-v*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release tag (e.g. plugin-background-remover-v0.1.0)'
+        required: false
+        default: 'plugin-background-remover-v0.1.0'
+      ort_version:
+        description: 'Microsoft.ML.OnnxRuntime NuGet version (must match ort api-27)'
+        required: false
+        default: '1.27.1'
+      directml_version:
+        description: 'Microsoft.AI.DirectML NuGet version'
+        required: false
+        default: '1.15.4'
+      publish_release:
+        description: 'Upload artifacts to GitHub Release'
+        type: boolean
+        required: false
+        default: false
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  build-and-package:
+    runs-on: windows-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: plugins/background-remover
+
+      - name: Resolve release tag and versions
+        id: meta
+        shell: pwsh
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          REF_NAME: ${{ github.ref_name }}
+          INPUT_TAG: ${{ github.event.inputs.tag }}
+          INPUT_ORT: ${{ github.event.inputs.ort_version }}
+          INPUT_DML: ${{ github.event.inputs.directml_version }}
+          REPO: ${{ github.repository }}
+        run: |
+          $ErrorActionPreference = "Stop"
+          if ($env:EVENT_NAME -eq "push") { $tag = $env:REF_NAME } else { $tag = $env:INPUT_TAG }
+          if (-not $tag) { $tag = "plugin-background-remover-v0.1.0" }
+          $ortVer = $env:INPUT_ORT
+          if (-not $ortVer) { $ortVer = "1.27.1" }
+          $dmlVer = $env:INPUT_DML
+          if (-not $dmlVer) { $dmlVer = "1.15.4" }
+          # Untrusted refs/inputs: allow only plain tag/version characters.
+          if ($tag -notmatch '^plugin-background-remover-v[0-9A-Za-z._-]+$') { throw "Invalid release tag: $tag" }
+          if ($ortVer -notmatch '^[0-9A-Za-z.-]+$') { throw "Invalid ort_version: $ortVer" }
+          if ($dmlVer -notmatch '^[0-9A-Za-z.-]+$') { throw "Invalid directml_version: $dmlVer" }
+          $baseUrl = "https://github.com/$($env:REPO)/releases/download/$tag"
+          "tag=$tag" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+          "ort_version=$ortVer" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+          "directml_version=$dmlVer" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+          "base_url=$baseUrl" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+          Write-Host "tag=$tag ort=$ortVer directml=$dmlVer"
+
+      - name: Test background-remover crate
+        run: cargo test --manifest-path plugins/background-remover/Cargo.toml
+
+      - name: Download ONNX Runtime and DirectML DLLs from NuGet
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $tmp = Join-Path $env:RUNNER_TEMP "ort-pkgs"
+          $runtimeDir = Join-Path $env:RUNNER_TEMP "bg-runtime"
+          New-Item -ItemType Directory -Force -Path $tmp, $runtimeDir | Out-Null
+
+          $ortVer = "${{ steps.meta.outputs.ort_version }}"
+          $dmlVer = "${{ steps.meta.outputs.directml_version }}"
+
+          $ortZip = Join-Path $tmp "ort.nupkg.zip"
+          Invoke-WebRequest -Uri "https://api.nuget.org/v3-flatcontainer/microsoft.ml.onnxruntime/$ortVer/microsoft.ml.onnxruntime.$ortVer.nupkg" -OutFile $ortZip
+          $ortExtract = Join-Path $tmp "ort"
+          Expand-Archive -Path $ortZip -DestinationPath $ortExtract -Force
+          Copy-Item -Force "$ortExtract/runtimes/win-x64/native/onnxruntime.dll" "$runtimeDir/onnxruntime.dll"
+
+          $dmlZip = Join-Path $tmp "dml.nupkg.zip"
+          Invoke-WebRequest -Uri "https://api.nuget.org/v3-flatcontainer/microsoft.ai.directml/$dmlVer/microsoft.ai.directml.$dmlVer.nupkg" -OutFile $dmlZip
+          $dmlExtract = Join-Path $tmp "dml"
+          Expand-Archive -Path $dmlZip -DestinationPath $dmlExtract -Force
+          Copy-Item -Force "$dmlExtract/bin/x64-win/DirectML.dll" "$runtimeDir/DirectML.dll"
+
+          "RUNTIME_DIR=$runtimeDir" | Out-File -FilePath $env:GITHUB_ENV -Append
+
+      - name: Package sidecar, compute SHA-256 digests, and update plugin manifests
+        shell: pwsh
+        run: |
+          ./plugins/background-remover/scripts/package.ps1 `
+            -RuntimeDir "$env:RUNTIME_DIR" `
+            -RequireRuntime `
+            -UpdateManifest `
+            -SyncRustManifest `
+            -ReleaseBaseUrl "${{ steps.meta.outputs.base_url }}"
+
+      - name: Verify every file in generated plugin.json has a valid SHA-256 digest
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $m = Get-Content -Raw -Path "plugins/background-remover/dist/plugin.json" -Encoding UTF8 | ConvertFrom-Json
+          foreach ($f in $m.files) {
+            if ($f.bytes -le 0) {
+              throw "Manifest file $($f.path) has non-positive bytes: $($f.bytes)"
+            }
+            if ($f.sha256 -notmatch '^[0-9a-f]{64}$') {
+              throw "Manifest file $($f.path) has missing or invalid sha256: '$($f.sha256)'"
+            }
+          }
+          Write-Host "All $($m.files.Count) plugin manifest entries have valid SHA-256 digests and sizes."
+          Get-Content "plugins/background-remover/dist/SHA256SUMS.txt"
+
+      - name: Upload checksummed manifest patch artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: background-remover-windows-x86_64
+          path: |
+            plugins/background-remover/dist/release/*
+          if-no-files-found: error
+
+      - name: Show git diff for plugin manifest checksums
+        shell: pwsh
+        run: |
+          git diff -- plugins/background-remover/plugin.json crates/common/archa-api/src/plugins/manifest.rs
+
+      - name: Publish GitHub Release assets
+        if: github.event_name == 'push' || github.event.inputs.publish_release == 'true'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.meta.outputs.tag }}
+          name: Background Remover Plugin ${{ steps.meta.outputs.tag }}
+          prerelease: true
+          generate_release_notes: true
+          files: |
+            plugins/background-remover/dist/release/archa-bg-remove-windows-x86_64.exe
+            plugins/background-remover/dist/release/onnxruntime.dll
+            plugins/background-remover/dist/release/DirectML.dll
+            plugins/background-remover/dist/release/background-remover-windows-x86_64.zip
+            plugins/background-remover/dist/release/plugin.json
+            plugins/background-remover/dist/release/checksums.json
+            plugins/background-remover/dist/release/SHA256SUMS.txt

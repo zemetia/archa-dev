@@ -43,6 +43,15 @@ All models use **permissive licenses** suitable for commercial use. Non-commerci
 # Run unit tests (no model or ONNX Runtime DLL required)
 cargo test --manifest-path plugins/background-remover/Cargo.toml
 
-# Package release artifact for GitHub Releases
-.\plugins\background-remover\scripts\package.ps1
+# Package release artifact, compute SHA-256 digests, and update plugin.json + manifest.rs
+.\plugins\background-remover\scripts\package.ps1 `
+  -RuntimeDir "<path-to-ort-and-directml-dlls>" `
+  -RequireRuntime `
+  -UpdateManifest `
+  -SyncRustManifest `
+  -ReleaseBaseUrl "https://github.com/zemetia/archa-dev/releases/download/plugin-background-remover-v0.1.0"
 ```
+
+### Automated Release Pipeline
+
+Tagging `plugin-background-remover-v*` (or running the `plugin-background-remover` workflow manually via `workflow_dispatch`) triggers `.github/workflows/plugin-background-remover.yml` on `windows-latest`. It builds `archa-bg-remove.exe`, downloads `onnxruntime.dll` (`Microsoft.ML.OnnxRuntime` matching `ort` `api-27`) and `DirectML.dll` (`Microsoft.AI.DirectML`), computes real SHA-256 digests and exact byte sizes, writes them to `plugin.json` and `crates/common/archa-api/src/plugins/manifest.rs`, verifies every digest is a valid 64-char hex string, and publishes the release assets (`archa-bg-remove-windows-x86_64.exe`, `onnxruntime.dll`, `DirectML.dll`, `plugin.json`, `checksums.json`, `SHA256SUMS.txt`, and the zip archive).
