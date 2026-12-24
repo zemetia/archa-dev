@@ -171,8 +171,7 @@ fn read_text_capped(path: &Path) -> Result<String> {
     }
     if meta.len() > MAX_SKILL_FILE_BYTES {
         return Err(ApiError::Unsupported(format!(
-            "skill file exceeds {} bytes",
-            MAX_SKILL_FILE_BYTES
+            "skill file exceeds {MAX_SKILL_FILE_BYTES} bytes"
         )));
     }
     let file =
@@ -183,8 +182,7 @@ fn read_text_capped(path: &Path) -> Result<String> {
         .map_err(|e| ApiError::Unsupported(format!("failed to read skill file as UTF-8: {e}")))?;
     if buf.len() as u64 > MAX_SKILL_FILE_BYTES {
         return Err(ApiError::Unsupported(format!(
-            "skill file exceeds {} bytes",
-            MAX_SKILL_FILE_BYTES
+            "skill file exceeds {MAX_SKILL_FILE_BYTES} bytes"
         )));
     }
     Ok(buf)
