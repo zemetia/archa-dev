@@ -21,7 +21,7 @@ await send('Runtime.enable');
 if (rate > 1) await send('Emulation.setCPUThrottlingRate', { rate });
 await send('Page.navigate', { url: 'http://localhost:1421/bench/index.html?auto=1' });
 let res = null;
-for (let i = 0; i < 120 && !res; i++) {
+for (let i = 0; i < 400 && !res; i++) {
   await new Promise((r) => setTimeout(r, 1000));
   const r = await send('Runtime.evaluate', { expression: 'JSON.stringify(window.__benchResult||null)', returnByValue: true });
   res = JSON.parse(r.result?.result?.value ?? 'null');

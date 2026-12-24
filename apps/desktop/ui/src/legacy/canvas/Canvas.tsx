@@ -356,6 +356,16 @@ export function Canvas() {
     flushMove();
   };
   useEffect(() => () => cancelAnimationFrame(moveFrame.current), []);
+  /**
+   * A drag edits the local view model and repaints straight away; it does not bump the global `rev`, so the
+   * layers panel, inspector and thumbnails are not re-rendered per pointer event. The core gets one transaction on release.
+   */
+  const previewDirty = useRef(false);
+  const previewed = () => {
+    previewDirty.current = true;
+    cache.invalidate();
+    redraw();
+  };
   const onPointerMove = (e: React.PointerEvent) => {
     pendingMove.current = { clientX: e.clientX, clientY: e.clientY, shiftKey: e.shiftKey, ctrlKey: e.ctrlKey, metaKey: e.metaKey, altKey: e.altKey };
     if (!moveFrame.current) moveFrame.current = requestAnimationFrame(flushMove);
@@ -427,8 +437,7 @@ export function Canvas() {
         d.nodes.set(g.id, { ...n, [g.which]: g.end });
         routeConnectors(d);
         extras.current = { connect: { points: null, target: hit.box } };
-        cache.invalidate();
-        useStore.setState((s) => ({ rev: s.rev + 1 }));
+        previewed();
       } else {
         g.end = hit.end;
         const from = { box: attachedBox(d, g.fixed.nodeId), point: { x: g.fixed.x, y: g.fixed.y }, side: g.fixed.side };
@@ -455,8 +464,7 @@ export function Canvas() {
         g.reorder = { parentId: parent.id, index: slot.index };
         g.drop = null;
         extras.current = { insertLine: slot.line };
-        cache.invalidate();
-        useStore.setState((s) => ({ rev: s.rev + 1 }));
+        previewed();
         return;
       }
       g.reorder = null;
@@ -490,8 +498,7 @@ export function Canvas() {
       const slot = g.drop && target.type === 'frame' && target.layout !== 'none' ? layoutSlot(d, target.id, w, exclude) : null;
       // The dragged layers draw on top, so a clipping frame never hides them on the way out.
       extras.current = { dropTarget: g.drop, insertLine: slot?.line, lifted: g.ids, guides };
-      cache.invalidate();
-        useStore.setState((s) => ({ rev: s.rev + 1 }));
+      previewed();
     } else if (g.kind === 'resize') {
       // Every frame starts from the layer as it was, so Alt can be pressed or let go mid-drag.
       for (const b of g.before) d.nodes.set(b.id, b);
@@ -508,8 +515,7 @@ export function Canvas() {
         for (const op of ops) if (op.op === 'update') d.nodes.set(op.id, { ...d.require(op.id), ...op.patch } as Node);
         g.scaled = ops;
         runLayout(d);
-        cache.invalidate();
-        useStore.setState((s) => ({ rev: s.rev + 1 }));
+        previewed();
         return;
       }
       const patch: Record<string, unknown> = { x: snap(b.x), y: snap(b.y), width: Math.max(1, snap(b.width)), height: Math.max(1, snap(b.height)) };
@@ -522,8 +528,7 @@ export function Canvas() {
       }
       d.nodes.set(g.id, { ...n, ...patch, ...sizing } as Node);
       runLayout(d);
-      cache.invalidate();
-        useStore.setState((s) => ({ rev: s.rev + 1 }));
+      previewed();
     } else if (g.kind === 'group') {
       const { box, items } = g.from;
       let label: string, pivot: Pt | undefined;
@@ -546,19 +551,30 @@ export function Canvas() {
       routeConnectors(d);
       runLayout(d);
       extras.current = { group: { corners: mappedCorners(box, g.t), pivot, label } };
-      cache.invalidate();
-        useStore.setState((s) => ({ rev: s.rev + 1 }));
+      previewed();
     } else if (g.kind === 'rotate') {
       const n = d.require(g.id);
       let deg = g.orig + angleOf(g.center, w) - g.startAngle;
       if (e.shiftKey) deg = Math.round(deg / 15) * 15;
       d.nodes.set(g.id, { ...n, rotation: normalizeAngle(deg) } as Node);
-      cache.invalidate();
-        useStore.setState((s) => ({ rev: s.rev + 1 }));
+      previewed();
     }
   };
 
   const onPointerUp = async (e: React.PointerEvent) => {
+    try {
+      await finishGesture(e);
+    } finally {
+      // The gesture edited the view model without a revision bump: tell the panels once. (A commit's echo bumps it too; this
+      // covers a release that commits nothing, e.g. dragged back to where it started.)
+      if (previewDirty.current) {
+        previewDirty.current = false;
+        useStore.setState((s) => ({ rev: s.rev + 1 }));
+      }
+    }
+  };
+
+  const finishGesture = async (e: React.PointerEvent) => {
     flushPendingMove();
     const g = gesture.current;
     gesture.current = null;
