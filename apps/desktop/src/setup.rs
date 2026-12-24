@@ -7,7 +7,7 @@ use tauri::{App, Manager};
 
 #[cfg(feature = "cdp-spike")]
 use crate::spike;
-use crate::{events, state::AppState, windows};
+use crate::{events, state::AppState, updater, windows};
 
 /// App start: open the shared database (the same file the CLI and MCP server use), inject the in-app browser,
 /// start the local IPC endpoint for `archa-mcp`, and register state.
@@ -75,6 +75,7 @@ pub fn init(app: &mut App) -> Result<(), Box<dyn Error>> {
         ipc,
         picked_dirs: std::sync::Mutex::default(),
     });
+    updater::init(app);
     windows::focus_main(app.handle());
     #[cfg(feature = "cdp-spike")]
     spike::start_if_requested(app.handle());

@@ -27,6 +27,8 @@ const EVENT_AGENT_EVENT = 'agent:event';
 const EVENT_EXPORT_PROGRESS = 'export:progress';
 const EVENT_PLUGIN_PROGRESS = 'plugin:progress';
 const EVENT_BROWSER_STATE = 'browser:state';
+const EVENT_UPDATE_STATE = 'update:state';
+const EVENT_OPEN_INTENT = 'open-intent';
 
 /** The shell rejects with `{ code, message }` (`CommandError`); surface it as a real `Error`. */
 async function call<T>(command: string, args?: Record<string, unknown>): Promise<T> {
@@ -239,6 +241,16 @@ export function createTauriAdapter(): PlatformAdapter {
             total: Number(p.overallTotal > 0n ? p.overallTotal : p.total),
           }),
         ),
+      update: {
+        getState: () => call('get_update_state'),
+        check: () => call('check_update_state'),
+        install: () => call('install_update'),
+        onProbe: () => () => undefined,
+        onState: (cb) => subscribe(EVENT_UPDATE_STATE, cb),
+      },
+      onOpenIntent: (cb) => {
+        void subscribe<{ kind: string; path?: string }>(EVENT_OPEN_INTENT, cb);
+      },
       browser: {
         setBounds: (rect) => {
           void call('browser_set_bounds', { bounds: rect }).catch(() => undefined);

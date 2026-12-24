@@ -60,6 +60,9 @@ const COMMANDS: &[&str] = &[
     "browser_snapshot",
     "import_capture_to_canvas",
     "check_for_updates",
+    "get_update_state",
+    "check_update_state",
+    "install_update",
 ];
 
 fn main() {

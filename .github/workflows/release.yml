@@ -1,0 +1,84 @@
+name: release
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release tag (e.g. v2.0.0-beta.1)'
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  release-windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Install JS dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Verify updater signing secret
+        id: signing
+        shell: pwsh
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PUBLIC_KEY: ${{ secrets.TAURI_SIGNING_PUBLIC_KEY }}
+        run: |
+          if ([string]::IsNullOrWhiteSpace($env:TAURI_SIGNING_PRIVATE_KEY)) {
+            Write-Host "enabled=false" >> $env:GITHUB_OUTPUT
+            Write-Warning "TAURI_SIGNING_PRIVATE_KEY is not set; building unsigned installer without updater artifacts (latest.json)."
+          } else {
+            Write-Host "enabled=true" >> $env:GITHUB_OUTPUT
+            if (-not [string]::IsNullOrWhiteSpace($env:TAURI_SIGNING_PUBLIC_KEY)) {
+              $confPath = "apps/desktop/tauri.conf.json"
+              $conf = Get-Content $confPath -Raw | ConvertFrom-Json
+              $conf.plugins.updater.pubkey = $env:TAURI_SIGNING_PUBLIC_KEY.Trim()
+              $conf.bundle.createUpdaterArtifacts = $true
+              $conf | ConvertTo-Json -Depth 10 | Set-Content $confPath -Encoding UTF8
+            } else {
+              $confPath = "apps/desktop/tauri.conf.json"
+              $conf = Get-Content $confPath -Raw | ConvertFrom-Json
+              if ([string]::IsNullOrWhiteSpace($conf.plugins.updater.pubkey)) {
+                Write-Error "Set plugins.updater.pubkey in apps/desktop/tauri.conf.json or provide TAURI_SIGNING_PUBLIC_KEY secret."
+                exit 1
+              }
+              $conf.bundle.createUpdaterArtifacts = $true
+              $conf | ConvertTo-Json -Depth 10 | Set-Content $confPath -Encoding UTF8
+            }
+          }
+
+      - name: Build and publish Tauri draft release
+        uses: tauri-apps/tauri-action@v0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        with:
+          projectPath: apps/desktop
+          tagName: ${{ inputs.tag || github.ref_name }}
+          releaseName: 'ArchaDev ${{ inputs.tag || github.ref_name }}'
+          releaseBody: 'See CHANGELOG.md for details. Updater manifest (`latest.json`) is generated automatically when signing keys are configured.'
+          releaseDraft: true
+          prerelease: ${{ contains(inputs.tag || github.ref_name, '-') }}
+          includeUpdaterJson: ${{ steps.signing.outputs.enabled == 'true' }}
+          updaterJsonPreferNsis: true

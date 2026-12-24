@@ -18,6 +18,15 @@ pub struct CommandError {
     message: String,
 }
 
+impl CommandError {
+    pub fn new(code: &'static str, message: impl Into<String>) -> Self {
+        Self {
+            code,
+            message: message.into(),
+        }
+    }
+}
+
 impl From<archa_api::ApiError> for CommandError {
     fn from(e: archa_api::ApiError) -> Self {
         Self {
