@@ -759,6 +759,7 @@ impl<R: Runtime> BrowserPanel<R> {
             }
             "stop" => Ok(self.state()),
             "devtools" => {
+                #[cfg(debug_assertions)]
                 if let Some(wv) = self.webview() {
                     wv.open_devtools();
                 }
