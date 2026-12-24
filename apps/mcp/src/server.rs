@@ -179,6 +179,14 @@ fn format_content(name: &str, v: Value) -> Vec<Value> {
     vec![json!({ "type": "text", "text": text })]
 }
 
+fn format_api_error(e: &archa_api::ApiError) -> String {
+    if e.code() == "conflict" {
+        format!("{e} (code: conflict, retryable)")
+    } else {
+        e.to_string()
+    }
+}
+
 impl Backend {
     fn list_tools(&self) -> std::result::Result<Vec<Value>, String> {
         match self {
@@ -216,7 +224,9 @@ impl Backend {
         args: Value,
     ) -> std::result::Result<Value, String> {
         match self {
-            Self::Direct(api) => api.call_tool(doc, name, args).map_err(|e| e.to_string()),
+            Self::Direct(api) => api
+                .call_tool(doc, name, args)
+                .map_err(|e| format_api_error(&e)),
             Self::Auto(auto) => {
                 let has_headless = auto
                     .headless
@@ -230,7 +240,8 @@ impl Backend {
                     return Ok(val);
                 }
                 let api = open_headless(&auto.data_dir, &auto.headless)?;
-                api.call_tool(doc, name, args).map_err(|e| e.to_string())
+                api.call_tool(doc, name, args)
+                    .map_err(|e| format_api_error(&e))
             }
         }
     }

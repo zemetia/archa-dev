@@ -27,6 +27,8 @@ pub enum ApiError {
     Unsupported(String),
     #[error("a job with id {0} is already running")]
     JobRunning(String),
+    #[error("document conflict: {0}")]
+    Conflict(String),
     #[error(
         "plugin \"{0}\" is not installed. Ask the user to install it from Settings → Plugin before retrying (do not auto-install)."
     )]
@@ -56,6 +58,7 @@ impl ApiError {
             Self::Ambiguous(_) => "ambiguous",
             Self::Unsupported(_) => "unsupported",
             Self::JobRunning(_) => "job_running",
+            Self::Conflict(_) => "conflict",
             Self::PluginNotInstalled(_) => "plugin_not_installed",
             Self::Ipc(_) => "ipc",
             Self::Remote { code, .. } => match code.as_str() {
@@ -73,6 +76,7 @@ impl ApiError {
                 "ambiguous" => "ambiguous",
                 "unsupported" => "unsupported",
                 "job_running" => "job_running",
+                "conflict" => "conflict",
                 "plugin_not_installed" => "plugin_not_installed",
                 "ipc" => "ipc",
                 _ => "remote",

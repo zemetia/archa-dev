@@ -270,6 +270,8 @@ impl Api {
     }
 
     /// Saves a document into the v2 store. An opened `.archa` file is copied there; the original is never written.
+    /// Snapshots, writes to SQLite, and clears `dirty` inside the workspace lock so a concurrent edit can never be
+    /// overwritten by a stale snapshot or falsely marked clean.
     pub fn save_document(&self, doc: Option<&str>, path: Option<&str>) -> Result<DocumentSummary> {
         if path.is_some_and(|p| !p.trim().is_empty()) {
             return Err(ApiError::Unsupported(
@@ -278,18 +280,20 @@ impl Api {
         }
         let id = self.resolve_document(doc)?;
         self.ensure_open(&id)?;
-        let document = self.get_document(&id)?;
-        self.storage.documents().save(&document)?;
         let modified_at = now();
-        Ok(self
-            .with_workspace(|w| {
-                let s = w.find_mut(&id)?;
-                s.source = DocumentSource::Store;
-                s.dirty = false;
-                s.modified_at = modified_at;
-                Some(s.summary())
-            })
-            .unwrap_or_else(|| document.summary(DocumentSource::Store, None, modified_at)))
+        self.with_workspace(|w| {
+            let s = w
+                .find_mut(&id)
+                .ok_or_else(|| ApiError::NotFound(id.to_string()))?;
+            let snapshot = s.doc.clone();
+            let base_revision = s.revision;
+            self.storage.documents().save(&snapshot)?;
+            debug_assert_eq!(s.revision, base_revision);
+            s.source = DocumentSource::Store;
+            s.dirty = false;
+            s.modified_at = modified_at;
+            Ok(s.summary())
+        })
     }
 
     /// Bytes of an `asset:` image of an opened `.archa` document (looked up beside the original file).
@@ -449,33 +453,50 @@ impl Api {
                 self.storage.documents().save(&next)?;
             }
             s.doc.meta.name = next.meta.name;
+            s.revision = s.revision.saturating_add(1);
             s.modified_at = now();
             s.dirty = s.source != DocumentSource::Store;
             Ok(s.summary())
         })
     }
 
-    /// Runs a document-scoped tool on the open copy. Store documents are saved inside the workspace lock right before
-    /// committing the mutated document so concurrent UI/MCP edits never overwrite each other; an opened `.archa` stays
-    /// unsaved (`dirty`) until [`Api::save_document`] copies it into the store.
+    /// Runs a document-scoped tool on a snapshot of the open copy *outside* the workspace lock so slow I/O,
+    /// remote image fetches, and WebView2 CDP calls never hold the global mutex or deadlock with the UI thread.
+    /// Commits mutations with an optimistic `base_revision` check and automatically retries once against a fresh
+    /// snapshot if the document changed concurrently; if it still conflicts on the retry, returns
+    /// [`ApiError::Conflict`] (code `"conflict"`, retryable by UI/MCP). Store documents are saved right before
+    /// updating session state so a save failure leaves memory and disk consistent.
     pub(crate) fn with_document_tool(
         &self,
         id: &Id,
-        run: impl FnOnce(&mut archa_tools::ToolContext) -> Result<Value>,
+        mut run: impl FnMut(&mut archa_tools::ToolContext) -> Result<Value>,
     ) -> Result<Value> {
+        const MAX_ATTEMPTS: usize = 2;
         self.ensure_open(id)?;
-        self.with_workspace(|w| {
-            let s = w
-                .find_mut(id)
-                .ok_or_else(|| ApiError::NotFound(id.to_string()))?;
-            let before = s.doc.clone();
+        for attempt in 0..MAX_ATTEMPTS {
+            let (before, base_revision) = self.with_workspace(|w| {
+                let s = w
+                    .find(id)
+                    .ok_or_else(|| ApiError::NotFound(id.to_string()))?;
+                Ok::<_, ApiError>((s.doc.clone(), s.revision))
+            })?;
             let mut ctx =
                 archa_tools::ToolContext::new(before.clone()).with_browser(self.browser.clone());
             let out = run(&mut ctx)?;
             let inverse = ctx.inverse_ops;
-            if let Some(after) = ctx.document
-                && after != before
-            {
+            let Some(after) = ctx.document else {
+                return Ok(out);
+            };
+            if after == before {
+                return Ok(out);
+            }
+            let committed = self.with_workspace(|w| {
+                let s = w
+                    .find_mut(id)
+                    .ok_or_else(|| ApiError::NotFound(id.to_string()))?;
+                if s.revision != base_revision {
+                    return Ok::<_, ApiError>(Err(s.revision));
+                }
                 if s.source == DocumentSource::Store {
                     self.storage.documents().save(&after)?;
                 }
@@ -486,9 +507,26 @@ impl Api {
                     s.push_undo(inverse);
                 }
                 s.doc = after;
+                Ok(Ok(out))
+            })?;
+            match committed {
+                Ok(result) => return Ok(result),
+                Err(current_revision) if attempt + 1 < MAX_ATTEMPTS => {
+                    tracing::debug!(
+                        doc = %id,
+                        base_revision,
+                        current_revision,
+                        "document changed while tool ran; retrying once with fresh snapshot"
+                    );
+                }
+                Err(current_revision) => {
+                    return Err(ApiError::Conflict(format!(
+                        "document {id} changed while tool was running (base revision {base_revision}, current revision {current_revision}); please retry"
+                    )));
+                }
             }
-            Ok(out)
-        })
+        }
+        unreachable!("loop returns on success or final conflict")
     }
 
     pub(crate) fn with_workspace<T>(&self, f: impl FnOnce(&mut Workspace) -> T) -> T {

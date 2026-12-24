@@ -19,6 +19,12 @@ Layer order: `features/<name>` → `@archa/platform` → `apps/desktop/src/comma
 | 8   | Back in the UI | `platform.documents.onChanged` → `useDocuments` refreshes the list                           |
 
 Errors: `ApiError` → `CommandError { code, message }` → `PlatformError` (adapter `call()`) → `error` state in the canvas store.
+`conflict` (`ApiError::Conflict`) is retryable (`isRetryableError` in `@archa/platform`): document-scoped tools run on a
+snapshot *outside* the global `workspace` mutex (so slow I/O and WebView2 CDP calls never deadlock with the UI thread),
+check `base_revision` on commit, and automatically retry once against a fresh snapshot before surfacing `conflict`.
+All document commands in `apps/desktop/src/commands/documents.rs` use `#[tauri::command(async)]` so they never run on
+the UI/main thread. `save_document` snapshots, writes to SQLite, and clears `dirty` inside the workspace lock so a
+concurrent edit is never overwritten or falsely marked clean.
 
 ## 2. Export a document (save dialog, job id, file written by Rust, progress, cancel, notification)
 
@@ -70,6 +76,9 @@ and the per-user named pipe (`archa_api::ipc::IpcClient`, [ADR-0007](../adr/0007
 
 In both modes `tools/list` returns `Api::list_tools()` (`list_documents`, `open_document`, `new_document`,
 `save_document`, `get_state`, `list_frames`, plus `browser_*` over the pipe) and `tools/call` runs `Api::call_tool(doc, name, args)`.
+If a document-scoped tool still hits `ApiError::Conflict` after its built-in single retry, the IPC client preserves
+`ApiError::Conflict` (`apiCode: "conflict"`) and `archa-mcp` surfaces the error text with `(code: conflict, retryable)` so
+agents know they can safely retry the tool call.
 
 ## 5. CLI export
 
