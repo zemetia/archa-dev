@@ -442,3 +442,38 @@ fn place_image_transparent_over_97_percent_restores_original_image() {
         "restored original pixel must stay opaque, not cleared to alpha 0"
     );
 }
+
+#[test]
+fn place_image_blocks_private_loopback_and_ssrf_urls() {
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = listener.local_addr().unwrap().port();
+    listener.set_nonblocking(true).unwrap();
+
+    let api = Api::in_memory().unwrap();
+    let doc = api.create_document("SSRF Guard").unwrap();
+    let doc_id = doc.id().to_string();
+
+    for bad in [
+        format!("http://127.0.0.1:{port}/secret.png"),
+        "http://localhost/secret.png".to_owned(),
+        "http://sub.localhost/secret.png".to_owned(),
+        "http://10.0.0.1/secret.png".to_owned(),
+        "http://172.16.0.1/secret.png".to_owned(),
+        "http://192.168.1.1/secret.png".to_owned(),
+        "http://100.64.0.1/secret.png".to_owned(),
+        "http://192.0.0.1/secret.png".to_owned(),
+        "http://169.254.169.254/latest/meta-data/".to_owned(),
+        "http://[::1]/secret.png".to_owned(),
+        "http://[::ffff:127.0.0.1]/secret.png".to_owned(),
+        "http://[fc00::1]/secret.png".to_owned(),
+        "http://[fe80::1]/secret.png".to_owned(),
+        "http://tauri.localhost/secret.png".to_owned(),
+    ] {
+        let res = api.call_tool(Some(&doc_id), "place_image", json!({ "url": bad }));
+        assert!(res.is_err(), "place_image must reject SSRF URL: {bad}");
+    }
+    assert!(
+        listener.accept().is_err(),
+        "local listener must NEVER receive a request from place_image"
+    );
+}

@@ -30,7 +30,8 @@ fn parse_ipv4_part(part: &str) -> Option<u32> {
 }
 
 /// Parses standard dotted-quad, integer (`2852039166`), hex (`0xA9FEA9FE`), or octal (`0251.0376.0251.0376`) IPv4.
-fn parse_obfuscated_ipv4(host: &str) -> Option<std::net::Ipv4Addr> {
+#[must_use]
+pub fn parse_obfuscated_ipv4(host: &str) -> Option<std::net::Ipv4Addr> {
     let parts: Vec<&str> = host.split('.').collect();
     let val = match parts.as_slice() {
         [a] => parse_ipv4_part(a)?,
@@ -75,43 +76,139 @@ fn ipv4_from_hextets(hi: u16, lo: u16) -> std::net::Ipv4Addr {
     )
 }
 
+fn is_forbidden_ipv4(ip: std::net::Ipv4Addr) -> bool {
+    let o = ip.octets();
+    let is_cgnat = o[0] == 100 && (64..=127).contains(&o[1]); // 100.64.0.0/10 (Tailscale/CGNAT)
+    let is_ietf_proto = o[0] == 192 && o[1] == 0 && o[2] == 0; // 192.0.0.0/24
+    ip.is_loopback()
+        || ip.is_private()
+        || ip.is_link_local()
+        || ip.is_unspecified()
+        || ip.is_broadcast()
+        || ip.is_multicast()
+        || is_cgnat
+        || is_ietf_proto
+}
+
+fn embedded_ipv4_in_ipv6(ip: std::net::Ipv6Addr) -> Option<std::net::Ipv4Addr> {
+    if let Some(mapped) = ip.to_ipv4_mapped() {
+        return Some(mapped);
+    }
+    if let Some(compat) = ip.to_ipv4() {
+        return Some(compat);
+    }
+    let seg = ip.segments();
+    // IPv4-compatible IPv6 (`::a9fe:a9fe` / `::169.254.169.254`)
+    let is_ipv4_compat =
+        seg[0] == 0 && seg[1] == 0 && seg[2] == 0 && seg[3] == 0 && seg[4] == 0 && seg[5] == 0;
+    // SIIT IPv4-translated (`::ffff:0:a9fe:a9fe`)
+    let is_siit =
+        seg[0] == 0 && seg[1] == 0 && seg[2] == 0 && seg[3] == 0 && seg[4] == 0xffff && seg[5] == 0;
+    // NAT64 well-known prefix `64:ff9b::/96` (RFC 6052) and local-use `64:ff9b:1::/48` (RFC 8215)
+    let is_nat64_well_known = seg[0] == 0x0064
+        && seg[1] == 0xff9b
+        && seg[2] == 0
+        && seg[3] == 0
+        && seg[4] == 0
+        && seg[5] == 0;
+    let is_nat64_local = seg[0] == 0x0064 && seg[1] == 0xff9b && seg[2] == 0x0001;
+    if is_ipv4_compat || is_siit || is_nat64_well_known || is_nat64_local {
+        return Some(ipv4_from_hextets(seg[6], seg[7]));
+    }
+    // 6to4 (`2002:a9fe:a9fe::/48`, RFC 3056) embeds IPv4 in segments 1..2
+    if seg[0] == 0x2002 {
+        return Some(ipv4_from_hextets(seg[1], seg[2]));
+    }
+    None
+}
+
+fn is_forbidden_ipv6(ip: std::net::Ipv6Addr) -> bool {
+    let seg = ip.segments();
+    if ip.is_loopback()
+        || ip.is_unspecified()
+        || ip.is_multicast()
+        || (seg[0] & 0xfe00) == 0xfc00 // ULA fc00::/7
+        || (seg[0] & 0xffc0) == 0xfe80
+    // link-local fe80::/10
+    {
+        return true;
+    }
+    if let Some(v4) = embedded_ipv4_in_ipv6(ip) {
+        return is_forbidden_ipv4(v4);
+    }
+    // Teredo (`2001:0000::/32`, RFC 4380) embeds server IPv4 in 2..3 and XOR-inverted client IPv4 in 6..7
+    if seg[0] == 0x2001 && seg[1] == 0x0000 {
+        return is_forbidden_ipv4(ipv4_from_hextets(seg[2], seg[3]))
+            || is_forbidden_ipv4(ipv4_from_hextets(seg[6] ^ 0xffff, seg[7] ^ 0xffff));
+    }
+    false
+}
+
+/// Returns `true` if `ip` is loopback, private (RFC1918), CGNAT (`100.64.0.0/10`), IETF protocol
+/// (`192.0.0.0/24`), link-local (`169.254.0.0/16` / `fe80::/10`), ULA (`fc00::/7`), unspecified,
+/// broadcast, multicast, or an IPv6 form embedding any forbidden IPv4 address.
+#[must_use]
+pub fn is_forbidden_ip(ip: std::net::IpAddr) -> bool {
+    match ip {
+        std::net::IpAddr::V4(v4) => is_forbidden_ipv4(v4),
+        std::net::IpAddr::V6(v6) => is_forbidden_ipv6(v6),
+    }
+}
+
+/// Extracts and lowercases the host component from a URL string (stripping userinfo, port, brackets,
+/// and trailing dots).
+#[must_use]
+pub fn extract_host(url: &str) -> Option<String> {
+    let (_, rest) = url.split_once("://")?;
+    let host_port = rest.split(['/', '?', '#']).next()?;
+    let authority = host_port.rsplit_once('@').map_or(host_port, |(_, h)| h);
+    let raw = if let Some(ipv6) = authority.strip_prefix('[') {
+        ipv6.split(']').next()?
+    } else {
+        authority.split(':').next()?
+    };
+    let host = raw.trim_end_matches('.').to_ascii_lowercase();
+    if host.is_empty() { None } else { Some(host) }
+}
+
+/// Validates a remote public URL (or redirect hop): strictly `http:`/`https:`, blocking
+/// `tauri.localhost`, `localhost`, `*.localhost`, loopback, RFC1918 private networks, CGNAT
+/// (`100.64.0.0/10`), `192.0.0.0/24`, link-local, ULA, and IPv4-mapped/compatible/NAT64/6to4/Teredo
+/// IPv6 encodings of forbidden IPv4 addresses.
+pub fn validate_public_url(raw: &str) -> Result<String, String> {
+    let normalized = normalize_navigation_url(raw)?;
+    let host = extract_host(&normalized).ok_or_else(|| "URL host is empty".to_owned())?;
+    if host == "localhost" || host.ends_with(".localhost") {
+        return Err(format!(
+            "local host \"{host}\" is not allowed for remote fetch"
+        ));
+    }
+    if let Some(v4) = parse_obfuscated_ipv4(&host)
+        && is_forbidden_ipv4(v4)
+    {
+        return Err(format!(
+            "private/local IPv4 \"{v4}\" is not allowed for remote fetch"
+        ));
+    }
+    if let Ok(v6) = host.parse::<std::net::Ipv6Addr>()
+        && is_forbidden_ipv6(v6)
+    {
+        return Err(format!(
+            "private/local IPv6 \"{v6}\" is not allowed for remote fetch"
+        ));
+    }
+    Ok(normalized)
+}
+
 fn is_blocked_metadata_ip(host: &str) -> bool {
     if let Some(v4) = parse_obfuscated_ipv4(host) {
         return v4.is_link_local();
     }
     if let Ok(v6) = host.parse::<std::net::Ipv6Addr>() {
-        if let Some(mapped) = v6.to_ipv4_mapped() {
-            return mapped.is_link_local();
-        }
-        if let Some(compat) = v6.to_ipv4() {
-            return compat.is_link_local();
+        if let Some(v4) = embedded_ipv4_in_ipv6(v6) {
+            return v4.is_link_local();
         }
         let seg = v6.segments();
-        // IPv4-compatible IPv6 (`::a9fe:a9fe` / `::169.254.169.254`)
-        let is_ipv4_compat =
-            seg[0] == 0 && seg[1] == 0 && seg[2] == 0 && seg[3] == 0 && seg[4] == 0 && seg[5] == 0;
-        // SIIT IPv4-translated (`::ffff:0:a9fe:a9fe`)
-        let is_siit = seg[0] == 0
-            && seg[1] == 0
-            && seg[2] == 0
-            && seg[3] == 0
-            && seg[4] == 0xffff
-            && seg[5] == 0;
-        // NAT64 well-known prefix `64:ff9b::/96` (RFC 6052) and local-use `64:ff9b:1::/48` (RFC 8215)
-        let is_nat64_well_known = seg[0] == 0x0064
-            && seg[1] == 0xff9b
-            && seg[2] == 0
-            && seg[3] == 0
-            && seg[4] == 0
-            && seg[5] == 0;
-        let is_nat64_local = seg[0] == 0x0064 && seg[1] == 0xff9b && seg[2] == 0x0001;
-        if is_ipv4_compat || is_siit || is_nat64_well_known || is_nat64_local {
-            return ipv4_from_hextets(seg[6], seg[7]).is_link_local();
-        }
-        // 6to4 (`2002:a9fe:a9fe::/48`, RFC 3056) embeds IPv4 in segments 1..2
-        if seg[0] == 0x2002 {
-            return ipv4_from_hextets(seg[1], seg[2]).is_link_local();
-        }
         // Teredo (`2001:0000::/32`, RFC 4380) embeds server IPv4 in 2..3 and XOR-inverted client IPv4 in 6..7
         if seg[0] == 0x2001 && seg[1] == 0x0000 {
             return ipv4_from_hextets(seg[2], seg[3]).is_link_local()

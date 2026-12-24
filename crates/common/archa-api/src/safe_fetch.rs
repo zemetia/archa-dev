@@ -13,9 +13,9 @@
 //! - Enforces hard limits on hop count, response body bytes, timeout, and raster-only MIME types.
 
 use std::io::Read;
-use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
 use std::time::Duration;
 
+pub use archa_tools::url::is_forbidden_ip;
 use base64::{Engine as _, engine::general_purpose::STANDARD};
 use ureq::ResponseExt as _;
 use ureq::config::Config;
@@ -26,99 +26,6 @@ use ureq::unversioned::transport::{DefaultConnector, NextTimeout};
 pub const MAX_IMAGE_BYTES: u64 = 5 * 1024 * 1024;
 pub const MAX_REDIRECT_HOPS: usize = 3;
 pub const IMAGE_FETCH_TIMEOUT: Duration = Duration::from_secs(10);
-
-fn parse_ipv4_part(part: &str) -> Option<u32> {
-    if let Some(hex) = part.strip_prefix("0x").or_else(|| part.strip_prefix("0X")) {
-        if hex.is_empty() {
-            return None;
-        }
-        u32::from_str_radix(hex, 16).ok()
-    } else if part.len() > 1 && part.starts_with('0') {
-        u32::from_str_radix(&part[1..], 8).ok()
-    } else {
-        part.parse::<u32>().ok()
-    }
-}
-
-fn parse_obfuscated_ipv4(host: &str) -> Option<Ipv4Addr> {
-    let parts: Vec<&str> = host.split('.').collect();
-    let val = match parts.as_slice() {
-        [a] => parse_ipv4_part(a)?,
-        [a, b] => {
-            let a = parse_ipv4_part(a)?;
-            let b = parse_ipv4_part(b)?;
-            if a > 0xff || b > 0x00ff_ffff {
-                return None;
-            }
-            (a << 24) | b
-        }
-        [a, b, c] => {
-            let a = parse_ipv4_part(a)?;
-            let b = parse_ipv4_part(b)?;
-            let c = parse_ipv4_part(c)?;
-            if a > 0xff || b > 0xff || c > 0xffff {
-                return None;
-            }
-            (a << 24) | (b << 16) | c
-        }
-        [a, b, c, d] => {
-            let a = parse_ipv4_part(a)?;
-            let b = parse_ipv4_part(b)?;
-            let c = parse_ipv4_part(c)?;
-            let d = parse_ipv4_part(d)?;
-            if a > 0xff || b > 0xff || c > 0xff || d > 0xff {
-                return None;
-            }
-            (a << 24) | (b << 16) | (c << 8) | d
-        }
-        _ => return None,
-    };
-    Some(Ipv4Addr::from(val))
-}
-
-fn is_forbidden_ipv4(ip: Ipv4Addr) -> bool {
-    let o = ip.octets();
-    let is_cgnat = o[0] == 100 && (64..=127).contains(&o[1]); // 100.64.0.0/10 (Tailscale/CGNAT)
-    let is_ietf_proto = o[0] == 192 && o[1] == 0 && o[2] == 0; // 192.0.0.0/24
-    ip.is_loopback()
-        || ip.is_private()
-        || ip.is_link_local()
-        || ip.is_unspecified()
-        || ip.is_broadcast()
-        || ip.is_multicast()
-        || is_cgnat
-        || is_ietf_proto
-}
-
-fn is_forbidden_ipv6(ip: Ipv6Addr) -> bool {
-    let seg0 = ip.segments()[0];
-    if ip.is_loopback()
-        || ip.is_unspecified()
-        || ip.is_multicast()
-        || (seg0 & 0xfe00) == 0xfc00 // ULA fc00::/7
-        || (seg0 & 0xffc0) == 0xfe80
-    // link-local fe80::/10
-    {
-        return true;
-    }
-    if let Some(mapped) = ip.to_ipv4_mapped() {
-        return is_forbidden_ipv4(mapped);
-    }
-    if let Some(compat) = ip.to_ipv4() {
-        return is_forbidden_ipv4(compat);
-    }
-    false
-}
-
-/// Returns `true` if `ip` is loopback, private (RFC1918), link-local, ULA, unspecified, broadcast,
-/// or multicast.
-#[must_use]
-pub fn is_forbidden_ip(ip: IpAddr) -> bool {
-    match ip {
-        IpAddr::V4(v4) => is_forbidden_ipv4(v4),
-        IpAddr::V6(v6) => is_forbidden_ipv6(v6),
-    }
-}
 
 /// `ureq` resolver that resolves once, rejects if **any** returned IP is forbidden, and pins
 /// the validated socket addresses so `ureq` connects directly without a second DNS lookup.
@@ -148,44 +55,9 @@ impl Resolver for PublicOnlyResolver {
     }
 }
 
-fn extract_host(url: &str) -> Option<String> {
-    let (_, rest) = url.split_once("://")?;
-    let host_port = rest.split(['/', '?', '#']).next()?;
-    let authority = host_port.rsplit_once('@').map_or(host_port, |(_, h)| h);
-    let raw = if let Some(ipv6) = authority.strip_prefix('[') {
-        ipv6.split(']').next()?
-    } else {
-        authority.split(':').next()?
-    };
-    let host = raw.trim_end_matches('.').to_ascii_lowercase();
-    if host.is_empty() { None } else { Some(host) }
-}
-
-/// Validates a remote image URL (or redirect hop): strictly `http:`/`https:`, blocking
-/// `tauri.localhost`, `localhost`, loopback, RFC1918 private networks, link-local, and ULA.
+/// Validates a remote image URL (or redirect hop) via the shared [`archa_tools::url::validate_public_url`].
 pub fn validate_public_image_url(raw: &str) -> Result<String, String> {
-    let normalized = archa_tools::url::normalize_navigation_url(raw)?;
-    let host = extract_host(&normalized).ok_or_else(|| "URL host is empty".to_owned())?;
-    if host == "localhost" || host.ends_with(".localhost") {
-        return Err(format!(
-            "local host \"{host}\" is not allowed for remote image fetch"
-        ));
-    }
-    if let Some(v4) = parse_obfuscated_ipv4(&host)
-        && is_forbidden_ipv4(v4)
-    {
-        return Err(format!(
-            "private/local IPv4 \"{v4}\" is not allowed for remote image fetch"
-        ));
-    }
-    if let Ok(v6) = host.parse::<Ipv6Addr>()
-        && is_forbidden_ipv6(v6)
-    {
-        return Err(format!(
-            "private/local IPv6 \"{v6}\" is not allowed for remote image fetch"
-        ));
-    }
-    Ok(normalized)
+    archa_tools::url::validate_public_url(raw)
 }
 
 /// Resolves a redirect `Location` header relative to `base_url`.
@@ -217,6 +89,88 @@ fn is_allowed_image_mime(mime: &str) -> bool {
         mime,
         "image/png" | "image/jpeg" | "image/webp" | "image/gif"
     )
+}
+
+/// Fetches a remote `http(s)` URL into raw bytes using DNS-pinned resolution, disabled automatic
+/// redirects, per-hop URL validation, timeout, and a hard byte limit.
+pub fn fetch_safe_remote_bytes(
+    raw_url: &str,
+    max_bytes: u64,
+    timeout: Duration,
+    max_hops: usize,
+) -> Result<Vec<u8>, String> {
+    let config = Config::builder()
+        .timeout_global(Some(timeout))
+        .max_redirects(0)
+        .http_status_as_error(false)
+        .build();
+    let agent = ureq::Agent::with_parts(
+        config,
+        DefaultConnector::default(),
+        PublicOnlyResolver::default(),
+    );
+    fetch_safe_remote_bytes_with_validator(
+        raw_url,
+        &agent,
+        &validate_public_image_url,
+        max_bytes,
+        max_hops,
+    )
+}
+
+fn fetch_safe_remote_bytes_with_validator(
+    raw_url: &str,
+    agent: &ureq::Agent,
+    validate: &dyn Fn(&str) -> Result<String, String>,
+    max_bytes: u64,
+    max_hops: usize,
+) -> Result<Vec<u8>, String> {
+    let mut current_url = validate(raw_url.trim())?;
+
+    for hop in 0..=max_hops {
+        let resp = agent
+            .get(&current_url)
+            .call()
+            .map_err(|e| format!("failed to download image: {e}"))?;
+        let status = resp.status().as_u16();
+        if matches!(status, 301 | 302 | 303 | 307 | 308) {
+            if hop >= max_hops {
+                return Err(format!("too many redirects (limit {max_hops})"));
+            }
+            let location = resp
+                .headers()
+                .get("location")
+                .and_then(|v| v.to_str().ok())
+                .ok_or_else(|| format!("redirect HTTP {status} missing Location header"))?;
+            let next_raw = resolve_redirect_url(&current_url, location)
+                .ok_or_else(|| "invalid redirect Location URL".to_owned())?;
+            // Validate every redirect hop BEFORE issuing the next request.
+            current_url = validate(&next_raw)?;
+            continue;
+        }
+        let final_uri = resp.get_uri().to_string();
+        let _ = validate(&final_uri)?;
+        if !(200..300).contains(&status) {
+            return Err(format!("server answered HTTP {status} for {final_uri}"));
+        }
+        let mut bytes = Vec::new();
+        resp.into_body()
+            .into_reader()
+            .take(max_bytes + 1)
+            .read_to_end(&mut bytes)
+            .map_err(|e| format!("failed to read image body: {e}"))?;
+        if bytes.is_empty() {
+            return Err("remote image response was empty".to_owned());
+        }
+        if bytes.len() as u64 > max_bytes {
+            return Err(format!(
+                "image exceeds {} MB limit",
+                max_bytes / (1024 * 1024)
+            ));
+        }
+        return Ok(bytes);
+    }
+    Err(format!("too many redirects (limit {max_hops})"))
 }
 
 /// Fetches a remote `http(s)` image into a `data:<mime>;base64,...` URL using DNS-pinned
@@ -428,6 +382,27 @@ mod tests {
             "redirect to forbidden host must be rejected"
         );
         assert_eq!(redir_hits.load(Ordering::SeqCst), 1);
+
+        let (redir_port_raw, redir_hits_raw) = spawn_http_once(
+            "302 Found",
+            &format!("Location: http://127.0.0.1:{forbidden_port}/secret.png\r\n"),
+            Vec::new(),
+        );
+        let start_raw = format!("http://127.0.0.1:{redir_port_raw}/start.png");
+        let validator_raw = |u: &str| {
+            if u.contains(&format!(":{redir_port_raw}/")) {
+                Ok(u.to_owned())
+            } else {
+                Err("forbidden target".to_owned())
+            }
+        };
+        let raw_result =
+            fetch_safe_remote_bytes_with_validator(&start_raw, &agent, &validator_raw, 1024, 3);
+        assert!(
+            raw_result.is_err(),
+            "raw fetch redirect to forbidden host must be rejected"
+        );
+        assert_eq!(redir_hits_raw.load(Ordering::SeqCst), 1);
         assert!(
             forbidden_listener.accept().is_err(),
             "forbidden target must NEVER receive a request"

@@ -183,6 +183,23 @@ pub struct WebviewEventTokens {
     pub document_title_changed: Option<i64>,
 }
 
+/// Returns `true` if `url` is allowed to navigate inside the browser webview:
+/// `about:blank` (initial blank tab) or an explicit `http://` / `https://` URL passing
+/// [`normalize_navigation_url`]. Cancels `file:`, `javascript:`, `data:`, `chrome:`, `edge:`,
+/// `vbscript:`, `tauri:`, `tauri.localhost`, cloud metadata IPs, and other custom schemes.
+#[cfg_attr(not(windows), allow(dead_code))]
+fn is_allowed_navigation_target(url: &str) -> bool {
+    let trimmed = url.trim();
+    if trimmed == "about:blank" {
+        return true;
+    }
+    let lower = trimmed.to_ascii_lowercase();
+    if !(lower.starts_with("http://") || lower.starts_with("https://")) {
+        return false;
+    }
+    normalize_navigation_url(trimmed).is_ok()
+}
+
 /// Permission policy matching Electron `setPermissionRequestHandler` (`browser.ts:59`).
 /// Electron allows only `clipboard-sanitized-write` and `fullscreen`.
 /// WebView2 has no separate `clipboard-sanitized-write` or `fullscreen` enum variant, so
@@ -315,7 +332,7 @@ fn register_tab_handlers(
         }
         tokens.new_window_requested = Some(new_win_token);
 
-        // 3. NavigationStarting: mark tab loading and clear snapshot refs.
+        // 3. NavigationStarting: enforce scheme/host allowlist, mark tab loading, and clear snapshot refs.
         let cb_start = Arc::clone(on_event);
         let nav_start_handler =
             NavigationStartingEventHandler::create(Box::new(move |_sender, args| {
@@ -327,6 +344,10 @@ fn register_tab_handlers(
                     } else {
                         String::new()
                     };
+                    if !is_allowed_navigation_target(&url) {
+                        let _ = args.SetCancel(true);
+                        return;
+                    }
                     cb_start(NativeTabEvent::NavigationStarting { url });
                 }));
                 Ok(())
@@ -479,6 +500,36 @@ mod tests {
                 permission_decision(kind),
                 COREWEBVIEW2_PERMISSION_STATE_DENY,
                 "permission kind {kind:?} must be denied"
+            );
+        }
+    }
+
+    #[test]
+    fn navigation_starting_allows_only_http_https_and_about_blank() {
+        assert!(is_allowed_navigation_target("about:blank"));
+        assert!(is_allowed_navigation_target("https://example.com/page"));
+        assert!(is_allowed_navigation_target("http://example.com:8080/x"));
+        assert!(is_allowed_navigation_target("http://localhost:3000/app"));
+
+        for bad in [
+            "",
+            "example.com",
+            "file:///C:/Windows/System32/drivers/etc/hosts",
+            "javascript:alert(1)",
+            "JaVaScRiPt:alert(1)",
+            "data:text/html,<script>alert(1)</script>",
+            "vbscript:msgbox(1)",
+            "chrome://settings",
+            "edge://flags",
+            "about:srcdoc",
+            "tauri://localhost",
+            "http://tauri.localhost/index.html",
+            "http://169.254.169.254/latest/meta-data/",
+            "custom-app://open?x=1",
+        ] {
+            assert!(
+                !is_allowed_navigation_target(bad),
+                "NavigationStarting must cancel: {bad}"
             );
         }
     }
