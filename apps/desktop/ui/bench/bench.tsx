@@ -20,6 +20,15 @@ const W = 1440;
 const H = 810;
 let probeRenders = 0;
 let canvasCommits = 0;
+/** Start times of each full repaint of the content canvas (the canvas clears it with one fillRect per redraw). */
+const redrawStamps: number[] = [];
+{
+  const orig = CanvasRenderingContext2D.prototype.fillRect;
+  CanvasRenderingContext2D.prototype.fillRect = function (x: number, y: number, w: number, h: number) {
+    if (this.canvas instanceof HTMLCanvasElement && this.canvas.dataset.layer === undefined && w === this.canvas.width && h === this.canvas.height && this.canvas === document.querySelector('#wrap canvas')) redrawStamps.push(performance.now());
+    orig.call(this, x, y, w, h);
+  };
+}
 
 /** Stands in for every other component that subscribes to `rev` (layers panel, inspector...). */
 function RevProbe() {
@@ -73,7 +82,7 @@ async function runScenario(sc: Scenario): Promise<Result> {
   const revBefore = useStore.getState().rev;
   const cacheBefore = canvasCacheStats();
   const layoutBefore = layoutCounter.calls;
-  probeRenders = 0; canvasCommits = 0;
+  probeRenders = 0; canvasCommits = 0; redrawStamps.length = 0;
   const frameTimes: number[] = [];
   const handlerTimes: number[] = [];
   let revBumps = 0;
@@ -114,7 +123,11 @@ async function runScenario(sc: Scenario): Promise<Result> {
   await nextFrame();
 
   const cacheAfter = canvasCacheStats();
+  const gaps = redrawStamps.slice(1).map((t, i) => t - redrawStamps[i]!);
   const out: Result = {
+    redraws: redrawStamps.length,
+    redrawGapP95Ms: +pct(gaps, 0.95).toFixed(1),
+    redrawGapMaxMs: +Math.max(0, ...gaps).toFixed(1),
     scenario: sc.name,
     moveEvents: frames * sc.perFrame,
     frameP50Ms: +pct(frameTimes, 0.5).toFixed(2),
