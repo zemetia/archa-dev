@@ -27,6 +27,9 @@ const EVENT_AGENT_EVENT = 'agent:event';
 const EVENT_EXPORT_PROGRESS = 'export:progress';
 const EVENT_PLUGIN_PROGRESS = 'plugin:progress';
 const EVENT_BROWSER_STATE = 'browser:state';
+const EVENT_UPDATE_STATE = 'update:state';
+const EVENT_UPDATE_PROBE = 'update:probe';
+const EVENT_OPEN_INTENT = 'open-intent';
 
 /** The shell rejects with `{ code, message }` (`CommandError`); surface it as a real `Error`. */
 async function call<T>(command: string, args?: Record<string, unknown>): Promise<T> {
@@ -239,6 +242,35 @@ export function createTauriAdapter(): PlatformAdapter {
             total: Number(p.overallTotal > 0n ? p.overallTotal : p.total),
           }),
         ),
+      update: {
+        getState: () => call('get_update_state'),
+        check: () => call('check_update_state'),
+        install: (force) => call('install_update', { force: force === true }),
+        onProbe: (answer) =>
+          subscribe<number>(EVENT_UPDATE_PROBE, (id) => {
+            const raw = answer() as { unsaved?: string[]; running?: number } | null;
+            void call('reply_update_probe', {
+              id,
+              unsaved: Array.isArray(raw?.unsaved) ? raw.unsaved : [],
+              running: typeof raw?.running === 'number' ? raw.running : 0,
+            }).catch(() => undefined);
+          }),
+        onState: (cb) => subscribe(EVENT_UPDATE_STATE, cb),
+      },
+      onOpenIntent: (cb) => {
+        void listen<{ kind: string; path?: string }>(EVENT_OPEN_INTENT, (e) => cb(e.payload)).then(
+          async () => {
+            try {
+              const pending = await call<Array<{ kind: string; path?: string }>>(
+                'take_pending_open_intents',
+              );
+              for (const intent of pending) cb(intent);
+            } catch {
+              // Listener stays active even if replaying buffered intents fails.
+            }
+          },
+        );
+      },
       browser: {
         setBounds: (rect) => {
           void call('browser_set_bounds', { bounds: rect }).catch(() => undefined);

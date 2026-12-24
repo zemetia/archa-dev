@@ -8,6 +8,7 @@ mod dialogs;
 mod events;
 mod notifications;
 mod setup;
+mod single_instance;
 #[cfg(feature = "cdp-spike")]
 mod spike;
 mod state;
@@ -21,8 +22,11 @@ mod windows;
 pub fn run() {
     tracing_subscriber::fmt().init();
     tauri::Builder::default()
+        // Single-instance MUST be registered first so a duplicate launch exits before setup runs.
+        .plugin(single_instance::plugin())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_notification::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .setup(setup::init)
         .invoke_handler(tauri::generate_handler![
             commands::documents::list_documents,
@@ -88,6 +92,11 @@ pub fn run() {
             commands::browser::browser_snapshot,
             commands::browser::import_capture_to_canvas,
             updater::check_for_updates,
+            updater::get_update_state,
+            updater::check_update_state,
+            updater::reply_update_probe,
+            updater::install_update,
+            single_instance::take_pending_open_intents,
         ])
         .run(tauri::generate_context!())
         .expect("error while running ArchaDev");

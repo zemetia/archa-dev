@@ -13,6 +13,24 @@ pub const EXPORT_PROGRESS: &str = "export:progress";
 pub const PLUGIN_PROGRESS: &str = "plugin:progress";
 /// Payload: `BrowserPanelState` matching Electron's `browser:state`.
 pub const BROWSER_STATE: &str = "browser:state";
+/// Payload: `UpdateStatePayload` matching Electron's `update:state`.
+pub const UPDATE_STATE: &str = "update:state";
+/// Payload: probe request id (`u64`) asking each window for unsaved docs / running agents.
+pub const UPDATE_PROBE: &str = "update:probe";
+/// Payload: `OpenIntent` forwarded from a second app instance.
+pub const OPEN_INTENT: &str = "open-intent";
+
+pub fn emit_open_intent<R: tauri::Runtime, T: serde::Serialize>(app: &AppHandle<R>, intent: &T) {
+    if let Err(e) = app.emit(OPEN_INTENT, intent) {
+        tracing::warn!(error = %e, "failed to emit {OPEN_INTENT}");
+    }
+}
+
+pub fn emit_update_state<R: tauri::Runtime, T: serde::Serialize>(app: &AppHandle<R>, state: &T) {
+    if let Err(e) = app.emit(UPDATE_STATE, state) {
+        tracing::warn!(error = %e, "failed to emit {UPDATE_STATE}");
+    }
+}
 
 pub fn emit_browser_state<T: serde::Serialize>(app: &AppHandle, state: &T) {
     if let Err(e) = app.emit(BROWSER_STATE, state) {

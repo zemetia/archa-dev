@@ -15,6 +15,9 @@ dist/
 .env
 .env.*
 !.env.example
+# Tauri updater private signing keys (never commit)
+*.key
+*.key.enc
 
 # OS / editor
 .DS_Store
