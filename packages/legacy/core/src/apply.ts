@@ -5,6 +5,7 @@ import { boundTo, brokenBindings, resolveBindings } from './bindings';
 import { remapSpans } from './text';
 import { trackOverrides } from './components';
 import { fitGroups } from './fit';
+import { invalidateSubtreeHash } from './hash';
 
 const IMMUTABLE_KEYS = new Set(['id', 'type', 'parentId', 'children']);
 
@@ -35,10 +36,12 @@ export function applyOps(doc: ArchaDocument, ops: Op[]): ApplyResult {
       inverse.unshift(...fitted);
       runLayout(doc);
     }
+    invalidateSubtreeHash(doc);
     return { inverse, touched };
   } catch (e) {
     for (const inv of inverse) applyOne(doc, inv, new Set());
     runLayout(doc);
+    invalidateSubtreeHash(doc);
     throw e;
   }
 }

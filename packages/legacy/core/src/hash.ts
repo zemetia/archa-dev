@@ -28,6 +28,40 @@ export function selfHash(node: Node): string {
   return fnv1a(canonical(visible));
 }
 
+const subtreeHashCache = new WeakMap<
+  ArchaDocument,
+  { revision: number; hashes: Map<string, string> }
+>();
+
+function cacheFor(doc: ArchaDocument): Map<string, string> {
+  let bucket = subtreeHashCache.get(doc);
+  if (!bucket || bucket.revision !== doc.revision) {
+    bucket = { revision: doc.revision, hashes: new Map() };
+    subtreeHashCache.set(doc, bucket);
+  }
+  return bucket.hashes;
+}
+
+/**
+ * Drops memoised `subtreeHash` entries for a document. With `ids`, removes those nodes and their
+ * ancestors; without `ids`, clears every entry for `doc`.
+ */
+export function invalidateSubtreeHash(doc: ArchaDocument, ids?: Iterable<string>): void {
+  const bucket = subtreeHashCache.get(doc);
+  if (!bucket) return;
+  if (!ids) {
+    bucket.hashes.clear();
+    return;
+  }
+  for (const id of ids) {
+    let cur: string | null = id;
+    while (cur) {
+      bucket.hashes.delete(cur);
+      cur = doc.get(cur)?.parentId ?? null;
+    }
+  }
+}
+
 /** Like subtreeHash but ignores the root's own position — a moved frame keeps its cached bitmap. */
 export function contentHash(doc: ArchaDocument, id: string): string {
   const n = doc.get(id);
@@ -36,10 +70,15 @@ export function contentHash(doc: ArchaDocument, id: string): string {
   return fnv1a(selfHash({ ...n, x: 0, y: 0 }) + kids);
 }
 
-/** Merkle hash of a node and its subtree (blueprint DOCUMENT_MODEL/04). */
+/** Merkle hash of a node and its subtree (blueprint DOCUMENT_MODEL/04), memoised per `(doc, revision, id)`. */
 export function subtreeHash(doc: ArchaDocument, id: string): string {
+  const cache = cacheFor(doc);
+  const cached = cache.get(id);
+  if (cached !== undefined) return cached;
   const n = doc.get(id);
   if (!n) return '0';
   const kids = isContainer(n) ? n.children.map((c) => subtreeHash(doc, c)).join('') : '';
-  return fnv1a(selfHash(n) + kids);
+  const h = fnv1a(selfHash(n) + kids);
+  cache.set(id, h);
+  return h;
 }

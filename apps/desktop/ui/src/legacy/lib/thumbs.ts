@@ -1,41 +1,121 @@
 import { useEffect, useState, type RefObject } from 'react';
 import { subtreeHash } from '@archa/core';
-import { renderNodePng } from '@archa/render';
+import { renderNodeBlob } from '@archa/render';
 import { select, useStore } from './store';
 
 /*
  * Node thumbnails for the Slides / Components panels. Keyed by subtree hash, so a thumbnail
  * re-renders only when that node's content changes (a derivable cache: losing it costs a repaint).
  *
- * Uses a bounded concurrency queue and an optional `enabled` flag paired with `useInViewport`
- * so decks with 10-11+ slides only rasterize visible thumbnails instead of blocking the main thread.
+ * Uses a single shared ObjectURL LRU cache (shared by SlidesPanel and SlideStrip, revoking URLs
+ * on eviction), a bounded priority concurrency queue (visible/selected slides first), and
+ * `useInViewport` so decks with 10-11+ slides only rasterize visible thumbnails.
  */
 
 const cache = new Map<string, string>();
 const MAX_ENTRIES = 300;
 const MAX_CONCURRENT = 2;
 
-let activeJobs = 0;
-const queue: Array<() => void> = [];
+type QueueEntry = {
+  priority: number;
+  cancelled: boolean;
+  start: () => void;
+};
 
-function scheduleRender<T>(fn: () => Promise<T>): Promise<T> {
-  return new Promise<T>((resolve, reject) => {
-    const run = () => {
+let activeJobs = 0;
+const queue: QueueEntry[] = [];
+
+function pumpQueue(): void {
+  while (activeJobs < MAX_CONCURRENT && queue.length > 0) {
+    let bestIdx = -1;
+    let bestPriority = -Infinity;
+    for (let i = 0; i < queue.length; i++) {
+      const entry = queue[i]!;
+      if (entry.cancelled) {
+        queue.splice(i, 1);
+        i--;
+        continue;
+      }
+      if (entry.priority > bestPriority) {
+        bestPriority = entry.priority;
+        bestIdx = i;
+      }
+    }
+    if (bestIdx < 0) return;
+    const [next] = queue.splice(bestIdx, 1);
+    next!.start();
+  }
+}
+
+function scheduleRender<T>(
+  fn: () => Promise<T>,
+  priority = 1,
+): { promise: Promise<T>; cancel: () => void } {
+  let entry: QueueEntry | null = null;
+  let cancelled = false;
+  const promise = new Promise<T>((resolve, reject) => {
+    const start = () => {
+      if (cancelled) {
+        reject(new Error('Thumbnail render cancelled'));
+        return;
+      }
       activeJobs += 1;
       fn()
         .then(resolve, reject)
         .finally(() => {
           activeJobs -= 1;
-          const next = queue.shift();
-          if (next) next();
+          pumpQueue();
         });
     };
-    if (activeJobs < MAX_CONCURRENT) run();
-    else queue.push(run);
+    entry = { priority, cancelled: false, start };
+    if (activeJobs < MAX_CONCURRENT) start();
+    else queue.push(entry);
   });
+  return {
+    promise,
+    cancel: () => {
+      cancelled = true;
+      if (entry) entry.cancelled = true;
+    },
+  };
 }
 
-/** Tracks whether an element has entered (or is near) the viewport so offscreen slides stay lazy. */
+function getCachedThumb(key: string): string | null {
+  const hit = cache.get(key);
+  if (hit === undefined) return null;
+  // Refresh insertion order for LRU eviction.
+  cache.delete(key);
+  cache.set(key, hit);
+  return hit;
+}
+
+function setCachedThumb(key: string, url: string): void {
+  const prev = cache.get(key);
+  if (prev && prev !== url && prev.startsWith('blob:')) {
+    URL.revokeObjectURL(prev);
+  }
+  cache.delete(key);
+  cache.set(key, url);
+  while (cache.size > MAX_ENTRIES) {
+    const oldestKey = cache.keys().next().value;
+    if (!oldestKey) break;
+    const oldestUrl = cache.get(oldestKey);
+    cache.delete(oldestKey);
+    if (oldestUrl && oldestUrl.startsWith('blob:')) {
+      URL.revokeObjectURL(oldestUrl);
+    }
+  }
+}
+
+/** Clears cached thumbnail ObjectURLs and revokes them. */
+export function clearThumbCache(): void {
+  for (const url of cache.values()) {
+    if (url.startsWith('blob:')) URL.revokeObjectURL(url);
+  }
+  cache.clear();
+}
+
+/** Tracks whether an element is currently in (or near) the viewport so offscreen slides stay lazy. */
 export function useInViewport<T extends Element>(ref: RefObject<T | null>, rootMargin = '180px'): boolean {
   const [visible, setVisible] = useState(() => typeof IntersectionObserver === 'undefined');
 
@@ -47,7 +127,7 @@ export function useInViewport<T extends Element>(ref: RefObject<T | null>, rootM
     }
     const io = new IntersectionObserver(
       (entries) => {
-        if (entries.some((e) => e.isIntersecting)) setVisible(true);
+        setVisible(entries.some((e) => e.isIntersecting));
       },
       { rootMargin },
     );
@@ -58,33 +138,36 @@ export function useInViewport<T extends Element>(ref: RefObject<T | null>, rootM
   return visible;
 }
 
-export function useNodeThumb(nodeId: string, box: number, enabled = true): string | null {
+export function useNodeThumb(nodeId: string, box: number, enabled = true, priority?: number): string | null {
   const doc = useStore((s) => s.doc);
   useStore((s) => s.rev);
   const hash = doc?.get(nodeId) ? subtreeHash(doc, nodeId) : null;
   const key = hash ? `${nodeId}:${hash}:${box}` : null;
-  const [url, setUrl] = useState<string | null>(() => (key ? cache.get(key) ?? null : null));
+  const [url, setUrl] = useState<string | null>(() => (key ? getCachedThumb(key) : null));
+  const jobPriority = priority ?? (enabled ? 1 : 0);
 
   useEffect(() => {
     if (!doc || !key) return;
-    const hit = cache.get(key);
+    const hit = getCachedThumb(key);
     if (hit) { setUrl(hit); return; }
     if (!enabled) return;
     let live = true;
+    let cancelJob: (() => void) | null = null;
     // Debounced so a drag or an agent burst does not repaint every thumbnail per op.
     const t = setTimeout(() => {
       const n = doc.get(nodeId);
       if (!n || !live) return;
       const scale = Math.min(2, (box * 2) / Math.max(1, n.width, n.height));
-      void scheduleRender(() => renderNodePng(doc, nodeId, scale)).then((png) => {
-        const data = `data:image/png;base64,${png}`;
-        cache.set(key, data);
-        if (cache.size > MAX_ENTRIES) cache.delete(cache.keys().next().value!);
-        if (live) setUrl(data);
-      }).catch(() => { /* a node deleted mid-render just keeps the old thumbnail */ });
+      const job = scheduleRender(() => renderNodeBlob(doc, nodeId, scale, 'png'), jobPriority);
+      cancelJob = job.cancel;
+      void job.promise.then((blob) => {
+        const objectUrl = URL.createObjectURL(blob);
+        setCachedThumb(key, objectUrl);
+        if (live) setUrl(objectUrl);
+      }).catch(() => { /* cancelled or node deleted mid-render: keep previous thumbnail */ });
     }, 250);
-    return () => { live = false; clearTimeout(t); };
-  }, [doc, key, nodeId, box, enabled]);
+    return () => { live = false; clearTimeout(t); cancelJob?.(); };
+  }, [doc, key, nodeId, box, enabled, jobPriority]);
 
   return url;
 }

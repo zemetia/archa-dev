@@ -95,7 +95,7 @@ function Slide({ id, index, dragging, onDuplicate, onDelete, onDragStart, onDrag
   const selected = useStore((s) => s.selection.includes(id));
   const slideRef = useRef<HTMLDivElement>(null);
   const inView = useInViewport(slideRef, '240px');
-  const url = useNodeThumb(id, THUMB, inView || selected);
+  const url = useNodeThumb(id, THUMB, inView || selected, selected ? 2 : inView ? 1 : 0);
   if (!node) return null;
   // Tall pages are capped so one long landing page does not push everything else out of view.
   const h = Math.min(420, Math.round((THUMB * node.height) / Math.max(1, node.width)));
