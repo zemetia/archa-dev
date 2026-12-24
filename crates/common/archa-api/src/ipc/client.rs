@@ -166,6 +166,7 @@ fn decode_rpc_error(err: &Value) -> ApiError {
     match api_code {
         Some("not_found") => ApiError::NotFound(msg),
         Some("ambiguous") => ApiError::Ambiguous(msg),
+        Some("conflict") => ApiError::Conflict(msg),
         Some("unsupported") => ApiError::Unsupported(msg),
         Some(code) => ApiError::Remote {
             code: code.to_owned(),

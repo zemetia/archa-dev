@@ -6,7 +6,7 @@ import { unsupportedAdapter } from './unsupported';
 
 export * from './adapter';
 export { detectPlatform } from './detect';
-export { PlatformError, UnsupportedError } from './errors';
+export { isRetryableError, PlatformError, UnsupportedError } from './errors';
 export type {
   ArchaBridge,
   BrowserUiAction,

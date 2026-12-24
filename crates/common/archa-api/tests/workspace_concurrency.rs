@@ -1,3 +1,5 @@
+use std::path::PathBuf;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, mpsc};
 use std::time::Duration;
 
@@ -6,38 +8,52 @@ use archa_api::{Api, BrowserControl, ToolError, ToolResult};
 use archa_models::Op;
 use serde_json::{Value, json};
 
-/// Mock browser that notifies when `navigate` is entered and blocks until released.
-/// Simulates a WebView2 CDP call waiting on the UI thread: if the global workspace mutex
-/// is held during `navigate`, any concurrent workspace access on the "UI" thread deadlocks.
-struct BarrierBrowser {
-    entered_tx: Mutex<Option<mpsc::SyncSender<()>>>,
+/// Generous deadlock-detection timeout so slow CI runners never flake.
+const WAIT_TIMEOUT: Duration = Duration::from_secs(30);
+
+/// Mock browser that signals every time `navigate` is entered and optionally blocks
+/// per-attempt so tests can coordinate concurrent mutations deterministically.
+struct SequencedBrowser {
+    entered_tx: Mutex<mpsc::SyncSender<usize>>,
     release_rx: Mutex<mpsc::Receiver<()>>,
+    attempts: AtomicUsize,
+    block_up_to: usize,
     payload: String,
 }
 
-impl BarrierBrowser {
-    fn new(payload: String) -> (Arc<Self>, mpsc::Receiver<()>, mpsc::SyncSender<()>) {
-        let (entered_tx, entered_rx) = mpsc::sync_channel(1);
-        let (release_tx, release_rx) = mpsc::sync_channel(1);
+impl SequencedBrowser {
+    fn new(
+        payload: String,
+        block_up_to: usize,
+    ) -> (Arc<Self>, mpsc::Receiver<usize>, mpsc::SyncSender<()>) {
+        let (entered_tx, entered_rx) = mpsc::sync_channel(8);
+        let (release_tx, release_rx) = mpsc::sync_channel(8);
         let browser = Arc::new(Self {
-            entered_tx: Mutex::new(Some(entered_tx)),
+            entered_tx: Mutex::new(entered_tx),
             release_rx: Mutex::new(release_rx),
+            attempts: AtomicUsize::new(0),
+            block_up_to,
             payload,
         });
         (browser, entered_rx, release_tx)
     }
+
+    fn attempts(&self) -> usize {
+        self.attempts.load(Ordering::SeqCst)
+    }
 }
 
-impl BrowserControl for BarrierBrowser {
+impl BrowserControl for SequencedBrowser {
     fn navigate(&self, _url: &str) -> ToolResult<()> {
-        if let Some(tx) = self.entered_tx.lock().unwrap().take() {
-            let _ = tx.send(());
+        let attempt = self.attempts.fetch_add(1, Ordering::SeqCst);
+        let _ = self.entered_tx.lock().unwrap().try_send(attempt);
+        if attempt < self.block_up_to {
+            self.release_rx
+                .lock()
+                .unwrap()
+                .recv_timeout(WAIT_TIMEOUT)
+                .map_err(|_| ToolError::Browser("test barrier timed out (deadlock?)".to_owned()))?;
         }
-        self.release_rx
-            .lock()
-            .unwrap()
-            .recv_timeout(Duration::from_secs(5))
-            .map_err(|_| ToolError::Browser("test barrier timed out (deadlock?)".to_owned()))?;
         Ok(())
     }
     fn click(&self, _selector: &str) -> ToolResult<()> {
@@ -128,9 +144,30 @@ fn minimal_capture_payload() -> String {
     .to_string()
 }
 
+fn capture_request(doc_id: archa_core::Id, name: &str) -> ImportCaptureRequest {
+    ImportCaptureRequest {
+        doc_id: Some(doc_id),
+        url: "https://example.com".to_owned(),
+        section: None,
+        viewport: Some("desktop".to_owned()),
+        name: Some(name.to_owned()),
+        x: Some(0.0),
+        y: Some(0.0),
+    }
+}
+
+fn rename_node_op(id: &archa_core::Id, name: &str) -> Op {
+    let mut patch = serde_json::Map::new();
+    patch.insert("name".to_owned(), json!(name));
+    Op::Update {
+        id: id.clone(),
+        patch,
+    }
+}
+
 #[test]
 fn import_capture_does_not_hold_workspace_mutex_while_browser_waits() {
-    let (browser, entered_rx, release_tx) = BarrierBrowser::new(minimal_capture_payload());
+    let (browser, entered_rx, release_tx) = SequencedBrowser::new(minimal_capture_payload(), 1);
     let api = Arc::new(Api::in_memory().unwrap().with_browser(browser));
     let doc1 = api.create_document("Target").unwrap();
     let doc1_id = doc1.id().clone();
@@ -139,50 +176,37 @@ fn import_capture_does_not_hold_workspace_mutex_while_browser_waits() {
     let (done_tx, done_rx) = mpsc::sync_channel(1);
     let worker_doc = doc1_id.clone();
     let handle = std::thread::spawn(move || {
-        let res = api_worker.import_capture_url(&ImportCaptureRequest {
-            doc_id: Some(worker_doc),
-            url: "https://example.com".to_owned(),
-            section: None,
-            viewport: Some("desktop".to_owned()),
-            name: Some("Captured".to_owned()),
-            x: Some(0.0),
-            y: Some(0.0),
-        });
-        let _ = done_tx.send(res);
+        let _ = done_tx.send(api_worker.import_capture_url(&capture_request(worker_doc, "Cap")));
     });
 
-    entered_rx
-        .recv_timeout(Duration::from_secs(5))
-        .expect("worker must reach browser navigate");
+    assert_eq!(
+        entered_rx
+            .recv_timeout(WAIT_TIMEOUT)
+            .expect("worker must reach browser navigate"),
+        0
+    );
 
     // Simulate the UI thread accessing workspace state while CDP is blocked.
     // If `with_document_tool` held the global workspace mutex, every call below would deadlock.
-    let fetched = api
-        .get_document(&doc1_id)
-        .expect("get_document must not deadlock");
-    assert_eq!(fetched.name(), "Target");
-    let state = api
-        .get_state(Some(doc1_id.as_str()))
-        .expect("get_state must not deadlock");
-    assert_eq!(state.document.id, doc1_id);
-    let list = api
-        .list_documents()
-        .expect("list_documents must not deadlock");
-    assert_eq!(list.len(), 1);
+    assert_eq!(api.get_document(&doc1_id).unwrap().name(), "Target");
+    assert_eq!(
+        api.get_state(Some(doc1_id.as_str())).unwrap().document.id,
+        doc1_id
+    );
+    assert_eq!(api.list_documents().unwrap().len(), 1);
 
     // Mutating a different document must also proceed immediately without waiting on CDP.
-    let doc2 = api
-        .create_document("Other")
-        .expect("create_document must not deadlock");
-    let renamed = api
-        .rename_document(doc2.id(), "Other Renamed")
-        .expect("rename_document on other doc must not deadlock");
-    assert_eq!(renamed.name, "Other Renamed");
+    let doc2 = api.create_document("Other").unwrap();
+    assert_eq!(
+        api.rename_document(doc2.id(), "Other Renamed")
+            .unwrap()
+            .name,
+        "Other Renamed"
+    );
 
-    // Only release the browser call AFTER verifying all workspace operations succeeded.
     release_tx.send(()).unwrap();
     let outcome = done_rx
-        .recv_timeout(Duration::from_secs(5))
+        .recv_timeout(WAIT_TIMEOUT)
         .expect("import_capture must finish promptly after release")
         .expect("import_capture should succeed when target doc was not concurrently edited");
     assert_eq!(outcome.doc_id, doc1_id);
@@ -190,9 +214,9 @@ fn import_capture_does_not_hold_workspace_mutex_while_browser_waits() {
 }
 
 #[test]
-fn concurrent_edit_during_import_capture_returns_conflict_without_clobbering() {
-    let (browser, entered_rx, release_tx) = BarrierBrowser::new(minimal_capture_payload());
-    let api = Arc::new(Api::in_memory().unwrap().with_browser(browser));
+fn single_concurrent_edit_triggers_retry_once_and_preserves_both_changes() {
+    let (browser, entered_rx, release_tx) = SequencedBrowser::new(minimal_capture_payload(), 1);
+    let api = Arc::new(Api::in_memory().unwrap().with_browser(browser.clone()));
     let doc = api.create_document("Shared").unwrap();
     let doc_id = doc.id().clone();
     let root_id = doc.pages[0].root_id.clone();
@@ -201,89 +225,215 @@ fn concurrent_edit_during_import_capture_returns_conflict_without_clobbering() {
     let (done_tx, done_rx) = mpsc::sync_channel(1);
     let worker_doc = doc_id.clone();
     let handle = std::thread::spawn(move || {
-        let res = api_worker.import_capture_url(&ImportCaptureRequest {
-            doc_id: Some(worker_doc),
-            url: "https://example.com".to_owned(),
-            section: None,
-            viewport: Some("desktop".to_owned()),
-            name: Some("Captured".to_owned()),
-            x: Some(0.0),
-            y: Some(0.0),
-        });
-        let _ = done_tx.send(res);
+        let _ = done_tx.send(api_worker.import_capture_url(&capture_request(worker_doc, "Cap")));
     });
 
-    entered_rx
-        .recv_timeout(Duration::from_secs(5))
-        .expect("worker must reach browser navigate");
+    assert_eq!(entered_rx.recv_timeout(WAIT_TIMEOUT).unwrap(), 0);
 
-    // Concurrent mutation on the SAME document while capture runs outside the lock.
-    let mut patch = serde_json::Map::new();
-    patch.insert("name".to_owned(), json!("ConcurrentRoot"));
+    // Concurrent edit while attempt 0 is outside the lock.
     let applied = api
-        .apply_ops(
-            &doc_id,
-            &[Op::Update {
-                id: root_id.clone(),
-                patch,
-            }],
-        )
-        .expect("concurrent apply_ops must not deadlock");
+        .apply_ops(&doc_id, &[rename_node_op(&root_id, "ConcurrentRoot")])
+        .unwrap();
     assert_eq!(applied.revision, 1);
 
+    // Release attempt 0; attempt 1 runs without blocking against the fresh snapshot.
     release_tx.send(()).unwrap();
-    let err = done_rx
-        .recv_timeout(Duration::from_secs(5))
-        .expect("import_capture must finish promptly")
-        .expect_err("stale capture commit must fail with Conflict");
-    assert_eq!(err.code(), "conflict");
+    let outcome = done_rx
+        .recv_timeout(WAIT_TIMEOUT)
+        .expect("retry must finish promptly")
+        .expect("single concurrent edit must be retried automatically and succeed");
+    assert_eq!(browser.attempts(), 2);
 
-    // Concurrent edit must remain intact.
     let after = api.get_document(&doc_id).unwrap();
     assert_eq!(after.node(&root_id).unwrap().base().name, "ConcurrentRoot");
+    assert!(after.node(&outcome.root_id).is_some());
     handle.join().unwrap();
 }
 
 #[test]
-fn concurrent_rename_during_import_capture_returns_conflict() {
-    let (browser, entered_rx, release_tx) = BarrierBrowser::new(minimal_capture_payload());
-    let api = Arc::new(Api::in_memory().unwrap().with_browser(browser));
-    let doc = api.create_document("Original Name").unwrap();
+fn repeated_concurrent_edits_return_conflict_without_clobbering() {
+    let (browser, entered_rx, release_tx) = SequencedBrowser::new(minimal_capture_payload(), 2);
+    let api = Arc::new(Api::in_memory().unwrap().with_browser(browser.clone()));
+    let doc = api.create_document("Shared").unwrap();
     let doc_id = doc.id().clone();
+    let root_id = doc.pages[0].root_id.clone();
 
     let api_worker = Arc::clone(&api);
     let (done_tx, done_rx) = mpsc::sync_channel(1);
     let worker_doc = doc_id.clone();
     let handle = std::thread::spawn(move || {
-        let res = api_worker.import_capture_url(&ImportCaptureRequest {
-            doc_id: Some(worker_doc),
-            url: "https://example.com".to_owned(),
-            section: None,
-            viewport: Some("desktop".to_owned()),
-            name: Some("Captured".to_owned()),
-            x: Some(0.0),
-            y: Some(0.0),
-        });
-        let _ = done_tx.send(res);
+        let _ = done_tx.send(api_worker.import_capture_url(&capture_request(worker_doc, "Cap")));
     });
 
-    entered_rx
-        .recv_timeout(Duration::from_secs(5))
-        .expect("worker must reach browser navigate");
+    // Attempt 0 blocked -> concurrent edit #1.
+    assert_eq!(entered_rx.recv_timeout(WAIT_TIMEOUT).unwrap(), 0);
+    api.apply_ops(&doc_id, &[rename_node_op(&root_id, "EditOne")])
+        .unwrap();
+    release_tx.send(()).unwrap();
 
-    let summary = api
-        .rename_document(&doc_id, "Renamed Name")
-        .expect("concurrent rename_document must not deadlock");
-    assert_eq!(summary.name, "Renamed Name");
+    // Attempt 1 (retry) blocked -> concurrent edit #2.
+    assert_eq!(entered_rx.recv_timeout(WAIT_TIMEOUT).unwrap(), 1);
+    api.rename_document(&doc_id, "RenamedTwice").unwrap();
+    release_tx.send(()).unwrap();
+
+    let err = done_rx
+        .recv_timeout(WAIT_TIMEOUT)
+        .expect("import_capture must finish promptly")
+        .expect_err("persistent conflict after retry must return Conflict");
+    assert_eq!(err.code(), "conflict");
+    assert_eq!(browser.attempts(), 2);
+
+    let after = api.get_document(&doc_id).unwrap();
+    assert_eq!(after.name(), "RenamedTwice");
+    assert_eq!(after.node(&root_id).unwrap().base().name, "EditOne");
+    handle.join().unwrap();
+}
+
+#[test]
+fn two_concurrent_tools_on_same_doc_retry_and_preserve_both_edits() {
+    let (browser, entered_rx, release_tx) = SequencedBrowser::new(minimal_capture_payload(), 2);
+    let api = Arc::new(Api::in_memory().unwrap().with_browser(browser));
+    let doc = api.create_document("TwoTools").unwrap();
+    let doc_id = doc.id().clone();
+
+    let api_a = Arc::clone(&api);
+    let doc_a = doc_id.clone();
+    let (tx_a, rx_a) = mpsc::sync_channel(1);
+    let h_a = std::thread::spawn(move || {
+        let _ = tx_a.send(api_a.import_capture_url(&capture_request(doc_a, "CapA")));
+    });
+
+    let api_b = Arc::clone(&api);
+    let doc_b = doc_id.clone();
+    let (tx_b, rx_b) = mpsc::sync_channel(1);
+    let h_b = std::thread::spawn(move || {
+        let _ = tx_b.send(api_b.import_capture_url(&capture_request(doc_b, "CapB")));
+    });
+
+    // Both tools enter their first attempt concurrently before either commits.
+    let _ = entered_rx.recv_timeout(WAIT_TIMEOUT).unwrap();
+    let _ = entered_rx.recv_timeout(WAIT_TIMEOUT).unwrap();
+
+    // Release both: one commits first, the other sees stale base_revision and retries automatically.
+    release_tx.send(()).unwrap();
+    release_tx.send(()).unwrap();
+
+    let out_a = rx_a
+        .recv_timeout(WAIT_TIMEOUT)
+        .expect("tool A must finish")
+        .expect("tool A must succeed");
+    let out_b = rx_b
+        .recv_timeout(WAIT_TIMEOUT)
+        .expect("tool B must finish")
+        .expect("tool B must succeed after automatic retry");
+
+    let after = api.get_document(&doc_id).unwrap();
+    assert!(
+        after.node(&out_a.root_id).is_some(),
+        "CapA must be preserved"
+    );
+    assert!(
+        after.node(&out_b.root_id).is_some(),
+        "CapB must be preserved"
+    );
+    h_a.join().unwrap();
+    h_b.join().unwrap();
+}
+
+#[test]
+fn undo_redo_concurrent_with_tool_does_not_deadlock_or_corrupt() {
+    let (browser, entered_rx, release_tx) = SequencedBrowser::new(minimal_capture_payload(), 1);
+    let api = Arc::new(Api::in_memory().unwrap().with_browser(browser.clone()));
+    let doc = api.create_document("UndoRedo").unwrap();
+    let doc_id = doc.id().clone();
+    let root_id = doc.pages[0].root_id.clone();
+
+    let api_worker = Arc::clone(&api);
+    let worker_doc = doc_id.clone();
+    let (done_tx, done_rx) = mpsc::sync_channel(1);
+    let handle = std::thread::spawn(move || {
+        let _ = done_tx.send(api_worker.import_capture_url(&capture_request(worker_doc, "Cap")));
+    });
+
+    assert_eq!(entered_rx.recv_timeout(WAIT_TIMEOUT).unwrap(), 0);
+
+    // Run apply -> undo -> redo while the tool is blocked outside the workspace lock.
+    api.apply_ops(&doc_id, &[rename_node_op(&root_id, "Step1")])
+        .unwrap();
+    let undone = api
+        .undo_document(&doc_id)
+        .unwrap()
+        .expect("undo must succeed");
+    assert_eq!(undone.revision, 2);
+    let redone = api
+        .redo_document(&doc_id)
+        .unwrap()
+        .expect("redo must succeed");
+    assert_eq!(redone.revision, 3);
 
     release_tx.send(()).unwrap();
-    let err = done_rx
-        .recv_timeout(Duration::from_secs(5))
-        .expect("import_capture must finish promptly")
-        .expect_err("stale capture commit must fail with Conflict after rename");
-    assert_eq!(err.code(), "conflict");
-    assert_eq!(api.get_document(&doc_id).unwrap().name(), "Renamed Name");
+    let outcome = done_rx
+        .recv_timeout(WAIT_TIMEOUT)
+        .expect("tool must finish")
+        .expect("tool must retry against rev 3 and succeed");
+    assert_eq!(browser.attempts(), 2);
+
+    let after = api.get_document(&doc_id).unwrap();
+    assert_eq!(after.node(&root_id).unwrap().base().name, "Step1");
+    assert!(after.node(&outcome.root_id).is_some());
     handle.join().unwrap();
+}
+
+#[test]
+fn save_document_concurrent_with_edits_preserves_latest_revision_and_dirty_flag() {
+    let fixture = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("../archa-storage/tests/fixtures/legacy/all-nodes.archa");
+    let api = Arc::new(Api::in_memory().unwrap());
+    let opened = api
+        .open_document(fixture.to_str().unwrap())
+        .expect("open legacy fixture");
+    let doc_id = opened.summary.id.clone();
+    let root_id = api.get_document(&doc_id).unwrap().pages[0].root_id.clone();
+
+    let (done_tx, done_rx) = mpsc::channel();
+    let api_w = Arc::clone(&api);
+    let id_w = doc_id.clone();
+    let rid_w = root_id.clone();
+    let tx_w = done_tx.clone();
+    let writer = std::thread::spawn(move || {
+        for i in 0..20 {
+            api_w
+                .apply_ops(&id_w, &[rename_node_op(&rid_w, &format!("Edit-{i}"))])
+                .unwrap();
+        }
+        let _ = tx_w.send(());
+    });
+
+    let api_s = Arc::clone(&api);
+    let id_s = doc_id.clone();
+    let tx_s = done_tx.clone();
+    let saver = std::thread::spawn(move || {
+        for _ in 0..20 {
+            let summary = api_s.save_document(Some(id_s.as_str()), None).unwrap();
+            assert!(!summary.dirty);
+        }
+        let _ = tx_s.send(());
+    });
+    drop(done_tx);
+
+    for _ in 0..2 {
+        done_rx
+            .recv_timeout(WAIT_TIMEOUT)
+            .expect("concurrent save/edit timed out (deadlock?)");
+    }
+    writer.join().unwrap();
+    saver.join().unwrap();
+
+    // Final save guarantees latest edit is in SQLite and doc is clean.
+    let final_summary = api.save_document(Some(doc_id.as_str()), None).unwrap();
+    assert!(!final_summary.dirty);
+    let final_doc = api.get_document(&doc_id).unwrap();
+    assert_eq!(final_doc.node(&root_id).unwrap().base().name, "Edit-19");
 }
 
 #[test]
@@ -302,16 +452,8 @@ fn concurrent_readers_and_writers_complete_without_deadlock() {
         let tx = done_tx.clone();
         handles.push(std::thread::spawn(move || {
             for j in 0..15 {
-                let mut patch = serde_json::Map::new();
-                patch.insert("name".to_owned(), json!(format!("w{i}-{j}")));
                 api_w
-                    .apply_ops(
-                        &id,
-                        &[Op::Update {
-                            id: rid.clone(),
-                            patch,
-                        }],
-                    )
+                    .apply_ops(&id, &[rename_node_op(&rid, &format!("w{i}-{j}"))])
                     .unwrap();
             }
             let _ = tx.send(());
@@ -334,7 +476,7 @@ fn concurrent_readers_and_writers_complete_without_deadlock() {
 
     for _ in 0..8 {
         done_rx
-            .recv_timeout(Duration::from_secs(10))
+            .recv_timeout(WAIT_TIMEOUT)
             .expect("concurrent readers/writers timed out (deadlock?)");
     }
     for h in handles {

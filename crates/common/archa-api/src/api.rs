@@ -516,7 +516,7 @@ impl Api {
             return Ok(self.tools.call(name, input, &mut ctx)?);
         }
         let id = self.resolve_document(doc)?;
-        self.with_document_tool(&id, |ctx| Ok(self.tools.call(name, input, ctx)?))
+        self.with_document_tool(&id, |ctx| Ok(self.tools.call(name, input.clone(), ctx)?))
     }
 
     // ---- Model APIs (providers, OS keyring vault, catalog cache)
