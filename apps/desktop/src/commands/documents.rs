@@ -7,12 +7,12 @@ use tauri::{AppHandle, State, ipc::Response};
 use super::CommandError;
 use crate::{events, state::AppState};
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn list_documents(state: State<'_, AppState>) -> Result<Vec<DocumentSummary>, CommandError> {
     Ok(state.api.list_documents()?)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn create_document(
     app: AppHandle,
     state: State<'_, AppState>,
@@ -23,12 +23,12 @@ pub fn create_document(
     Ok(doc)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn get_document(state: State<'_, AppState>, id: Id) -> Result<Document, CommandError> {
     Ok(state.api.get_document(&id)?)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn delete_document(
     app: AppHandle,
     state: State<'_, AppState>,
@@ -39,7 +39,7 @@ pub fn delete_document(
     Ok(removed)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn open_document(
     app: AppHandle,
     state: State<'_, AppState>,
@@ -50,7 +50,7 @@ pub fn open_document(
     Ok(opened)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn save_document(
     app: AppHandle,
     state: State<'_, AppState>,
@@ -62,7 +62,7 @@ pub fn save_document(
     Ok(saved)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn get_state(
     state: State<'_, AppState>,
     doc: Option<String>,
@@ -70,12 +70,12 @@ pub fn get_state(
     Ok(state.api.get_state(doc.as_deref())?)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn list_project_files(state: State<'_, AppState>, folder: String) -> Vec<DocumentSummary> {
     state.api.list_project_files(Path::new(&folder))
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn read_asset(
     state: State<'_, AppState>,
     doc: Id,
@@ -84,7 +84,7 @@ pub fn read_asset(
     Ok(Response::new(state.api.read_asset(&doc, &src)?))
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn apply_ops(
     app: AppHandle,
     state: State<'_, AppState>,
@@ -96,7 +96,7 @@ pub fn apply_ops(
     Ok(applied)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn undo_document(
     app: AppHandle,
     state: State<'_, AppState>,
@@ -109,7 +109,7 @@ pub fn undo_document(
     Ok(undone)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn redo_document(
     app: AppHandle,
     state: State<'_, AppState>,
@@ -122,7 +122,7 @@ pub fn redo_document(
     Ok(redone)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn rename_document(
     app: AppHandle,
     state: State<'_, AppState>,

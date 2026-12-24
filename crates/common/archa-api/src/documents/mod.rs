@@ -449,44 +449,60 @@ impl Api {
                 self.storage.documents().save(&next)?;
             }
             s.doc.meta.name = next.meta.name;
+            s.revision = s.revision.saturating_add(1);
             s.modified_at = now();
             s.dirty = s.source != DocumentSource::Store;
             Ok(s.summary())
         })
     }
 
-    /// Runs a document-scoped tool on the open copy. Store documents are saved inside the workspace lock right before
-    /// committing the mutated document so concurrent UI/MCP edits never overwrite each other; an opened `.archa` stays
-    /// unsaved (`dirty`) until [`Api::save_document`] copies it into the store.
+    /// Runs a document-scoped tool on a snapshot of the open copy *outside* the workspace lock so slow I/O,
+    /// remote image fetches, and WebView2 CDP calls never hold the global mutex or deadlock with the UI thread.
+    /// Commits mutations with an optimistic `base_revision` check; store documents are saved right before
+    /// updating session state so a save failure leaves memory and disk consistent and concurrent edits never
+    /// silently overwrite each other.
     pub(crate) fn with_document_tool(
         &self,
         id: &Id,
         run: impl FnOnce(&mut archa_tools::ToolContext) -> Result<Value>,
     ) -> Result<Value> {
         self.ensure_open(id)?;
+        let (before, base_revision) = self.with_workspace(|w| {
+            let s = w
+                .find(id)
+                .ok_or_else(|| ApiError::NotFound(id.to_string()))?;
+            Ok::<_, ApiError>((s.doc.clone(), s.revision))
+        })?;
+        let mut ctx =
+            archa_tools::ToolContext::new(before.clone()).with_browser(self.browser.clone());
+        let out = run(&mut ctx)?;
+        let inverse = ctx.inverse_ops;
+        let Some(after) = ctx.document else {
+            return Ok(out);
+        };
+        if after == before {
+            return Ok(out);
+        }
         self.with_workspace(|w| {
             let s = w
                 .find_mut(id)
                 .ok_or_else(|| ApiError::NotFound(id.to_string()))?;
-            let before = s.doc.clone();
-            let mut ctx =
-                archa_tools::ToolContext::new(before.clone()).with_browser(self.browser.clone());
-            let out = run(&mut ctx)?;
-            let inverse = ctx.inverse_ops;
-            if let Some(after) = ctx.document
-                && after != before
-            {
-                if s.source == DocumentSource::Store {
-                    self.storage.documents().save(&after)?;
-                }
-                s.dirty = s.source != DocumentSource::Store;
-                s.revision = s.revision.saturating_add(1);
-                s.modified_at = now();
-                if !inverse.is_empty() {
-                    s.push_undo(inverse);
-                }
-                s.doc = after;
+            if s.revision != base_revision {
+                return Err(ApiError::Conflict(format!(
+                    "document {id} changed while tool was running (base revision {base_revision}, current revision {})",
+                    s.revision
+                )));
             }
+            if s.source == DocumentSource::Store {
+                self.storage.documents().save(&after)?;
+            }
+            s.dirty = s.source != DocumentSource::Store;
+            s.revision = s.revision.saturating_add(1);
+            s.modified_at = now();
+            if !inverse.is_empty() {
+                s.push_undo(inverse);
+            }
+            s.doc = after;
             Ok(out)
         })
     }
