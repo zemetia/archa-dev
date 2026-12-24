@@ -137,7 +137,8 @@ if ($SyncRustManifest) {
     }
     $bytesLiteral = ($e.bytes.ToString([System.Globalization.CultureInfo]::InvariantCulture))
     $shaLiteral = "`"$($e.sha256)`".to_owned()"
-    $rustText = [regex]::Replace($rustText, $pattern, {
+    $rx = [regex]::new($pattern)
+    $rustText = $rx.Replace($rustText, {
       param($m)
       return $m.Groups[1].Value + $bytesLiteral + $m.Groups[3].Value + $shaLiteral
     }, 1)

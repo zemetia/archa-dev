@@ -49,18 +49,26 @@ jobs:
       - name: Resolve release tag and versions
         id: meta
         shell: pwsh
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          REF_NAME: ${{ github.ref_name }}
+          INPUT_TAG: ${{ github.event.inputs.tag }}
+          INPUT_ORT: ${{ github.event.inputs.ort_version }}
+          INPUT_DML: ${{ github.event.inputs.directml_version }}
+          REPO: ${{ github.repository }}
         run: |
-          if ("${{ github.event_name }}" -eq "push") {
-            $tag = "${{ github.ref_name }}"
-          } else {
-            $tag = "${{ github.event.inputs.tag }}"
-          }
+          $ErrorActionPreference = "Stop"
+          if ($env:EVENT_NAME -eq "push") { $tag = $env:REF_NAME } else { $tag = $env:INPUT_TAG }
           if (-not $tag) { $tag = "plugin-background-remover-v0.1.0" }
-          $ortVer = "${{ github.event.inputs.ort_version }}"
+          $ortVer = $env:INPUT_ORT
           if (-not $ortVer) { $ortVer = "1.27.1" }
-          $dmlVer = "${{ github.event.inputs.directml_version }}"
+          $dmlVer = $env:INPUT_DML
           if (-not $dmlVer) { $dmlVer = "1.15.4" }
-          $baseUrl = "https://github.com/${{ github.repository }}/releases/download/$tag"
+          # Untrusted refs/inputs: allow only plain tag/version characters.
+          if ($tag -notmatch '^plugin-background-remover-v[0-9A-Za-z._-]+$') { throw "Invalid release tag: $tag" }
+          if ($ortVer -notmatch '^[0-9A-Za-z.-]+$') { throw "Invalid ort_version: $ortVer" }
+          if ($dmlVer -notmatch '^[0-9A-Za-z.-]+$') { throw "Invalid directml_version: $dmlVer" }
+          $baseUrl = "https://github.com/$($env:REPO)/releases/download/$tag"
           "tag=$tag" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
           "ort_version=$ortVer" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
           "directml_version=$dmlVer" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
