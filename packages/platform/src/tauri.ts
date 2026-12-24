@@ -143,6 +143,9 @@ export function createTauriAdapter(): PlatformAdapter {
     orchestraWait: (workers) => call('orchestra_wait', { workers: workers ?? null }),
     orchestraList: (parentThreadId) =>
       call('orchestra_list', { parentThreadId: parentThreadId ?? null }),
+    skillsList: (docId) => call('skills_list', { docId: docId ?? null }),
+    skillsRead: (id) => call<{ content: string }>('skills_read', { id }),
+    readSkill: (name, file) => call<{ text: string }>('agent_read_skill', { name, file: file ?? null }),
   };
   const files: PlatformAdapter['files'] = {
     ...base.files,

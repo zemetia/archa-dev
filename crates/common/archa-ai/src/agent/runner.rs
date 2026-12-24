@@ -28,9 +28,7 @@ use uuid::Uuid;
 
 use super::adapters::{AdapterId, find_bin, parser_for};
 use super::events::AgentEvent;
-use super::prompts::{
-    CORE_GUIDES, DESIGNER_PROMPT, EXECUTE_API_DOC, agy_tools_note, claude_design_system,
-};
+use super::prompts::{CORE_GUIDES, DESIGNER_PROMPT, agy_tools_note, claude_design_system};
 use crate::{AiError, Result};
 
 const PIPE_JOIN_TIMEOUT: Duration = Duration::from_secs(2);
@@ -743,16 +741,12 @@ pub fn build_cli_command(cfg: &CliRunConfig) -> Result<BuiltCliCommand> {
                 args.push(validate_identifier("session_id", sid)?);
             }
             args.push("-".to_owned());
-            let prompt = if cfg.include_designer_prompt
-                && clean_opt(cfg.session_id.as_deref()).is_none()
-            {
-                format!(
-                    "{DESIGNER_PROMPT}\n\n{CORE_GUIDES}\n\nexecute tool documentation:\n{EXECUTE_API_DOC}\n\n---\n{}",
-                    cfg.prompt
-                )
-            } else {
-                cfg.prompt.clone()
-            };
+            let prompt =
+                if cfg.include_designer_prompt && clean_opt(cfg.session_id.as_deref()).is_none() {
+                    format!("{DESIGNER_PROMPT}\n\n{CORE_GUIDES}\n\n---\n{}", cfg.prompt)
+                } else {
+                    cfg.prompt.clone()
+                };
             Some(prompt)
         }
     };

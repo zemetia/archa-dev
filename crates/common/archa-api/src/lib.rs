@@ -12,6 +12,7 @@ pub mod safe_fetch;
 pub mod dto;
 pub mod ipc;
 pub mod plugins;
+pub mod skills;
 
 pub use api::{Api, WorkerRunner};
 pub use error::{ApiError, Result};
@@ -22,6 +23,9 @@ pub use plugins::{
     DEFAULT_PLUGIN_BASE_URL, PLUGIN_ID_BG_REMOVE, PluginCapabilities, PluginDownloadProgress,
     PluginFile, PluginFileKind, PluginManifest, PluginState, PluginStatus, RemoveBackgroundRequest,
     RemoveBackgroundResult,
+};
+pub use skills::{
+    AgentReadSkillResult, SkillContent, SkillInfo, SkillSourceSummary, SkillsOverview,
 };
 
 // Callers (apps/desktop, apps/cli, archa-mcp) depend on this crate only; they get these re-exported.

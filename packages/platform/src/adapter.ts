@@ -169,6 +169,9 @@ export interface AgentApi {
   orchestraTell(worker: string, message: string): Promise<unknown>;
   orchestraWait(workers?: string[]): Promise<unknown>;
   orchestraList(parentThreadId?: string): Promise<unknown>;
+  skillsList(docId?: string): Promise<unknown>;
+  skillsRead(id: string): Promise<{ content: string }>;
+  readSkill(name: string, file?: string): Promise<{ text: string }>;
 }
 
 /** Frameless window controls (used by the custom title bar). */
