@@ -44,29 +44,68 @@ export async function resolveAssetUrl(src: string, docId?: string | null): Promi
   return job;
 }
 
+const SAFE_DATA_IMAGE_RE = /^data:image\/(png|jpe?g|webp|gif|avif|bmp|x-icon|svg\+xml)[;,]/i;
+const REMOTE_HTTP_RE = /^https?:\/\//i;
+const ANY_SCHEME_RE = /^[a-z][a-z0-9+.-]*:/i;
+
+/**
+ * Pure URL resolver for non-`asset:` image sources.
+ * In Tauri, `archa-asset://` is not registered: `https://`/`http://` URLs pass straight through
+ * (allowed by the Tauri CSP `img-src` without creating an open proxy / SSRF surface), safe
+ * `data:image/*` and `blob:` URLs are allowed, and dangerous schemes (`javascript:`, `vbscript:`,
+ * `file:`, `data:text/html`, etc.) are rejected by returning `''`.
+ */
+export function resolveImageSrc(src: string, platformKind: 'tauri' | 'electron' | 'web'): string {
+  const trimmed = src.trim();
+  if (!trimmed) return '';
+  if (REMOTE_HTTP_RE.test(trimmed)) {
+    try {
+      const parsed = new URL(trimmed);
+      if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') return '';
+      // Electron routes remote images through its registered `archa-asset://remote/` handler for CORS.
+      if (platformKind === 'electron') return `archa-asset://remote/${encodeURIComponent(trimmed)}`;
+      return trimmed;
+    } catch {
+      return '';
+    }
+  }
+  if (/^data:/i.test(trimmed)) {
+    return SAFE_DATA_IMAGE_RE.test(trimmed) ? trimmed : '';
+  }
+  if (/^blob:/i.test(trimmed)) {
+    return trimmed;
+  }
+  if (ANY_SCHEME_RE.test(trimmed)) {
+    return '';
+  }
+  return trimmed;
+}
+
 /*
  * Where an image source loads from in this window (blueprint FILE_FORMATS/01 → Data folder).
  * `asset:` references resolve inside their document's `<name>-data/assets/` (chat attachments: inside
- * `<name>-data/`); web images go through the host proxy so they carry CORS headers. Both are served by
- * main's `archa-asset://` protocol.
+ * `<name>-data/`). In Tauri, `asset:` loads asynchronously through `read_asset` into a cached blob URL
+ * and web images load directly over `https:`/`http:` (no unregistered `archa-asset://` URLs).
  */
 export function assetUrl(src: string, docId?: string | null, root: 'assets' | 'data' = 'assets'): string {
+  const kind = getPlatform().kind;
   if (src.startsWith(ASSET_SCHEME)) {
     const { docs, activeDocId } = useStore.getState();
     const targetDoc = docId ?? activeDocId;
     // TAURI-PORT: return cached Tauri blob URL if loaded, triggering async load on cache miss.
-    if (getPlatform().kind === 'tauri' && targetDoc) {
+    if (kind === 'tauri') {
+      if (!targetDoc) return '';
       const key = `${targetDoc}::${src}`;
       const cached = tauriAssetCache.get(key);
       if (cached) return cached;
       void resolveAssetUrl(src, targetDoc).catch(() => undefined);
+      return '';
     }
     const doc = docs.find((d) => d.id === targetDoc);
     const dir = root === 'data' ? doc?.dataDir : doc?.assetDir;
     return dir ? `archa-asset://file/${encodeURIComponent(`${dir}/${src.slice(ASSET_SCHEME.length)}`)}` : src;
   }
-  if (/^https?:\/\//i.test(src)) return `archa-asset://remote/${encodeURIComponent(src)}`;
-  return src;
+  return resolveImageSrc(src, kind);
 }
 
 export function installImageResolver(): void {

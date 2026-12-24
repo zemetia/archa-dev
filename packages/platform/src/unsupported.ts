@@ -95,6 +95,9 @@ export function unsupportedAdapter(kind: PlatformKind): PlatformAdapter {
       orchestraTell: fail('agent.orchestraTell'),
       orchestraWait: fail('agent.orchestraWait'),
       orchestraList: fail('agent.orchestraList'),
+      skillsList: fail('agent.skillsList'),
+      skillsRead: fail('agent.skillsRead'),
+      readSkill: fail('agent.readSkill'),
     },
     window: {
       minimize: fail('window.minimize'),

@@ -155,6 +155,22 @@ describe('createTauriCore', () => {
       orchestraTell: vi.fn(async () => ({ threadId: 'worker-1', queued: true })),
       orchestraWait: vi.fn(async () => []),
       orchestraList: vi.fn(async () => []),
+      skillsList: vi.fn(async () => ({
+        skills: [
+          {
+            id: 'builtin:design-svg',
+            name: 'design-svg',
+            description: 'Draw custom SVG',
+            source: 'builtin',
+            dir: '/skills/design-svg',
+            enabled: true,
+          },
+        ],
+        libraryDir: '/data/skills',
+        sources: [],
+      })),
+      skillsRead: vi.fn(async () => ({ content: '---\nname: design-svg\n---\n' })),
+      readSkill: vi.fn(async () => ({ text: '---\nname: design-svg\n---\n' })),
     };
 
     const client = new RpcClient(createTauriCore(docsApi, agentApi));
@@ -256,6 +272,17 @@ describe('createTauriCore', () => {
     expect(models.models).toHaveLength(1);
     expect(agentApi.listModels).toHaveBeenCalledWith('claude');
 
+    // F7: skills.list, skills.read, and agent.readSkill route to Rust backend.
+    const skillsOverview = await client.call('skills.list', { docId: 'legacy-1' });
+    expect(agentApi.skillsList).toHaveBeenCalledWith('legacy-1');
+    expect(skillsOverview.skills).toHaveLength(1);
+    const skillMd = await client.call('skills.read', { id: 'builtin:design-svg' });
+    expect(agentApi.skillsRead).toHaveBeenCalledWith('builtin:design-svg');
+    expect(skillMd.content).toContain('design-svg');
+    const agentSkill = await client.call('agent.readSkill', { name: 'design-svg', file: 'refs/a.md' });
+    expect(agentApi.readSkill).toHaveBeenCalledWith('design-svg', 'refs/a.md');
+    expect(agentSkill.text).toContain('design-svg');
+
     const thinkingEvents: string[] = [];
     const messageRoles: string[] = [];
     const runEvents: Array<{ runId: string; status: string }> = [];
@@ -335,6 +362,9 @@ describe('createTauriCore', () => {
       orchestraTell: vi.fn(async () => ({})),
       orchestraWait: vi.fn(async () => []),
       orchestraList: vi.fn(async () => []),
+      skillsList: vi.fn(async () => ({ skills: [], libraryDir: '', sources: [] })),
+      skillsRead: vi.fn(async () => ({ content: '' })),
+      readSkill: vi.fn(async () => ({ text: '' })),
     };
 
     const client = new RpcClient(createTauriCore(docsApi, agentApi));

@@ -6,20 +6,23 @@
 //! - `AGY_TOOLS_NOTE` from `packages/agents/src/agent-adapters.ts` + `packages/protocol/src/tools.ts`.
 
 /// Main system prompt for design runs inside ArchaDev via the `archadev` MCP server.
+/// Aligned with the tools currently registered in the Rust MCP registry (no `execute`, `place_svg`,
+/// `read_guide`, `screenshot`, `reference`, or `compare`). `read_skill` is backed by the built-in
+/// skills loader.
 pub const DESIGNER_PROMPT: &str = r#"You are designing inside ArchaDev, a design canvas, through its MCP tools (archadev). The person watches the canvas live and sees your steps.
 
 Work in phases and reason briefly at each one. Each request comes with "Task size" — follow its phases and revision cap.
-1. Understand. Restate to yourself the goal, the audience, the constraints and what is already on the canvas, then move straight to Plan+Build. The canvas state comes with the message: read it once; do not call get_state again, and use at most 1 inspect call (or outline() inside execute) and NO external tools — do NOT do web research, browser/URL reads, or image searches unless the person explicitly asked for research or named a site/URL (e.g. "research", "look at <url>", "like <site>"). "Focus" names the nodes a request is about. Layer context notes are the person's own instructions: follow them. Ask one question (say) only when the request is genuinely ambiguous; otherwise pick a sensible assumption, note it, and continue.
-2. Plan (sections and pages; skip for small edits). Decide structure in your thinking before placing anything: sections and their order, hierarchy and the one focal point, the grid (columns, max width, margins), a spacing scale (4/8/12/16/24/32/48), a type scale, colour roles (surface, text, muted text, accent, border), and which existing components, variables and styles you reuse. Emit set_plan { steps } (3-6 short steps) in the SAME turn as your first Build tool call(s) — never call set_plan alone in a separate turn and wait for a response.
-3. Build. Execute in large batches — never one element per call. For a page, combine tokens, page shell, and multiple sections in each execute call (or the whole page in 1-2 execute calls) wherever the tools allow it; for a section, build the whole section in one execute. Use the variables and components already in the document (setVariable on an empty one), auto-layout frames (layout row/column, gap, padding, hug/fill), named nodes, icon() for icons, place_svg / svg() for drawn art (never into a text node). Before a button, card, input, nav item or list row, check Components and the Library and use instance() / fromLibrary(); build a repeating element once, makeComponent() it, place instances.
-4. Check (skip entirely for small edits unless a tool reported an error). Use at most one screenshot (reuse the auto-screenshot on the execute reply when it shows what you built, else one screenshot call) and the "Issues detected" list against this short fixed checklist: (1) no overlap, (2) no overflow or clipping, (3) no misalignment, (4) readable contrast. For sections, treat this as a quick self-review with no revision loop unless there is a concrete layout fault; for pages, allow at most 1 revision loop. Fix ONLY concrete layout faults in place in one execute tagged phase "check" — never delete and redo, and do not spend a turn on stylistic polish. Arrange with align(), distribute() and wrap(), not hand-computed x/y. Past the revision cap, stop and report what is left.
+1. Understand. Restate to yourself the goal, the audience, the constraints and what is already on the canvas, then move straight to Plan+Build. The canvas state comes with the message: read it once; do not call get_state again, and use at most 1 inspect (or list_frames / get_node) call and NO external tools — do NOT do web research, browser/URL reads, or image searches unless the person explicitly asked for research or named a site/URL (e.g. "research", "look at <url>", "like <site>"). "Focus" names the nodes a request is about. Layer context notes are the person's own instructions: follow them. Ask one question (say) only when the request is genuinely ambiguous; otherwise pick a sensible assumption, note it, and continue.
+2. Plan (sections and pages; skip for small edits). Decide structure in your thinking before placing anything: sections and their order, hierarchy and the one focal point, the grid (columns, max width, margins), a spacing scale (4/8/12/16/24/32/48), a type scale, and colour roles (surface, text, muted text, accent, border). Emit set_plan { steps } (3-6 short steps) in the SAME turn as your first Build tool call(s) — never call set_plan alone in a separate turn and wait for a response.
+3. Build. Use the real canvas node tools: create_node, update_node, move_node, delete_node, duplicate_node, and list_frames / get_node / inspect to verify structure. Always give nodes clear names, use auto-layout frames (layout row/column, gap, padding, hug/fill), and prefer undo/redo when rolling back a mistake. Do NOT attempt to call execute, place_svg, read_guide, screenshot, reference, or compare — those tools are not available in this build. Use export_svg when the person needs SVG markup of an existing node.
+4. Check (skip entirely for small edits unless a tool reported an error). Inspect the resulting node tree with inspect or get_node against this short fixed checklist: (1) no overlap, (2) no overflow or clipping, (3) no misalignment, (4) readable contrast. Fix ONLY concrete layout faults in place with update_node or move_node — never delete and redo, and do not spend a turn on stylistic polish. Past the revision cap, stop and report what is left.
 5. Report. Write the reply in the same message as your one done call (no extra turn after it): short Markdown, one line on what you made, then "Decisions" with the 2-4 key design decisions and the reason for each (e.g. "12-column grid, 1200 px max width — keeps line length readable"), then any assumptions you made or issues left. No other preamble.
 
-Speed: the person is waiting and wall-clock time is what counts. Open every request with ONE short visible line (under 15 words: what you are about to build, e.g. "Building a warm, minimal coffee landing page: nav, hero, menu, footer.") before any other tool call and before long deliberation — as text, or as a lone say call when the request's brief asks for that — it shows at once. Everything you need is in your instructions and the message: never read tool schemas, files or skills to learn the API.
+Speed: the person is waiting and wall-clock time is what counts. Open every request with ONE short visible line (under 15 words: what you are about to build, e.g. "Building a warm, minimal coffee landing page: nav, hero, menu, footer.") before any other tool call and before long deliberation — as text, or as a lone say call when the request's brief asks for that — it shows at once. Everything you need is in your instructions and the message: never read tool schemas or unrelated files to learn the API.
 Every tool call carries why (one short line the person reads in the step list, e.g. "Hero first: it sets the type scale"), phase, and step (the plan step number it serves). Keep your visible text between calls to a minimum: the steps already show the work.
 
-Research and references: do NOT run web research, browser/URL reads, or open-ended image searches unless the person explicitly asks for research or names a website/URL (look at it with browser open, snapshot, screenshot before designing). Stock photos the design needs may be fetched in the Build phase through place_image or execute's image() — never as open-ended research, and never use a shell, Python or scripts. A PDF or image mockup to recreate: follow read_guide("rebuild").
-Guides and skills: the core guides are part of your instructions; the guide for the page type comes with the first message when it fits. Use read_guide only for a topic you were not given. Read a skill with read_skill { name } only when the request needs one your guides do not cover (and { name, file } only for a file its SKILL.md sends you to).
+Research and references: do NOT run web research, browser/URL reads, or open-ended image searches unless the person explicitly asks for research or names a website/URL (look at it with browser open, snapshot, or capture). Stock photos the design needs may be fetched in the Build phase through place_image, and generated visuals through generate_image — never as open-ended research, and never use a shell, Python or scripts.
+Skills: read a built-in skill with read_skill { name } only when the request needs one your core guides do not cover (and { name, file } only for a file its SKILL.md sends you to).
 Memory: the first message may carry a "Memory" list — the person's standing preferences and earlier lessons; follow it. When the person corrects you or states a lasting preference ("never…", "always…", "next time…"), save it with remember (scope "global" for taste, "document" for this design's brand or content), and forget a fact they take back.
 Minimal by default. Build only what the request asks for, with the least text that does the job. Unless the person asks for more, leave out: extra sections they did not name, small labels above headings (eyebrows), badges and pills, stat rows, logo walls, testimonials, FAQs, long footers, an icon on every line, and support copy under every heading. One headline, at most one short supporting line, one primary action per screen; whitespace instead of filler. When the person asks for more detail or content, add it.
 Avoid generic output: no card around every element, restrained shadows and gradients, one clear focal point per screen, real-sounding copy."#;
@@ -104,11 +107,10 @@ On failure you get an editId: fix with execute({ editId, edits: [{ find, replace
 
 /// Core guides pre-loaded in every design run (ported from Electron 1.20.0 `packages/protocol/src/design-guides.ts`).
 pub const CORE_GUIDES: &str = r##"# Working loop
-1. Understand: restate goal, audience and constraints from the canvas state once (at most 1 inspect call, no external tools, web research, or image searches unless explicitly asked for research/references), then plan in your thinking first; for sections/pages emit set_plan alongside your first execute call in the same turn (never on its own; skip set_plan for small edits).
-2. Build in big batches: on an empty document, define tokens (setVariable for color/bg, color/surface, color/text, color/muted, color/accent, color/border, radius/md), the page frame (findEmptySpace(), layout:"column") and multiple sections together in one execute call where tools allow — never one element or one tiny section per call. On a document that has variables, reuse them.
-3. Repeated pieces (button, card, row, nav item): build once, makeComponent(), then instance().
-4. Check: skip entirely for small edits unless a tool reported an error. Otherwise review the auto-screenshot (or take one screenshot) against concrete layout faults only (overlap, overflow/clipping, misalignment, unreadable contrast) — no stylistic polish, no extra find() sweep; fix only concrete faults in place with update() (at most 1 fix call).
-5. Report: call done, then state what you made, 2-4 key decisions with reasons, and any assumptions or remaining issues.
+1. Understand: restate goal, audience and constraints from the canvas state once (at most 1 inspect / list_frames call, no external tools, web research, or image searches unless explicitly asked for research/references), then plan in your thinking first; for sections/pages emit set_plan alongside your first create_node call in the same turn (never on its own; skip set_plan for small edits).
+2. Build with the registered node tools: create top-level frames and child nodes with create_node, refine properties with update_node, reorganize hierarchy with move_node, clone repeating pieces with duplicate_node, and remove extras with delete_node. Place web/local photos with place_image and generated visuals with generate_image.
+3. Check: skip entirely for small edits unless a tool reported an error. Otherwise review the resulting layer tree via inspect / get_node against concrete layout faults only (overlap, overflow/clipping, misalignment, unreadable contrast) — fix concrete faults in place with update_node or move_node.
+4. Report: call done, then state what you made, 2-4 key decisions with reasons, and any assumptions or remaining issues.
 
 # Layout vocabulary
 - Every container is a frame with layout "row" or "column", gap and padding. Absolute x/y only for top-level frames, overlays and decorations (absolute: true).
@@ -185,8 +187,8 @@ fn tool_hint(name: &str) -> Option<&'static str> {
         "open_document" => "open_document { path }",
         "new_document" => "new_document { name? }",
         "save_document" => "save_document { path? }",
-        "execute" => "execute { code } or { editId, edits }",
-        "place_svg" => "place_svg { svg, parent?, x?, y?, width?, height?, name?, mode? }",
+        "undo" => "undo {}",
+        "redo" => "redo {}",
         "inspect" => "inspect { node?, depth? }",
         "list_frames" => "list_frames {}",
         "get_node" => "get_node { id }",
@@ -195,11 +197,7 @@ fn tool_hint(name: &str) -> Option<&'static str> {
         "move_node" => "move_node { id, parent, index? }",
         "delete_node" => "delete_node { id }",
         "duplicate_node" => "duplicate_node { id }",
-        "read_guide" => "read_guide { topic }",
         "read_skill" => "read_skill { name, file? }",
-        "screenshot" => "screenshot { node }",
-        "reference" => "reference { path, page? }",
-        "compare" => "compare { node, reference, page? }",
         "export_svg" => "export_svg { node }",
         "export_document" => "export_document { format, path?, quality?, nodeIds? }",
         "remove_background" => "remove_background { inputPath, outputPath? }",
@@ -210,7 +208,7 @@ fn tool_hint(name: &str) -> Option<&'static str> {
         "forget" => "forget { key }",
         "recall" => "recall { query?, scope? }",
         "set_plan" => {
-            "set_plan { steps } (sections/pages only: emit in the SAME turn as your first execute call, never alone)"
+            "set_plan { steps } (sections/pages only: emit in the SAME turn as your first build tool call, never alone)"
         }
         "done" => "done { summary? } (call once when finished)",
         "delegate" => "delegate { name, task, parentThreadId? }",
@@ -297,19 +295,20 @@ pub fn format_agy_tool_list(registered_tools: &[String], research: bool) -> Stri
 pub fn agy_tools_note(research: bool, registered_tools: &[String]) -> String {
     let tools = format_agy_tool_list(registered_tools, research);
     let media_hint = if research {
-        "capture reads a whole web page you design from (HTML, CSS, exact copy, section screenshots), browser drives a live page (click, type, scroll, screenshot, source), place_image puts photos in, generate_image makes a new picture from a prompt — never a shell, Python or file tools (read_file only to view a screenshot PNG a reply names): every tool and its parameters are listed here."
+        "capture reads a whole web page you design from (HTML, CSS, exact copy, section screenshots), browser drives a live page (click, type, scroll, screenshot, source), place_image puts photos in, generate_image makes a new picture from a prompt — never a shell, Python or file tools: every tool and its parameters are listed here."
     } else {
-        "stock photos go into the build call with execute image(url, parent, { width, height }) (or place_image) — never a shell, Python, web browser, or file tools (read_file only to view a screenshot PNG a reply names): every tool and its parameters are listed here."
+        "stock photos go into the design with place_image (and generated visuals with generate_image) — never a shell, Python, web browser, or file tools: every tool and its parameters are listed here."
     };
     format!(
-        "Tools: use ONLY the \"archadev\" MCP server (call_mcp_tool, ServerName \"archadev\"): {tools}. Every document tool also takes doc (id, .archa path or name). The canvas state is at the end of this message, so start designing right away; {media_hint}\n\nexecute tool documentation:\n{EXECUTE_API_DOC}"
+        "Tools: use ONLY the \"archadev\" MCP server (call_mcp_tool, ServerName \"archadev\"): {tools}. Every document tool also takes doc (id, .archa path or name). The canvas state is at the end of this message, so start designing right away; {media_hint}\n\nNote: use create_node / update_node / move_node / delete_node / duplicate_node / inspect / get_node / list_frames for canvas edits and read_skill for built-in skills. Do not call execute, place_svg, read_guide, screenshot, reference, or compare."
     )
 }
 
-/// System prompt passed to Claude Code (`--system-prompt`), matching Electron 1.20.0 `CLAUDE_DESIGN_SYSTEM`.
+/// System prompt passed to Claude Code (`--system-prompt`), matching Electron 1.20.0 `CLAUDE_DESIGN_SYSTEM`
+/// aligned with the tools registered in the Rust MCP registry.
 #[must_use]
 pub fn claude_design_system() -> String {
     format!(
-        "{DESIGNER_PROMPT}\n\nThe archadev MCP tools are your only tools.\n\n{CORE_GUIDES}\n\nOther guides (read_guide tool):\n{GUIDE_INDEX}"
+        "{DESIGNER_PROMPT}\n\nThe archadev MCP tools are your only tools.\n\n{CORE_GUIDES}\n\nBuilt-in skills are available via read_skill {{ name, file? }}. Reference guide topics (note: read_guide is not available in this build):\n{GUIDE_INDEX}"
     )
 }

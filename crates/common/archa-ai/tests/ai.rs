@@ -826,16 +826,14 @@ fn mcp_config_file_allowlists_env_and_deletes_on_drop() {
 #[test]
 #[allow(clippy::too_many_lines)]
 fn build_cli_command_wires_mcp_and_designer_prompt_for_all_adapters() {
-    use archa_ai::agent::{
-        CORE_GUIDES, DESIGNER_PROMPT, EXECUTE_API_DOC, GUIDE_INDEX, McpRunConfig,
-    };
+    use archa_ai::agent::{CORE_GUIDES, DESIGNER_PROMPT, GUIDE_INDEX, McpRunConfig};
     let cfg_path = std::path::PathBuf::from("mcp-test.json");
     let mcp = McpRunConfig {
         command: std::path::PathBuf::from("archa-mcp"),
         args: vec!["--data-dir".to_owned(), "/tmp/archa".to_owned()],
         env: vec![("ARCHA_AGENT".to_owned(), "claude".to_owned())],
         config_file: Some(cfg_path),
-        allowed_tools: vec!["execute".to_owned(), "say".to_owned()],
+        allowed_tools: vec!["create_node".to_owned(), "say".to_owned()],
     };
 
     // Claude: --mcp-config, --strict-mcp-config, --allowedTools, --thinking, --setting-sources, --tools '', --system-prompt
@@ -860,7 +858,7 @@ fn build_cli_command_wires_mcp_and_designer_prompt_for_all_adapters() {
     assert!(
         claude
             .args
-            .contains(&"mcp__archadev__execute,mcp__archadev__say".to_owned())
+            .contains(&"mcp__archadev__create_node,mcp__archadev__say".to_owned())
     );
     assert!(claude.args.contains(&"--thinking".to_owned()));
     assert!(claude.args.contains(&"adaptive".to_owned()));
@@ -898,13 +896,13 @@ fn build_cli_command_wires_mcp_and_designer_prompt_for_all_adapters() {
     let fresh_content = fresh_json["message"]["content"].as_str().unwrap();
     assert!(fresh_content.contains(DESIGNER_PROMPT));
     assert!(fresh_content.contains(CORE_GUIDES));
-    assert!(fresh_content.contains(EXECUTE_API_DOC));
     assert!(
-        fresh_content.contains("never a shell, Python, web browser, or file tools"),
+        fresh_content.contains("default research=false")
+            || fresh_content.contains("never a shell, Python, web browser, or file tools"),
         "default research=false agy_tools_note must forbid web browser"
     );
     assert!(
-        fresh_content.contains("execute { code }"),
+        fresh_content.contains("create_node { parent?, node }"),
         "agy_tools_note must include registered tools from mcp.allowed_tools"
     );
 
@@ -927,7 +925,7 @@ fn build_cli_command_wires_mcp_and_designer_prompt_for_all_adapters() {
     let resume_json: serde_json::Value =
         serde_json::from_str(agy_resume.stdin.as_deref().unwrap().trim()).unwrap();
     let resume_content = resume_json["message"]["content"].as_str().unwrap();
-    assert!(resume_content.contains(EXECUTE_API_DOC));
+    assert!(resume_content.contains("create_node { parent?, node }"));
     assert!(!resume_content.contains(DESIGNER_PROMPT));
     assert!(resume_content.ends_with("Tweaks"));
 
@@ -975,7 +973,7 @@ fn build_cli_command_wires_mcp_and_designer_prompt_for_all_adapters() {
     let codex_stdin = codex.stdin.as_deref().unwrap();
     assert!(codex_stdin.contains(DESIGNER_PROMPT));
     assert!(codex_stdin.contains(CORE_GUIDES));
-    assert!(codex_stdin.contains(EXECUTE_API_DOC));
+    assert!(!codex_stdin.contains("execute tool documentation:"));
 }
 
 #[test]

@@ -13,7 +13,14 @@ pub fn init(app: &mut App) -> Result<(), Box<dyn Error>> {
     Api::cleanup_orphan_mcp_configs();
     let data_dir = Api::default_data_dir()?;
     let browser = Arc::new(TauriBrowser::new(app.handle().clone()));
-    let api = Arc::new(Api::open_default()?.with_browser(browser.clone()));
+    let mut api = Api::open_default()?.with_browser(browser.clone());
+    if let Ok(resource_dir) = app.path().resource_dir() {
+        let bundled = resource_dir.join("skills");
+        if bundled.is_dir() {
+            api = api.with_builtin_skills_dir(bundled);
+        }
+    }
+    let api = Arc::new(api);
     let app_handle = app.handle().clone();
     let app_handle_clients = app.handle().clone();
     let ipc = match IpcServer::start_in_dir_with_notifiers(

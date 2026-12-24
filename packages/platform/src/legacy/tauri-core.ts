@@ -822,6 +822,22 @@ export function createTauriCore(docsApi: DocumentsApi, agentApi: AgentApi): Core
         return { handled: true, result: { images, baseBytes: nodes * 260, effectArea } };
       }
 
+      case 'skills.list': {
+        const docId = typeof params.docId === 'string' ? params.docId : undefined;
+        return { handled: true, result: await agentApi.skillsList(docId) };
+      }
+
+      case 'skills.read': {
+        const id = typeof params.id === 'string' ? params.id : '';
+        return { handled: true, result: await agentApi.skillsRead(id) };
+      }
+
+      case 'agent.readSkill': {
+        const name = typeof params.name === 'string' ? params.name : '';
+        const file = typeof params.file === 'string' ? params.file : undefined;
+        return { handled: true, result: await agentApi.readSkill(name, file) };
+      }
+
       default:
         return { handled: false };
     }
