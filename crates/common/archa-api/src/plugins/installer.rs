@@ -8,7 +8,7 @@ use sha2::{Digest, Sha256};
 
 use super::manifest::{
     PluginDownloadProgress, PluginFile, PluginManifest, PluginState, PluginStatus,
-    builtin_manifests,
+    builtin_manifests, is_valid_sha256_hex,
 };
 use crate::{ApiError, Result};
 
@@ -18,10 +18,65 @@ pub fn plugin_dir(plugins_root: &Path, plugin_id: &str) -> PathBuf {
     plugins_root.join(plugin_id)
 }
 
+/// Strictly validates a plugin id: `[a-z0-9][a-z0-9_-]*`, at most 64 chars. This rejects empty
+/// ids, `.`/`..`, path separators, drive prefixes, absolute paths and NUL bytes.
+pub fn validate_plugin_id(plugin_id: &str) -> Result<()> {
+    let mut chars = plugin_id.chars();
+    let ok = plugin_id.len() <= 64
+        && chars
+            .next()
+            .is_some_and(|c| c.is_ascii_lowercase() || c.is_ascii_digit())
+        && chars.all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-' || c == '_');
+    if ok {
+        Ok(())
+    } else {
+        Err(ApiError::Unsupported(format!(
+            "invalid plugin id {plugin_id:?}"
+        )))
+    }
+}
+
+/// [`plugin_dir`] after validating `plugin_id`.
+pub fn checked_plugin_dir(plugins_root: &Path, plugin_id: &str) -> Result<PathBuf> {
+    validate_plugin_id(plugin_id)?;
+    Ok(plugin_dir(plugins_root, plugin_id))
+}
+
+/// Rejects manifest file paths that could escape the plugin directory.
+fn validate_file_path(path: &str) -> Result<()> {
+    let p = Path::new(path);
+    let ok = !path.is_empty()
+        && !path.contains(['\0', ':', '\\'])
+        && !p.is_absolute()
+        && p.components()
+            .all(|c| matches!(c, std::path::Component::Normal(_)));
+    if ok {
+        Ok(())
+    } else {
+        Err(ApiError::Unsupported(format!(
+            "invalid plugin file path {path:?}"
+        )))
+    }
+}
+
+/// Constant-time (length-independent early exit only) comparison of two hex digests.
+fn digest_eq(expected: &str, actual: &str) -> bool {
+    let (a, b) = (expected.to_ascii_lowercase(), actual.to_ascii_lowercase());
+    if a.len() != b.len() {
+        return false;
+    }
+    a.bytes()
+        .zip(b.bytes())
+        .fold(0_u8, |acc, (x, y)| acc | (x ^ y))
+        == 0
+}
+
 /// Loads the installed `plugin.json` manifest if present.
 #[must_use]
 pub fn load_installed_manifest(plugins_root: &Path, plugin_id: &str) -> Option<PluginManifest> {
-    let path = plugin_dir(plugins_root, plugin_id).join("plugin.json");
+    let path = checked_plugin_dir(plugins_root, plugin_id)
+        .ok()?
+        .join("plugin.json");
     let text = fs::read_to_string(path).ok()?;
     serde_json::from_str(&text).ok()
 }
@@ -32,7 +87,9 @@ pub fn is_plugin_installed(plugins_root: &Path, plugin_id: &str) -> bool {
     let Some(manifest) = load_installed_manifest(plugins_root, plugin_id) else {
         return false;
     };
-    let dir = plugin_dir(plugins_root, plugin_id);
+    let Ok(dir) = checked_plugin_dir(plugins_root, plugin_id) else {
+        return false;
+    };
     dir.join(&manifest.entrypoint).is_file()
 }
 
@@ -94,16 +151,38 @@ pub fn sha256_file(path: &Path) -> Result<String> {
     Ok(format!("{:x}", hasher.finalize()))
 }
 
+/// Verifies the downloaded `.part` file against the manifest digest; deletes it on any failure.
+fn verify_part(file: &PluginFile, part: &Path) -> Result<()> {
+    let actual = match sha256_file(part) {
+        Ok(h) => h,
+        Err(e) => {
+            let _ = fs::remove_file(part);
+            return Err(e);
+        }
+    };
+    if !digest_eq(&file.sha256, &actual) {
+        let _ = fs::remove_file(part);
+        return Err(ApiError::Unsupported(format!(
+            "checksum mismatch for {}: expected {}, got {actual}",
+            file.path, file.sha256
+        )));
+    }
+    Ok(())
+}
+
 /// Downloads a single file with HTTP `Range` resume support and SHA-256 verification.
 fn download_file_resumable(
     file: &PluginFile,
     dest: &Path,
     progress: &mut dyn FnMut(u64, u64),
 ) -> Result<()> {
-    if dest.is_file()
-        && !file.sha256.is_empty()
-        && sha256_file(dest).is_ok_and(|h| h == file.sha256)
-    {
+    if !is_valid_sha256_hex(&file.sha256) {
+        return Err(ApiError::Unsupported(format!(
+            "refusing to download {}: missing or malformed sha256",
+            file.path
+        )));
+    }
+    if dest.is_file() && sha256_file(dest).is_ok_and(|h| digest_eq(&file.sha256, &h)) {
         let size = fs::metadata(dest).map_or(file.bytes, |m| m.len());
         progress(size, size);
         return Ok(());
@@ -191,16 +270,7 @@ fn download_file_resumable(
         .map_err(|e| ApiError::Unsupported(format!("failed to flush {}: {e}", part.display())))?;
     drop(out);
 
-    if !file.sha256.is_empty() {
-        let actual = sha256_file(&part)?;
-        if actual != file.sha256 {
-            let _ = fs::remove_file(&part);
-            return Err(ApiError::Unsupported(format!(
-                "checksum mismatch for {}: expected {}, got {actual}",
-                file.path, file.sha256
-            )));
-        }
-    }
+    verify_part(file, &part)?;
 
     fs::rename(&part, dest).map_err(|e| {
         ApiError::Unsupported(format!("failed to finalize {}: {e}", dest.display()))
@@ -216,15 +286,27 @@ pub fn install_plugin(
     include_optional: bool,
     on_progress: &mut dyn FnMut(PluginDownloadProgress),
 ) -> Result<PluginManifest> {
-    let dir = plugin_dir(plugins_root, &manifest.id);
-    fs::create_dir_all(&dir)
-        .map_err(|e| ApiError::Unsupported(format!("failed to create {}: {e}", dir.display())))?;
+    let dir = checked_plugin_dir(plugins_root, &manifest.id)?;
 
+    // Fail closed before touching the disk: every file we will fetch needs a valid digest.
     let selected: Vec<&PluginFile> = manifest
         .files
         .iter()
         .filter(|f| f.required || include_optional)
         .collect();
+    for f in &selected {
+        validate_file_path(&f.path)?;
+        if !is_valid_sha256_hex(&f.sha256) {
+            return Err(ApiError::Unsupported(format!(
+                "refusing to install {}: file {} has a missing or malformed sha256",
+                manifest.id, f.path
+            )));
+        }
+    }
+
+    fs::create_dir_all(&dir)
+        .map_err(|e| ApiError::Unsupported(format!("failed to create {}: {e}", dir.display())))?;
+
     let overall_total: u64 = selected.iter().map(|f| f.bytes).sum();
     let mut completed_bytes: u64 = 0;
 
@@ -255,12 +337,218 @@ pub fn install_plugin(
 }
 
 /// Removes an installed plugin directory from `<plugins_root>/<plugin_id>/`.
+///
+/// The id is validated and the resolved directory must be a direct child of the canonical
+/// plugins root (symlinks/junctions pointing elsewhere are refused).
 pub fn uninstall_plugin(plugins_root: &Path, plugin_id: &str) -> Result<bool> {
-    let dir = plugin_dir(plugins_root, plugin_id);
-    if !dir.exists() {
+    let dir = checked_plugin_dir(plugins_root, plugin_id)?;
+    if fs::symlink_metadata(&dir).is_err() {
         return Ok(false);
     }
-    fs::remove_dir_all(&dir)
+    let root = fs::canonicalize(plugins_root)
+        .map_err(|e| ApiError::Unsupported(format!("plugins root unavailable: {e}")))?;
+    let real = fs::canonicalize(&dir)
+        .map_err(|e| ApiError::Unsupported(format!("failed to resolve {plugin_id}: {e}")))?;
+    if real.parent() != Some(root.as_path()) || real.file_name() != dir.file_name() {
+        return Err(ApiError::Unsupported(format!(
+            "refusing to uninstall {plugin_id}: path escapes the plugins root"
+        )));
+    }
+    fs::remove_dir_all(&real)
         .map_err(|e| ApiError::Unsupported(format!("failed to uninstall {plugin_id}: {e}")))?;
     Ok(true)
+}
+
+#[cfg(test)]
+mod tests {
+    use std::{net::TcpListener, thread};
+
+    use super::*;
+    use crate::plugins::manifest::{PluginCapabilities, PluginFileKind};
+
+    const BODY: &[u8] = b"fake-plugin-binary";
+
+    fn serve_once(body: &'static [u8]) -> String {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = listener.local_addr().unwrap().port();
+        thread::spawn(move || {
+            if let Ok((mut s, _)) = listener.accept() {
+                let mut buf = [0_u8; 2048];
+                let _ = s.read(&mut buf);
+                let head = format!(
+                    "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+                    body.len()
+                );
+                let _ = s.write_all(head.as_bytes());
+                let _ = s.write_all(body);
+            }
+        });
+        format!("http://127.0.0.1:{port}/a.exe")
+    }
+
+    fn manifest(sha256: &str, url: String) -> PluginManifest {
+        PluginManifest {
+            id: "demo".to_owned(),
+            version: "1".to_owned(),
+            name: "Demo".to_owned(),
+            description: String::new(),
+            license: "MIT".to_owned(),
+            homepage: String::new(),
+            platform: "windows-x86_64".to_owned(),
+            entrypoint: "bin/a.exe".to_owned(),
+            runtime_lib: None,
+            capabilities: PluginCapabilities::default(),
+            files: vec![PluginFile {
+                path: "bin/a.exe".to_owned(),
+                url,
+                bytes: BODY.len() as u64,
+                sha256: sha256.to_owned(),
+                kind: PluginFileKind::Binary,
+                required: true,
+                description: String::new(),
+            }],
+        }
+    }
+
+    fn body_sha() -> String {
+        let mut h = Sha256::new();
+        h.update(BODY);
+        format!("{:x}", h.finalize())
+    }
+
+    fn leftover_files(root: &Path) -> Vec<PathBuf> {
+        let mut out = Vec::new();
+        let mut stack = vec![root.to_path_buf()];
+        while let Some(d) = stack.pop() {
+            for e in fs::read_dir(d).into_iter().flatten().flatten() {
+                let p = e.path();
+                if p.is_dir() {
+                    stack.push(p);
+                } else {
+                    out.push(p);
+                }
+            }
+        }
+        out
+    }
+
+    #[test]
+    fn install_rejects_empty_or_malformed_sha256_without_downloading() {
+        for bad in ["", "abc", &"z".repeat(64), &"a".repeat(65)] {
+            let dir = tempfile::tempdir().unwrap();
+            // Unreachable URL: the preflight must fail before any network access.
+            let m = manifest(bad, "http://127.0.0.1:1/a.exe".to_owned());
+            let err = install_plugin(dir.path(), &m, false, &mut |_| {}).unwrap_err();
+            assert!(err.to_string().contains("sha256"), "{bad}: {err}");
+            assert_eq!(leftover_files(dir.path()), Vec::<PathBuf>::new());
+            assert!(!dir.path().join("demo").exists());
+        }
+    }
+
+    #[test]
+    fn install_rejects_checksum_mismatch_and_cleans_partial_file() {
+        let dir = tempfile::tempdir().unwrap();
+        let m = manifest(&"0".repeat(64), serve_once(BODY));
+        let err = install_plugin(dir.path(), &m, false, &mut |_| {}).unwrap_err();
+        assert!(err.to_string().contains("checksum mismatch"), "{err}");
+        assert!(
+            leftover_files(dir.path()).is_empty(),
+            "no exe/part/manifest may remain"
+        );
+    }
+
+    #[test]
+    fn install_succeeds_when_sha256_matches() {
+        let dir = tempfile::tempdir().unwrap();
+        let m = manifest(&body_sha().to_ascii_uppercase(), serve_once(BODY));
+        install_plugin(dir.path(), &m, false, &mut |_| {}).unwrap();
+        assert_eq!(fs::read(dir.path().join("demo/bin/a.exe")).unwrap(), BODY);
+        assert!(dir.path().join("demo/plugin.json").is_file());
+        assert!(!dir.path().join("demo/bin/a.part").exists());
+    }
+
+    #[test]
+    fn install_rejects_bad_ids_and_escaping_file_paths() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut m = manifest(&body_sha(), "http://127.0.0.1:1/a".to_owned());
+        m.id = "../evil".to_owned();
+        assert!(install_plugin(dir.path(), &m, false, &mut |_| {}).is_err());
+        let mut m = manifest(&body_sha(), "http://127.0.0.1:1/a".to_owned());
+        for p in ["../x.exe", "/abs.exe", "C:\\x.exe", "a\\..\\b", ""] {
+            m.files[0].path = p.to_owned();
+            assert!(
+                install_plugin(dir.path(), &m, false, &mut |_| {}).is_err(),
+                "{p}"
+            );
+        }
+    }
+
+    #[test]
+    fn builtin_manifests_without_digests_cannot_install_yet() {
+        let dir = tempfile::tempdir().unwrap();
+        for m in builtin_manifests("https://example.invalid") {
+            for f in m.files.iter().filter(|f| f.required) {
+                // Either a real digest is pinned, or install must fail closed.
+                if !is_valid_sha256_hex(&f.sha256) {
+                    assert!(install_plugin(dir.path(), &m, false, &mut |_| {}).is_err());
+                }
+            }
+        }
+        assert_eq!(leftover_files(dir.path()), Vec::<PathBuf>::new());
+    }
+
+    #[test]
+    fn uninstall_rejects_traversal_and_bad_ids() {
+        let base = tempfile::tempdir().unwrap();
+        let root = base.path().join("plugins");
+        fs::create_dir_all(root.join("good")).unwrap();
+        let outside = base.path().join("victim");
+        fs::create_dir_all(&outside).unwrap();
+        fs::write(outside.join("keep.txt"), b"x").unwrap();
+        fs::write(base.path().join("sibling.txt"), b"x").unwrap();
+
+        for bad in [
+            "",
+            ".",
+            "..",
+            "../victim",
+            "..\\victim",
+            "good/..",
+            "good/../../victim",
+            "/abs",
+            "\\abs",
+            "C:\\",
+            "C:victim",
+            "good\0",
+            "a/b",
+            "UPPER",
+            "-lead",
+        ] {
+            assert!(uninstall_plugin(&root, bad).is_err(), "{bad:?}");
+        }
+        let abs = outside.to_string_lossy().into_owned();
+        assert!(uninstall_plugin(&root, &abs).is_err());
+
+        assert!(outside.join("keep.txt").is_file());
+        assert!(base.path().join("sibling.txt").is_file());
+        assert!(root.join("good").is_dir());
+
+        assert!(!uninstall_plugin(&root, "missing").unwrap());
+        assert!(uninstall_plugin(&root, "good").unwrap());
+        assert!(!root.join("good").exists());
+        assert!(root.is_dir());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn uninstall_refuses_symlink_leaving_root() {
+        let base = tempfile::tempdir().unwrap();
+        let root = base.path().join("plugins");
+        fs::create_dir_all(&root).unwrap();
+        let outside = base.path().join("victim");
+        fs::create_dir_all(&outside).unwrap();
+        std::os::unix::fs::symlink(&outside, root.join("link")).unwrap();
+        assert!(uninstall_plugin(&root, "link").is_err());
+        assert!(outside.is_dir());
+    }
 }

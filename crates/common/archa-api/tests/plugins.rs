@@ -59,7 +59,7 @@ fn mcp_tool_visible_when_plugin_installed_and_uninstall_removes_it() {
     fs::write(bg_dir.join(&manifest.entrypoint), b"dummy").unwrap();
 
     assert!(api.is_plugin_installed(PLUGIN_ID_BG_REMOVE));
-    let statuses = api.list_plugins(None).unwrap();
+    let statuses = api.list_plugins().unwrap();
     assert_eq!(statuses[0].state, PluginState::Installed);
     assert!(
         api.list_tools()

@@ -268,13 +268,9 @@ export function createTauriAdapter(): PlatformAdapter {
       process: (request) => call<ProcessImageResponse>('process_image', { request }),
     },
     plugins: {
-      list: (baseUrl) => call<PluginStatus[]>('list_plugins', { baseUrl: baseUrl ?? null }),
-      install: (pluginId, includeOptional, baseUrl) =>
-        call<PluginStatus>('install_plugin', {
-          pluginId,
-          includeOptional,
-          baseUrl: baseUrl ?? null,
-        }),
+      list: () => call<PluginStatus[]>('list_plugins'),
+      install: (pluginId, includeOptional) =>
+        call<PluginStatus>('install_plugin', { pluginId, includeOptional }),
       uninstall: (pluginId) => call<boolean>('uninstall_plugin', { pluginId }),
       removeBackground: (request) => call<RemoveBackgroundResult>('remove_background', { request }),
       onProgress: (cb) => subscribe<PluginDownloadProgress>(EVENT_PLUGIN_PROGRESS, cb),

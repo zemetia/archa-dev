@@ -183,8 +183,8 @@ export interface WindowApi {
 
 /** Official plugin registry, resumable installer, and sidecar invocations. */
 export interface PluginsApi {
-  list(baseUrl?: string): Promise<PluginStatus[]>;
-  install(pluginId: string, includeOptional: boolean, baseUrl?: string): Promise<PluginStatus>;
+  list(): Promise<PluginStatus[]>;
+  install(pluginId: string, includeOptional: boolean): Promise<PluginStatus>;
   uninstall(pluginId: string): Promise<boolean>;
   removeBackground(request: RemoveBackgroundRequest): Promise<RemoveBackgroundResult>;
   onProgress(cb: (progress: PluginDownloadProgress) => void): Unsubscribe;

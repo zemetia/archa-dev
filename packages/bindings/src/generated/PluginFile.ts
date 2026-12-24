@@ -10,6 +10,6 @@ export type PluginFile = {
  */
 path: string, url: string, bytes: bigint, 
 /**
- * Lowercase hex SHA-256 digest (empty string skips verification during local dev).
+ * Lowercase hex SHA-256 digest (64 chars). Required: an empty/malformed value makes install fail closed.
  */
 sha256: string, kind: PluginFileKind, required: boolean, description: string, };

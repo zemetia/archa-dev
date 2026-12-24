@@ -134,11 +134,8 @@ impl Api {
     }
 
     /// Lists all official plugins and their installation state.
-    pub fn list_plugins(
-        &self,
-        base_url_override: Option<&str>,
-    ) -> Result<Vec<crate::PluginStatus>> {
-        let base = crate::plugins::resolve_base_url(base_url_override);
+    pub fn list_plugins(&self) -> Result<Vec<crate::PluginStatus>> {
+        let base = crate::plugins::resolve_base_url();
         Ok(crate::plugins::list_plugins(&self.plugins_dir()?, &base))
     }
 
@@ -153,17 +150,16 @@ impl Api {
         &self,
         plugin_id: &str,
         include_optional: bool,
-        base_url_override: Option<&str>,
         on_progress: &mut dyn FnMut(crate::PluginDownloadProgress),
     ) -> Result<crate::PluginStatus> {
-        let base = crate::plugins::resolve_base_url(base_url_override);
+        let base = crate::plugins::resolve_base_url();
         let manifest = crate::plugins::builtin_manifests(&base)
             .into_iter()
             .find(|m| m.id == plugin_id)
             .ok_or_else(|| ApiError::NotFound(format!("plugin {plugin_id}")))?;
         let dir = self.plugins_dir()?;
         crate::plugins::install_plugin(&dir, &manifest, include_optional, on_progress)?;
-        self.list_plugins(base_url_override)?
+        self.list_plugins()?
             .into_iter()
             .find(|s| s.id == plugin_id)
             .ok_or_else(|| ApiError::NotFound(format!("plugin {plugin_id}")))
