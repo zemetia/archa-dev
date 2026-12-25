@@ -1,4 +1,5 @@
-use archa_api::{AgentEvent, ExportProgress, PluginDownloadProgress};
+use archa_api::dto::AppliedOps;
+use archa_api::{AgentEvent, ExportProgress, Op, PluginDownloadProgress};
 use tauri::{AppHandle, Emitter};
 
 /// Event names are the contract with `packages/platform/src/tauri.ts`. Keep in sync.
@@ -38,8 +39,50 @@ pub fn emit_browser_state<T: serde::Serialize>(app: &AppHandle, state: &T) {
     }
 }
 
+/// Payload for `document:changed`. Mutations with `AppliedOps` include `revision` + `ops` so the
+/// UI can apply a delta instead of refetching the full document; other emitters send `id` only.
+#[derive(Debug, Clone, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DocumentChangedEvent {
+    pub id: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub revision: Option<u64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub ops: Option<Vec<Op>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub touched: Option<Vec<String>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub dirty: Option<bool>,
+}
+
 pub fn emit_document_changed(app: &AppHandle, id: &str) {
-    if let Err(e) = app.emit(DOCUMENT_CHANGED, id) {
+    let payload = DocumentChangedEvent {
+        id: id.to_owned(),
+        revision: None,
+        ops: None,
+        touched: None,
+        dirty: None,
+    };
+    if let Err(e) = app.emit(DOCUMENT_CHANGED, &payload) {
+        tracing::warn!(error = %e, "failed to emit {DOCUMENT_CHANGED}");
+    }
+}
+
+pub fn emit_document_changed_delta(app: &AppHandle, applied: &AppliedOps) {
+    let payload = DocumentChangedEvent {
+        id: applied.doc_id.as_str().to_owned(),
+        revision: Some(applied.revision),
+        ops: Some(applied.ops.clone()),
+        touched: Some(
+            applied
+                .touched
+                .iter()
+                .map(|id| id.as_str().to_owned())
+                .collect(),
+        ),
+        dirty: Some(applied.dirty),
+    };
+    if let Err(e) = app.emit(DOCUMENT_CHANGED, &payload) {
         tracing::warn!(error = %e, "failed to emit {DOCUMENT_CHANGED}");
     }
 }
@@ -85,5 +128,45 @@ pub fn plugin_progress_sink(app: AppHandle) -> impl FnMut(PluginDownloadProgress
         if let Err(e) = app.emit(PLUGIN_PROGRESS, &progress) {
             tracing::warn!(error = %e, "failed to emit {PLUGIN_PROGRESS}");
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::DocumentChangedEvent;
+
+    #[test]
+    fn document_changed_id_only_omits_delta_fields() {
+        let ev = DocumentChangedEvent {
+            id: "doc-1".to_owned(),
+            revision: None,
+            ops: None,
+            touched: None,
+            dirty: None,
+        };
+        let json = serde_json::to_value(&ev).expect("serialize id-only event");
+        assert_eq!(json, serde_json::json!({ "id": "doc-1" }));
+    }
+
+    #[test]
+    fn document_changed_delta_serializes_revision_ops_touched_dirty() {
+        let ev = DocumentChangedEvent {
+            id: "doc-1".to_owned(),
+            revision: Some(4),
+            ops: Some(vec![]),
+            touched: Some(vec!["node-a".to_owned()]),
+            dirty: Some(true),
+        };
+        let json = serde_json::to_value(&ev).expect("serialize delta event");
+        assert_eq!(
+            json,
+            serde_json::json!({
+                "id": "doc-1",
+                "revision": 4,
+                "ops": [],
+                "touched": ["node-a"],
+                "dirty": true,
+            })
+        );
     }
 }

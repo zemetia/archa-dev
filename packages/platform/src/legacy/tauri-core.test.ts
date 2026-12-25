@@ -1,7 +1,7 @@
 import type { Document, DocumentSummary } from '@archa/bindings';
 import { RpcClient } from '@archa/protocol';
 import { describe, expect, it, vi } from 'vitest';
-import type { AgentApi, DocumentsApi } from '../adapter';
+import type { DocumentChangedPayload, AgentApi, DocumentsApi } from '../adapter';
 import { createTauriCore } from './tauri-core';
 
 function makeDoc(id: string, name: string): Document {
@@ -409,5 +409,213 @@ describe('createTauriCore', () => {
     expect(
       messages.some((m) => m.threadId === 'thread-b' && m.role === 'error' && m.text === 'CLI crashed'),
     ).toBe(true);
+  });
+
+  it('applies sequential document:changed deltas without full refetch, respects suppressEcho, and falls back on gaps/errors', async () => {
+    const storeDocs = new Map<string, Document>([['doc-1', makeDoc('doc-1', 'Deck')]]);
+    const summaries = new Map<string, DocumentSummary>([
+      ['doc-1', makeSummary('doc-1', 'Deck', null, false)],
+    ]);
+    let onDocChanged: ((id: string, delta?: DocumentChangedPayload) => void) | undefined;
+
+    const frameNode = (id: string, name: string) => ({
+      type: 'frame' as const,
+      id,
+      name,
+      parentId: 'root-doc-1',
+      x: 0,
+      y: 0,
+      width: 400,
+      height: 300,
+      visible: true,
+      locked: false,
+      opacity: 1,
+      rotation: 0,
+      sizing: { horizontal: 'fixed' as const, vertical: 'fixed' as const },
+      absolute: false,
+      meta: {},
+      fills: [],
+      strokes: [],
+      effects: [],
+      children: [],
+      cornerRadius: 0,
+      clip: true,
+      layout: 'none' as const,
+      gap: 0,
+      padding: { top: 0, right: 0, bottom: 0, left: 0 },
+      align: 'start' as const,
+      justify: 'start' as const,
+      wrap: 0,
+      lineGap: null,
+    });
+
+    const docsApi: DocumentsApi = {
+      list: vi.fn(async () => [...summaries.values()]),
+      create: vi.fn(async () => makeDoc('doc-1', 'Deck')),
+      get: vi.fn(async (id: string) => {
+        const d = storeDocs.get(id);
+        if (!d) throw new Error(`missing ${id}`);
+        return d;
+      }),
+      delete: vi.fn(async () => true),
+      open: vi.fn(async () => ({ summary: makeSummary('doc-1', 'Deck'), report: null })),
+      save: vi.fn(async () => makeSummary('doc-1', 'Deck')),
+      getState: vi.fn(async () => {
+        throw new Error('unused');
+      }),
+      listProjectFiles: vi.fn(async () => []),
+      readAsset: vi.fn(async () => new ArrayBuffer(0)),
+      applyOps: vi.fn(async (doc, ops) => ({
+        docId: doc,
+        revision: 1,
+        ops,
+        touched: ['frame-local'],
+        dirty: true,
+      })),
+      undo: vi.fn(async () => null),
+      redo: vi.fn(async () => null),
+      rename: vi.fn(async (doc, name) => makeSummary(doc, name)),
+      onChanged: vi.fn((cb) => {
+        onDocChanged = cb;
+        return () => {};
+      }),
+    };
+
+    const agentApi: AgentApi = {
+      run: vi.fn(async () => ''),
+      runCli: vi.fn(async () => ({})),
+      onEvent: vi.fn(() => () => {}),
+      getIpcStatus: vi.fn(async () => ({ listening: true, connectedAgents: 1 })),
+      onChanged: vi.fn(() => () => {}),
+      providersOverview: vi.fn(async () => ({})),
+      providersSetKey: vi.fn(async () => ({})),
+      providersSelect: vi.fn(async () => ({})),
+      providersModels: vi.fn(async () => ({})),
+      providersTest: vi.fn(async () => ({})),
+      aiComplete: vi.fn(async () => ({})),
+      aiGenerateImage: vi.fn(async () => ({})),
+      aiDecide: vi.fn(async () => ({})),
+      listAdapters: vi.fn(async () => []),
+      listModels: vi.fn(async () => []),
+      chatList: vi.fn(async () => []),
+      chatAppend: vi.fn(async () => {}),
+      chatDeleteThread: vi.fn(async () => {}),
+      memoryList: vi.fn(async () => []),
+      memoryRemember: vi.fn(async () => ({})),
+      memoryForget: vi.fn(async () => true),
+      memoryRecall: vi.fn(async () => []),
+      orchestraDelegate: vi.fn(async () => ({})),
+      orchestraTell: vi.fn(async () => ({})),
+      orchestraWait: vi.fn(async () => []),
+      orchestraList: vi.fn(async () => []),
+      skillsList: vi.fn(async () => ({ skills: [], libraryDir: '', sources: [] })),
+      skillsRead: vi.fn(async () => ({ content: '' })),
+      readSkill: vi.fn(async () => ({ text: '' })),
+    };
+
+    const client = new RpcClient(createTauriCore(docsApi, agentApi));
+    const appliedEvents: Array<{ docId: string; revision: number; ops: unknown[]; touched: string[] }> = [];
+    client.on('doc.applied', (e) =>
+      appliedEvents.push({ docId: e.docId, revision: e.revision, ops: e.ops, touched: e.touched }),
+    );
+
+    await client.call('workspace.restore', { project: null });
+    await client.call('doc.snapshot', { docId: 'doc-1' });
+
+    // Local mutation sets backendRevision=1 and suppressEcho=1.
+    await client.call('doc.apply', {
+      docId: 'doc-1',
+      baseRevision: 0,
+      label: 'Local frame',
+      ops: [{ op: 'insert', parentId: 'root-doc-1', node: frameNode('frame-local', 'Local') }],
+    });
+    const listCallsAfterLocal = vi.mocked(docsApi.list).mock.calls.length;
+    const getCallsAfterLocal = vi.mocked(docsApi.get).mock.calls.length;
+    const appliedAfterLocal = appliedEvents.length;
+
+    // Echo for our own mutation (revision 1) is suppressed and keeps backendRevision=1.
+    onDocChanged?.('doc-1', {
+      id: 'doc-1',
+      revision: 1,
+      ops: [{ op: 'insert', parentId: 'root-doc-1', node: frameNode('frame-local', 'Local') }],
+      touched: ['frame-local'],
+      dirty: true,
+    });
+    await new Promise((resolve) => setTimeout(resolve, 15));
+    expect(appliedEvents.length).toBe(appliedAfterLocal);
+    expect(docsApi.get).toHaveBeenCalledTimes(getCallsAfterLocal);
+    expect(docsApi.list).toHaveBeenCalledTimes(listCallsAfterLocal);
+
+    // 1. Sequential external delta (revision 2): fast path, NO list/get IPC calls.
+    const insertExternal = {
+      op: 'insert' as const,
+      parentId: 'root-doc-1',
+      node: frameNode('frame-ext', 'External'),
+    };
+    onDocChanged?.('doc-1', {
+      id: 'doc-1',
+      revision: 2,
+      ops: [insertExternal],
+      touched: ['frame-ext'],
+      dirty: true,
+    });
+    await new Promise((resolve) => setTimeout(resolve, 15));
+
+    expect(docsApi.get).toHaveBeenCalledTimes(getCallsAfterLocal);
+    expect(docsApi.list).toHaveBeenCalledTimes(listCallsAfterLocal);
+    expect(appliedEvents.length).toBe(appliedAfterLocal + 1);
+    const deltaEv = appliedEvents.at(-1);
+    expect(deltaEv?.revision).toBe(2);
+    expect(deltaEv?.ops).toHaveLength(1);
+    expect(deltaEv?.touched).toEqual(['frame-ext']);
+
+    // Duplicate revision 2 is ignored without refetch.
+    onDocChanged?.('doc-1', { id: 'doc-1', revision: 2, ops: [insertExternal], dirty: true });
+    await new Promise((resolve) => setTimeout(resolve, 15));
+    expect(appliedEvents.length).toBe(appliedAfterLocal + 1);
+    expect(docsApi.get).toHaveBeenCalledTimes(getCallsAfterLocal);
+
+    // 2. Non-sequential revision gap (revision 5 != 2 + 1): falls back to full fetch.
+    onDocChanged?.('doc-1', { id: 'doc-1', revision: 5, ops: [], dirty: true });
+    await new Promise((resolve) => setTimeout(resolve, 15));
+    expect(docsApi.list).toHaveBeenCalledTimes(listCallsAfterLocal + 1);
+    expect(docsApi.get).toHaveBeenCalledTimes(getCallsAfterLocal + 1);
+    expect(appliedEvents.length).toBe(appliedAfterLocal + 2);
+    expect(appliedEvents.at(-1)?.ops).toEqual([]);
+
+    // 3. Invalid op on sequential revision (revision 6): falls back to full fetch.
+    onDocChanged?.('doc-1', {
+      id: 'doc-1',
+      revision: 6,
+      ops: [{ op: 'update', id: 'does-not-exist', patch: { name: 'Bad' } }],
+      dirty: true,
+    });
+    await new Promise((resolve) => setTimeout(resolve, 15));
+    expect(docsApi.list).toHaveBeenCalledTimes(listCallsAfterLocal + 2);
+    expect(docsApi.get).toHaveBeenCalledTimes(getCallsAfterLocal + 2);
+
+    // 4. ID-only event (no delta): falls back to full fetch.
+    onDocChanged?.('doc-1');
+    await new Promise((resolve) => setTimeout(resolve, 15));
+    expect(docsApi.list).toHaveBeenCalledTimes(listCallsAfterLocal + 3);
+    expect(docsApi.get).toHaveBeenCalledTimes(getCallsAfterLocal + 3);
+
+    // 5. Late event after fallback does NOT poison backendRevision: N then N+1 both fall back safely
+    // instead of letting N+1 pass the +1 check and double-applying ops.
+    onDocChanged?.('doc-1', { id: 'doc-1', revision: 3, ops: [], dirty: true });
+    await new Promise((resolve) => setTimeout(resolve, 15));
+    expect(docsApi.list).toHaveBeenCalledTimes(listCallsAfterLocal + 4);
+    expect(docsApi.get).toHaveBeenCalledTimes(getCallsAfterLocal + 4);
+
+    onDocChanged?.('doc-1', {
+      id: 'doc-1',
+      revision: 4,
+      ops: [{ op: 'insert', parentId: 'root-doc-1', node: frameNode('frame-late', 'Late') }],
+      dirty: true,
+    });
+    await new Promise((resolve) => setTimeout(resolve, 15));
+    expect(docsApi.list).toHaveBeenCalledTimes(listCallsAfterLocal + 5);
+    expect(docsApi.get).toHaveBeenCalledTimes(getCallsAfterLocal + 5);
+    expect(appliedEvents.at(-1)?.ops).toEqual([]);
   });
 });

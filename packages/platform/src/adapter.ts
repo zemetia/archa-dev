@@ -45,6 +45,14 @@ export interface AppliedOps {
   dirty: boolean;
 }
 
+export interface DocumentChangedPayload {
+  id: Id;
+  revision?: number;
+  ops?: unknown[];
+  touched?: string[];
+  dirty?: boolean;
+}
+
 /** Document CRUD. Electron: core RPC over MessagePort. Tauri: `archa-api` commands. */
 export interface DocumentsApi {
   list(): Promise<DocumentSummary[]>;
@@ -61,7 +69,7 @@ export interface DocumentsApi {
   redo(doc: Id): Promise<AppliedOps | null>;
   rename(doc: Id, name: string): Promise<DocumentSummary>;
   /** Fires after any document was created, opened, saved, mutated or deleted (Tauri: the `document:changed` event). */
-  onChanged(cb: (id: Id) => void): Unsubscribe;
+  onChanged(cb: (id: Id, delta?: DocumentChangedPayload) => void): Unsubscribe;
 }
 
 /** Dialogs and OS shell actions. */

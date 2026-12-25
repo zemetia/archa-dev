@@ -53,7 +53,7 @@ const NAMES: Record<CreateTool, string> = { frame: 'Frame', rect: 'Rectangle', e
 
 const cache = new FrameBitmapCache();
 /** Drops cached frame bitmaps after a live (uncommitted) edit of the view model, e.g. a slider preview. */
-export const invalidateCanvas = () => cache.invalidate();
+export const invalidateCanvas = () => cache.invalidate(undefined, useStore.getState().doc ?? undefined);
 /** Frame bitmap cache counters (bench and diagnostics). */
 export const canvasCacheStats = () => cache.stats();
 /** Width of a text box placed with the text tool. */
@@ -158,7 +158,9 @@ export function Canvas() {
   }, [fitRequest]);
 
   // The text editor hides its node in the mirror without a new revision; drop memoised frame hashes so cached frame bitmaps stop showing the old text under the editor.
-  useEffect(() => cache.invalidate(), [editingText]);
+  useEffect(() => {
+    cache.invalidate(undefined, useStore.getState().doc ?? undefined);
+  }, [editingText]);
   useEffect(redraw, [doc, rev, camera, selection, hover, editingText, size, pixelGrid]);
 
   // `redraw` only reads refs and the store, so one subscription lives as long as the canvas.
@@ -397,7 +399,8 @@ export function Canvas() {
     preview.mark();
     const d = useStore.getState().doc;
     // Bitmaps are cached per top-level node: only the ones holding a touched layer (or a connector, which routing may have moved) go stale.
-    if (d) cache.invalidate(preview.staleTopLevels(d, pageRoot(d), touched));
+    // `cache.invalidate(stale, d)` also invalidates all descendant subtreeHash entries for those top-level nodes.
+    if (d) cache.invalidate(preview.staleTopLevels(d, pageRoot(d), touched), d);
     else cache.invalidate();
     redraw();
   };
@@ -416,7 +419,11 @@ export function Canvas() {
     pendingMove.current = null;
     restoreFullQuality();
     if (g.kind === 'pan') setCursor(spaceDown.current ? 'grab' : 'default');
-    abandonPreview(preview, { invalidateAll: () => cache.invalidate(), resync: () => void resync(), redraw });
+    abandonPreview(preview, {
+      invalidateAll: () => cache.invalidate(undefined, useStore.getState().doc ?? undefined),
+      resync: () => void resync(),
+      redraw,
+    });
   };
 
   // Esc abandons a drag in progress (the pen has its own Esc handling).

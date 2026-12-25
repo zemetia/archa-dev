@@ -52,10 +52,21 @@ export function renderNodePng(doc: ArchaDocument, nodeId: string, scale: number)
   return renderNodeImage(doc, nodeId, scale, 'png');
 }
 
+/** Renders one node to a PNG or JPEG Blob (avoids base64 overhead for local ObjectURL thumbnails). */
+export async function renderNodeBlob(
+  doc: ArchaDocument,
+  nodeId: string,
+  scale: number,
+  format: 'png' | 'jpeg' = 'png',
+  quality = 0.92,
+): Promise<Blob> {
+  const canvas = await renderNodeCanvas(doc, nodeId, scale, format);
+  return canvas.convertToBlob(format === 'png' ? { type: 'image/png' } : { type: 'image/jpeg', quality });
+}
+
 /** Renders one node to base64 PNG or JPEG. JPEG has no alpha, so it is drawn on white. */
 export async function renderNodeImage(doc: ArchaDocument, nodeId: string, scale: number, format: 'png' | 'jpeg', quality = 0.92): Promise<string> {
-  const canvas = await renderNodeCanvas(doc, nodeId, scale, format);
-  return toBase64(await canvas.convertToBlob(format === 'png' ? { type: 'image/png' } : { type: 'image/jpeg', quality }));
+  return toBase64(await renderNodeBlob(doc, nodeId, scale, format, quality));
 }
 
 /**

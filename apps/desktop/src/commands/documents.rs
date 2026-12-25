@@ -92,7 +92,7 @@ pub fn apply_ops(
     ops: Vec<Op>,
 ) -> Result<AppliedOps, CommandError> {
     let applied = state.api.apply_ops(&doc, &ops)?;
-    events::emit_document_changed(&app, doc.as_str());
+    events::emit_document_changed_delta(&app, &applied);
     Ok(applied)
 }
 
@@ -103,8 +103,8 @@ pub fn undo_document(
     doc: Id,
 ) -> Result<Option<AppliedOps>, CommandError> {
     let undone = state.api.undo_document(&doc)?;
-    if undone.is_some() {
-        events::emit_document_changed(&app, doc.as_str());
+    if let Some(ref applied) = undone {
+        events::emit_document_changed_delta(&app, applied);
     }
     Ok(undone)
 }
@@ -116,8 +116,8 @@ pub fn redo_document(
     doc: Id,
 ) -> Result<Option<AppliedOps>, CommandError> {
     let redone = state.api.redo_document(&doc)?;
-    if redone.is_some() {
-        events::emit_document_changed(&app, doc.as_str());
+    if let Some(ref applied) = redone {
+        events::emit_document_changed_delta(&app, applied);
     }
     Ok(redone)
 }

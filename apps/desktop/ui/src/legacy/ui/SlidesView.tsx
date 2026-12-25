@@ -314,7 +314,7 @@ function StripItem({ id, index, active, dragging, onOpen, onDuplicate, onDelete,
   const node = useStore((s) => s.doc?.get(id));
   const itemRef = useRef<HTMLDivElement>(null);
   const inView = useInViewport(itemRef, '200px');
-  const url = useNodeThumb(id, 200, inView || active);
+  const url = useNodeThumb(id, 200, inView || active, active ? 2 : inView ? 1 : 0);
   if (!node) return null;
   const ratio = Math.max(1, node.width) / Math.max(1, node.height);
   const h = 84;
@@ -377,7 +377,7 @@ function Presenter({ ids, start, onClose }: { ids: string[]; start: number; onCl
 }
 
 function PresentSlide({ id }: { id: string }) {
-  const url = useNodeThumb(id, 1920);
+  const url = useNodeThumb(id, 1920, true, 2);
   return url ? <img src={url} alt="" draggable={false} className="max-h-full max-w-full object-contain" /> : <div className="text-[13px] text-white/40">Loading…</div>;
 }
 
