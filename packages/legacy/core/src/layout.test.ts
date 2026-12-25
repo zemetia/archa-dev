@@ -140,4 +140,114 @@ describe('incremental runLayout parity', () => {
     const flat = approxMeasure({ ...base, textCase: 'none', list: 'none', curve: 0 });
     expect(curved).not.toEqual(flat);
   });
+
+  it('matches full layout when auto-height text pushes siblings down', () => {
+    const doc = ArchaDocument.create('Auto-height push');
+    const root = doc.pages[0]!.rootId;
+    const col = add(
+      doc,
+      { type: 'frame', name: 'Col', x: 10, y: 10, width: 220, height: 100, layout: 'column', gap: 12, padding: { top: 8, right: 8, bottom: 8, left: 8 }, sizing: { horizontal: 'fixed', vertical: 'hug' } },
+      root,
+    );
+    const body = add(doc, { type: 'text', name: 'Body', text: 'Short', width: 204, fontSize: 16, textSizing: 'auto-height' }, col);
+    const footer = add(doc, { type: 'rect', name: 'Footer', width: 204, height: 40 }, col);
+    runLayout(doc);
+    const footerBeforeY = doc.require(footer).y;
+
+    const incDoc = doc.clone();
+    const fullDoc = doc.clone();
+    const longText = 'This paragraph is long enough to wrap across multiple lines and push the footer sibling down.';
+    incDoc.nodes.set(body, { ...incDoc.require(body), text: longText } as Node);
+    fullDoc.nodes.set(body, { ...fullDoc.require(body), text: longText } as Node);
+
+    runLayout(incDoc, [body]);
+    runLayout(fullDoc);
+
+    expect(incDoc.require(footer).y).toBeGreaterThan(footerBeforeY);
+    expect(snapshotNodes(incDoc)).toEqual(snapshotNodes(fullDoc));
+  });
+
+  it('matches full layout for a hug frame chain separated by a group', () => {
+    const doc = ArchaDocument.create('Group chain');
+    const root = doc.pages[0]!.rootId;
+    const outer = add(doc, { type: 'frame', name: 'Outer', x: 0, y: 0, width: 300, height: 200, layout: 'column', gap: 8, sizing: { horizontal: 'hug', vertical: 'hug' } }, root);
+    const grp = add(doc, { type: 'group', name: 'MidGroup', x: 0, y: 0, width: 150, height: 80 }, outer);
+    const inner = add(doc, { type: 'frame', name: 'Inner', width: 150, height: 80, layout: 'row', gap: 6, sizing: { horizontal: 'hug', vertical: 'hug' } }, grp);
+    const leaf = add(doc, { type: 'rect', name: 'Leaf', width: 60, height: 40 }, inner);
+    add(doc, { type: 'rect', name: 'Sib', width: 80, height: 20 }, outer);
+    runLayout(doc);
+
+    const incDoc = doc.clone();
+    const fullDoc = doc.clone();
+    incDoc.nodes.set(leaf, { ...incDoc.require(leaf), width: 200, height: 120 } as Node);
+    fullDoc.nodes.set(leaf, { ...fullDoc.require(leaf), width: 200, height: 120 } as Node);
+
+    runLayout(incDoc, [leaf]);
+    runLayout(fullDoc);
+    expect(snapshotNodes(incDoc)).toEqual(snapshotNodes(fullDoc));
+  });
+
+  it('matches full layout across multiple pages and cross-subtree connectors', () => {
+    const doc = ArchaDocument.create('Multi-page');
+    const root1 = doc.pages[0]!.rootId;
+    const root2 = 'page-root-2';
+    const page1 = doc.require(root1) as Extract<Node, { type: 'page' }>;
+    doc.nodes.set(root2, { ...page1, id: root2, name: 'Page 2', children: [] } as Node);
+    doc.pages.push({ id: 'page-2', name: 'Page 2', rootId: root2 });
+
+    const a = add(doc, { type: 'rect', name: 'A', x: 20, y: 20, width: 80, height: 60 }, root1);
+    const bWrap = add(doc, { type: 'frame', name: 'BWrap', x: 400, y: 100, width: 200, height: 200 }, root1);
+    const b = add(doc, { type: 'rect', name: 'B', x: 10, y: 10, width: 80, height: 60 }, bWrap);
+    add(doc, { type: 'connector', name: 'Cross', start: { nodeId: a, x: 0, y: 0, side: 'auto' }, end: { nodeId: b, x: 0, y: 0, side: 'auto' } }, root1);
+
+    const p2Col = add(doc, { type: 'frame', name: 'P2Col', x: 0, y: 0, width: 200, height: 100, layout: 'column', gap: 10, sizing: { horizontal: 'fixed', vertical: 'hug' } }, root2);
+    add(doc, { type: 'rect', name: 'P2Item', width: 100, height: 40 }, p2Col);
+    runLayout(doc);
+
+    const incDoc = doc.clone();
+    const fullDoc = doc.clone();
+    incDoc.nodes.set(a, { ...incDoc.require(a), x: 150, y: 220 } as Node);
+    fullDoc.nodes.set(a, { ...fullDoc.require(a), x: 150, y: 220 } as Node);
+
+    runLayout(incDoc, [a]);
+    runLayout(fullDoc);
+    expect(snapshotNodes(incDoc)).toEqual(snapshotNodes(fullDoc));
+  });
+
+  it('matches full layout on node deletion (fallback) and reparenting', () => {
+    const doc = ArchaDocument.create('Delete and reparent');
+    const root = doc.pages[0]!.rootId;
+    const p1 = add(doc, { type: 'frame', name: 'P1', x: 0, y: 0, width: 240, height: 100, layout: 'column', gap: 8, sizing: { horizontal: 'fixed', vertical: 'hug' } }, root);
+    const n1 = add(doc, { type: 'rect', name: 'N1', width: 100, height: 40 }, p1);
+    const n2 = add(doc, { type: 'rect', name: 'N2', width: 100, height: 40 }, p1);
+    const p2 = add(doc, { type: 'frame', name: 'P2', x: 400, y: 0, width: 240, height: 100, layout: 'column', gap: 8, sizing: { horizontal: 'fixed', vertical: 'hug' } }, root);
+    add(doc, { type: 'connector', name: 'Conn', start: { nodeId: n1, x: 0, y: 0, side: 'auto' }, end: { nodeId: n2, x: 0, y: 0, side: 'auto' } }, root);
+    runLayout(doc);
+
+    // Delete n1: passing [n1] triggers full-layout fallback.
+    const delInc = doc.clone();
+    const delFull = doc.clone();
+    for (const d of [delInc, delFull]) {
+      const parent = d.require(p1) as Extract<Node, { type: 'frame' }>;
+      d.nodes.set(p1, { ...parent, children: parent.children.filter((c) => c !== n1) } as Node);
+      d.nodes.delete(n1);
+    }
+    runLayout(delInc, [n1]);
+    runLayout(delFull);
+    expect(snapshotNodes(delInc)).toEqual(snapshotNodes(delFull));
+
+    // Reparent n2 from p1 to p2: pass [p1, p2].
+    const repInc = doc.clone();
+    const repFull = doc.clone();
+    for (const d of [repInc, repFull]) {
+      const oldP = d.require(p1) as Extract<Node, { type: 'frame' }>;
+      const newP = d.require(p2) as Extract<Node, { type: 'frame' }>;
+      d.nodes.set(p1, { ...oldP, children: oldP.children.filter((c) => c !== n2) } as Node);
+      d.nodes.set(p2, { ...newP, children: [...newP.children, n2] } as Node);
+      d.nodes.set(n2, { ...d.require(n2), parentId: p2 } as Node);
+    }
+    runLayout(repInc, [p1, p2]);
+    runLayout(repFull);
+    expect(snapshotNodes(repInc)).toEqual(snapshotNodes(repFull));
+  });
 });

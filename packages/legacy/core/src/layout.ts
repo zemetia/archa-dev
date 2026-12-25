@@ -101,7 +101,12 @@ export function runLayout(doc: ArchaDocument, changedIds?: Iterable<string>): vo
   const affected = new Set<string>();
   for (const id of changedIds) {
     let cur = doc.get(id);
-    if (!cur) continue;
+    // Deleted or unknown id: fall back to full layout so old parents and dangling connectors stay exact.
+    if (!cur) {
+      for (const page of doc.pages) layoutNode(doc, page.rootId);
+      routeConnectors(doc);
+      return;
+    }
     affected.add(id);
     let root = id;
     while (cur.parentId) {
