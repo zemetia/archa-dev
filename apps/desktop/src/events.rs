@@ -130,3 +130,43 @@ pub fn plugin_progress_sink(app: AppHandle) -> impl FnMut(PluginDownloadProgress
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::DocumentChangedEvent;
+
+    #[test]
+    fn document_changed_id_only_omits_delta_fields() {
+        let ev = DocumentChangedEvent {
+            id: "doc-1".to_owned(),
+            revision: None,
+            ops: None,
+            touched: None,
+            dirty: None,
+        };
+        let json = serde_json::to_value(&ev).expect("serialize id-only event");
+        assert_eq!(json, serde_json::json!({ "id": "doc-1" }));
+    }
+
+    #[test]
+    fn document_changed_delta_serializes_revision_ops_touched_dirty() {
+        let ev = DocumentChangedEvent {
+            id: "doc-1".to_owned(),
+            revision: Some(4),
+            ops: Some(vec![]),
+            touched: Some(vec!["node-a".to_owned()]),
+            dirty: Some(true),
+        };
+        let json = serde_json::to_value(&ev).expect("serialize delta event");
+        assert_eq!(
+            json,
+            serde_json::json!({
+                "id": "doc-1",
+                "revision": 4,
+                "ops": [],
+                "touched": ["node-a"],
+                "dirty": true,
+            })
+        );
+    }
+}

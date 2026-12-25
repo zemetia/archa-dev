@@ -10,10 +10,20 @@ interface LocalSlot {
   doc: ArchaDocument;
   summary: DocumentSummary;
   dirty: boolean;
-  /** Last known backend (Rust) revision, used to apply sequential `document:changed` deltas safely. */
+  /**
+   * Last known backend (Rust) revision returned by a synchronous mutation (`applyOps`/`undo`/`redo`)
+   * or a verified sequential delta. Reset to `null` on fallback full-fetch because `Document` has no
+   * revision field, preventing a late event `N` from making `N+1` double-apply.
+   */
   backendRevision: number | null;
-  /** Number of echoed `document:changed` events expected from this window's own mutations. */
+  /**
+   * Number of echoed `document:changed` events expected from this window's own in-flight mutations
+   * (or ID-only mutations like `rename`). Limitation: a counter cannot distinguish an interleaved
+   * external event from an echo before the mutation's RPC returns.
+   */
   suppressEcho: number;
+  /** Known echoed backend revisions received from this window's mutations (preferred over counter). */
+  suppressedRevisions: Set<number>;
 }
 
 function toDocSummary(summary: DocumentSummary, revision: number, dirty: boolean): DocSummary {
@@ -111,6 +121,7 @@ export function createTauriCore(docsApi: DocumentsApi, agentApi: AgentApi): Core
       dirty: summary.dirty,
       backendRevision: backendRevision ?? (bumpForResync ? null : (existing?.backendRevision ?? null)),
       suppressEcho: existing && !bumpForResync ? existing.suppressEcho : 0,
+      suppressedRevisions: existing && !bumpForResync ? existing.suppressedRevisions : new Set<number>(),
     };
     slots.set(summary.id, slot);
     return slot;
@@ -129,12 +140,25 @@ export function createTauriCore(docsApi: DocumentsApi, agentApi: AgentApi): Core
       void (async () => {
         try {
           const existing = slots.get(changedId);
-          if (existing && existing.suppressEcho > 0) {
-            existing.suppressEcho -= 1;
+          if (existing) {
             if (typeof delta?.revision === 'number') {
-              existing.backendRevision = delta.revision;
+              if (existing.suppressedRevisions.has(delta.revision)) {
+                existing.suppressedRevisions.delete(delta.revision);
+                existing.backendRevision = delta.revision;
+                return;
+              }
+            } else if (existing.suppressedRevisions.size > 0) {
+              const oldest = existing.suppressedRevisions.values().next().value;
+              if (oldest !== undefined) existing.suppressedRevisions.delete(oldest);
+              return;
             }
-            return;
+            if (existing.suppressEcho > 0) {
+              existing.suppressEcho -= 1;
+              if (typeof delta?.revision === 'number') {
+                existing.backendRevision = delta.revision;
+              }
+              return;
+            }
           }
 
           // Fast path: apply sequential delta ops without refetching the full document over IPC.
@@ -144,7 +168,8 @@ export function createTauriCore(docsApi: DocumentsApi, agentApi: AgentApi): Core
             typeof delta?.revision === 'number' &&
             Array.isArray(delta.ops)
           ) {
-            if (existing.backendRevision === delta.revision) {
+            if (existing.backendRevision !== null && delta.revision <= existing.backendRevision) {
+              // Duplicate or late out-of-order event: ignore instead of re-applying or rewinding.
               return;
             }
             if (
@@ -179,13 +204,14 @@ export function createTauriCore(docsApi: DocumentsApi, agentApi: AgentApi): Core
           }
 
           // Fallback path: non-sequential revision, missing ops, or failed delta apply.
+          // Do NOT trust `delta.revision` here because `docsApi.get` returns no revision and a late
+          // event `N` would otherwise let `N+1` pass the `+1` check and apply ops twice.
           const list = await refreshList();
           const summary = latestSummaries.find((s) => s.id === changedId);
           if (summary && !closedIds.has(changedId)) {
             const fresh = await docsApi.get(changedId);
             const prevSlot = slots.get(changedId);
-            const nextBackendRev = typeof delta?.revision === 'number' ? delta.revision : null;
-            const slot = cacheDocument(fresh, summary, Boolean(prevSlot), nextBackendRev);
+            const slot = cacheDocument(fresh, summary, Boolean(prevSlot), null);
             if (activeDocId === changedId) {
               emitEvent('doc.applied', {
                 docId: changedId,
@@ -445,6 +471,10 @@ export function createTauriCore(docsApi: DocumentsApi, agentApi: AgentApi): Core
           const res = await docsApi.applyOps(docId, ops);
           slot.dirty = res.dirty;
           slot.backendRevision = res.revision;
+          if (slot.suppressEcho > 0) {
+            slot.suppressEcho -= 1;
+            slot.suppressedRevisions.add(res.revision);
+          }
         } catch (err) {
           slot.suppressEcho = Math.max(0, slot.suppressEcho - 1);
           applyOps(slot.doc, inverse);
@@ -481,6 +511,10 @@ export function createTauriCore(docsApi: DocumentsApi, agentApi: AgentApi): Core
         const { touched } = applyOps(slot.doc, ops);
         slot.dirty = res.dirty;
         slot.backendRevision = res.revision;
+        if (slot.suppressEcho > 0) {
+          slot.suppressEcho -= 1;
+          slot.suppressedRevisions.add(res.revision);
+        }
         slot.doc.revision += 1;
         emitEvent('doc.applied', {
           docId,
@@ -511,6 +545,10 @@ export function createTauriCore(docsApi: DocumentsApi, agentApi: AgentApi): Core
         const { touched } = applyOps(slot.doc, ops);
         slot.dirty = res.dirty;
         slot.backendRevision = res.revision;
+        if (slot.suppressEcho > 0) {
+          slot.suppressEcho -= 1;
+          slot.suppressedRevisions.add(res.revision);
+        }
         slot.doc.revision += 1;
         emitEvent('doc.applied', {
           docId,

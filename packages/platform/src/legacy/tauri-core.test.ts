@@ -599,5 +599,23 @@ describe('createTauriCore', () => {
     await new Promise((resolve) => setTimeout(resolve, 15));
     expect(docsApi.list).toHaveBeenCalledTimes(listCallsAfterLocal + 3);
     expect(docsApi.get).toHaveBeenCalledTimes(getCallsAfterLocal + 3);
+
+    // 5. Late event after fallback does NOT poison backendRevision: N then N+1 both fall back safely
+    // instead of letting N+1 pass the +1 check and double-applying ops.
+    onDocChanged?.('doc-1', { id: 'doc-1', revision: 3, ops: [], dirty: true });
+    await new Promise((resolve) => setTimeout(resolve, 15));
+    expect(docsApi.list).toHaveBeenCalledTimes(listCallsAfterLocal + 4);
+    expect(docsApi.get).toHaveBeenCalledTimes(getCallsAfterLocal + 4);
+
+    onDocChanged?.('doc-1', {
+      id: 'doc-1',
+      revision: 4,
+      ops: [{ op: 'insert', parentId: 'root-doc-1', node: frameNode('frame-late', 'Late') }],
+      dirty: true,
+    });
+    await new Promise((resolve) => setTimeout(resolve, 15));
+    expect(docsApi.list).toHaveBeenCalledTimes(listCallsAfterLocal + 5);
+    expect(docsApi.get).toHaveBeenCalledTimes(getCallsAfterLocal + 5);
+    expect(appliedEvents.at(-1)?.ops).toEqual([]);
   });
 });
