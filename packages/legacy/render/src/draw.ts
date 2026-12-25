@@ -2,6 +2,7 @@ import { colorToCss, imageFilterCss, isContainer, type ConnectorNode, type Embed
 import { connectorGeometry, connectorStroke, polygonPoints, viewBoxMatrix, type ArchaDocument } from '@archa/core';
 import { imageFor, setDrawingDoc } from './images';
 import { canvasPaint, fillPaint } from './paint';
+import { getDrawQuality } from './quality';
 import { drawText } from './text';
 
 type Ctx = CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D;
@@ -36,7 +37,8 @@ export function drawNode(ctx: Ctx, doc: ArchaDocument, node: Node, anim?: AnimMa
       ctx.translate(-node.width / 2, -node.height / 2);
     }
   }
-  const blur = 'effects' in node ? node.effects.find((e) => e.visible && e.type === 'layer-blur') : undefined;
+  const interactive = getDrawQuality() === 'interactive';
+  const blur = !interactive && 'effects' in node ? node.effects.find((e) => e.visible && e.type === 'layer-blur') : undefined;
   if (blur?.type === 'layer-blur' && blur.radius > 0) ctx.filter = `blur(${blur.radius * deviceScale(ctx)}px)`;
 
   switch (node.type) {
@@ -164,56 +166,61 @@ function shape(ctx: Ctx, node: VisualNode, path: () => Path2D | void, phase: 'al
 
 function paintFills(ctx: Ctx, node: VisualNode, path: () => Path2D | void, fill: (p: Path2D | void) => void) {
   const k = deviceScale(ctx);
+  const interactive = getDrawQuality() === 'interactive';
   const first = node.fills.find((f) => f.visible);
-  for (const fx of node.effects) {
-    if (!fx.visible || fx.type !== 'drop-shadow') continue;
-    ctx.save();
-    // Shadow offset and blur are in device pixels: scale them so they match at every zoom.
-    ctx.shadowColor = colorToCss(fx.color);
-    ctx.shadowBlur = fx.blur * k;
-    ctx.shadowOffsetX = fx.x * k;
-    ctx.shadowOffsetY = fx.y * k;
-    const p = path();
-    // The shadow takes the shape of the fill (a gradient that fades out casts a fading shadow).
-    ctx.fillStyle = (first && first.type !== 'radial-gradient' && canvasPaint(ctx, first, node.width, node.height)) || 'rgba(0,0,0,1)';
-    fill(p);
-    ctx.restore();
-  }
-  for (const fx of node.effects) {
-    if (!fx.visible || fx.type !== 'background-blur' || fx.radius <= 0) continue;
-    // Frosted glass: blur what is already drawn under the shape, then the (translucent) fills go on top.
-    ctx.save();
-    clipTo(ctx, node, path());
-    ctx.setTransform(1, 0, 0, 1, 0, 0);
-    ctx.filter = `blur(${fx.radius * k}px)`;
-    ctx.drawImage(ctx.canvas, 0, 0);
-    ctx.restore();
+  if (!interactive) {
+    for (const fx of node.effects) {
+      if (!fx.visible || fx.type !== 'drop-shadow') continue;
+      ctx.save();
+      // Shadow offset and blur are in device pixels: scale them so they match at every zoom.
+      ctx.shadowColor = colorToCss(fx.color);
+      ctx.shadowBlur = fx.blur * k;
+      ctx.shadowOffsetX = fx.x * k;
+      ctx.shadowOffsetY = fx.y * k;
+      const p = path();
+      // The shadow takes the shape of the fill (a gradient that fades out casts a fading shadow).
+      ctx.fillStyle = (first && first.type !== 'radial-gradient' && canvasPaint(ctx, first, node.width, node.height)) || 'rgba(0,0,0,1)';
+      fill(p);
+      ctx.restore();
+    }
+    for (const fx of node.effects) {
+      if (!fx.visible || fx.type !== 'background-blur' || fx.radius <= 0) continue;
+      // Frosted glass: blur what is already drawn under the shape, then the (translucent) fills go on top.
+      ctx.save();
+      clipTo(ctx, node, path());
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      ctx.filter = `blur(${fx.radius * k}px)`;
+      ctx.drawImage(ctx.canvas, 0, 0);
+      ctx.restore();
+    }
   }
   for (const f of node.fills) {
     if (!f.visible) continue;
     fillPaint(ctx, f, node.width, node.height, path() ?? undefined, fill);
   }
-  for (const fx of node.effects) {
-    if (!fx.visible || fx.type !== 'inner-shadow') continue;
-    // Inner shadow: clip to the shape and cast the shadow of everything outside it. The caster is drawn far
-    // to the side (outside the clip) and its shadow is offset back, so only the shadow lands inside.
-    ctx.save();
-    clipTo(ctx, node, path());
-    const reach = fx.blur * 2 + Math.abs(fx.x) + Math.abs(fx.y) + 8;
-    const away = node.width + reach * 2 + 100;
-    ctx.shadowColor = colorToCss(fx.color);
-    ctx.shadowBlur = fx.blur * k;
-    ctx.shadowOffsetX = (fx.x + away) * k;
-    ctx.shadowOffsetY = fx.y * k;
-    ctx.translate(-away, 0);
-    const p = path();
-    const ring = new Path2D();
-    if (p) ring.addPath(p);
-    else ctx.rect(-reach, -reach, node.width + reach * 2, node.height + reach * 2);
-    ring.rect(-reach, -reach, node.width + reach * 2, node.height + reach * 2);
-    ctx.fillStyle = '#000';
-    if (p) ctx.fill(ring, 'evenodd'); else ctx.fill('evenodd');
-    ctx.restore();
+  if (!interactive) {
+    for (const fx of node.effects) {
+      if (!fx.visible || fx.type !== 'inner-shadow') continue;
+      // Inner shadow: clip to the shape and cast the shadow of everything outside it. The caster is drawn far
+      // to the side (outside the clip) and its shadow is offset back, so only the shadow lands inside.
+      ctx.save();
+      clipTo(ctx, node, path());
+      const reach = fx.blur * 2 + Math.abs(fx.x) + Math.abs(fx.y) + 8;
+      const away = node.width + reach * 2 + 100;
+      ctx.shadowColor = colorToCss(fx.color);
+      ctx.shadowBlur = fx.blur * k;
+      ctx.shadowOffsetX = (fx.x + away) * k;
+      ctx.shadowOffsetY = fx.y * k;
+      ctx.translate(-away, 0);
+      const p = path();
+      const ring = new Path2D();
+      if (p) ring.addPath(p);
+      else ctx.rect(-reach, -reach, node.width + reach * 2, node.height + reach * 2);
+      ring.rect(-reach, -reach, node.width + reach * 2, node.height + reach * 2);
+      ctx.fillStyle = '#000';
+      if (p) ctx.fill(ring, 'evenodd'); else ctx.fill('evenodd');
+      ctx.restore();
+    }
   }
 }
 
@@ -265,7 +272,8 @@ function drawImageNode(ctx: Ctx, n: ImageNode) {
       ctx.translate(n.flipX ? n.width : 0, n.flipY ? n.height : 0);
       ctx.scale(n.flipX ? -1 : 1, n.flipY ? -1 : 1);
     }
-    const filter = n.filters && imageFilterCss({ ...n.filters, blur: n.filters.blur * deviceScale(ctx) });
+    const blurPx = getDrawQuality() === 'interactive' ? 0 : n.filters?.blur ?? 0;
+    const filter = n.filters && imageFilterCss({ ...n.filters, blur: blurPx * deviceScale(ctx) });
     if (filter) ctx.filter = ctx.filter && ctx.filter !== 'none' ? `${ctx.filter} ${filter}` : filter;
     if (n.fit === 'fill') ctx.drawImage(img, sx, sy, iw, ih, 0, 0, n.width, n.height);
     else {
@@ -303,7 +311,7 @@ function drawSticky(ctx: Ctx, n: StickyNode) {
 function drawEmbed(ctx: Ctx, n: EmbedNode) {
   const r = Math.min(n.cornerRadius, n.width / 2, n.height / 2);
   ctx.save();
-  const shadow = (n.effects ?? []).find((fx) => fx.visible && fx.type === 'drop-shadow');
+  const shadow = getDrawQuality() === 'interactive' ? undefined : (n.effects ?? []).find((fx) => fx.visible && fx.type === 'drop-shadow');
   if (shadow && shadow.type === 'drop-shadow') {
     const k = deviceScale(ctx);
     ctx.shadowColor = colorToCss(shadow.color);

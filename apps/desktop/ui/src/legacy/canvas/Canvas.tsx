@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { attachedBox, connectorRoute, insertOpsFor, routeConnectors, runLayout, type ArchaDocument } from '@archa/core';
-import { drawNode, drawPage, FrameBitmapCache } from '@archa/render';
+import { drawNode, drawPage, FrameBitmapCache, setDrawQuality } from '@archa/render';
 import { isContainer, type ConnectorEnd, type ConnectorNode, type Node, type NodeInput, type Op } from '@archa/schema';
 import { commit, resync, select, setTool, useStore, type Camera, type Tool } from '../lib/store';
 import { applyMat, selectionBounds, connectorEnds, containerAt, fitCamera, handlesFor, hitPath, nodeHandlePoint, nodeMatrix, normalizeAngle, originOf, pageRoot, pageRotation, pickFromPath, resizedBox, resizeFrame, rotateHandlePoint, toWorld, turnedCursor, type Handle, type ResizeFrame } from '../lib/geometry';
@@ -80,6 +80,7 @@ export function Canvas() {
   const sizeRef = useRef(size);
   sizeRef.current = size;
   const [cursor, setCursor] = useState('default');
+  const zoomIdle = useRef(0);
   const frame = useRef(0);
 
   const doc = useStore((s) => s.doc);
@@ -196,11 +197,25 @@ export function Canvas() {
     return { sx: e.clientX - r.left, sy: e.clientY - r.top };
   };
 
+  useEffect(() => () => {
+    clearTimeout(zoomIdle.current);
+    setDrawQuality('full');
+  }, []);
+
   /* ------------------------------- wheel ------------------------------- */
   const onWheel = (e: React.WheelEvent) => {
     const cam = useStore.getState().camera;
     const { sx, sy } = pointer(e);
+    const markZooming = () => {
+      setDrawQuality('interactive');
+      clearTimeout(zoomIdle.current);
+      zoomIdle.current = window.setTimeout(() => {
+        setDrawQuality('full');
+        redraw();
+      }, 150);
+    };
     if (e.ctrlKey || e.metaKey) {
+      markZooming();
       const zoom = Math.min(64, Math.max(0.02, cam.zoom * Math.exp(-e.deltaY * 0.0025 * (e.deltaMode ? 30 : 1))));
       const w = toWorld(cam, sx, sy);
       useStore.setState({ camera: { zoom, x: sx - w.x * zoom, y: sy - w.y * zoom } });
@@ -215,6 +230,7 @@ export function Canvas() {
         const lx = w.x - sel.x, ly = w.y - sel.y;
         if (lx >= 0 && ly >= 0 && lx <= sel.width && ly <= sel.height && scrollEmbed(sel.id, lx, ly, dx, dy)) return;
       }
+      markZooming();
       useStore.setState({ camera: { ...cam, x: cam.x - dx, y: cam.y - dy } });
     }
   };
@@ -391,6 +407,7 @@ export function Canvas() {
     cancelAnimationFrame(moveFrame.current);
     moveFrame.current = 0;
     pendingMove.current = null;
+    setDrawQuality('full');
     if (g.kind === 'pan') setCursor(spaceDown.current ? 'grab' : 'default');
     abandonPreview(preview, { invalidateAll: () => cache.invalidate(), resync: () => void resync(), redraw });
   };
@@ -441,6 +458,7 @@ export function Canvas() {
       return;
     }
 
+    if (g.kind !== 'pen' && g.kind !== 'marquee' && g.kind !== 'create') setDrawQuality('interactive');
     if (g.kind === 'pen') {
       // Dragging after placing a point pulls out symmetric curve handles.
       const p = pen.current[g.index];
@@ -602,6 +620,7 @@ export function Canvas() {
 
   const onPointerUp = async (e: React.PointerEvent) => {
     flushPendingMove();
+    setDrawQuality('full');
     // Taken before the commit is awaited: a gesture that starts meanwhile keeps its own flag.
     const edited = preview.take();
     try {
@@ -610,6 +629,7 @@ export function Canvas() {
       // The gesture edited the view model without a revision bump: tell the panels once. (A commit's echo bumps it too; this
       // covers a release that commits nothing, e.g. dragged back to where it started.)
       if (edited) useStore.setState((s) => ({ rev: s.rev + 1 }));
+      redraw();
     }
   };
 

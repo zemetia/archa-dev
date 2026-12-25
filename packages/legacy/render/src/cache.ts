@@ -1,7 +1,8 @@
 import { contentHash, type ArchaDocument } from '@archa/core';
 import { drawNode } from './draw';
+import { getDrawQuality, type DrawQuality } from './quality';
 
-type Entry = { key: string; canvas: OffscreenCanvas; bytes: number };
+type Entry = { key: string; canvas: OffscreenCanvas; bytes: number; quality: DrawQuality };
 
 const MB = 1024 * 1024;
 const MIN_BUDGET_BYTES = 128 * MB;
@@ -78,9 +79,11 @@ export class FrameBitmapCache {
     const entryBytes = w * h * 4;
     const maxEntryBytes = Math.min(MAX_ENTRY_PIXELS * 4, this.budgetBytes * 0.5);
     if (w < 1 || h < 1 || w * h > MAX_ENTRY_PIXELS || entryBytes > maxEntryBytes) return null;
+    const requested = getDrawQuality();
     const key = `${this.hashFor(doc, nodeId)}@${bucket}`;
     const hit = this.entries.get(nodeId);
-    if (hit && hit.key === key) {
+    // Reuse a full-quality bitmap during interactive gestures; re-bake interactive entries once back at full quality.
+    if (hit && hit.key === key && (hit.quality === 'full' || hit.quality === requested)) {
       // Move to most-recently-used tail in O(1) using Map insertion order.
       this.entries.delete(nodeId);
       this.entries.set(nodeId, hit);
@@ -99,7 +102,7 @@ export class FrameBitmapCache {
       this.bytes -= hit.bytes;
       this.entries.delete(nodeId);
     }
-    const entry: Entry = { key, canvas, bytes: entryBytes };
+    const entry: Entry = { key, canvas, bytes: entryBytes, quality: requested };
     this.entries.set(nodeId, entry);
     this.bytes += entry.bytes;
     this.evict();
