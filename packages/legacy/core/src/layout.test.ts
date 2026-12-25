@@ -119,4 +119,25 @@ describe('incremental runLayout parity', () => {
     first.height = -999;
     expect(approxMeasure(node, 180)).toEqual(expected);
   });
+
+  it('invalidates approxMeasure cache when textCase, list, or curve changes', () => {
+    clearMeasureCache();
+    const doc = ArchaDocument.create('Measure cache key');
+    const root = doc.pages[0]!.rootId;
+    const tid = add(doc, { type: 'text', name: 'T', text: 'hello world', fontSize: 18, textSizing: 'auto-width' }, root);
+    const base = doc.require(tid) as Extract<Node, { type: 'text' }>;
+
+    const noneW = approxMeasure({ ...base, textCase: 'none', list: 'none', curve: 0 }).width;
+    const upperW = approxMeasure({ ...base, textCase: 'upper', list: 'none', curve: 0 }).width;
+    expect(upperW).toBeGreaterThan(noneW);
+
+    const bulletW = approxMeasure({ ...base, textCase: 'none', list: 'bullet', curve: 0 }).width;
+    const numberW = approxMeasure({ ...base, textCase: 'none', list: 'number', curve: 0 }).width;
+    expect(bulletW).toBeGreaterThan(noneW);
+    expect(numberW).toBeGreaterThan(noneW);
+
+    const curved = approxMeasure({ ...base, textCase: 'none', list: 'none', curve: 50 });
+    const flat = approxMeasure({ ...base, textCase: 'none', list: 'none', curve: 0 });
+    expect(curved).not.toEqual(flat);
+  });
 });

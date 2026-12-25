@@ -14,9 +14,18 @@ export function clearMeasureCache(): void {
   measureCache.clear();
 }
 
+function spansKey(spans: TextNode['spans']): string {
+  if (!spans.length) return '';
+  let out = '';
+  for (let i = 0; i < spans.length; i++) {
+    const s = spans[i]!;
+    out += `${i ? ';' : ''}${s.start}:${s.end}:${s.fontFamily ?? ''}:${s.fontSize ?? ''}:${s.fontWeight ?? ''}:${s.fontStyle ?? ''}:${s.letterSpacing ?? ''}`;
+  }
+  return out;
+}
+
 function measureKey(node: TextNode, maxWidth: number | undefined): string {
-  const spansKey = node.spans.length ? JSON.stringify(node.spans) : '';
-  return `${node.text}\0${node.fontFamily}\0${node.fontWeight}\0${node.fontStyle}\0${node.fontSize}\0${node.lineHeight}\0${node.letterSpacing}\0${node.curve ?? 0}\0${maxWidth ?? ''}\0${spansKey}`;
+  return `${node.text}\0${node.textCase}\0${node.list}\0${node.fontFamily}\0${node.fontWeight}\0${node.fontStyle}\0${node.fontSize}\0${node.lineHeight}\0${node.letterSpacing}\0${node.curve ?? 0}\0${maxWidth ?? ''}\0${spansKey(node.spans)}`;
 }
 
 /**
