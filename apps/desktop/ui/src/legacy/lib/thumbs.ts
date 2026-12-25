@@ -12,14 +12,25 @@ import { select, useStore } from './store';
  * `useInViewport` so decks with 10-11+ slides only rasterize visible thumbnails.
  */
 
-const cache = new Map<string, string>();
-const MAX_ENTRIES = 300;
+type ThumbEntry = {
+  url: string;
+  bytes: number;
+  refCount: number;
+};
+
+const cache = new Map<string, ThumbEntry>();
+const pendingRevoke = new Map<string, ThumbEntry>();
+let totalBytes = 0;
+
+export const MAX_THUMB_ENTRIES = 300;
+export const MAX_THUMB_BYTES = 32 * 1024 * 1024;
 const MAX_CONCURRENT = 2;
 
 type QueueEntry = {
   priority: number;
   cancelled: boolean;
   start: () => void;
+  abort: () => void;
 };
 
 let activeJobs = 0;
@@ -34,6 +45,7 @@ function pumpQueue(): void {
       if (entry.cancelled) {
         queue.splice(i, 1);
         i--;
+        entry.abort();
         continue;
       }
       if (entry.priority > bestPriority) {
@@ -47,27 +59,40 @@ function pumpQueue(): void {
   }
 }
 
-function scheduleRender<T>(
+export function scheduleRender<T>(
   fn: () => Promise<T>,
   priority = 1,
 ): { promise: Promise<T>; cancel: () => void } {
   let entry: QueueEntry | null = null;
   let cancelled = false;
+  let settled = false;
   const promise = new Promise<T>((resolve, reject) => {
+    const abort = () => {
+      if (settled) return;
+      settled = true;
+      reject(new Error('Thumbnail render cancelled'));
+    };
     const start = () => {
       if (cancelled) {
-        reject(new Error('Thumbnail render cancelled'));
+        abort();
         return;
       }
       activeJobs += 1;
       fn()
-        .then(resolve, reject)
+        .then(
+          (val) => {
+            if (!settled) { settled = true; resolve(val); }
+          },
+          (err) => {
+            if (!settled) { settled = true; reject(err); }
+          },
+        )
         .finally(() => {
           activeJobs -= 1;
           pumpQueue();
         });
     };
-    entry = { priority, cancelled: false, start };
+    entry = { priority, cancelled: false, start, abort };
     if (activeJobs < MAX_CONCURRENT) start();
     else queue.push(entry);
   });
@@ -80,39 +105,105 @@ function scheduleRender<T>(
   };
 }
 
-function getCachedThumb(key: string): string | null {
+function revokeIfBlob(url: string): void {
+  if (url.startsWith('blob:')) URL.revokeObjectURL(url);
+}
+
+function evictEntry(key: string, entry: ThumbEntry): void {
+  cache.delete(key);
+  totalBytes -= entry.bytes;
+  if (entry.refCount <= 0) {
+    revokeIfBlob(entry.url);
+  } else {
+    // Defer revoking while an <img> still references this URL.
+    pendingRevoke.set(entry.url, entry);
+  }
+}
+
+function trimCache(maxBytes = MAX_THUMB_BYTES, maxEntries = MAX_THUMB_ENTRIES): void {
+  while (cache.size > maxEntries || totalBytes > maxBytes) {
+    const oldestKey = cache.keys().next().value;
+    if (!oldestKey) break;
+    const oldest = cache.get(oldestKey);
+    if (!oldest) break;
+    evictEntry(oldestKey, oldest);
+  }
+}
+
+export function getCachedThumb(key: string): string | null {
   const hit = cache.get(key);
-  if (hit === undefined) return null;
+  if (!hit) return null;
   // Refresh insertion order for LRU eviction.
   cache.delete(key);
   cache.set(key, hit);
-  return hit;
+  return hit.url;
 }
 
-function setCachedThumb(key: string, url: string): void {
+export function setCachedThumb(
+  key: string,
+  url: string,
+  bytes: number,
+  maxBytes = MAX_THUMB_BYTES,
+  maxEntries = MAX_THUMB_ENTRIES,
+): void {
   const prev = cache.get(key);
-  if (prev && prev !== url && prev.startsWith('blob:')) {
-    URL.revokeObjectURL(prev);
+  if (prev && prev.url !== url) {
+    evictEntry(key, prev);
+  } else if (prev) {
+    cache.delete(key);
+    totalBytes -= prev.bytes;
   }
-  cache.delete(key);
-  cache.set(key, url);
-  while (cache.size > MAX_ENTRIES) {
-    const oldestKey = cache.keys().next().value;
-    if (!oldestKey) break;
-    const oldestUrl = cache.get(oldestKey);
-    cache.delete(oldestKey);
-    if (oldestUrl && oldestUrl.startsWith('blob:')) {
-      URL.revokeObjectURL(oldestUrl);
+  const entry: ThumbEntry = { url, bytes: Math.max(0, bytes), refCount: prev?.refCount ?? 0 };
+  cache.set(key, entry);
+  totalBytes += entry.bytes;
+  trimCache(maxBytes, maxEntries);
+}
+
+/** Increments ref count for a displayed ObjectURL so LRU eviction defers `revokeObjectURL`. */
+export function retainThumbUrl(url: string | null): void {
+  if (!url) return;
+  const pending = pendingRevoke.get(url);
+  if (pending) {
+    pending.refCount += 1;
+    return;
+  }
+  for (const entry of cache.values()) {
+    if (entry.url === url) {
+      entry.refCount += 1;
+      return;
     }
   }
 }
 
-/** Clears cached thumbnail ObjectURLs and revokes them. */
-export function clearThumbCache(): void {
-  for (const url of cache.values()) {
-    if (url.startsWith('blob:')) URL.revokeObjectURL(url);
+/** Decrements ref count for a displayed ObjectURL and revokes it if it was already evicted. */
+export function releaseThumbUrl(url: string | null): void {
+  if (!url) return;
+  const pending = pendingRevoke.get(url);
+  if (pending) {
+    pending.refCount = Math.max(0, pending.refCount - 1);
+    if (pending.refCount === 0) {
+      pendingRevoke.delete(url);
+      revokeIfBlob(url);
+    }
+    return;
   }
-  cache.clear();
+  for (const entry of cache.values()) {
+    if (entry.url === url) {
+      entry.refCount = Math.max(0, entry.refCount - 1);
+      return;
+    }
+  }
+}
+
+export function getThumbCacheStats(): { entries: number; bytes: number; pendingRevokes: number } {
+  return { entries: cache.size, bytes: totalBytes, pendingRevokes: pendingRevoke.size };
+}
+
+/** Clears cached thumbnail ObjectURLs and revokes unreferenced ones immediately. */
+export function clearThumbCache(): void {
+  for (const [key, entry] of [...cache.entries()]) {
+    evictEntry(key, entry);
+  }
 }
 
 /** Tracks whether an element is currently in (or near) the viewport so offscreen slides stay lazy. */
@@ -147,6 +238,11 @@ export function useNodeThumb(nodeId: string, box: number, enabled = true, priori
   const jobPriority = priority ?? (enabled ? 1 : 0);
 
   useEffect(() => {
+    retainThumbUrl(url);
+    return () => releaseThumbUrl(url);
+  }, [url]);
+
+  useEffect(() => {
     if (!doc || !key) return;
     const hit = getCachedThumb(key);
     if (hit) { setUrl(hit); return; }
@@ -162,7 +258,7 @@ export function useNodeThumb(nodeId: string, box: number, enabled = true, priori
       cancelJob = job.cancel;
       void job.promise.then((blob) => {
         const objectUrl = URL.createObjectURL(blob);
-        setCachedThumb(key, objectUrl);
+        setCachedThumb(key, objectUrl, blob.size);
         if (live) setUrl(objectUrl);
       }).catch(() => { /* cancelled or node deleted mid-render: keep previous thumbnail */ });
     }, 250);
