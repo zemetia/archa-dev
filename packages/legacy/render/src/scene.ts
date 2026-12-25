@@ -26,6 +26,7 @@ export function drawPage(
   fx?: PageFx | null,
 ): void {
   const bucket = zoomBucket(cam.zoom, dpr);
+  cache.adaptBudget(viewport, dpr);
   const view = { x: -cam.x / cam.zoom, y: -cam.y / cam.zoom, w: viewport.width / cam.zoom, h: viewport.height / cam.zoom };
   ctx.save();
   ctx.setTransform(dpr * cam.zoom, 0, 0, dpr * cam.zoom, dpr * cam.x, dpr * cam.y);
