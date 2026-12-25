@@ -91,4 +91,24 @@ describe('thumbs byte LRU, deferred ObjectURL revoke, and priority queue', () =>
     await Promise.allSettled([low.promise, high.promise, cancelled.promise]);
     expect(order.indexOf('start:high')).toBeLessThan(order.indexOf('start:low'));
   });
+
+  it('reuses existing URL when the same key is set twice without breaking retained images or leaking pendingRevoke', () => {
+    const first = setCachedThumb('same', 'blob:first', 40, 100, 10);
+    expect(first).toBe('blob:first');
+    retainThumbUrl('blob:first');
+
+    // Second render for the same key (e.g. SlidesPanel and SlideStrip racing).
+    const second = setCachedThumb('same', 'blob:second', 40, 100, 10);
+    expect(second).toBe('blob:first');
+    expect(getCachedThumb('same')).toBe('blob:first');
+    // The duplicate blob is revoked immediately; the retained blob stays alive with no pendingRevoke leak.
+    expect(revoked).toEqual(['blob:second']);
+    expect(getThumbCacheStats().pendingRevokes).toBe(0);
+    expect(getThumbCacheStats().bytes).toBe(40);
+
+    // Releasing the retained URL does not leave any orphaned entry or prematurely revoke it.
+    releaseThumbUrl('blob:first');
+    expect(revoked).toEqual(['blob:second']);
+    expect(getThumbCacheStats().pendingRevokes).toBe(0);
+  });
 });

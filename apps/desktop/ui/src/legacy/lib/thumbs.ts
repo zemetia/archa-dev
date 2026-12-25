@@ -145,18 +145,23 @@ export function setCachedThumb(
   bytes: number,
   maxBytes = MAX_THUMB_BYTES,
   maxEntries = MAX_THUMB_ENTRIES,
-): void {
+): string {
   const prev = cache.get(key);
-  if (prev && prev.url !== url) {
-    evictEntry(key, prev);
-  } else if (prev) {
+  if (prev) {
+    // Reuse the existing cached URL when two panels race to render the same key:
+    // avoids revoking an URL that another <img> may display and avoids leaking refCount.
+    if (prev.url !== url) {
+      revokeIfBlob(url);
+    }
     cache.delete(key);
-    totalBytes -= prev.bytes;
+    cache.set(key, prev);
+    return prev.url;
   }
-  const entry: ThumbEntry = { url, bytes: Math.max(0, bytes), refCount: prev?.refCount ?? 0 };
+  const entry: ThumbEntry = { url, bytes: Math.max(0, bytes), refCount: 0 };
   cache.set(key, entry);
   totalBytes += entry.bytes;
   trimCache(maxBytes, maxEntries);
+  return entry.url;
 }
 
 /** Increments ref count for a displayed ObjectURL so LRU eviction defers `revokeObjectURL`. */
@@ -258,8 +263,8 @@ export function useNodeThumb(nodeId: string, box: number, enabled = true, priori
       cancelJob = job.cancel;
       void job.promise.then((blob) => {
         const objectUrl = URL.createObjectURL(blob);
-        setCachedThumb(key, objectUrl, blob.size);
-        if (live) setUrl(objectUrl);
+        const cachedUrl = setCachedThumb(key, objectUrl, blob.size);
+        if (live) setUrl(cachedUrl);
       }).catch(() => { /* cancelled or node deleted mid-render: keep previous thumbnail */ });
     }, 250);
     return () => { live = false; clearTimeout(t); cancelJob?.(); };
