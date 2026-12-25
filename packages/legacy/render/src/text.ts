@@ -2,6 +2,7 @@ import { colorToCss, hexToColor, paintColor, type Color, type TextEffect, type T
 import { curveAngle, curveBox, styledParagraphs, textWidth, type RunStyle } from '@archa/core';
 import { canvasPaint } from './paint';
 import { requestFont } from './fonts';
+import type { DrawQuality } from './quality';
 
 /*
  * Text drawing (blueprint RENDERING/01): lines or a curved run, rich-text pieces, decorations, and
@@ -124,7 +125,7 @@ const css = (c: Color, alpha = 1) => colorToCss({ ...c, a: c.a * alpha });
 const pale = (c: Color, k: number): Color => ({ ...c, l: Math.min(1, c.l + (1 - c.l) * k), c: c.c * (1 - k * 0.7) });
 const firstPaint = (st: RunStyle) => st.fills.find((f) => f.visible);
 
-export function drawText(ctx: Ctx, n: TextNode, deviceScale: number) {
+export function drawText(ctx: Ctx, n: TextNode, deviceScale: number, quality: DrawQuality = 'full') {
   const fill = firstPaint(n) ?? n.spans.flatMap((sp) => sp.fills ?? []).find((f) => f.visible);
   const fx = n.textEffect;
   if (!fill && !fx) return;
@@ -158,6 +159,7 @@ export function drawText(ctx: Ctx, n: TextNode, deviceScale: number) {
     }
   };
   const blurred = (px: number, draw: () => void) => {
+    if (quality === 'interactive') return;
     ctx.save();
     if (px > 0) ctx.filter = `blur(${px * deviceScale}px)`;
     draw();

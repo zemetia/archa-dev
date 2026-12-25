@@ -28,7 +28,7 @@ for (let i = 0; i < 400 && !res; i++) {
 }
 chrome.kill();
 if (!res) { console.error('bench timed out'); process.exit(1); }
-const cols = ['scenario', 'frameP95Ms', 'redraws', 'redrawGapP95Ms', 'redrawGapMaxMs', 'handlerTotalMs', 'revBumpsDuringDragAndDrop', 'revSubscriberRenders', 'canvasCommits', 'cacheHits', 'cacheMisses', 'cacheEvictions', 'runLayoutCalls'];
+const cols = ['scenario', 'frameP95Ms', 'redraws', 'redrawGapP95Ms', 'redrawGapMaxMs', 'handlerTotalMs', 'revBumpsDuringDragAndDrop', 'revSubscriberRenders', 'canvasCommits', 'cacheHits', 'cacheMisses', 'cacheEvictions', 'runLayoutCalls', 'runLayoutIncremental', 'runLayoutMs', 'runLayoutNodesVisited'];
 console.log(cols.join(' | '));
 for (const r of res) console.log(cols.map((c) => r[c]).join(' | '));
 console.log(JSON.stringify(res));

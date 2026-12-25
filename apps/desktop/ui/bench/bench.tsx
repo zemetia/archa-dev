@@ -81,7 +81,7 @@ async function runScenario(sc: Scenario): Promise<Result> {
 
   const revBefore = useStore.getState().rev;
   const cacheBefore = canvasCacheStats();
-  const layoutBefore = layoutCounter.calls;
+  const layoutBefore = { ...layoutCounter };
   probeRenders = 0; canvasCommits = 0; redrawStamps.length = 0;
   const frameTimes: number[] = [];
   const handlerTimes: number[] = [];
@@ -144,7 +144,10 @@ async function runScenario(sc: Scenario): Promise<Result> {
     cacheMisses: cacheAfter.misses - cacheBefore.misses,
     cacheEvictions: (cacheAfter.evictions ?? 0) - (cacheBefore.evictions ?? 0),
     cacheEntries: cacheAfter.entries,
-    runLayoutCalls: layoutCounter.calls - layoutBefore,
+    runLayoutCalls: layoutCounter.calls - layoutBefore.calls,
+    runLayoutIncremental: layoutCounter.incrementalCalls - layoutBefore.incrementalCalls,
+    runLayoutMs: +(layoutCounter.totalMs - layoutBefore.totalMs).toFixed(2),
+    runLayoutNodesVisited: layoutCounter.nodesVisited - layoutBefore.nodesVisited,
     geoBefore, geoDuring, geoAfter: geo(useStore.getState().doc!.require(dragId)),
     revEndMinusStart: useStore.getState().rev - revBefore,
   };
