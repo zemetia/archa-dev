@@ -1,4 +1,4 @@
-import { applyOps, ArchaDocument, insertOpsFor } from '@archa/core';
+import { ArchaDocument, applyOps, insertOpsFor } from '@archa/core';
 import type { NodeInput } from '@archa/schema';
 
 export const SLIDE_W = 1920;
@@ -31,7 +31,12 @@ function pictureUrl(seed: number): string {
  * layer-blurred accent, plus a frosted (background-blur) panel. Returns the document and the
  * ids the bench drags (`dragId` = slide 1's card, which holds text and a shadow).
  */
-export function buildFixture(): { doc: ArchaDocument; dragId: string; slideIds: string[]; resizeId: string } {
+export function buildFixture(count = SLIDE_COUNT): {
+  doc: ArchaDocument;
+  dragId: string;
+  slideIds: string[];
+  resizeId: string;
+} {
   const doc = ArchaDocument.create('Bench deck');
   const root = doc.pages[0]!.rootId;
   const slideIds: string[] = [];
@@ -42,18 +47,126 @@ export function buildFixture(): { doc: ArchaDocument; dragId: string; slideIds: 
     applyOps(doc, ops);
     return rootId;
   };
-  for (let i = 0; i < SLIDE_COUNT; i++) {
-    const slide = add({ type: 'frame', name: `Slide ${i + 1}`, x: i * (SLIDE_W + GAP), y: 0, width: SLIDE_W, height: SLIDE_H, fills: [i % 2 ? '#0f172a' : '#f8fafc'], clip: true }, root);
+  for (let i = 0; i < count; i++) {
+    const slide = add(
+      {
+        type: 'frame',
+        name: `Slide ${i + 1}`,
+        x: i * (SLIDE_W + GAP),
+        y: 0,
+        width: SLIDE_W,
+        height: SLIDE_H,
+        fills: [i % 2 ? '#0f172a' : '#f8fafc'],
+        clip: true,
+      },
+      root,
+    );
     slideIds.push(slide);
     const dark = i % 2 === 1;
-    add({ type: 'text', name: 'Title', text: `Slide ${i + 1}: quarterly results`, x: 120, y: 90, width: 1100, fontSize: 88, fontWeight: 700, textSizing: 'auto-height', fills: [dark ? '#f8fafc' : '#0f172a'] }, slide);
-    add({ type: 'text', name: 'Body', text: 'Revenue grew across every region while costs stayed flat. The next quarter focuses on retention, onboarding speed and a calmer, faster product.', x: 120, y: 250, width: 900, fontSize: 36, textSizing: 'auto-height', fills: [dark ? '#cbd5e1' : '#334155'] }, slide);
-    add({ type: 'rect', name: 'Picture', x: 1120, y: 120, width: 640, height: 360, fills: [{ type: 'image', src: pictureUrl(i), fit: 'crop' }] }, slide);
-    const card = add({ type: 'frame', name: 'Card', x: 120, y: 520, width: 760, height: 380, cornerRadius: 28, fills: ['#ffffff'], effects: [{ type: 'drop-shadow', color: '#00000066', x: 0, y: 24, blur: 48 }] }, slide);
-    add({ type: 'text', name: 'Card text', text: 'Key metric', x: 40, y: 40, width: 600, fontSize: 56, fontWeight: 600, textSizing: 'auto-height', fills: ['#111111'] }, card);
-    add({ type: 'ellipse', name: 'Accent', x: 1100, y: 560, width: 420, height: 420, fills: ['#6366f1'], effects: [{ type: 'layer-blur', radius: 32 }] }, slide);
-    add({ type: 'rect', name: 'Glass', x: 980, y: 640, width: 780, height: 300, cornerRadius: 24, fills: ['#ffffff33'], effects: [{ type: 'background-blur', radius: 24 }, { type: 'drop-shadow', color: '#00000040', x: 0, y: 12, blur: 32 }] }, slide);
-    if (i === 0) { dragId = card; resizeId = card; }
+    add(
+      {
+        type: 'text',
+        name: 'Title',
+        text: `Slide ${i + 1}: quarterly results`,
+        x: 120,
+        y: 90,
+        width: 1100,
+        fontSize: 88,
+        fontWeight: 700,
+        textSizing: 'auto-height',
+        fills: [dark ? '#f8fafc' : '#0f172a'],
+      },
+      slide,
+    );
+    add(
+      {
+        type: 'text',
+        name: 'Body',
+        text: 'Revenue grew across every region while costs stayed flat. The next quarter focuses on retention, onboarding speed and a calmer, faster product.',
+        x: 120,
+        y: 250,
+        width: 900,
+        fontSize: 36,
+        textSizing: 'auto-height',
+        fills: [dark ? '#cbd5e1' : '#334155'],
+      },
+      slide,
+    );
+    add(
+      {
+        type: 'rect',
+        name: 'Picture',
+        x: 1120,
+        y: 120,
+        width: 640,
+        height: 360,
+        fills: [{ type: 'image', src: pictureUrl(i), fit: 'crop' }],
+      },
+      slide,
+    );
+    const card = add(
+      {
+        type: 'frame',
+        name: 'Card',
+        x: 120,
+        y: 520,
+        width: 760,
+        height: 380,
+        cornerRadius: 28,
+        fills: ['#ffffff'],
+        effects: [{ type: 'drop-shadow', color: '#00000066', x: 0, y: 24, blur: 48 }],
+      },
+      slide,
+    );
+    add(
+      {
+        type: 'text',
+        name: 'Card text',
+        text: 'Key metric',
+        x: 40,
+        y: 40,
+        width: 600,
+        fontSize: 56,
+        fontWeight: 600,
+        textSizing: 'auto-height',
+        fills: ['#111111'],
+      },
+      card,
+    );
+    add(
+      {
+        type: 'ellipse',
+        name: 'Accent',
+        x: 1100,
+        y: 560,
+        width: 420,
+        height: 420,
+        fills: ['#6366f1'],
+        effects: [{ type: 'layer-blur', radius: 32 }],
+      },
+      slide,
+    );
+    add(
+      {
+        type: 'rect',
+        name: 'Glass',
+        x: 980,
+        y: 640,
+        width: 780,
+        height: 300,
+        cornerRadius: 24,
+        fills: ['#ffffff33'],
+        effects: [
+          { type: 'background-blur', radius: 24 },
+          { type: 'drop-shadow', color: '#00000040', x: 0, y: 12, blur: 32 },
+        ],
+      },
+      slide,
+    );
+    if (i === 0) {
+      dragId = card;
+      resizeId = card;
+    }
   }
   doc.revision = 1;
   return { doc, dragId, slideIds, resizeId };

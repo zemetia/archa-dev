@@ -7,6 +7,8 @@ const here = path.resolve(import.meta.dirname);
 export default defineConfig({
   root: path.resolve(here, '..'),
   plugins: [react()],
-  resolve: { alias: [{ find: /^@archa\/core$/, replacement: path.resolve(here, 'core-counted.ts') }] },
+  resolve: {
+    alias: [{ find: /^@archa\/core$/, replacement: path.resolve(here, 'core-counted.ts') }],
+  },
   server: { port: 1421, strictPort: true, fs: { allow: [path.resolve(here, '../../../..')] } },
 });
