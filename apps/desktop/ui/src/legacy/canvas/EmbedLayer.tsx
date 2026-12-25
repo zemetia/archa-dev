@@ -23,6 +23,39 @@ export const EMBED_DEVICES = [
 /** Below this on-screen width the live page is hidden and the drawn placeholder shows instead. */
 const MIN_LIVE_WIDTH = 120;
 
+/** Maximum number of live `<webview>` elements kept mounted at once (LRU eviction). */
+export const MAX_LIVE_EMBEDS = 3;
+
+/**
+ * Picks up to `max` embed ids to keep mounted as live `<webview>` elements using LRU recency.
+ * `previousOrder` is oldest-first; `prioritizedId` (selected or interacting) is bumped to newest.
+ */
+export function selectActiveEmbedIds(
+  previousOrder: readonly string[],
+  liveCandidates: readonly string[],
+  prioritizedId: string | null,
+  max = MAX_LIVE_EMBEDS,
+): { activeIds: Set<string>; order: string[] } {
+  const allowed = new Set(liveCandidates);
+  const order = previousOrder.filter((id) => allowed.has(id));
+  const seen = new Set(order);
+  for (const id of liveCandidates) {
+    if (!seen.has(id)) {
+      order.push(id);
+      seen.add(id);
+    }
+  }
+  if (prioritizedId && allowed.has(prioritizedId)) {
+    const idx = order.indexOf(prioritizedId);
+    if (idx >= 0) order.splice(idx, 1);
+    order.push(prioritizedId);
+  }
+  while (order.length > Math.max(0, max)) {
+    order.shift();
+  }
+  return { activeIds: new Set(order), order };
+}
+
 /** The node is the component itself, so the page's own scrollbars are hidden (it still scrolls). */
 const HIDE_SCROLLBARS = 'html,body{scrollbar-width:none!important}::-webkit-scrollbar{display:none!important;width:0!important;height:0!important}';
 
@@ -50,20 +83,43 @@ export function scrollEmbed(id: string, x: number, y: number, dx: number, dy: nu
 
 /**
  * Live web pages over embed nodes (blueprint RENDERING/01 → Embeds). Each page is a sandboxed <webview>
- * laid out at the node's size and scaled with the camera. A wheel over the selected page scrolls it; a
- * double-click enters it (interactEmbed) so it clicks and types like a browser.
+ * laid out at the node's size and scaled with the camera. Off-screen or evicted embeds are unmounted so
+ * only the drawn canvas placeholder shows, and at most `MAX_LIVE_EMBEDS` stay live (LRU).
+ * Note: `<webview>` is Electron-specific and is not migrated to WebView2 here.
  */
 export function EmbedLayer() {
   const doc = useStore((s) => s.doc);
+  const camera = useStore((s) => s.camera);
+  const interactEmbed = useStore((s) => s.interactEmbed);
+  const selection = useStore((s) => s.selection);
   useStore((s) => s.rev);
+  const lruOrderRef = useRef<string[]>([]);
+
   if (!doc) return null;
   // Every shown web page, also those placed inside frames (slides); a hidden ancestor hides it.
   const shown = (id: string | null): boolean => { const n = id ? doc.get(id) : undefined; return !n || n.type === 'page' || (n.visible && shown(n.parentId)); };
   const embeds = [...doc.walk(pageRoot(doc))].filter((n): n is EmbedNode => n.type === 'embed' && shown(n.id));
-  return <>{embeds.map((n) => <Embed key={n.id} node={n} />)}</>;
+  const host = document.querySelector('[data-canvas-host]');
+  const hostW = host?.clientWidth ?? 4000;
+  const hostH = host?.clientHeight ?? 4000;
+  const liveCandidates: string[] = [];
+  for (const n of embeds) {
+    if (!/^https?:\/\//i.test(n.url)) continue;
+    const at = doc.get(n.id) ? doc.worldBounds(n.id) : n;
+    const p = toScreen(camera, at.x, at.y);
+    const w = n.width * camera.zoom;
+    const h = n.height * camera.zoom;
+    const onScreen = p.x < hostW && p.y < hostH && p.x + w > 0 && p.y + h > 0;
+    if (onScreen && w >= MIN_LIVE_WIDTH) liveCandidates.push(n.id);
+  }
+  const prioritizedId = interactEmbed ?? (selection.length === 1 ? selection[0] ?? null : null);
+  const { activeIds, order } = selectActiveEmbedIds(lruOrderRef.current, liveCandidates, prioritizedId, MAX_LIVE_EMBEDS);
+  lruOrderRef.current = order;
+
+  return <>{embeds.map((n) => <Embed key={n.id} node={n} active={activeIds.has(n.id)} />)}</>;
 }
 
-function Embed({ node: n }: { node: EmbedNode }) {
+function Embed({ node: n, active }: { node: EmbedNode; active: boolean }) {
   const camera = useStore((s) => s.camera);
   const interacting = useStore((s) => s.interactEmbed === n.id);
   const selected = useStore((s) => s.selection.length === 1 && s.selection[0] === n.id);
@@ -78,11 +134,11 @@ function Embed({ node: n }: { node: EmbedNode }) {
   const w = n.width * camera.zoom, h = n.height * camera.zoom;
   const onScreen = p.x < (host?.clientWidth ?? 4000) && p.y < (host?.clientHeight ?? 4000) && p.x + w > 0 && p.y + h > 0;
   const hasUrl = /^https?:\/\//i.test(n.url);
-  const live = onScreen && w >= MIN_LIVE_WIDTH && hasUrl;
+  const live = active && onScreen && w >= MIN_LIVE_WIDTH && hasUrl;
 
   useEffect(() => {
     const el = view.current;
-    if (!el) return;
+    if (!live || !el) return;
     views.set(n.id, el);
     const update = () => setNav({ back: el.canGoBack(), forward: el.canGoForward() });
     // A followed link becomes the node's URL, so the page reopens where the person left it.
@@ -102,27 +158,30 @@ function Embed({ node: n }: { node: EmbedNode }) {
       el.removeEventListener('did-navigate-in-page', update);
       el.removeEventListener('dom-ready', ready);
     };
-  }, [n.id, hasUrl]);
+  }, [n.id, live]);
 
   // Escape inside the page never reaches the window; clicking the canvas or pressing Escape there leaves interaction.
+  // Off-screen or LRU-evicted embeds unmount their <webview> completely so the canvas placeholder shows through.
   return (
     <>
       {(selected || interacting) && <EmbedBar node={n} left={p.x} top={p.y - 40} live={live} nav={nav} interacting={interacting} view={view} />}
-      <div
-        className={cn('absolute origin-top-left overflow-hidden', interacting && 'outline outline-2 outline-accent')}
-        style={{
-          left: p.x, top: p.y, width: n.width, height: n.height, transform: `scale(${camera.zoom})`,
-          borderRadius: n.cornerRadius, visibility: live ? 'visible' : 'hidden', pointerEvents: interacting ? 'auto' : 'none',
-          opacity: n.opacity,
-          boxShadow: shadow && shadow.type === 'drop-shadow' ? `${shadow.x}px ${shadow.y}px ${shadow.blur}px ${colorToCss(shadow.color)}` : undefined,
-          filter: blur && blur.type === 'layer-blur' && blur.radius > 0 ? `blur(${blur.radius}px)` : undefined,
-        }}
-        onPointerDown={(e) => e.stopPropagation()}
-        onWheel={(e) => { if (interacting) e.stopPropagation(); }}>
-        {hasUrl && createElement('webview', {
-          ref: view, src: n.url, partition: 'persist:archa-embed', style: { width: '100%', height: '100%', background: '#fff' },
-        })}
-      </div>
+      {live && (
+        <div
+          className={cn('absolute origin-top-left overflow-hidden', interacting && 'outline outline-2 outline-accent')}
+          style={{
+            left: p.x, top: p.y, width: n.width, height: n.height, transform: `scale(${camera.zoom})`,
+            borderRadius: n.cornerRadius, pointerEvents: interacting ? 'auto' : 'none',
+            opacity: n.opacity,
+            boxShadow: shadow && shadow.type === 'drop-shadow' ? `${shadow.x}px ${shadow.y}px ${shadow.blur}px ${colorToCss(shadow.color)}` : undefined,
+            filter: blur && blur.type === 'layer-blur' && blur.radius > 0 ? `blur(${blur.radius}px)` : undefined,
+          }}
+          onPointerDown={(e) => e.stopPropagation()}
+          onWheel={(e) => { if (interacting) e.stopPropagation(); }}>
+          {createElement('webview', {
+            ref: view, src: n.url, partition: 'persist:archa-embed', style: { width: '100%', height: '100%', background: '#fff' },
+          })}
+        </div>
+      )}
     </>
   );
 }
