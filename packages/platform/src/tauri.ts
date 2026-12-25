@@ -15,7 +15,7 @@ import { presetOf } from '@archa/protocol';
 import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 import { getCurrentWindow } from '@tauri-apps/api/window';
-import type { IpcStatus, PlatformAdapter, Unsubscribe } from './adapter';
+import type { DocumentChangedPayload, IpcStatus, PlatformAdapter, Unsubscribe } from './adapter';
 import { PlatformError } from './errors';
 import { createTauriCore } from './legacy/tauri-core';
 import { unsupportedAdapter } from './unsupported';
@@ -111,7 +111,11 @@ export function createTauriAdapter(): PlatformAdapter {
     undo: (doc) => call('undo_document', { doc }),
     redo: (doc) => call('redo_document', { doc }),
     rename: (doc, name) => call('rename_document', { doc, name }),
-    onChanged: (cb) => subscribe<Id>(EVENT_DOCUMENT_CHANGED, cb),
+    onChanged: (cb) =>
+      subscribe<Id | DocumentChangedPayload>(EVENT_DOCUMENT_CHANGED, (payload) => {
+        if (typeof payload === 'string') cb(payload);
+        else cb(payload.id, payload);
+      }),
   };
   const agent: PlatformAdapter['agent'] = {
     run: (request: AgentRunRequest) => call<string>('run_agent', { request }),

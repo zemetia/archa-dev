@@ -2,7 +2,7 @@ import type { Document, DocumentSummary } from '@archa/bindings';
 import { applyOps, ArchaDocument, runLayout } from '@archa/core';
 import type { AgentClient, DocSummary, Message, ProjectFile } from '@archa/protocol';
 import type { DocumentData, Op } from '@archa/schema';
-import type { AgentApi, DocumentsApi } from '../adapter';
+import type { AgentApi, DocumentChangedPayload, DocumentsApi } from '../adapter';
 import type { CoreTransport } from './bridge';
 import { createStubCore } from './stub-core';
 
@@ -10,6 +10,8 @@ interface LocalSlot {
   doc: ArchaDocument;
   summary: DocumentSummary;
   dirty: boolean;
+  /** Last known backend (Rust) revision, used to apply sequential `document:changed` deltas safely. */
+  backendRevision: number | null;
   /** Number of echoed `document:changed` events expected from this window's own mutations. */
   suppressEcho: number;
 }
@@ -88,7 +90,12 @@ export function createTauriCore(docsApi: DocumentsApi, agentApi: AgentApi): Core
     return out;
   };
 
-  const cacheDocument = (doc: Document, summary: DocumentSummary, bumpForResync = false): LocalSlot => {
+  const cacheDocument = (
+    doc: Document,
+    summary: DocumentSummary,
+    bumpForResync = false,
+    backendRevision: number | null = null,
+  ): LocalSlot => {
     const existing = slots.get(summary.id);
     const nextRev = bumpForResync && existing ? existing.doc.revision + 2 : (existing?.doc.revision ?? 0);
     // Rust `Document` matches Electron `DocumentData` JSON shape (flat `nodes` map, `meta`, `pages`, `variables`, `comments`).
@@ -102,6 +109,7 @@ export function createTauriCore(docsApi: DocumentsApi, agentApi: AgentApi): Core
       doc: parsed,
       summary,
       dirty: summary.dirty,
+      backendRevision: backendRevision ?? (bumpForResync ? null : (existing?.backendRevision ?? null)),
       suppressEcho: existing && !bumpForResync ? existing.suppressEcho : 0,
     };
     slots.set(summary.id, slot);
@@ -117,20 +125,67 @@ export function createTauriCore(docsApi: DocumentsApi, agentApi: AgentApi): Core
     if (subscribed) return;
     subscribed = true;
 
-    docsApi.onChanged((changedId) => {
+    docsApi.onChanged((changedId, delta?: DocumentChangedPayload) => {
       void (async () => {
         try {
           const existing = slots.get(changedId);
           if (existing && existing.suppressEcho > 0) {
             existing.suppressEcho -= 1;
+            if (typeof delta?.revision === 'number') {
+              existing.backendRevision = delta.revision;
+            }
             return;
           }
+
+          // Fast path: apply sequential delta ops without refetching the full document over IPC.
+          if (
+            existing &&
+            !closedIds.has(changedId) &&
+            typeof delta?.revision === 'number' &&
+            Array.isArray(delta.ops)
+          ) {
+            if (existing.backendRevision === delta.revision) {
+              return;
+            }
+            if (
+              existing.backendRevision !== null &&
+              delta.revision === existing.backendRevision + 1
+            ) {
+              try {
+                const { touched } = applyOps(existing.doc, delta.ops as Op[]);
+                existing.backendRevision = delta.revision;
+                existing.dirty = delta.dirty ?? true;
+                existing.doc.revision += 1;
+                latestSummaries = latestSummaries.map((s) =>
+                  s.id === changedId ? { ...s, dirty: existing.dirty } : s,
+                );
+                if (activeDocId === changedId) {
+                  emitEvent('doc.applied', {
+                    docId: changedId,
+                    revision: existing.doc.revision,
+                    txnId: `tauri-delta-${txnSeq++}`,
+                    author: { kind: 'agent', id: 'mcp', name: 'MCP' },
+                    label: 'External update',
+                    ops: delta.ops,
+                    touched: Array.isArray(delta.touched) ? delta.touched : [...touched],
+                  });
+                }
+                emitEvent('workspace.changed', buildSummaries());
+                return;
+              } catch {
+                // Fall through to full resync if applying the delta fails.
+              }
+            }
+          }
+
+          // Fallback path: non-sequential revision, missing ops, or failed delta apply.
           const list = await refreshList();
           const summary = latestSummaries.find((s) => s.id === changedId);
           if (summary && !closedIds.has(changedId)) {
             const fresh = await docsApi.get(changedId);
             const prevSlot = slots.get(changedId);
-            const slot = cacheDocument(fresh, summary, Boolean(prevSlot));
+            const nextBackendRev = typeof delta?.revision === 'number' ? delta.revision : null;
+            const slot = cacheDocument(fresh, summary, Boolean(prevSlot), nextBackendRev);
             if (activeDocId === changedId) {
               emitEvent('doc.applied', {
                 docId: changedId,
@@ -389,6 +444,7 @@ export function createTauriCore(docsApi: DocumentsApi, agentApi: AgentApi): Core
         try {
           const res = await docsApi.applyOps(docId, ops);
           slot.dirty = res.dirty;
+          slot.backendRevision = res.revision;
         } catch (err) {
           slot.suppressEcho = Math.max(0, slot.suppressEcho - 1);
           applyOps(slot.doc, inverse);
@@ -424,6 +480,7 @@ export function createTauriCore(docsApi: DocumentsApi, agentApi: AgentApi): Core
         const ops = res.ops as Op[];
         const { touched } = applyOps(slot.doc, ops);
         slot.dirty = res.dirty;
+        slot.backendRevision = res.revision;
         slot.doc.revision += 1;
         emitEvent('doc.applied', {
           docId,
@@ -453,6 +510,7 @@ export function createTauriCore(docsApi: DocumentsApi, agentApi: AgentApi): Core
         const ops = res.ops as Op[];
         const { touched } = applyOps(slot.doc, ops);
         slot.dirty = res.dirty;
+        slot.backendRevision = res.revision;
         slot.doc.revision += 1;
         emitEvent('doc.applied', {
           docId,

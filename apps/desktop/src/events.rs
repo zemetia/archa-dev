@@ -1,4 +1,5 @@
-use archa_api::{AgentEvent, ExportProgress, PluginDownloadProgress};
+use archa_api::dto::AppliedOps;
+use archa_api::{AgentEvent, ExportProgress, Op, PluginDownloadProgress};
 use tauri::{AppHandle, Emitter};
 
 /// Event names are the contract with `packages/platform/src/tauri.ts`. Keep in sync.
@@ -38,8 +39,50 @@ pub fn emit_browser_state<T: serde::Serialize>(app: &AppHandle, state: &T) {
     }
 }
 
+/// Payload for `document:changed`. Mutations with `AppliedOps` include `revision` + `ops` so the
+/// UI can apply a delta instead of refetching the full document; other emitters send `id` only.
+#[derive(Debug, Clone, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DocumentChangedEvent {
+    pub id: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub revision: Option<u64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub ops: Option<Vec<Op>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub touched: Option<Vec<String>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub dirty: Option<bool>,
+}
+
 pub fn emit_document_changed(app: &AppHandle, id: &str) {
-    if let Err(e) = app.emit(DOCUMENT_CHANGED, id) {
+    let payload = DocumentChangedEvent {
+        id: id.to_owned(),
+        revision: None,
+        ops: None,
+        touched: None,
+        dirty: None,
+    };
+    if let Err(e) = app.emit(DOCUMENT_CHANGED, &payload) {
+        tracing::warn!(error = %e, "failed to emit {DOCUMENT_CHANGED}");
+    }
+}
+
+pub fn emit_document_changed_delta(app: &AppHandle, applied: &AppliedOps) {
+    let payload = DocumentChangedEvent {
+        id: applied.doc_id.as_str().to_owned(),
+        revision: Some(applied.revision),
+        ops: Some(applied.ops.clone()),
+        touched: Some(
+            applied
+                .touched
+                .iter()
+                .map(|id| id.as_str().to_owned())
+                .collect(),
+        ),
+        dirty: Some(applied.dirty),
+    };
+    if let Err(e) = app.emit(DOCUMENT_CHANGED, &payload) {
         tracing::warn!(error = %e, "failed to emit {DOCUMENT_CHANGED}");
     }
 }
