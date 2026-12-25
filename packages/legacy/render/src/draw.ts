@@ -2,7 +2,7 @@ import { colorToCss, imageFilterCss, isContainer, type ConnectorNode, type Embed
 import { connectorGeometry, connectorStroke, polygonPoints, viewBoxMatrix, type ArchaDocument } from '@archa/core';
 import { imageFor, setDrawingDoc } from './images';
 import { canvasPaint, fillPaint } from './paint';
-import { getDrawQuality } from './quality';
+import type { DrawQuality } from './quality';
 import { drawText } from './text';
 
 type Ctx = CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D;
@@ -15,9 +15,10 @@ export type AnimMap = ReadonlyMap<string, NodeAnim>;
  * Draws a node and its subtree in the node's parent coordinate space.
  * Pure: reads the document, never resolves variables or mutates (blueprint RENDERING/01).
  */
-export function drawNode(ctx: Ctx, doc: ArchaDocument, node: Node, anim?: AnimMap): void {
+export function drawNode(ctx: Ctx, doc: ArchaDocument, node: Node, anim?: AnimMap, quality: DrawQuality = 'full'): void {
   setDrawingDoc(doc);
   if (!node.visible || node.type === 'page') return;
+  const interactive = quality === 'interactive';
   ctx.save();
   ctx.translate(node.x, node.y);
   // Rotation turns the box (and its subtree) about its centre; connectors route in page space instead.
@@ -37,7 +38,6 @@ export function drawNode(ctx: Ctx, doc: ArchaDocument, node: Node, anim?: AnimMa
       ctx.translate(-node.width / 2, -node.height / 2);
     }
   }
-  const interactive = getDrawQuality() === 'interactive';
   const blur = !interactive && 'effects' in node ? node.effects.find((e) => e.visible && e.type === 'layer-blur') : undefined;
   if (blur?.type === 'layer-blur' && blur.radius > 0) ctx.filter = `blur(${blur.radius * deviceScale(ctx)}px)`;
 
@@ -45,13 +45,13 @@ export function drawNode(ctx: Ctx, doc: ArchaDocument, node: Node, anim?: AnimMa
     case 'frame':
     case 'rect': {
       const r = Math.min(node.cornerRadius, node.width / 2, node.height / 2);
-      shape(ctx, node, () => roundRect(ctx, 0, 0, node.width, node.height, r));
+      shape(ctx, node, () => roundRect(ctx, 0, 0, node.width, node.height, r), 'all', interactive);
       if (node.type === 'frame') {
         if (node.clip) {
           roundRect(ctx, 0, 0, node.width, node.height, r);
           ctx.clip();
         }
-        drawChildren(ctx, doc, node, anim);
+        drawChildren(ctx, doc, node, anim, quality);
       }
       break;
     }
@@ -59,13 +59,13 @@ export function drawNode(ctx: Ctx, doc: ArchaDocument, node: Node, anim?: AnimMa
       shape(ctx, node, () => {
         ctx.beginPath();
         ctx.ellipse(node.width / 2, node.height / 2, node.width / 2, node.height / 2, 0, 0, Math.PI * 2);
-      });
+      }, 'all', interactive);
       break;
     case 'group':
-      drawChildren(ctx, doc, node, anim);
+      drawChildren(ctx, doc, node, anim, quality);
       break;
     case 'text':
-      drawText(ctx, node, deviceScale(ctx));
+      drawText(ctx, node, deviceScale(ctx), quality);
       break;
     case 'polygon': {
       const pts = polygonPoints(node.sides, node.width, node.height);
@@ -73,22 +73,22 @@ export function drawNode(ctx: Ctx, doc: ArchaDocument, node: Node, anim?: AnimMa
         ctx.beginPath();
         pts.forEach((p, i) => { if (i) ctx.lineTo(p.x, p.y); else ctx.moveTo(p.x, p.y); });
         ctx.closePath();
-      });
+      }, 'all', interactive);
       break;
     }
     case 'path': {
       const p = pathOf(node);
-      if (p) shape(ctx, node, () => p);
+      if (p) shape(ctx, node, () => p, 'all', interactive);
       break;
     }
     case 'image':
-      drawImageNode(ctx, node);
+      drawImageNode(ctx, node, interactive);
       break;
     case 'sticky':
-      drawSticky(ctx, node);
+      drawSticky(ctx, node, interactive);
       break;
     case 'embed':
-      drawEmbed(ctx, node);
+      drawEmbed(ctx, node, interactive);
       break;
     case 'connector':
       drawConnector(ctx, node);
@@ -110,21 +110,21 @@ function drawConnector(ctx: Ctx, node: ConnectorNode) {
   for (const c of caps) ctx.fill(new Path2D(c));
 }
 
-function drawChildren(ctx: Ctx, doc: ArchaDocument, node: Node, anim?: AnimMap) {
+function drawChildren(ctx: Ctx, doc: ArchaDocument, node: Node, anim?: AnimMap, quality: DrawQuality = 'full') {
   if (!isContainer(node)) return;
   for (const id of node.children) {
     const c = doc.get(id);
-    if (c) drawNode(ctx, doc, c, anim);
+    if (c) drawNode(ctx, doc, c, anim, quality);
   }
 }
 
 /** `path` either builds the current path or returns a Path2D. Phase lets images sit between fill and stroke. */
-function shape(ctx: Ctx, node: VisualNode, path: () => Path2D | void, phase: 'all' | 'fill' | 'stroke' = 'all') {
+function shape(ctx: Ctx, node: VisualNode, path: () => Path2D | void, phase: 'all' | 'fill' | 'stroke' = 'all', interactive = false) {
   const rule = node.type === 'path' ? node.fillRule : 'nonzero';
   const fill = (p: Path2D | void) => (p ? ctx.fill(p, rule) : ctx.fill(rule));
   const stroke = (p: Path2D | void) => (p ? ctx.stroke(p) : ctx.stroke());
   const clip = (p: Path2D | void) => (p ? ctx.clip(p, rule) : ctx.clip(rule));
-  if (phase !== 'stroke') paintFills(ctx, node, path, fill);
+  if (phase !== 'stroke') paintFills(ctx, node, path, fill, interactive);
   if (phase === 'fill') return;
   for (const s of node.strokes) {
     if (!s.visible || s.width <= 0) continue;
@@ -164,9 +164,8 @@ function shape(ctx: Ctx, node: VisualNode, path: () => Path2D | void, phase: 'al
   }
 }
 
-function paintFills(ctx: Ctx, node: VisualNode, path: () => Path2D | void, fill: (p: Path2D | void) => void) {
+function paintFills(ctx: Ctx, node: VisualNode, path: () => Path2D | void, fill: (p: Path2D | void) => void, interactive: boolean) {
   const k = deviceScale(ctx);
-  const interactive = getDrawQuality() === 'interactive';
   const first = node.fills.find((f) => f.visible);
   if (!interactive) {
     for (const fx of node.effects) {
@@ -255,10 +254,10 @@ export function pathOf(n: PathNode): Path2D | null {
   return p;
 }
 
-function drawImageNode(ctx: Ctx, n: ImageNode) {
+function drawImageNode(ctx: Ctx, n: ImageNode, interactive = false) {
   const r = Math.min(n.cornerRadius, n.width / 2, n.height / 2);
   const box = () => roundRect(ctx, 0, 0, n.width, n.height, r);
-  shape(ctx, n, box, 'fill');
+  shape(ctx, n, box, 'fill', interactive);
   ctx.save();
   box();
   ctx.clip();
@@ -272,7 +271,7 @@ function drawImageNode(ctx: Ctx, n: ImageNode) {
       ctx.translate(n.flipX ? n.width : 0, n.flipY ? n.height : 0);
       ctx.scale(n.flipX ? -1 : 1, n.flipY ? -1 : 1);
     }
-    const blurPx = getDrawQuality() === 'interactive' ? 0 : n.filters?.blur ?? 0;
+    const blurPx = interactive ? 0 : n.filters?.blur ?? 0;
     const filter = n.filters && imageFilterCss({ ...n.filters, blur: blurPx * deviceScale(ctx) });
     if (filter) ctx.filter = ctx.filter && ctx.filter !== 'none' ? `${ctx.filter} ${filter}` : filter;
     if (n.fit === 'fill') ctx.drawImage(img, sx, sy, iw, ih, 0, 0, n.width, n.height);
@@ -286,15 +285,15 @@ function drawImageNode(ctx: Ctx, n: ImageNode) {
     ctx.fillRect(0, 0, n.width, n.height);
   }
   ctx.restore();
-  shape(ctx, n, box, 'stroke');
+  shape(ctx, n, box, 'stroke', interactive);
 }
 
 export const STICKY_PADDING = 16;
 export const STICKY_LINE = 1.35;
 export const stickyFont = (n: StickyNode) => `500 ${n.fontSize}px Inter, "Segoe UI", system-ui, sans-serif`;
 
-function drawSticky(ctx: Ctx, n: StickyNode) {
-  shape(ctx, n, () => roundRect(ctx, 0, 0, n.width, n.height, 4));
+function drawSticky(ctx: Ctx, n: StickyNode, interactive = false) {
+  shape(ctx, n, () => roundRect(ctx, 0, 0, n.width, n.height, 4), 'all', interactive);
   ctx.save();
   roundRect(ctx, 0, 0, n.width, n.height, 4);
   ctx.clip();
@@ -308,10 +307,10 @@ function drawSticky(ctx: Ctx, n: StickyNode) {
 }
 
 /** Placeholder card; the app shows the live page over it (embed layer). Exports and screenshots keep this card. */
-function drawEmbed(ctx: Ctx, n: EmbedNode) {
+function drawEmbed(ctx: Ctx, n: EmbedNode, interactive = false) {
   const r = Math.min(n.cornerRadius, n.width / 2, n.height / 2);
   ctx.save();
-  const shadow = getDrawQuality() === 'interactive' ? undefined : (n.effects ?? []).find((fx) => fx.visible && fx.type === 'drop-shadow');
+  const shadow = interactive ? undefined : (n.effects ?? []).find((fx) => fx.visible && fx.type === 'drop-shadow');
   if (shadow && shadow.type === 'drop-shadow') {
     const k = deviceScale(ctx);
     ctx.shadowColor = colorToCss(shadow.color);

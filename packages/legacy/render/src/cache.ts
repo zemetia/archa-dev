@@ -1,6 +1,6 @@
 import { contentHash, type ArchaDocument } from '@archa/core';
 import { drawNode } from './draw';
-import { getDrawQuality, type DrawQuality } from './quality';
+import type { DrawQuality } from './quality';
 
 type Entry = { key: string; canvas: OffscreenCanvas; bytes: number; quality: DrawQuality };
 
@@ -71,7 +71,7 @@ export class FrameBitmapCache {
   }
 
   /** Returns a bitmap of the node at `bucket` scale, or null when too large to cache. */
-  get(doc: ArchaDocument, nodeId: string, bucket: number): OffscreenCanvas | null {
+  get(doc: ArchaDocument, nodeId: string, bucket: number, quality: DrawQuality = 'full'): OffscreenCanvas | null {
     const node = doc.get(nodeId);
     if (!node) return null;
     const w = Math.ceil(node.width * bucket) + 2;
@@ -79,11 +79,10 @@ export class FrameBitmapCache {
     const entryBytes = w * h * 4;
     const maxEntryBytes = Math.min(MAX_ENTRY_PIXELS * 4, this.budgetBytes * 0.5);
     if (w < 1 || h < 1 || w * h > MAX_ENTRY_PIXELS || entryBytes > maxEntryBytes) return null;
-    const requested = getDrawQuality();
     const key = `${this.hashFor(doc, nodeId)}@${bucket}`;
     const hit = this.entries.get(nodeId);
     // Reuse a full-quality bitmap during interactive gestures; re-bake interactive entries once back at full quality.
-    if (hit && hit.key === key && (hit.quality === 'full' || hit.quality === requested)) {
+    if (hit && hit.key === key && (hit.quality === 'full' || hit.quality === quality)) {
       // Move to most-recently-used tail in O(1) using Map insertion order.
       this.entries.delete(nodeId);
       this.entries.set(nodeId, hit);
@@ -97,12 +96,12 @@ export class FrameBitmapCache {
     ctx.clearRect(0, 0, w, h);
     ctx.scale(bucket, bucket);
     ctx.translate(-node.x, -node.y);
-    drawNode(ctx, doc, node);
+    drawNode(ctx, doc, node, undefined, quality);
     if (hit) {
       this.bytes -= hit.bytes;
       this.entries.delete(nodeId);
     }
-    const entry: Entry = { key, canvas, bytes: entryBytes, quality: requested };
+    const entry: Entry = { key, canvas, bytes: entryBytes, quality };
     this.entries.set(nodeId, entry);
     this.bytes += entry.bytes;
     this.evict();

@@ -3,7 +3,6 @@ import type { NodeInput } from '@archa/schema';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { FrameBitmapCache } from './cache';
 import { drawNode } from './draw';
-import { setDrawQuality } from './quality';
 
 function recordingCtx() {
   const filters: string[] = [];
@@ -63,15 +62,13 @@ class StubOffscreenCanvas {
 describe('draw quality and cache coherence', () => {
   beforeEach(() => {
     vi.stubGlobal('OffscreenCanvas', StubOffscreenCanvas);
-    setDrawQuality('full');
   });
 
   afterEach(() => {
-    setDrawQuality('full');
     vi.unstubAllGlobals();
   });
 
-  it('skips blur and shadowBlur during interactive gestures and restores them at full quality', () => {
+  it('skips blur and shadowBlur only when interactive quality is passed explicitly', () => {
     const doc = ArchaDocument.create('Quality');
     const root = doc.pages[0]!.rootId;
     const { ops, rootId } = insertOpsFor(
@@ -94,13 +91,12 @@ describe('draw quality and cache coherence', () => {
     applyOps(doc, ops);
     const node = doc.require(rootId);
 
-    setDrawQuality('interactive');
     const fast = recordingCtx();
-    drawNode(fast.ctx, doc, node);
+    drawNode(fast.ctx, doc, node, undefined, 'interactive');
     expect(fast.filters).toHaveLength(0);
     expect(fast.shadowBlurs).toHaveLength(0);
 
-    setDrawQuality('full');
+    // Default quality (used by thumbnails, exports, SlideCanvasStage) is always full.
     const full = recordingCtx();
     drawNode(full.ctx, doc, node);
     expect(full.filters.length).toBeGreaterThan(0);
@@ -116,21 +112,18 @@ describe('draw quality and cache coherence', () => {
     const cache = new FrameBitmapCache(10 * 1024 * 1024);
 
     // Slide 1 baked at full quality.
-    setDrawQuality('full');
-    cache.get(doc, f1, 1);
+    cache.get(doc, f1, 1, 'full');
     expect(cache.stats().misses).toBe(1);
 
     // During gesture: Slide 1 stays a HIT, Slide 2 bakes at interactive quality.
-    setDrawQuality('interactive');
-    cache.get(doc, f1, 1);
-    cache.get(doc, f2, 1);
+    cache.get(doc, f1, 1, 'interactive');
+    cache.get(doc, f2, 1, 'interactive');
     expect(cache.stats().hits).toBe(1);
     expect(cache.stats().misses).toBe(2);
 
     // Returning to full quality: Slide 1 stays a HIT, Slide 2 re-bakes at full quality.
-    setDrawQuality('full');
-    cache.get(doc, f1, 1);
-    cache.get(doc, f2, 1);
+    cache.get(doc, f1, 1, 'full');
+    cache.get(doc, f2, 1, 'full');
     expect(cache.stats().hits).toBe(2);
     expect(cache.stats().misses).toBe(3);
   });

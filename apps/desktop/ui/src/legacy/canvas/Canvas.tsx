@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { attachedBox, connectorRoute, insertOpsFor, routeConnectors, runLayout, type ArchaDocument } from '@archa/core';
-import { drawNode, drawPage, FrameBitmapCache, setDrawQuality } from '@archa/render';
+import { drawNode, drawPage, FrameBitmapCache, type DrawQuality } from '@archa/render';
 import { isContainer, type ConnectorEnd, type ConnectorNode, type Node, type NodeInput, type Op } from '@archa/schema';
 import { commit, resync, select, setTool, useStore, type Camera, type Tool } from '../lib/store';
 import { applyMat, selectionBounds, connectorEnds, containerAt, fitCamera, handlesFor, hitPath, nodeHandlePoint, nodeMatrix, normalizeAngle, originOf, pageRoot, pageRotation, pickFromPath, resizedBox, resizeFrame, rotateHandlePoint, toWorld, turnedCursor, type Handle, type ResizeFrame } from '../lib/geometry';
@@ -81,6 +81,7 @@ export function Canvas() {
   sizeRef.current = size;
   const [cursor, setCursor] = useState('default');
   const zoomIdle = useRef(0);
+  const qualityRef = useRef<DrawQuality>('full');
   const frame = useRef(0);
 
   const doc = useStore((s) => s.doc);
@@ -108,7 +109,7 @@ export function Canvas() {
       ctx.fillStyle = getComputedStyle(document.documentElement).getPropertyValue('--color-canvas') || '#1b1b1e';
       ctx.fillRect(0, 0, c.width, c.height);
       const now = performance.now();
-      if (st.doc) drawPage(ctx, st.doc, pageRoot(st.doc), st.camera, cache, dpr, size, changes.frame(st.doc, now));
+      if (st.doc) drawPage(ctx, st.doc, pageRoot(st.doc), st.camera, cache, dpr, size, changes.frame(st.doc, now), qualityRef.current);
       changes.drawGhosts(ctx, st.camera, dpr, now);
       if (st.doc && extras.current.lifted) drawLifted(ctx, st.doc, extras.current.lifted, st.camera, dpr);
       const octx = o.getContext('2d')!;
@@ -197,25 +198,31 @@ export function Canvas() {
     return { sx: e.clientX - r.left, sy: e.clientY - r.top };
   };
 
+  const markInteractive = (idleMs = 250) => {
+    qualityRef.current = 'interactive';
+    clearTimeout(zoomIdle.current);
+    zoomIdle.current = window.setTimeout(() => {
+      qualityRef.current = 'full';
+      redraw();
+    }, idleMs);
+  };
+  const restoreFullQuality = () => {
+    clearTimeout(zoomIdle.current);
+    zoomIdle.current = 0;
+    qualityRef.current = 'full';
+  };
+
   useEffect(() => () => {
     clearTimeout(zoomIdle.current);
-    setDrawQuality('full');
+    qualityRef.current = 'full';
   }, []);
 
   /* ------------------------------- wheel ------------------------------- */
   const onWheel = (e: React.WheelEvent) => {
     const cam = useStore.getState().camera;
     const { sx, sy } = pointer(e);
-    const markZooming = () => {
-      setDrawQuality('interactive');
-      clearTimeout(zoomIdle.current);
-      zoomIdle.current = window.setTimeout(() => {
-        setDrawQuality('full');
-        redraw();
-      }, 150);
-    };
     if (e.ctrlKey || e.metaKey) {
-      markZooming();
+      markInteractive(150);
       const zoom = Math.min(64, Math.max(0.02, cam.zoom * Math.exp(-e.deltaY * 0.0025 * (e.deltaMode ? 30 : 1))));
       const w = toWorld(cam, sx, sy);
       useStore.setState({ camera: { zoom, x: sx - w.x * zoom, y: sy - w.y * zoom } });
@@ -230,7 +237,7 @@ export function Canvas() {
         const lx = w.x - sel.x, ly = w.y - sel.y;
         if (lx >= 0 && ly >= 0 && lx <= sel.width && ly <= sel.height && scrollEmbed(sel.id, lx, ly, dx, dy)) return;
       }
-      markZooming();
+      markInteractive(150);
       useStore.setState({ camera: { ...cam, x: cam.x - dx, y: cam.y - dy } });
     }
   };
@@ -407,7 +414,7 @@ export function Canvas() {
     cancelAnimationFrame(moveFrame.current);
     moveFrame.current = 0;
     pendingMove.current = null;
-    setDrawQuality('full');
+    restoreFullQuality();
     if (g.kind === 'pan') setCursor(spaceDown.current ? 'grab' : 'default');
     abandonPreview(preview, { invalidateAll: () => cache.invalidate(), resync: () => void resync(), redraw });
   };
@@ -458,7 +465,7 @@ export function Canvas() {
       return;
     }
 
-    if (g.kind !== 'pen' && g.kind !== 'marquee' && g.kind !== 'create') setDrawQuality('interactive');
+    if (g.kind !== 'pen' && g.kind !== 'marquee' && g.kind !== 'create') markInteractive(250);
     if (g.kind === 'pen') {
       // Dragging after placing a point pulls out symmetric curve handles.
       const p = pen.current[g.index];
@@ -620,7 +627,7 @@ export function Canvas() {
 
   const onPointerUp = async (e: React.PointerEvent) => {
     flushPendingMove();
-    setDrawQuality('full');
+    restoreFullQuality();
     // Taken before the commit is awaited: a gesture that starts meanwhile keeps its own flag.
     const edited = preview.take();
     try {

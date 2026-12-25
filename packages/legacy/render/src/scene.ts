@@ -3,6 +3,7 @@ import { type FrameBitmapCache, zoomBucket } from './cache';
 import { drawNode, type AnimMap } from './draw';
 import { preloadImages } from './images';
 import { paintImageSources } from './paint';
+import type { DrawQuality } from './quality';
 import { preloadFonts } from './fonts';
 import { fontString } from './text';
 
@@ -24,6 +25,7 @@ export function drawPage(
   dpr: number,
   viewport: { width: number; height: number },
   fx?: PageFx | null,
+  quality: DrawQuality = 'full',
 ): void {
   const bucket = zoomBucket(cam.zoom, dpr);
   cache.adaptBudget(viewport, dpr);
@@ -36,11 +38,11 @@ export function drawPage(
     // A turned box reaches past its own rect: cull by the circle around it.
     const m = node.rotation ? (Math.hypot(node.width, node.height) - Math.min(node.width, node.height)) / 2 : 0;
     if (node.x - m > view.x + view.w || node.y - m > view.y + view.h || node.x + node.width + m < view.x || node.y + node.height + m < view.y) continue;
-    if (fx?.live.has(node.id)) { drawNode(ctx, doc, node, fx.anim); continue; }
+    if (fx?.live.has(node.id)) { drawNode(ctx, doc, node, fx.anim, quality); continue; }
     // The bitmap cache holds the upright box, so turned frames draw directly.
-    const bmp = (node.type === 'frame' || node.type === 'group') && !node.rotation ? cache.get(doc, node.id, bucket) : null;
+    const bmp = (node.type === 'frame' || node.type === 'group') && !node.rotation ? cache.get(doc, node.id, bucket, quality) : null;
     if (bmp) ctx.drawImage(bmp, node.x, node.y, bmp.width / bucket, bmp.height / bucket);
-    else drawNode(ctx, doc, node);
+    else drawNode(ctx, doc, node, undefined, quality);
   }
   ctx.restore();
 }
