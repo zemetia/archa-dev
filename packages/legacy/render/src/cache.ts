@@ -1,4 +1,4 @@
-import { contentHash, type ArchaDocument } from '@archa/core';
+import { contentHash, invalidateSubtreeHash, type ArchaDocument } from '@archa/core';
 import { drawNode } from './draw';
 import type { DrawQuality } from './quality';
 
@@ -28,6 +28,7 @@ export class FrameBitmapCache {
   private entries = new Map<string, Entry>();
   private bytes = 0;
   private hashRevision = -1;
+  private lastDoc: ArchaDocument | null = null;
   private hashes = new Map<string, string>();
   private budgetBytes: number;
   private readonly adaptive: boolean;
@@ -57,8 +58,9 @@ export class FrameBitmapCache {
 
   /** Recomputes subtree hashes only when the document revision changed. */
   private hashFor(doc: ArchaDocument, id: string): string {
-    if (this.hashRevision !== doc.revision) {
+    if (this.lastDoc !== doc || this.hashRevision !== doc.revision) {
       this.hashes.clear();
+      this.lastDoc = doc;
       this.hashRevision = doc.revision;
     }
     let h = this.hashes.get(id);
@@ -123,12 +125,15 @@ export class FrameBitmapCache {
    * Forget memoised hashes after the mirror was edited without a revision bump (drag previews, live sliders).
    * With ids (the top-level nodes whose subtree changed) only those are rehashed; without, every one is.
    */
-  invalidate(ids?: Iterable<string>) {
+  invalidate(ids?: Iterable<string>, doc?: ArchaDocument) {
+    const targetDoc = doc ?? this.lastDoc;
     if (!ids) {
       this.hashRevision = -1;
+      if (targetDoc) invalidateSubtreeHash(targetDoc);
       return;
     }
     for (const id of ids) this.hashes.delete(id);
+    if (targetDoc) invalidateSubtreeHash(targetDoc, ids, true);
   }
 
   stats() {

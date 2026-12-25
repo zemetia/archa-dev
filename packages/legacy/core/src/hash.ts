@@ -44,9 +44,13 @@ function cacheFor(doc: ArchaDocument): Map<string, string> {
 
 /**
  * Drops memoised `subtreeHash` entries for a document. With `ids`, removes those nodes and their
- * ancestors; without `ids`, clears every entry for `doc`.
+ * ancestors (and descendants when `includeDescendants` is true); without `ids`, clears every entry for `doc`.
  */
-export function invalidateSubtreeHash(doc: ArchaDocument, ids?: Iterable<string>): void {
+export function invalidateSubtreeHash(
+  doc: ArchaDocument,
+  ids?: Iterable<string>,
+  includeDescendants = false,
+): void {
   const bucket = subtreeHashCache.get(doc);
   if (!bucket) return;
   if (!ids) {
@@ -54,6 +58,11 @@ export function invalidateSubtreeHash(doc: ArchaDocument, ids?: Iterable<string>
     return;
   }
   for (const id of ids) {
+    if (includeDescendants) {
+      for (const n of doc.walk(id)) {
+        bucket.hashes.delete(n.id);
+      }
+    }
     let cur: string | null = id;
     while (cur) {
       bucket.hashes.delete(cur);
