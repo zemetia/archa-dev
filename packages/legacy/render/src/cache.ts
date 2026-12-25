@@ -5,7 +5,6 @@ import type { DrawQuality } from './quality';
 type Entry = { key: string; canvas: OffscreenCanvas; bytes: number; quality: DrawQuality };
 
 const MB = 1024 * 1024;
-const MIN_BUDGET_BYTES = 128 * MB;
 const MAX_BUDGET_BYTES = 512 * MB;
 const MAX_ENTRY_PIXELS = 4096 * 4096;
 
@@ -47,7 +46,7 @@ export class FrameBitmapCache {
     const screenBytes = Math.max(1, viewport.width * dpr) * Math.max(1, viewport.height * dpr) * 4;
     // Enough for ~12 viewport-sized HiDPI frames (e.g. a 10–12 slide deck) within safe memory bounds.
     const target = Math.max(defaultBudgetBytes(), Math.min(MAX_BUDGET_BYTES, Math.round(screenBytes * 12)));
-    this.budgetBytes = Math.max(MIN_BUDGET_BYTES, Math.min(MAX_BUDGET_BYTES, target));
+    this.budgetBytes = target;
     this.evict();
   }
 
@@ -146,12 +145,4 @@ export class FrameBitmapCache {
 export const zoomBucket = (zoom: number, dpr: number) => {
   const z = zoom * dpr;
   return Math.min(8, Math.max(1 / 16, 2 ** Math.ceil(Math.log2(z))));
-};
-
-/** Caps zoom bucket for off-screen or thumbnail-only frames so they do not crowd visible HiDPI slides. */
-export const adaptiveZoomBucket = (zoom: number, dpr: number, opts?: { visible?: boolean; thumbnail?: boolean }) => {
-  const base = zoomBucket(zoom, dpr);
-  if (opts?.thumbnail) return Math.min(base, 0.5);
-  if (opts?.visible === false) return Math.min(base, 0.25);
-  return base;
 };

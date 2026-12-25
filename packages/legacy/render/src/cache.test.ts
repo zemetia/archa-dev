@@ -1,7 +1,7 @@
 import { applyOps, ArchaDocument, insertOpsFor } from '@archa/core';
 import type { NodeInput } from '@archa/schema';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { adaptiveZoomBucket, FrameBitmapCache } from './cache';
+import { FrameBitmapCache } from './cache';
 
 class StubOffscreenCanvas {
   width: number;
@@ -97,11 +97,5 @@ describe('FrameBitmapCache', () => {
     cache.adaptBudget({ width: 1920, height: 1080 }, 2);
     expect(cache.budget).toBeGreaterThanOrEqual(256 * 1024 * 1024);
     expect(cache.budget).toBeLessThanOrEqual(512 * 1024 * 1024);
-  });
-
-  it('lowers zoom bucket for thumbnails and non-visible frames', () => {
-    expect(adaptiveZoomBucket(1, 2)).toBe(2);
-    expect(adaptiveZoomBucket(1, 2, { thumbnail: true })).toBe(0.5);
-    expect(adaptiveZoomBucket(1, 2, { visible: false })).toBe(0.25);
   });
 });
