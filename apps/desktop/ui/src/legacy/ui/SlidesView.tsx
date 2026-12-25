@@ -3,7 +3,7 @@ import { ArrowLeft, Check, ChevronDown, Circle, Copy, Globe, Image as ImageIcon,
 import type { NodeInput } from '@archa/schema';
 import { commit, select, toast, useStore } from '../lib/store';
 import { pageRoot } from '../lib/geometry';
-import { revealNode, useInViewport, useNodeThumb } from '../lib/thumbs';
+import { revealNode, SLIDE_THUMB_BOX, useInViewport, useNodeThumb } from '../lib/thumbs';
 import { importFile, place } from '../lib/importers';
 import {
   SLIDE_PRESETS, defaultSizeAt, duplicateSlideOps, moveSlideOps, newSlideOps, parseSize, presetFor, resizeSlideOps, sizeLabel, slideFrames, type SlideSize,
@@ -314,7 +314,7 @@ function StripItem({ id, index, active, dragging, onOpen, onDuplicate, onDelete,
   const node = useStore((s) => s.doc?.get(id));
   const itemRef = useRef<HTMLDivElement>(null);
   const inView = useInViewport(itemRef, '200px');
-  const url = useNodeThumb(id, 200, inView || active, active ? 2 : inView ? 1 : 0);
+  const url = useNodeThumb(id, SLIDE_THUMB_BOX, inView || active, active ? 2 : inView ? 1 : 0);
   if (!node) return null;
   const ratio = Math.max(1, node.width) / Math.max(1, node.height);
   const h = 84;
