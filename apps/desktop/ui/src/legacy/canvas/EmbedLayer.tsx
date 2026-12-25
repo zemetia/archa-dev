@@ -2,7 +2,7 @@ import { createElement, useEffect, useRef, useState } from 'react';
 import { ArrowLeft, ArrowRight, Camera, Monitor, MousePointerClick, RotateCw, Smartphone, Tablet } from 'lucide-react';
 import { colorToCss, type EmbedNode } from '@archa/schema';
 import { getPlatform } from '@archa/platform'; // TAURI-PORT:
-import { commit, toast, useStore } from '../lib/store';
+import { commit, select, toast, useStore } from '../lib/store';
 import { pageRoot, toScreen } from '../lib/geometry';
 import { cn } from '../ui/controls';
 
@@ -85,6 +85,7 @@ export function scrollEmbed(id: string, x: number, y: number, dx: number, dy: nu
  * Live web pages over embed nodes (blueprint RENDERING/01 → Embeds). Each page is a sandboxed <webview>
  * laid out at the node's size and scaled with the camera. Off-screen or evicted embeds are unmounted so
  * only the drawn canvas placeholder shows, and at most `MAX_LIVE_EMBEDS` stay live (LRU).
+ * Trade-off: unmounting discards in-page scroll position / ephemeral DOM state.
  * Note: `<webview>` is Electron-specific and is not migrated to WebView2 here.
  */
 export function EmbedLayer() {
@@ -95,27 +96,34 @@ export function EmbedLayer() {
   useStore((s) => s.rev);
   const lruOrderRef = useRef<string[]>([]);
 
-  if (!doc) return null;
   // Every shown web page, also those placed inside frames (slides); a hidden ancestor hides it.
-  const shown = (id: string | null): boolean => { const n = id ? doc.get(id) : undefined; return !n || n.type === 'page' || (n.visible && shown(n.parentId)); };
-  const embeds = [...doc.walk(pageRoot(doc))].filter((n): n is EmbedNode => n.type === 'embed' && shown(n.id));
+  const shown = (id: string | null): boolean => { const n = doc && id ? doc.get(id) : undefined; return !n || n.type === 'page' || (n.visible && shown(n.parentId)); };
+  const embeds = doc ? [...doc.walk(pageRoot(doc))].filter((n): n is EmbedNode => n.type === 'embed' && shown(n.id)) : [];
   const host = document.querySelector('[data-canvas-host]');
   const hostW = host?.clientWidth ?? 4000;
   const hostH = host?.clientHeight ?? 4000;
   const liveCandidates: string[] = [];
-  for (const n of embeds) {
-    if (!/^https?:\/\//i.test(n.url)) continue;
-    const at = doc.get(n.id) ? doc.worldBounds(n.id) : n;
-    const p = toScreen(camera, at.x, at.y);
-    const w = n.width * camera.zoom;
-    const h = n.height * camera.zoom;
-    const onScreen = p.x < hostW && p.y < hostH && p.x + w > 0 && p.y + h > 0;
-    if (onScreen && w >= MIN_LIVE_WIDTH) liveCandidates.push(n.id);
+  if (doc) {
+    for (const n of embeds) {
+      if (!/^https?:\/\//i.test(n.url)) continue;
+      const at = doc.get(n.id) ? doc.worldBounds(n.id) : n;
+      const p = toScreen(camera, at.x, at.y);
+      const w = n.width * camera.zoom;
+      const h = n.height * camera.zoom;
+      const onScreen = p.x < hostW && p.y < hostH && p.x + w > 0 && p.y + h > 0;
+      if (onScreen && w >= MIN_LIVE_WIDTH) liveCandidates.push(n.id);
+    }
   }
   const prioritizedId = interactEmbed ?? (selection.length === 1 ? selection[0] ?? null : null);
   const { activeIds, order } = selectActiveEmbedIds(lruOrderRef.current, liveCandidates, prioritizedId, MAX_LIVE_EMBEDS);
-  lruOrderRef.current = order;
 
+  // Persist the updated LRU order after commit so render stays pure.
+  const orderKey = order.join(',');
+  useEffect(() => {
+    lruOrderRef.current = order;
+  }, [orderKey]);
+
+  if (!doc) return null;
   return <>{embeds.map((n) => <Embed key={n.id} node={n} active={activeIds.has(n.id)} />)}</>;
 }
 
@@ -162,9 +170,22 @@ function Embed({ node: n, active }: { node: EmbedNode; active: boolean }) {
 
   // Escape inside the page never reaches the window; clicking the canvas or pressing Escape there leaves interaction.
   // Off-screen or LRU-evicted embeds unmount their <webview> completely so the canvas placeholder shows through.
+  // An on-screen embed paused by the LRU limit exposes a click-to-activate badge.
+  const pausedByLru = !active && onScreen && w >= MIN_LIVE_WIDTH && hasUrl;
   return (
     <>
       {(selected || interacting) && <EmbedBar node={n} left={p.x} top={p.y - 40} live={live} nav={nav} interacting={interacting} view={view} />}
+      {pausedByLru && (
+        <button
+          type="button"
+          title="Live preview paused (max 3 active). Click to activate."
+          onPointerDown={(e) => e.stopPropagation()}
+          onClick={() => select([n.id])}
+          style={{ left: p.x + 8, top: p.y + 8 }}
+          className="absolute z-10 rounded-md border border-line bg-panel/90 px-2 py-1 text-[10.5px] font-medium text-fg-muted shadow hover:border-accent hover:text-fg">
+          Paused · Click to load
+        </button>
+      )}
       {live && (
         <div
           className={cn('absolute origin-top-left overflow-hidden', interacting && 'outline outline-2 outline-accent')}
