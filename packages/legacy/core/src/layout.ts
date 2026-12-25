@@ -1,10 +1,23 @@
 import type { FrameNode, Node, TextNode } from '@archa/schema';
 import type { ArchaDocument } from './document';
-import { routeConnectors } from './connectors';
+import { routeConnectors, routeConnectorsFor } from './connectors';
 import { curveBox, styledParagraphs, type RunStyle } from './text';
 import { charWidth } from './metrics';
 
 export type TextMeasure = (node: TextNode, maxWidth?: number) => { width: number; height: number };
+
+const MEASURE_CACHE_LIMIT = 2048;
+const measureCache = new Map<string, { width: number; height: number }>();
+
+/** Clears the memoized `approxMeasure` cache (useful for tests). */
+export function clearMeasureCache(): void {
+  measureCache.clear();
+}
+
+function measureKey(node: TextNode, maxWidth: number | undefined): string {
+  const spansKey = node.spans.length ? JSON.stringify(node.spans) : '';
+  return `${node.text}\0${node.fontFamily}\0${node.fontWeight}\0${node.fontStyle}\0${node.fontSize}\0${node.lineHeight}\0${node.letterSpacing}\0${node.curve ?? 0}\0${maxWidth ?? ''}\0${spansKey}`;
+}
 
 /**
  * Text metrics for the core (CLI, core host, renderer mirror): the real advance widths of the bundled fonts
@@ -12,29 +25,46 @@ export type TextMeasure = (node: TextNode, maxWidth?: number) => { width: number
  * (The name stays for compatibility; it is no longer an estimate for bundled fonts.)
  */
 export const approxMeasure: TextMeasure = (node, maxWidth) => {
+  const key = measureKey(node, maxWidth);
+  const cached = measureCache.get(key);
+  if (cached) {
+    measureCache.delete(key);
+    measureCache.set(key, cached);
+    return { width: cached.width, height: cached.height };
+  }
   const em = (ch: string, st: RunStyle) => charWidth(ch, st);
   const paras = styledParagraphs(node).map((pieces) => pieces.flatMap((p) => [...p.text].map((ch) => ({ ch, w: em(ch, p.style), size: p.style.fontSize }))));
   // A line is as tall as its largest letters.
   const lineH = (chars: Array<{ size: number }>) => Math.max(node.fontSize, ...chars.map((c) => c.size)) * node.lineHeight;
   const sum = (chars: Array<{ w: number }>) => chars.reduce((a, c) => a + c.w, 0);
+  let result: { width: number; height: number };
   // Curved text is one line bent into an arc; its box is the arc's.
-  if (node.curve) { const b = curveBox(sum(paras[0]!), lineH(paras[0]!), node.curve); return { width: b.width, height: b.height }; }
-  if (maxWidth === undefined) {
-    return { width: Math.ceil(Math.max(1, ...paras.map(sum))), height: Math.ceil(paras.reduce((h, p) => h + lineH(p), 0)) };
-  }
-  let height = 0;
-  for (const para of paras) {
-    let line: typeof para = [], word: typeof para = [];
-    const flush = () => { height += lineH(line); line = []; };
-    for (const c of [...para, null]) {
-      if (c && !/\s/.test(c.ch)) { word.push(c); continue; }
-      if (line.length && sum(line) + sum(word) > maxWidth) { const trimmed = word; flush(); line = trimmed; } else line.push(...word);
-      word = [];
-      if (c) line.push(c);
+  if (node.curve) {
+    const b = curveBox(sum(paras[0]!), lineH(paras[0]!), node.curve);
+    result = { width: b.width, height: b.height };
+  } else if (maxWidth === undefined) {
+    result = { width: Math.ceil(Math.max(1, ...paras.map(sum))), height: Math.ceil(paras.reduce((h, p) => h + lineH(p), 0)) };
+  } else {
+    let height = 0;
+    for (const para of paras) {
+      let line: typeof para = [], word: typeof para = [];
+      const flush = () => { height += lineH(line); line = []; };
+      for (const c of [...para, null]) {
+        if (c && !/\s/.test(c.ch)) { word.push(c); continue; }
+        if (line.length && sum(line) + sum(word) > maxWidth) { const trimmed = word; flush(); line = trimmed; } else line.push(...word);
+        word = [];
+        if (c) line.push(c);
+      }
+      flush();
     }
-    flush();
+    result = { width: maxWidth, height: Math.ceil(height) };
   }
-  return { width: maxWidth, height: Math.ceil(height) };
+  if (measureCache.size >= MEASURE_CACHE_LIMIT) {
+    const oldest = measureCache.keys().next().value;
+    if (oldest !== undefined) measureCache.delete(oldest);
+  }
+  measureCache.set(key, result);
+  return { width: result.width, height: result.height };
 };
 
 let measure: TextMeasure = approxMeasure;
@@ -45,11 +75,57 @@ type Mutable = { -readonly [K in keyof Node]: Node[K] };
 /**
  * Narrow flexbox (blueprint DOCUMENT_MODEL/03): row/column, gap, padding, align, justify,
  * sizing fixed/hug/fill. Deterministic, so the renderer mirror reproduces it from the same ops.
+ *
+ * When `changedIds` is supplied, only the highest contiguous auto-layout ancestor subtree for
+ * each changed node and connectors touching those subtrees are updated (producing the same
+ * result as a full pass when the rest of the document was already laid out).
  */
-export function runLayout(doc: ArchaDocument): void {
-  for (const page of doc.pages) layoutNode(doc, page.rootId);
-  // Connectors last: they follow the boxes layout just placed.
-  routeConnectors(doc);
+export function runLayout(doc: ArchaDocument, changedIds?: Iterable<string>): void {
+  if (!changedIds) {
+    for (const page of doc.pages) layoutNode(doc, page.rootId);
+    // Connectors last: they follow the boxes layout just placed.
+    routeConnectors(doc);
+    return;
+  }
+
+  const roots = new Set<string>();
+  const affected = new Set<string>();
+  for (const id of changedIds) {
+    let cur = doc.get(id);
+    if (!cur) continue;
+    affected.add(id);
+    let root = id;
+    while (cur.parentId) {
+      const parent = doc.get(cur.parentId);
+      if (parent && parent.type === 'frame' && parent.layout !== 'none') {
+        root = parent.id;
+        cur = parent;
+      } else {
+        break;
+      }
+    }
+    roots.add(root);
+  }
+  if (roots.size === 0) return;
+
+  // Skip any root that sits inside another dirty root so each subtree runs once.
+  const topRoots: string[] = [];
+  for (const r of roots) {
+    let covered = false;
+    for (const other of roots) {
+      if (other !== r && doc.isAncestor(other, r)) {
+        covered = true;
+        break;
+      }
+    }
+    if (!covered) topRoots.push(r);
+  }
+
+  for (const r of topRoots) {
+    layoutNode(doc, r);
+    for (const n of doc.walk(r)) affected.add(n.id);
+  }
+  routeConnectorsFor(doc, affected);
 }
 
 function layoutNode(doc: ArchaDocument, id: string): void {

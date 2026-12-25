@@ -554,7 +554,7 @@ export function Canvas() {
         const ops = scaleOps(d, g.id, { x: snap(b.x) + o.x, y: snap(b.y) + o.y, width: Math.max(1, snap(b.width)), height: Math.max(1, snap(b.height)) });
         for (const op of ops) if (op.op === 'update') d.nodes.set(op.id, { ...d.require(op.id), ...op.patch } as Node);
         g.scaled = ops;
-        runLayout(d);
+        runLayout(d, [g.id]);
         previewed(g.id);
         return;
       }
@@ -567,7 +567,7 @@ export function Canvas() {
         sizing = n.textSizing === 'auto-width' ? {} : { sizing: { ...n.sizing, horizontal: 'fixed' }, textSizing: 'auto-height' } as Partial<Node>;
       }
       d.nodes.set(g.id, { ...n, ...patch, ...sizing } as Node);
-      runLayout(d);
+      runLayout(d, [g.id]);
       previewed(g.id);
     } else if (g.kind === 'group') {
       const { box, items } = g.from;
@@ -588,8 +588,7 @@ export function Canvas() {
       }
       // Live preview on the view model only; the core gets one transaction on release.
       for (const [id, patch] of groupPatches(g.from, g.t, g.ids, g.scaleAll)) d.nodes.set(id, { ...g.from.nodes.get(id)!, ...patch } as Node);
-      routeConnectors(d);
-      runLayout(d);
+      runLayout(d, g.ids);
       extras.current = { group: { corners: mappedCorners(box, g.t), pivot, label } };
       previewed(...g.ids);
     } else if (g.kind === 'rotate') {

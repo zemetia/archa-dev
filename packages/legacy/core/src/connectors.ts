@@ -26,6 +26,22 @@ export function routeConnectors(doc: ArchaDocument): void {
   for (const n of doc.nodes.values()) if (n.type === 'connector') routeOne(doc, n);
 }
 
+/** Rebuilds only connectors whose own node, parent, or attached ends belong to `affectedIds`. */
+export function routeConnectorsFor(doc: ArchaDocument, affectedIds: ReadonlySet<string>): void {
+  if (affectedIds.size === 0) return;
+  for (const n of doc.nodes.values()) {
+    if (n.type !== 'connector') continue;
+    if (
+      affectedIds.has(n.id) ||
+      (n.parentId !== null && affectedIds.has(n.parentId)) ||
+      (n.start.nodeId !== null && affectedIds.has(n.start.nodeId)) ||
+      (n.end.nodeId !== null && affectedIds.has(n.end.nodeId))
+    ) {
+      routeOne(doc, n);
+    }
+  }
+}
+
 /** The page-space box a connector end is attached to, or null for a free (or dangling) end. */
 export function attachedBox(doc: ArchaDocument, nodeId: string | null, selfId?: string): Rect | null {
   if (!nodeId || nodeId === selfId) return null;
