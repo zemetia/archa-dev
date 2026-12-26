@@ -21,7 +21,7 @@ interface DocSlot {
 
 const DEFAULT_SETTINGS: AppSettings = { autosave: { enabled: true, seconds: 30 } };
 
-const STUB_INFO: AppInfo = {
+export const STUB_INFO: AppInfo = {
   version: '2.0.0',
   user: 'Designer',
   cliPath: 'archa',
@@ -33,7 +33,7 @@ const STUB_INFO: AppInfo = {
   ],
 };
 
-const STUB_ACCOUNTS: AccountsOverview = {
+export const STUB_ACCOUNTS: AccountsOverview = {
   clis: [
     {
       id: 'claude',

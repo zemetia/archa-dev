@@ -2,6 +2,7 @@
 
 mod adapters;
 mod agent_loop;
+mod bin_resolve;
 mod chat_store;
 mod events;
 mod memory;
@@ -12,9 +13,10 @@ mod runner;
 
 pub use adapters::{
     AdapterId, AdapterInfo, AgyParser, ClaudeParser, CodexParser, ModelOption, StreamParser,
-    default_models, find_bin, list_adapters, parser_for,
+    default_models, list_adapters, parser_for,
 };
 pub use agent_loop::{AgentLoop, StepOutcome};
+pub use bin_resolve::{ResolveEnv, clean_version_output, find_bin, probe_version, resolve_bin_in};
 pub use chat_store::{ChatMessage, ChatRole, ChatStore, ChatThreadFile};
 pub use events::{
     AgentEvent, Phase, StepMeta, TaskProfile, TaskSize, ToolImage, classify_task,

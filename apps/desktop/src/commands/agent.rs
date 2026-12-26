@@ -129,7 +129,8 @@ pub fn ai_decide(
     Ok(state.api.ai_decide(&request)?)
 }
 
-#[tauri::command]
+// `async`: `--version` probes may take seconds and must not block the main thread.
+#[tauri::command(async)]
 pub fn list_agent_adapters(state: State<'_, AppState>) -> Vec<AdapterInfo> {
     state.api.list_agent_adapters()
 }

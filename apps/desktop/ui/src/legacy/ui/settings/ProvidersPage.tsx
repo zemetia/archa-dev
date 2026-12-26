@@ -436,6 +436,8 @@ function Avatar({ text, agent }: { text: string; agent: AccountAgent }) {
 function CliPill({ cli }: { cli: AgentCli | undefined }) {
   if (!cli) return null;
   if (!cli.bin) return <Chip tone="warn">Not installed</Chip>;
+  if (cli.error) return <span title={`${cli.bin}
+${cli.error}`}><Chip tone="warn">Found, failed to run</Chip></span>;
   return <span title={cli.bin}><Chip tone="ok">Installed{cli.version ? ` · ${cli.version.replace(/^[^\d]*/, '').split(' ')[0]}` : ''}</Chip></span>;
 }
 

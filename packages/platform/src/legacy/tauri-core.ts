@@ -1,10 +1,10 @@
 import type { Document, DocumentSummary } from '@archa/bindings';
 import { applyOps, ArchaDocument, runLayout } from '@archa/core';
-import type { AgentClient, DocSummary, Message, ProjectFile } from '@archa/protocol';
+import type { AccountsOverview, AgentClient, AppInfo, DocSummary, Message, ProjectFile } from '@archa/protocol';
 import type { DocumentData, Op } from '@archa/schema';
 import type { AgentApi, DocumentChangedPayload, DocumentsApi } from '../adapter';
 import type { CoreTransport } from './bridge';
-import { createStubCore } from './stub-core';
+import { createStubCore, STUB_ACCOUNTS, STUB_INFO } from './stub-core';
 
 interface LocalSlot {
   doc: ArchaDocument;
@@ -37,6 +37,33 @@ function toDocSummary(summary: DocumentSummary, revision: number, dirty: boolean
     revision,
     project: null,
   };
+}
+
+export interface DetectedAdapter {
+  id: string;
+  available: boolean;
+  bin?: string | null;
+  version?: string | null;
+  error?: string | null;
+}
+
+/** Validates the `list_agent_adapters` payload (Rust `AdapterInfo`) into a map by adapter id. */
+export function parseAdapters(raw: unknown): Map<string, DetectedAdapter> {
+  const out = new Map<string, DetectedAdapter>();
+  if (!Array.isArray(raw)) return out;
+  for (const r of raw) {
+    if (!r || typeof r !== 'object') continue;
+    const o = r as Record<string, unknown>;
+    if (typeof o.id !== 'string') continue;
+    out.set(o.id, {
+      id: o.id,
+      available: o.available === true,
+      bin: typeof o.bin === 'string' ? o.bin : null,
+      version: typeof o.version === 'string' ? o.version : null,
+      error: typeof o.error === 'string' ? o.error : null,
+    });
+  }
+  return out;
 }
 
 function toAgentClients(count: number): AgentClient[] {
@@ -934,8 +961,44 @@ export function createTauriCore(docsApi: DocumentsApi, agentApi: AgentApi): Core
         return { handled: true, result: await agentApi.readSkill(name, file) };
       }
 
+      case 'accounts.overview': {
+        const adapters = await detectAdapters();
+        const base = STUB_ACCOUNTS;
+        return {
+          handled: true,
+          result: {
+            ...base,
+            clis: base.clis.map((c) => {
+              const a = adapters.get(c.id);
+              if (!a?.bin) return c;
+              return { ...c, bin: a.bin, version: a.version ?? null, ...(a.error ? { error: a.error } : {}) };
+            }),
+          } satisfies AccountsOverview,
+        };
+      }
+
+      case 'app.info': {
+        const adapters = await detectAdapters();
+        return {
+          handled: true,
+          result: {
+            ...STUB_INFO,
+            agents: STUB_INFO.agents.map((a) => ({ ...a, available: Boolean(adapters.get(a.id)?.bin) })),
+          } satisfies AppInfo,
+        };
+      }
+
       default:
         return { handled: false };
+    }
+  };
+
+  /** Agent CLIs detected by the Rust side (PATH + well-known install folders); empty map if the call fails. */
+  const detectAdapters = async (): Promise<Map<string, DetectedAdapter>> => {
+    try {
+      return parseAdapters(await agentApi.listAdapters());
+    } catch {
+      return new Map();
     }
   };
 

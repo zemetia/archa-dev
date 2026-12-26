@@ -26,7 +26,8 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 use uuid::Uuid;
 
-use super::adapters::{AdapterId, find_bin, parser_for};
+use super::adapters::{AdapterId, parser_for};
+use super::bin_resolve::find_bin;
 use super::events::AgentEvent;
 use super::prompts::{CORE_GUIDES, DESIGNER_PROMPT, agy_tools_note, claude_design_system};
 use crate::{AiError, Result};

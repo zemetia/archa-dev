@@ -1,11 +1,13 @@
 //! CLI launch-mode adapters and JSON stream parsers (ported from Electron `agent-adapters.ts`).
 
 use std::path::PathBuf;
-use std::time::Instant;
+use std::sync::Mutex;
+use std::time::{Duration, Instant};
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
+use super::bin_resolve::{ResolveEnv, probe_version, resolve_bin_in};
 use super::events::{AgentEvent, ToolImage, extract_step_meta, tool_summary};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -61,6 +63,12 @@ pub struct AdapterInfo {
     pub available: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub bin: Option<String>,
+    /// `--version` output of the located CLI.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub version: Option<String>,
+    /// Set when the CLI was found but `--version` failed to run.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub error: Option<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -72,41 +80,49 @@ pub struct ModelOption {
     pub description: Option<String>,
 }
 
-/// Discovers whether a CLI binary exists on `PATH`.
-#[must_use]
-pub fn find_bin(name: &str) -> Option<PathBuf> {
-    let path_var = std::env::var_os("PATH")?;
-    let exts: &[&str] = if cfg!(windows) {
-        &[".exe", "", ".cmd", ".bat"]
-    } else {
-        &[""]
-    };
-    for dir in std::env::split_paths(&path_var) {
-        for ext in exts {
-            let candidate = dir.join(format!("{name}{ext}"));
-            if candidate.is_file() {
-                return Some(candidate);
-            }
-        }
-    }
-    None
-}
-
-/// Lists all supported agent CLIs and whether they are currently installed.
+/// Lists all supported agent CLIs: location, version and (when found but broken) why it fails.
 #[must_use]
 pub fn list_adapters() -> Vec<AdapterInfo> {
-    AdapterId::ALL
+    let env = ResolveEnv::from_process();
+    let handles: Vec<_> = AdapterId::ALL
         .iter()
         .map(|&id| {
-            let found = find_bin(id.bin());
-            AdapterInfo {
-                id,
-                label: id.label().to_owned(),
-                available: found.is_some(),
-                bin: found.map(|p| p.to_string_lossy().into_owned()),
-            }
+            let env = env.clone();
+            std::thread::spawn(move || {
+                let found = resolve_bin_in(id.bin(), &env);
+                let (version, error) = match &found {
+                    Some(p) => match cached_version(p) {
+                        Ok(v) => (Some(v), None),
+                        Err(e) => (None, Some(e)),
+                    },
+                    None => (None, None),
+                };
+                AdapterInfo {
+                    id,
+                    label: id.label().to_owned(),
+                    available: found.is_some(),
+                    bin: found.map(|p| p.to_string_lossy().into_owned()),
+                    version,
+                    error,
+                }
+            })
         })
-        .collect()
+        .collect();
+    handles.into_iter().filter_map(|h| h.join().ok()).collect()
+}
+
+fn cached_version(bin: &std::path::Path) -> Result<String, String> {
+    static CACHE: Mutex<Vec<(PathBuf, String)>> = Mutex::new(Vec::new());
+    if let Ok(c) = CACHE.lock()
+        && let Some((_, v)) = c.iter().find(|(p, _)| p == bin)
+    {
+        return Ok(v.clone());
+    }
+    let v = probe_version(bin, Duration::from_secs(8))?;
+    if let Ok(mut c) = CACHE.lock() {
+        c.push((bin.to_path_buf(), v.clone()));
+    }
+    Ok(v)
 }
 
 /// Default model options per CLI adapter (fallback when CLI cannot be queried live).
