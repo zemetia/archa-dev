@@ -30,4 +30,9 @@ describe('wheel steps', () => {
     for (const s of steps) one = applyWheelStep(one, s);
     expect(foldWheelSteps(cam, steps)).toEqual(one);
   });
+
+  it('supports trackpad 2-finger diagonal and negative delta panning', () => {
+    expect(applyWheelStep(cam, pan(-18.5, 14.25))).toEqual({ x: 58.5, y: 65.75, zoom: 0.5 });
+    expect(applyWheelStep(cam, pan(24, 0))).toEqual({ x: 16, y: 80, zoom: 0.5 });
+  });
 });

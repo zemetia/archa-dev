@@ -6,7 +6,7 @@ import { commit, resync, select, setTool, useStore, type Camera, type Tool } fro
 import { foldWheelSteps, type WheelStep } from './wheel';
 import { applyMat, selectionBounds, connectorEnds, containerAt, fitCamera, handlesFor, hitPath, nodeHandlePoint, nodeMatrix, normalizeAngle, originOf, pageRoot, pageRotation, pickFromPath, resizedBox, resizeFrame, rotateHandlePoint, toWorld, turnedCursor, type Handle, type ResizeFrame } from '../lib/geometry';
 import { drawOverlay, type OverlayExtras } from './overlay';
-import { cursorAlive, drawCursors } from './cursors';
+import { AgentCursorOverlay } from './agent-cursor';
 import * as changes from './changes';
 import { TextEditor } from './TextEditor';
 import { EmbedLayer, scrollEmbed } from './EmbedLayer';
@@ -70,7 +70,6 @@ export function Canvas() {
   const wrap = useRef<HTMLDivElement>(null);
   const content = useRef<HTMLCanvasElement>(null);
   const overlay = useRef<HTMLCanvasElement>(null);
-  const cursorLayer = useRef<HTMLCanvasElement>(null);
   const gesture = useRef<Gesture | null>(null);
   const extras = useRef<OverlayExtras>({});
   const spaceDown = useRef(false);
@@ -91,7 +90,6 @@ export function Canvas() {
   const selection = useStore((s) => s.selection);
   const hover = useStore((s) => s.hover);
   const tool = useStore((s) => s.tool);
-  const cursors = useStore((s) => s.cursors);
   const fitRequest = useStore((s) => s.fitRequest);
   const editingText = useStore((s) => s.editingText);
   const pixelGrid = useStore((s) => s.pixelGrid);
@@ -141,7 +139,7 @@ export function Canvas() {
   useLayoutEffect(() => {
     const dpr = window.devicePixelRatio || 1;
     const w = Math.round(size.width * dpr), h = Math.round(size.height * dpr);
-    for (const c of [content.current, overlay.current, cursorLayer.current]) {
+    for (const c of [content.current, overlay.current]) {
       if (!c) continue;
       // Assigning width/height clears and reallocates the bitmap even when unchanged: only when it differs.
       if (c.width !== w) c.width = w;
@@ -173,28 +171,6 @@ export function Canvas() {
     if (tool !== 'pen' && pen.current.length) void finishPen(false);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [tool]);
-  // Agent session cursors animate on their own layer, so the design is not repainted every frame.
-  useEffect(() => {
-    let raf = 0;
-    const tick = () => {
-      const el = cursorLayer.current;
-      if (!el) return;
-      const st = useStore.getState();
-      const dpr = window.devicePixelRatio || 1;
-      const ctx = el.getContext('2d')!;
-      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      ctx.clearRect(0, 0, size.width, size.height);
-      const now = performance.now();
-      const working = new Set([...Object.values(st.runs).map((r) => r.persona), ...st.agents.map((a) => a.name)]);
-      const all = Object.values(st.cursors);
-      const alive = all.filter((c) => cursorAlive(c, now, working.has(c.name)));
-      if (alive.length !== all.length) useStore.setState({ cursors: Object.fromEntries(alive.map((c) => [c.id, c])) });
-      drawCursors(ctx, st.camera, alive, working, now);
-      if (alive.length) raf = requestAnimationFrame(tick);
-    };
-    raf = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(raf);
-  }, [cursors, size]);
 
   const pointer = (e: { clientX: number; clientY: number }) => {
     const r = wrap.current!.getBoundingClientRect();
@@ -229,30 +205,43 @@ export function Canvas() {
     wheelQueue.current = [];
     useStore.setState({ camera: foldWheelSteps(useStore.getState().camera, steps) });
   };
-  useEffect(() => () => cancelAnimationFrame(wheelFrame.current), []);
-  const onWheel = (e: React.WheelEvent) => {
-    const { sx, sy } = pointer(e);
-    const zoom = e.ctrlKey || e.metaKey;
-    const dx = e.shiftKey ? e.deltaY : e.deltaX;
-    const dy = e.shiftKey ? 0 : e.deltaY;
-    if (!zoom) {
-      // A wheel over the selected web page scrolls the page, not the canvas.
-      const st = useStore.getState();
-      const sel = st.selection.length === 1 ? st.doc?.get(st.selection[0]!) : undefined;
-      if (sel?.type === 'embed') {
-        const w = toWorld(st.camera, sx, sy);
-        const lx = w.x - sel.x, ly = w.y - sel.y;
-        if (lx >= 0 && ly >= 0 && lx <= sel.width && ly <= sel.height && scrollEmbed(sel.id, lx, ly, dx, dy)) return;
+  useEffect(() => {
+    const el = wrap.current;
+    if (!el) return;
+    // Non-passive listener so WebView2 on Windows does not swallow trackpad 2-finger pan
+    // (overscroll/history swipe) or pinch zoom (page zoom) before the canvas handles it.
+    const handleWheel = (e: WheelEvent) => {
+      e.preventDefault();
+      const { sx, sy } = pointer(e);
+      const zoom = e.ctrlKey || e.metaKey;
+      const dx = e.shiftKey ? e.deltaY : e.deltaX;
+      const dy = e.shiftKey ? 0 : e.deltaY;
+      if (!zoom) {
+        // A wheel over the selected web page scrolls the page, not the canvas.
+        const st = useStore.getState();
+        const sel = st.selection.length === 1 ? st.doc?.get(st.selection[0]!) : undefined;
+        if (sel?.type === 'embed') {
+          const w = toWorld(st.camera, sx, sy);
+          const lx = w.x - sel.x, ly = w.y - sel.y;
+          if (lx >= 0 && ly >= 0 && lx <= sel.width && ly <= sel.height && scrollEmbed(sel.id, lx, ly, dx, dy)) return;
+        }
       }
-    }
-    markInteractive(150);
-    wheelQueue.current.push({ zoom, dx, dy: zoom ? e.deltaY : dy, deltaMode: e.deltaMode, sx, sy });
-    // Leading edge applies at once (no added latency at one event per frame); the rest of this frame's events fold into one update.
-    if (!wheelFrame.current) {
-      flushWheel();
-      wheelFrame.current = requestAnimationFrame(() => { wheelFrame.current = 0; flushWheel(); });
-    }
-  };
+      markInteractive(150);
+      wheelQueue.current.push({ zoom, dx, dy: zoom ? e.deltaY : dy, deltaMode: e.deltaMode, sx, sy });
+      // Leading edge applies at once (no added latency at one event per frame); the rest of this frame's events fold into one update.
+      if (!wheelFrame.current) {
+        flushWheel();
+        wheelFrame.current = requestAnimationFrame(() => { wheelFrame.current = 0; flushWheel(); });
+      }
+    };
+    el.addEventListener('wheel', handleWheel, { passive: false });
+    return () => {
+      el.removeEventListener('wheel', handleWheel);
+      cancelAnimationFrame(wheelFrame.current);
+      wheelFrame.current = 0;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   /* ------------------------------ pointer ------------------------------ */
   const onPointerDown = (e: React.PointerEvent) => {
@@ -882,8 +871,8 @@ export function Canvas() {
   }, []);
 
   return (
-    <div ref={wrap} className="absolute inset-0 overflow-hidden bg-canvas" style={{ cursor }}
-      onWheel={onWheel} onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp} onPointerCancel={cancelGesture} onLostPointerCapture={cancelGesture}
+    <div ref={wrap} className="absolute inset-0 touch-none overflow-hidden overscroll-none bg-canvas" style={{ cursor }}
+      onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp} onPointerCancel={cancelGesture} onLostPointerCapture={cancelGesture}
       onPointerLeave={() => { if (!gesture.current) pendingMove.current = null; useStore.setState({ hover: null }); }} onDoubleClick={onDoubleClick} onContextMenu={(e) => e.preventDefault()}
       onDragOver={(e) => {
         if (!e.dataTransfer.types.includes(ASSET_MIME) && !e.dataTransfer.types.includes('Files')) return;
@@ -915,7 +904,7 @@ export function Canvas() {
       <canvas ref={overlay} className="absolute inset-0" />
       <EmbedLayer />
       <CommentsLayer />
-      <canvas ref={cursorLayer} className="pointer-events-none absolute inset-0" />
+      <AgentCursorOverlay size={size} />
       {doc && editingText && doc.get(editingText) && <TextEditor nodeId={editingText} camera={camera} />}
       {bgJob && (
         <div className="pointer-events-none absolute left-1/2 top-3 z-10 flex -translate-x-1/2 items-center gap-2 rounded-full bg-panel-2 px-3 py-1 text-xs text-fg-muted shadow-lg">

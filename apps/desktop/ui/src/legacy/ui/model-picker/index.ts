@@ -1,0 +1,35 @@
+export { AgentIcon } from './AgentIcon';
+export { createCatalogStore, type CatalogLoader, type CatalogStore, type Slot } from './catalog-store';
+export { ModelPicker, type AgentChoice, type Pick } from './ModelPicker';
+export { FastToggle, Notice, Row, SearchBox, UpdateHint } from './ModelPickerParts';
+export {
+  ageLabel,
+  browserStore,
+  createPickerActions,
+  dotCenters,
+  droppedModelNotice,
+  EFFORT_LABEL,
+  effectiveEffort,
+  effortLabel,
+  entriesOf,
+  FAST_NOTE,
+  fillShare,
+  freshnessLine,
+  groupModels,
+  keys,
+  levelAtFraction,
+  levelAtPointer,
+  listKey,
+  loadPrefs,
+  refreshTitle,
+  savePick,
+  searchModels,
+  selectable,
+  sliderKey,
+  triggerLabel,
+  type KeyAction,
+  type KV,
+  type PickerEntry,
+  type PickerSection,
+  type PickValue,
+} from './model-picker-logic';
