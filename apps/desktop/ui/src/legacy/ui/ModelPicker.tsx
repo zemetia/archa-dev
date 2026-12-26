@@ -1,8 +1,9 @@
-import { useCallback, useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from 'react';
+import { useCallback, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent } from 'react';
 import type { AgentModel, ModelCatalog } from '@archa/protocol';
 import { Check, ChevronDown, Copy, Loader2, Search, Zap } from 'lucide-react';
 import { cn } from './controls';
 import { BrandMark, type Brand } from './settings/Logo';
+import { createCatalogStore, type CatalogLoader } from './catalog-store';
 import {
   browserStore, effectiveEffort, effortLabel, entriesOf, groupModels, loadPrefs, searchModels, selectable, triggerLabel,
   type PickerEntry,
@@ -29,26 +30,19 @@ export const AgentIcon = ({ agent, dim, size = 14 }: { agent: string; dim?: bool
   return <span className={cn('h-2 w-2 shrink-0 rounded-full', DOT[agent] ?? 'bg-fg-subtle', dim && 'opacity-40')} />;
 };
 
-type Slot = { status: 'loading' } | { status: 'ready'; catalog: ModelCatalog } | { status: 'error'; message: string };
-
-/** Catalogs per agent: loaded when first needed (Rust caches them, so asking again is cheap). */
-function useCatalogs(load: (agent: string, refresh: boolean) => Promise<ModelCatalog>) {
-  const [slots, setSlots] = useState<Record<string, Slot>>({});
-  const fetch = useCallback((agent: string, refresh = false) => {
-    setSlots((s) => (s[agent]?.status === 'ready' ? s : { ...s, [agent]: { status: 'loading' } }));
-    load(agent, refresh).then(
-      (catalog) => setSlots((s) => ({ ...s, [agent]: { status: 'ready', catalog } })),
-      (e: unknown) => setSlots((s) => ({ ...s, [agent]: { status: 'error', message: e instanceof Error ? e.message : String(e) } })),
-    );
-  }, [load]);
-  return { slots, fetch };
+/** Catalogs per agent, from a store that fetches only on first need, explicit refresh or old age. */
+function useCatalogs(load: CatalogLoader) {
+  const [store] = useState(() => createCatalogStore(load));
+  store.setLoader(load);
+  const slots = useSyncExternalStore(store.subscribe, store.getSnapshot);
+  return { slots, store };
 }
 
 export function ModelPicker({ agents, value, onChange, loadCatalog, className }: {
   agents: AgentChoice[];
   value: Pick;
   onChange: (next: Pick) => void;
-  loadCatalog: (agent: string, refresh: boolean) => Promise<ModelCatalog>;
+  loadCatalog: CatalogLoader;
   className?: string;
 }) {
   const [open, setOpen] = useState(false);
@@ -61,7 +55,8 @@ export function ModelPicker({ agents, value, onChange, loadCatalog, className }:
   const trigger = useRef<HTMLButtonElement>(null);
   const search = useRef<HTMLInputElement>(null);
   const id = useId();
-  const { slots, fetch } = useCatalogs(loadCatalog);
+  const { slots, store } = useCatalogs(loadCatalog);
+  const fetch = store.ensure;
 
   const installed = agents.filter((a) => a.available && !a.error);
   const labelOf = (agent: string) => agents.find((a) => a.id === agent)?.label ?? agent;
@@ -77,7 +72,7 @@ export function ModelPicker({ agents, value, onChange, loadCatalog, className }:
     setQuery('');
     setRailAgent(value.agent);
     setShowUpdate(null);
-    for (const a of installed) fetch(a.id);
+    for (const a of installed) fetch(a.id, { maxAgeMs: 60_000 });
     setOpen(true);
   };
   const close = useCallback((refocus = true) => { setOpen(false); if (refocus) trigger.current?.focus(); }, []);
@@ -186,7 +181,7 @@ export function ModelPicker({ agents, value, onChange, loadCatalog, className }:
                 <Notice title={railInfo.error ? `${railInfo.label} failed to run` : `${railInfo.label} is not installed`}
                   body={railInfo.error ?? 'Install its CLI and it shows up here; the other agents keep working.'} />
               ) : slot?.status === 'error' && !searching ? (
-                <Notice title="Could not load models" body={slot.message} action="Retry" onAction={() => fetch(railAgent, true)} />
+                <Notice title="Could not load models" body={slot.message} action="Retry" onAction={() => fetch(railAgent, { refresh: true })} />
               ) : (slot === undefined || slot.status === 'loading') && !searching ? (
                 <div className="flex items-center gap-2 px-3 py-6 text-[11.5px] text-fg-subtle"><Loader2 size={13} className="animate-spin" />Loading models…</div>
               ) : (

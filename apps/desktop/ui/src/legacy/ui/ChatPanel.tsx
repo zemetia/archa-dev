@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { ArrowLeft, ArrowUp, Copy, Crosshair, FileText, History, ImagePlus, Loader2, MessageSquare, Network, Settings, Sparkles, Square, SquarePen, Timer, UserRound, X, Zap } from 'lucide-react';
 import { chatThreads, formatElapsed, GUIDES, TASK_PROFILES, threadOf, type ChatImage, type ChatMode, type ModelCatalog } from '@archa/protocol';
 import { loadSkills, runOfThread, toast, useStore } from '../lib/store';
@@ -347,10 +347,11 @@ export function ChatComposer() {
     const broken = a.error ?? clis?.find((c) => c.id === a.id)?.error;
     return { id: a.id, label: a.label, available: a.available, ...(broken ? { error: broken } : {}) };
   });
-  const loadCatalog = (id: string, refresh: boolean): Promise<ModelCatalog> => {
+  // Stable identity: the picker must not refetch because the composer re-rendered (every keystroke).
+  const loadCatalog = useCallback((id: string, refresh: boolean): Promise<ModelCatalog> => {
     if (!client) return Promise.reject(new Error('Not connected'));
     return client.call('agents.models', { agent: id, refresh });
-  };
+  }, [client]);
 
   const accountOptions: Array<DropdownOption<string>> = [
     { value: '', label: `Default · ${defaultAccount ? defaultAccount.email || defaultAccount.name : "this computer's login"}` },
