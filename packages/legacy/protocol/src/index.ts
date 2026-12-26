@@ -124,6 +124,8 @@ export type ModelCatalog = {
   agent: string; installed: boolean; source: 'cli' | 'fallback'; cliVersion?: string; models: AgentModel[];
   /** Command that updates the CLI. Shown to the person, never run for them. */
   updateCommand?: string; fetchedAtMs?: number; note?: string;
+  /** When the CLI itself considers its saved list out of date, and whether that moment has passed. */
+  staleAtMs?: number; stale?: boolean;
 };
 /** user: display name for comments (git user.name, else the OS account). */
 export type AppInfo = { version: string; user: string; cliPath: string; mcpCommand: string[]; agents: Array<{ id: string; label: string; available: boolean; error?: string }> };

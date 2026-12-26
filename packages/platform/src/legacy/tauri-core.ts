@@ -119,6 +119,8 @@ export function parseModelCatalog(raw: unknown, agent: string): ModelCatalog {
     ...(cliVersion ? { cliVersion } : {}),
     ...(updateCommand ? { updateCommand } : {}),
     ...(typeof o.fetchedAtMs === 'number' ? { fetchedAtMs: o.fetchedAtMs } : {}),
+    ...(typeof o.staleAtMs === 'number' ? { staleAtMs: o.staleAtMs } : {}),
+    stale: o.stale === true,
     ...(note ? { note } : {}),
   };
 }

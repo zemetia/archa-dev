@@ -123,3 +123,55 @@ export function savePick(kv: KV, pick: { agent: string; model: string; effort: s
     kv.set(keys.fast(pick.agent, pick.model), pick.fast ? '1' : '0');
   }
 }
+
+/* Freshness of a catalog and what refreshing it means, said honestly. */
+
+const HOUR = 3_600_000;
+const DAY = 24 * HOUR;
+
+/** "just now", "5 hours ago", "24 days ago". */
+export function ageLabel(thenMs: number, nowMs: number): string {
+  const d = Math.max(0, nowMs - thenMs);
+  if (d < HOUR) return 'just now';
+  if (d < DAY) { const h = Math.floor(d / HOUR); return `${h} hour${h === 1 ? '' : 's'} ago`; }
+  const n = Math.floor(d / DAY);
+  return `${n} day${n === 1 ? '' : 's'} ago`;
+}
+
+/** One line under the list: where the models came from and how old that is. `warn` marks a stale list. */
+export function freshnessLine(c: ModelCatalog, agentLabel: string, nowMs: number): { text: string; warn: boolean } | null {
+  if (!c.installed) return null;
+  if (c.source === 'fallback') return { text: c.note ?? 'Built-in model list: the CLI could not be asked.', warn: true };
+  if (c.fetchedAtMs === undefined) return { text: `Asked ${agentLabel} just now.`, warn: false };
+  const age = ageLabel(c.fetchedAtMs, nowMs);
+  if (c.stale) return { text: `${agentLabel}'s saved list, updated ${age}: may be out of date. ${agentLabel} refreshes it when it runs.`, warn: true };
+  return { text: `${agentLabel}'s saved list, updated ${age}.`, warn: false };
+}
+
+/** Tooltip of the refresh button: names exactly what is refreshed. */
+export function refreshTitle(c: ModelCatalog | undefined, agentLabel: string): string {
+  if (c?.source === 'cli' && c.fetchedAtMs !== undefined) return `Re-read ${agentLabel}'s saved model list. This does not make ${agentLabel} update it: it refreshes itself when it runs.`;
+  if (c?.source === 'cli') return `Ask ${agentLabel} for its models again`;
+  return `Try ${agentLabel} again`;
+}
+
+/** Why a remembered model was dropped, for the notice shown when the picker falls back to the default. */
+export function droppedModelNotice(model: AgentModel | undefined, id: string, agentLabel: string): string {
+  if (model?.needsUpdate) return `${model.label} needs ${agentLabel} ${model.minCliVersion ?? 'a newer version'}+, so the default model is used.`;
+  return `${id} is no longer offered by ${agentLabel}, so the default model is used.`;
+}
+
+export const FAST_NOTE = 'Fast mode is requested, not guaranteed: your plan or organisation policy may ignore it without saying so.';
+
+/* Keyboard of the list: arrows move (wrapping), Enter picks, Escape closes. */
+
+export type KeyAction = { active: number; pick?: true; close?: true } | null;
+
+export function listKey(key: string, active: number, total: number): KeyAction {
+  if (key === 'Escape') return { active, close: true };
+  if (total === 0) return null;
+  if (key === 'ArrowDown') return { active: (active + 1) % total };
+  if (key === 'ArrowUp') return { active: (active + total - 1) % total };
+  if (key === 'Enter') return { active, pick: true };
+  return null;
+}

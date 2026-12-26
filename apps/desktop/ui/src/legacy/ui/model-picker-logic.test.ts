@@ -1,7 +1,7 @@
-import type { AgentModel } from '@archa/protocol';
+import type { AgentModel, ModelCatalog } from '@archa/protocol';
 import { describe, expect, it } from 'vitest';
 import {
-  effectiveEffort, groupModels, keys, loadPrefs, savePick, searchModels, selectable, triggerLabel, type KV, type PickerEntry,
+  ageLabel, droppedModelNotice, effectiveEffort, freshnessLine, listKey, refreshTitle, groupModels, keys, loadPrefs, savePick, searchModels, selectable, triggerLabel, type KV, type PickerEntry,
 } from './model-picker-logic';
 
 const m = (id: string, label: string, over: Partial<AgentModel> = {}): AgentModel => ({
@@ -89,5 +89,60 @@ describe('remembered choices', () => {
     const kv = memory();
     savePick(kv, { agent: 'claude', model: '', effort: '', fast: false });
     expect([...kv.data.keys()]).toEqual([keys.agent, keys.model('claude')]);
+  });
+});
+
+describe('freshness', () => {
+  const DAY = 86_400_000;
+  const now = 100 * DAY;
+  const cat = (over: Partial<ModelCatalog>): ModelCatalog => ({ agent: 'claude', installed: true, source: 'cli', models: [], ...over });
+  it('words the age', () => {
+    expect(ageLabel(now - 1000, now)).toBe('just now');
+    expect(ageLabel(now - 5 * 3_600_000, now)).toBe('5 hours ago');
+    expect(ageLabel(now - 24 * DAY, now)).toBe('24 days ago');
+    expect(ageLabel(now - DAY, now)).toBe('1 day ago');
+  });
+  it('shows how old the saved list is and warns when the CLI itself calls it stale', () => {
+    const ok = freshnessLine(cat({ fetchedAtMs: now - 2 * DAY }), 'Claude Code', now);
+    expect(ok).toEqual({ text: "Claude Code's saved list, updated 2 days ago.", warn: false });
+    const stale = freshnessLine(cat({ fetchedAtMs: now - 24 * DAY, stale: true }), 'Claude Code', now);
+    expect(stale?.warn).toBe(true);
+    expect(stale?.text).toContain('24 days ago');
+    expect(stale?.text).toContain('may be out of date');
+  });
+  it('says live for a CLI that was asked, and flags the built-in list', () => {
+    expect(freshnessLine(cat({ agent: 'agy' }), 'Antigravity', now)?.warn).toBe(false);
+    expect(freshnessLine(cat({ source: 'fallback', note: 'Using the built-in model list: x' }), 'Codex', now)).toEqual({ text: 'Using the built-in model list: x', warn: true });
+    expect(freshnessLine(cat({ installed: false }), 'Codex', now)).toBeNull();
+  });
+  it('names what the refresh button does', () => {
+    expect(refreshTitle(cat({ fetchedAtMs: 1 }), 'Claude Code')).toContain('does not make Claude Code update it');
+    expect(refreshTitle(cat({}), 'Antigravity')).toBe('Ask Antigravity for its models again');
+    expect(refreshTitle(undefined, 'Codex')).toBe('Try Codex again');
+  });
+});
+
+describe('droppedModelNotice', () => {
+  it('explains why the saved model is gone', () => {
+    expect(droppedModelNotice(undefined, 'claude-old', 'Claude Code')).toBe('claude-old is no longer offered by Claude Code, so the default model is used.');
+    expect(droppedModelNotice(m('x', 'Fable 5.2', { needsUpdate: true, minCliVersion: '2.1.354' }), 'x', 'Claude Code')).toContain('needs Claude Code 2.1.354+');
+  });
+});
+
+describe('listKey', () => {
+  it('moves with the arrows and wraps', () => {
+    expect(listKey('ArrowDown', 0, 3)).toEqual({ active: 1 });
+    expect(listKey('ArrowDown', 2, 3)).toEqual({ active: 0 });
+    expect(listKey('ArrowUp', 0, 3)).toEqual({ active: 2 });
+  });
+  it('Enter picks the active row, Escape closes, other keys are left to the search box', () => {
+    expect(listKey('Enter', 1, 3)).toEqual({ active: 1, pick: true });
+    expect(listKey('Escape', 1, 3)).toEqual({ active: 1, close: true });
+    expect(listKey('a', 1, 3)).toBeNull();
+  });
+  it('does nothing on an empty list except closing', () => {
+    expect(listKey('ArrowDown', 0, 0)).toBeNull();
+    expect(listKey('Enter', 0, 0)).toBeNull();
+    expect(listKey('Escape', 0, 0)).toEqual({ active: 0, close: true });
   });
 });

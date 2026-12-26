@@ -665,7 +665,7 @@ describe('parseModelCatalog', () => {
   });
 
   it('turns garbage into an empty fallback catalog', () => {
-    expect(parseModelCatalog(null, 'agy')).toEqual({ agent: 'agy', installed: false, source: 'fallback', models: [] });
+    expect(parseModelCatalog(null, 'agy')).toEqual({ agent: 'agy', installed: false, source: 'fallback', models: [], stale: false });
     expect(parseModelCatalog([], 'agy').models).toEqual([]);
   });
 });
