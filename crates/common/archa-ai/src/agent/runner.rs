@@ -26,7 +26,8 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 use uuid::Uuid;
 
-use super::adapters::{AdapterId, find_bin, parser_for};
+use super::adapters::{AdapterId, parser_for};
+use super::bin_resolve::find_bin;
 use super::events::AgentEvent;
 use super::prompts::{CORE_GUIDES, DESIGNER_PROMPT, agy_tools_note, claude_design_system};
 use crate::{AiError, Result};
@@ -756,7 +757,7 @@ pub fn build_cli_command(cfg: &CliRunConfig) -> Result<BuiltCliCommand> {
 
 /// Kills the child process and its descendants (entire process tree on Windows via `taskkill /T /F`,
 /// and process group via `kill -KILL -- -<pgid>` on Unix).
-fn kill_process_tree(child: &mut Child) {
+pub(super) fn kill_process_tree(child: &mut Child) {
     let pid = child.id();
     #[cfg(target_os = "windows")]
     {

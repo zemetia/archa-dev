@@ -66,6 +66,7 @@ pub fn run() {
             commands::agent::ai_generate_image,
             commands::agent::ai_decide,
             commands::agent::list_agent_adapters,
+            commands::agent::probe_agent_adapters,
             commands::agent::list_agent_models,
             commands::agent::chat_list,
             commands::agent::chat_append,

@@ -135,6 +135,7 @@ export function createTauriAdapter(): PlatformAdapter {
     aiGenerateImage: (request) => call('ai_generate_image', { request }),
     aiDecide: (request) => call('ai_decide', { request }),
     listAdapters: () => call('list_agent_adapters'),
+    probeAdapters: () => call('probe_agent_adapters'),
     listModels: (agentId) => call('list_agent_models', { agentId }),
     chatList: (docId) => call('chat_list', { docId }),
     chatAppend: (docId, message) => call('chat_append', { docId, message }),

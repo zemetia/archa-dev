@@ -134,6 +134,12 @@ pub fn list_agent_adapters(state: State<'_, AppState>) -> Vec<AdapterInfo> {
     state.api.list_agent_adapters()
 }
 
+// `async`: runs `--version` on every CLI, which may take seconds; never on the main thread.
+#[tauri::command(async)]
+pub fn probe_agent_adapters(state: State<'_, AppState>) -> Vec<AdapterInfo> {
+    state.api.probe_agent_adapters()
+}
+
 #[tauri::command]
 pub fn list_agent_models(
     state: State<'_, AppState>,

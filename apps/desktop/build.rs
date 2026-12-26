@@ -39,6 +39,7 @@ const COMMANDS: &[&str] = &[
     "ai_generate_image",
     "ai_decide",
     "list_agent_adapters",
+    "probe_agent_adapters",
     "list_agent_models",
     "chat_list",
     "chat_append",

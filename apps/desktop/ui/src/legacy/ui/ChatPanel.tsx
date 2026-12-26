@@ -313,6 +313,7 @@ export function ChatComposer() {
   // Images pasted into the composer, sent with the next message.
   const [images, setImages] = useState<ChatImage[]>([]);
   const accounts = useStore((s) => s.accounts?.accounts);
+  const clis = useStore((s) => s.accounts?.clis);
   const input = useRef<HTMLTextAreaElement>(null);
   // Selection chip: what is selected when sending is what the request is about (unless dismissed).
   const selection = useStore((s) => s.selection);
@@ -369,10 +370,16 @@ export function ChatComposer() {
     ...(model && !modelList.some((m) => m.id === model) ? [{ value: model, label: model, note: loadingModels ? undefined : 'saved' }] : []),
   ];
 
-  const agentOptions: Array<DropdownOption<string>> = (info?.agents ?? []).map((a) => ({
-    value: a.id, label: a.label, description: AGENT_HINT[a.id], icon: <AgentIcon agent={a.id} dim={!a.available} />,
-    note: a.available ? undefined : 'Not installed', disabled: !a.available,
-  }));
+  // A CLI that was found but fails to run (hangs, broken install) cannot be chosen; say why.
+  const agentOptions: Array<DropdownOption<string>> = (info?.agents ?? []).map((a) => {
+    const broken = a.error ?? clis?.find((c) => c.id === a.id)?.error;
+    const usable = a.available && !broken;
+    return {
+      value: a.id, label: a.label, description: broken ? `Found but failed to run: ${broken}` : AGENT_HINT[a.id],
+      icon: <AgentIcon agent={a.id} dim={!usable} />,
+      note: broken ? 'Failed to run' : a.available ? undefined : 'Not installed', disabled: !usable,
+    };
+  });
 
   const accountOptions: Array<DropdownOption<string>> = [
     { value: '', label: `Default · ${defaultAccount ? defaultAccount.email || defaultAccount.name : "this computer's login"}` },

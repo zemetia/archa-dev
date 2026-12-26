@@ -164,7 +164,10 @@ export interface AgentApi {
   aiComplete(request: unknown): Promise<unknown>;
   aiGenerateImage(request: unknown): Promise<unknown>;
   aiDecide(request: unknown): Promise<unknown>;
+  /** Locates agent CLIs without running them (instant; carries version/error only if already probed). */
   listAdapters(): Promise<unknown>;
+  /** Locates and runs `--version` on each CLI. Slow (seconds); never await it on a boot path. */
+  probeAdapters(): Promise<unknown>;
   listModels(agentId: string): Promise<unknown>;
   chatList(docId: string): Promise<unknown>;
   chatAppend(docId: string, message: unknown): Promise<void>;
