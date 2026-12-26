@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import { Check, Copy, Search, Zap } from 'lucide-react';
 import { cn } from './controls';
-import { effortLabel, FAST_NOTE } from './model-picker-logic';
+import { effortLabel, FAST_NOTE, fillShare, levelAtPointer, sliderKey } from './model-picker-logic';
 
 /* Presentational pieces of the model picker, kept separate so they can be rendered and checked on their own. */
 
@@ -67,28 +67,41 @@ export function UpdateHint({ command, label, copied, onCopied }: { command: stri
   );
 }
 
-/** Dots on a line, one per effort level; also a keyboard slider (arrows). */
+/**
+ * Effort steps: the width is split into n equal segments, each with its dot centred in it and its label
+ * centred under the dot (labels may overflow their segment but never move a dot). A pointer press or drag
+ * anywhere on the track selects the segment under it. Also a keyboard slider.
+ */
 export function EffortSlider({ label, levels, value, onChange }: { label: string; levels: string[]; value: string; onChange: (level: string) => void }) {
+  const n = levels.length;
   const at = Math.max(0, levels.indexOf(value));
-  const step = (dir: 1 | -1) => { const next = levels[Math.min(levels.length - 1, Math.max(0, at + dir))]; if (next) onChange(next); };
+  const pick = (i: number) => { const l = levels[i]; if (l && l !== value) onChange(l); };
+  const fromPointer = (e: React.PointerEvent<HTMLDivElement>) => {
+    const r = e.currentTarget.getBoundingClientRect();
+    pick(levelAtPointer(e.clientX, r.left, r.width, n));
+  };
+  const inset = `${50 / n}%`;
   return (
-    <div role="slider" tabIndex={0} aria-label={`Effort for ${label}`} aria-valuemin={0} aria-valuemax={levels.length - 1} aria-valuenow={at} aria-valuetext={effortLabel(value)}
+    <div role="slider" tabIndex={0} aria-label={`Effort for ${label}`} aria-valuemin={0} aria-valuemax={n - 1} aria-valuenow={at} aria-valuetext={effortLabel(value)}
       onKeyDown={(e) => {
-        if (e.key === 'ArrowLeft' || e.key === 'ArrowDown') { e.preventDefault(); e.stopPropagation(); step(-1); }
-        else if (e.key === 'ArrowRight' || e.key === 'ArrowUp') { e.preventDefault(); e.stopPropagation(); step(1); }
+        const next = sliderKey(e.key, at, n);
+        if (next === null) return;
+        e.preventDefault(); e.stopPropagation(); pick(next);
       }}
-      className="rounded-md outline-none focus-visible:ring-2 focus-visible:ring-accent">
-      <div className="flex items-center">
+      onPointerDown={(e) => { e.currentTarget.setPointerCapture(e.pointerId); fromPointer(e); }}
+      onPointerMove={(e) => { if (e.currentTarget.hasPointerCapture(e.pointerId)) fromPointer(e); }}
+      className="relative w-full cursor-pointer touch-none select-none rounded-md outline-none focus-visible:ring-2 focus-visible:ring-accent">
+      {/* Track between the first and last dot, and the part filled up to the selected one. */}
+      <div className="pointer-events-none absolute top-[6px] h-px bg-line" style={{ left: inset, right: inset }}>
+        <div className="h-px bg-accent" style={{ width: `${fillShare(at, n) * 100}%` }} />
+      </div>
+      <div className="grid" style={{ gridTemplateColumns: `repeat(${n}, minmax(0, 1fr))` }}>
         {levels.map((l, i) => (
-          <div key={l} className="flex min-w-0 flex-1 items-center first:flex-none last:flex-none">
-            {i > 0 && <div className={cn('h-px flex-1', at >= i ? 'bg-accent' : 'bg-line')} />}
-            <button type="button" tabIndex={-1} title={effortLabel(l)} onClick={() => onChange(l)}
-              className={cn('h-3 w-3 shrink-0 rounded-full ring-2 transition-colors', l === value ? 'bg-accent ring-accent/40' : at >= i ? 'bg-accent ring-transparent' : 'bg-panel-3 ring-line')} />
+          <div key={l} data-level={l} className="pointer-events-none flex min-w-0 flex-col items-center">
+            <span className={cn('h-3 w-3 rounded-full ring-2 transition-colors', i === at ? 'bg-accent ring-accent/40' : i < at ? 'bg-accent ring-transparent' : 'bg-panel-3 ring-line')} />
+            <span className={cn('mt-1 whitespace-nowrap text-center text-[10px] text-fg-subtle', i === at && 'font-medium text-fg')}>{effortLabel(l)}</span>
           </div>
         ))}
-      </div>
-      <div className="mt-1 flex justify-between text-[10px] text-fg-subtle">
-        {levels.map((l) => <span key={l} className={cn(l === value && 'font-medium text-fg')}>{effortLabel(l)}</span>)}
       </div>
     </div>
   );

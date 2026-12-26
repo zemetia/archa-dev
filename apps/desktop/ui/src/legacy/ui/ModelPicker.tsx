@@ -6,7 +6,7 @@ import { BrandMark, type Brand } from './settings/Logo';
 import { createCatalogStore, type CatalogLoader } from './catalog-store';
 import { EffortSlider, FastToggle, Notice, Row, SearchBox, UpdateHint } from './ModelPickerParts';
 import {
-  browserStore, droppedModelNotice, effectiveEffort, entriesOf, FAST_NOTE, freshnessLine, groupModels, listKey, loadPrefs, refreshTitle, searchModels, selectable, triggerLabel,
+  browserStore, createPickerActions, droppedModelNotice, effectiveEffort, entriesOf, FAST_NOTE, freshnessLine, groupModels, listKey, refreshTitle, searchModels, selectable, triggerLabel,
   type PickerEntry,
 } from './model-picker-logic';
 
@@ -103,12 +103,8 @@ export function ModelPicker({ agents, value, onChange, loadCatalog, className }:
   const total = rows.length + (showDefault ? 1 : 0);
   useEffect(() => { setActive(0); }, [query, railAgent, open]);
 
-  const pickModel = (agent: string, model: AgentModel | null) => {
-    if (!model) { onChange({ agent, model: '', effort: '', fast: false }); close(); return; }
-    const prefs = loadPrefs(browserStore(), agent, model.id);
-    onChange({ agent, model: model.id, effort: effectiveEffort(model, prefs.effort), fast: prefs.fast && model.fastMode });
-    close();
-  };
+  const actions = createPickerActions({ value, onChange, kv: browserStore(), close });
+  const pickModel = actions.pickModel;
   const pickRow = (i: number) => {
     if (showDefault) { if (i === 0) pickModel(railAgent, null); else { const r = rows[i - 1]; if (r) pickModel(r.agent, r.model); } }
     else { const r = rows[i]; if (r) pickModel(r.agent, r.model); }
@@ -125,7 +121,7 @@ export function ModelPicker({ agents, value, onChange, loadCatalog, className }:
   };
   useEffect(() => { document.getElementById(`${id}-r${active}`)?.scrollIntoView({ block: 'nearest' }); }, [active, id, open]);
 
-  const setEffort = (effort: string) => onChange({ ...value, effort });
+  const setEffort = actions.setEffort;
   const levels = selected?.effortLevels ?? [];
   const effort = effectiveEffort(selected, value.effort);
 
@@ -242,7 +238,7 @@ export function ModelPicker({ agents, value, onChange, loadCatalog, className }:
                   <EffortSlider label={selected.label} levels={levels} value={effort} onChange={setEffort} />
                 </div>
               )}
-              {selected.fastMode && <FastToggle on={value.fast} onToggle={() => onChange({ ...value, fast: !value.fast })} />}
+              {selected.fastMode && <FastToggle on={value.fast} onToggle={actions.toggleFast} />}
             </div>
             {selected.fastMode && value.fast && <p className="px-3 pb-2 text-[10.5px] leading-snug text-fg-subtle">{FAST_NOTE}</p>}
             </div>

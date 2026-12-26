@@ -175,3 +175,55 @@ export function listKey(key: string, active: number, total: number): KeyAction {
   if (key === 'Enter') return { active, pick: true };
   return null;
 }
+
+/* Effort slider geometry: the track is split into n equal segments and each dot sits in the middle of its
+ * own segment, so spacing never depends on label widths. */
+
+/** Horizontal centre of each dot as a percentage of the width: (i + 0.5) / n. */
+export const dotCenters = (n: number): number[] => Array.from({ length: n }, (_, i) => ((i + 0.5) / n) * 100);
+
+/** Level index for a pointer at `fraction` (0..1) of the width: the segment it falls in. */
+export function levelAtFraction(fraction: number, n: number): number {
+  if (n <= 0) return 0;
+  const f = Number.isFinite(fraction) ? fraction : 0;
+  return Math.min(n - 1, Math.max(0, Math.floor(f * n)));
+}
+
+/** Level index for a pointer at `clientX` over a track starting at `left` and `width` wide. */
+export const levelAtPointer = (clientX: number, left: number, width: number, n: number): number =>
+  levelAtFraction(width > 0 ? (clientX - left) / width : 0, n);
+
+/** Share (0..1) of the span between the first and last dot that is filled up to level `index`. */
+export const fillShare = (index: number, n: number): number => (n <= 1 ? 0 : Math.min(1, Math.max(0, index / (n - 1))));
+
+/** Keyboard on the slider: arrows step, Home / End jump; null for other keys. */
+export function sliderKey(key: string, index: number, n: number): number | null {
+  if (n <= 0) return null;
+  const last = n - 1;
+  switch (key) {
+    case 'ArrowLeft': case 'ArrowDown': return Math.max(0, index - 1);
+    case 'ArrowRight': case 'ArrowUp': return Math.min(last, index + 1);
+    case 'Home': return 0;
+    case 'End': return last;
+    default: return null;
+  }
+}
+
+/* Choosing never closes the popover: only Esc, a click outside or the trigger do. The actions take `close`
+ * only so a test can prove they leave it alone. */
+
+export type PickValue = { agent: string; model: string; effort: string; fast: boolean };
+
+export function createPickerActions(deps: { value: PickValue; onChange: (next: PickValue) => void; kv: KV; close: () => void }) {
+  const { value, onChange, kv } = deps;
+  return {
+    /** Picks a model (null: the CLI's default model); its remembered effort and fast mode come with it. */
+    pickModel(agent: string, model: AgentModel | null) {
+      if (!model) { onChange({ agent, model: '', effort: '', fast: false }); return; }
+      const prefs = loadPrefs(kv, agent, model.id);
+      onChange({ agent, model: model.id, effort: effectiveEffort(model, prefs.effort), fast: prefs.fast && model.fastMode });
+    },
+    setEffort(effort: string) { onChange({ ...value, effort }); },
+    toggleFast() { onChange({ ...value, fast: !value.fast }); },
+  };
+}
