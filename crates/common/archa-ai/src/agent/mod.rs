@@ -28,7 +28,7 @@ pub use events::{
 pub use memory::{MemoryEntry, MemoryStore};
 pub use models::{
     AgentModel, CatalogSource, ModelCatalog, ModelGroup, ResolvedSelection, model_catalog,
-    resolve_selection,
+    model_catalog_for_run, resolve_selection,
 };
 pub use orchestra::{
     DEFAULT_WAIT_TIMEOUT, DelegateRequest, MAX_WORKERS, OrchestraHub, OrchestraWorker,

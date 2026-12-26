@@ -4,7 +4,7 @@
 
 use std::collections::HashMap;
 use std::hash::Hash;
-use std::sync::{Mutex, MutexGuard, PoisonError};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError, TryLockError};
 use std::time::{Duration, Instant};
 
 struct Entry<K, V> {
@@ -17,7 +17,16 @@ struct Entry<K, V> {
 pub struct CatalogCache<I, K> {
     // Behind a `Mutex<Option<..>>` so the cache can be a `static`.
     map: Mutex<Option<HashMap<I, Entry<K, super::ModelCatalog>>>>,
-    load_lock: Mutex<()>,
+    // One lock per id, so a slow load of one agent never holds up another.
+    load_locks: Mutex<Option<HashMap<I, Arc<Mutex<()>>>>>,
+}
+
+/// What the cache holds for an id and a validity key.
+pub enum Lookup {
+    Fresh(super::ModelCatalog),
+    /// Same key, but past its TTL: usable now, worth refreshing.
+    Stale(super::ModelCatalog),
+    Miss,
 }
 
 fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -29,7 +38,7 @@ impl<I: Hash + Eq + Copy, K: PartialEq + Clone> CatalogCache<I, K> {
     pub const fn new() -> Self {
         Self {
             map: Mutex::new(None),
-            load_lock: Mutex::new(()),
+            load_locks: Mutex::new(None),
         }
     }
 
@@ -37,6 +46,50 @@ impl<I: Hash + Eq + Copy, K: PartialEq + Clone> CatalogCache<I, K> {
         let guard = lock(&self.map);
         let e = guard.as_ref()?.get(&id)?;
         (e.key == *key && e.at.elapsed() < e.ttl).then(|| e.value.clone())
+    }
+
+    fn lock_for(&self, id: I) -> Arc<Mutex<()>> {
+        let mut g = lock(&self.load_locks);
+        Arc::clone(g.get_or_insert_with(HashMap::new).entry(id).or_default())
+    }
+
+    fn store(&self, id: I, key: &K, value: &super::ModelCatalog, ttl: Duration) {
+        lock(&self.map).get_or_insert_with(HashMap::new).insert(
+            id,
+            Entry {
+                key: key.clone(),
+                at: Instant::now(),
+                ttl,
+                value: value.clone(),
+            },
+        );
+    }
+
+    /// Cached value regardless of age, as long as `key` still matches.
+    pub fn lookup(&self, id: I, key: &K) -> Lookup {
+        let guard = lock(&self.map);
+        match guard.as_ref().and_then(|m| m.get(&id)) {
+            Some(e) if e.key == *key && e.at.elapsed() < e.ttl => Lookup::Fresh(e.value.clone()),
+            Some(e) if e.key == *key => Lookup::Stale(e.value.clone()),
+            _ => Lookup::Miss,
+        }
+    }
+
+    /// Reloads `id` unless a load of it is already running (then does nothing). For background refreshes.
+    pub fn refresh_unless_running(
+        &self,
+        id: I,
+        key: &K,
+        load: impl FnOnce(I) -> (super::ModelCatalog, Duration),
+    ) {
+        let l = self.lock_for(id);
+        let _guard = match l.try_lock() {
+            Ok(g) => g,
+            Err(TryLockError::Poisoned(p)) => p.into_inner(),
+            Err(TryLockError::WouldBlock) => return,
+        };
+        let (value, ttl) = load(id);
+        self.store(id, key, &value, ttl);
     }
 
     /// The cached value for `id`, or the result of `load` (value and its TTL), stored under `key`.
@@ -50,21 +103,14 @@ impl<I: Hash + Eq + Copy, K: PartialEq + Clone> CatalogCache<I, K> {
         if !refresh && let Some(v) = self.fresh(id, key) {
             return v;
         }
-        let _one_at_a_time = lock(&self.load_lock);
+        let l = self.lock_for(id);
+        let _one_at_a_time = lock(&l);
         // Someone may have loaded while this caller waited.
         if !refresh && let Some(v) = self.fresh(id, key) {
             return v;
         }
         let (value, ttl) = load(id);
-        lock(&self.map).get_or_insert_with(HashMap::new).insert(
-            id,
-            Entry {
-                key: key.clone(),
-                at: Instant::now(),
-                ttl,
-                value: value.clone(),
-            },
-        );
+        self.store(id, key, &value, ttl);
         value
     }
 }

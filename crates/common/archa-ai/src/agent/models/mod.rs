@@ -22,7 +22,7 @@ use super::adapter_probe::{FAIL_TTL, ProbeKey, probe_cached_with};
 use super::bin_resolve::{ResolveEnv, probe_version, resolve_bin_in, run_capture};
 use crate::error::{AiError, Result};
 
-pub use cache::CatalogCache;
+pub use cache::{CatalogCache, Lookup};
 pub use fallback::fallback_models;
 #[cfg(test)]
 use version::parse_version;
@@ -113,6 +113,12 @@ pub struct ModelCatalog {
     /// When the CLI last refreshed its catalog (ms since epoch), if it says.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub fetched_at_ms: Option<u64>,
+    /// When the CLI itself considers the catalog out of date (ms since epoch), if it says.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub stale_at_ms: Option<u64>,
+    /// `stale_at_ms` has passed: the CLI has not refreshed its catalog since (it does so when it runs).
+    #[serde(default)]
+    pub stale: bool,
     /// Why the fallback is in use, or other caveats.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub note: Option<String>,
@@ -122,6 +128,34 @@ pub struct ModelCatalog {
 pub struct Loaded {
     pub models: Vec<AgentModel>,
     pub fetched_at_ms: Option<u64>,
+    pub stale_at_ms: Option<u64>,
+}
+
+/// Largest catalog file or config file read (the data is untrusted).
+pub const MAX_FILE_BYTES: u64 = 1024 * 1024;
+const MAX_MODELS: usize = 200;
+
+/// `s` without control characters, trimmed and cut to `max` characters; `None` when nothing is left.
+#[must_use]
+pub fn clean_text(s: &str, max: usize) -> Option<String> {
+    let t: String = s.chars().filter(|c| !c.is_control()).collect();
+    let t = t.trim();
+    (!t.is_empty()).then(|| t.chars().take(max).collect())
+}
+
+/// A version string only if it is digits and dots (at most 32 characters).
+#[must_use]
+pub fn clean_version(s: &str) -> Option<String> {
+    let t = s.trim();
+    (t.len() <= 32
+        && t.contains(|c: char| c.is_ascii_digit())
+        && t.bytes().all(|b| b.is_ascii_digit() || b == b'.'))
+    .then(|| t.to_owned())
+}
+
+/// Keeps the first [`MAX_MODELS`] models.
+pub(crate) fn cap_models(models: &mut Vec<AgentModel>) {
+    models.truncate(MAX_MODELS);
 }
 
 fn update_command(id: AdapterId) -> Option<String> {
@@ -142,23 +176,33 @@ pub fn not_installed(id: AdapterId) -> ModelCatalog {
         models: Vec::new(),
         update_command: None,
         fetched_at_ms: None,
+        stale_at_ms: None,
+        stale: false,
         note: Some(format!("{} CLI is not installed", id.label())),
     }
 }
 
 /// Builds the catalog from what was read, marking models the installed CLI is too old for.
-/// A failed read becomes the fallback table with the reason in `note`.
+/// `now_ms` (ms since epoch) decides `stale`. A failed read becomes the fallback table with the reason in `note`.
 #[must_use]
 pub fn build_catalog(
     id: AdapterId,
     cli_version: Option<&str>,
     loaded: std::result::Result<Loaded, String>,
+    now_ms: u64,
 ) -> ModelCatalog {
-    let (source, mut models, fetched_at_ms, note) = match loaded {
-        Ok(l) => (CatalogSource::Cli, l.models, l.fetched_at_ms, None),
+    let (source, mut models, fetched_at_ms, stale_at_ms, note) = match loaded {
+        Ok(l) => (
+            CatalogSource::Cli,
+            l.models,
+            l.fetched_at_ms,
+            l.stale_at_ms,
+            None,
+        ),
         Err(e) => (
             CatalogSource::Fallback,
             fallback_models(id),
+            None,
             None,
             Some(format!("Using the built-in model list: {e}")),
         ),
@@ -179,6 +223,8 @@ pub fn build_catalog(
         models,
         update_command: update_command(id),
         fetched_at_ms,
+        stale_at_ms,
+        stale: stale_at_ms.is_some_and(|s| now_ms > s),
         note,
     }
 }
@@ -192,36 +238,37 @@ pub struct CatalogKey {
 
 static CACHE: CatalogCache<AdapterId, CatalogKey> = CatalogCache::new();
 
+#[derive(Clone)]
 struct Source {
     bin: PathBuf,
     key: CatalogKey,
-    claude_dir: Option<PathBuf>,
+    claude: Option<claude::ClaudeSource>,
 }
 
 fn locate(id: AdapterId, env: &ResolveEnv) -> Option<Source> {
     let bin = resolve_bin_in(id.bin(), env)?;
-    let claude_dir = (id == AdapterId::Claude)
-        .then(|| claude::catalog_dir(env.home.as_deref()))
+    let claude = (id == AdapterId::Claude)
+        .then(|| claude::locate(env.home.as_deref()))
         .flatten();
-    let source = claude_dir.as_deref().and_then(claude::source_stamp);
+    let source = claude.as_ref().and_then(claude::source_stamp);
     Some(Source {
         key: CatalogKey {
             bin: ProbeKey::for_path(&bin),
             source,
         },
         bin,
-        claude_dir,
+        claude,
     })
 }
 
 fn load(id: AdapterId, src: &Source) -> std::result::Result<Loaded, String> {
     match id {
         AdapterId::Claude => {
-            let dir = src
-                .claude_dir
-                .as_deref()
+            let c = src
+                .claude
+                .as_ref()
                 .ok_or("cannot locate the Claude config directory")?;
-            claude::load(dir)
+            claude::load(c)
         }
         AdapterId::Agy => {
             let out = run_capture(&src.bin, &["models"], "`agy models`", LIST_TIMEOUT)?;
@@ -229,6 +276,21 @@ fn load(id: AdapterId, src: &Source) -> std::result::Result<Loaded, String> {
         }
         AdapterId::Codex => Err("no verified way to list Codex models".to_owned()),
     }
+}
+
+fn load_catalog(id: AdapterId, src: &Source) -> (ModelCatalog, Duration) {
+    let version = probe_cached_with(&src.key.bin, FAIL_TTL, || {
+        probe_version(&src.bin, Duration::from_secs(8))
+    })
+    .ok()
+    .and_then(|raw| version_text(&raw));
+    let cat = build_catalog(id, version.as_deref(), load(id, src), now_ms());
+    let ttl = if cat.source == CatalogSource::Cli {
+        CATALOG_TTL
+    } else {
+        FALLBACK_TTL
+    };
+    (cat, ttl)
 }
 
 /// The model catalog of `id`. Cached (see [`CATALOG_TTL`]); `refresh` skips the cache. Can take
@@ -239,20 +301,28 @@ pub fn model_catalog(id: AdapterId, refresh: bool) -> ModelCatalog {
     let Some(src) = locate(id, &env) else {
         return not_installed(id);
     };
-    CACHE.get_or_load(id, &src.key, refresh, |_| {
-        let version = probe_cached_with(&src.key.bin, FAIL_TTL, || {
-            probe_version(&src.bin, Duration::from_secs(8))
-        })
-        .ok()
-        .and_then(|raw| version_text(&raw));
-        let cat = build_catalog(id, version.as_deref(), load(id, &src));
-        let ttl = if cat.source == CatalogSource::Cli {
-            CATALOG_TTL
-        } else {
-            FALLBACK_TTL
-        };
-        (cat, ttl)
-    })
+    CACHE.get_or_load(id, &src.key, refresh, |_| load_catalog(id, &src))
+}
+
+/// Like [`model_catalog`] for the path that starts an agent run: an expired cache entry is used as
+/// it is and refreshed on a background thread, so a slow CLI never delays the run. Only with
+/// nothing cached (or a changed CLI) does it load in the foreground.
+#[must_use]
+pub fn model_catalog_for_run(id: AdapterId) -> ModelCatalog {
+    let env = ResolveEnv::from_process();
+    let Some(src) = locate(id, &env) else {
+        return not_installed(id);
+    };
+    match CACHE.lookup(id, &src.key) {
+        Lookup::Fresh(c) => c,
+        Lookup::Stale(c) => {
+            std::thread::spawn(move || {
+                CACHE.refresh_unless_running(id, &src.key, |_| load_catalog(id, &src));
+            });
+            c
+        }
+        Lookup::Miss => CACHE.get_or_load(id, &src.key, false, |_| load_catalog(id, &src)),
+    }
 }
 
 /// A validated model choice, ready to turn into CLI arguments.
@@ -343,6 +413,12 @@ pub fn resolve_selection(
         effort: effort_arg,
         fast_mode,
     })
+}
+
+fn now_ms() -> u64 {
+    SystemTime::now()
+        .duration_since(SystemTime::UNIX_EPOCH)
+        .map_or(0, |d| u64::try_from(d.as_millis()).unwrap_or(u64::MAX))
 }
 
 #[cfg(test)]

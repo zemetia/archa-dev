@@ -87,11 +87,16 @@ fn claude_load_takes_newest_catalog_and_ignores_floor_file() {
     // The trimmed sidecar carries the same fetch time but no names or effort levels: never pick it.
     let badges = r#"{"version":2,"fetchedAt":1796199835313,"catalog":{"config":{"models":[{"id":"claude-opus-5-5","section":"main"}]}}}"#;
     std::fs::write(dir.path().join("b-ccd.badges.json"), badges).unwrap();
-    let l = claude::load(dir.path()).unwrap();
+    let src = |p: &std::path::Path, org: Option<&str>| claude::ClaudeSource {
+        catalog_dir: p.to_path_buf(),
+        config_file: None,
+        org: org.map(str::to_owned),
+    };
+    let l = claude::load(&src(dir.path(), None)).unwrap();
     assert_eq!(l.models[0].label, "Opus 5.5");
-    assert!(claude::source_stamp(dir.path()).is_some());
+    assert!(claude::source_stamp(&src(dir.path(), None)).is_some());
     let empty = tempfile::tempdir().unwrap();
-    assert!(claude::load(empty.path()).is_err());
+    assert!(claude::load(&src(empty.path(), None)).is_err());
 }
 
 #[test]
@@ -112,7 +117,7 @@ fn agy_models_fold_effort_variants_into_one_model() {
 }
 
 fn catalog(id: AdapterId, loaded: Loaded, version: &str) -> ModelCatalog {
-    build_catalog(id, Some(version), Ok(loaded))
+    build_catalog(id, Some(version), Ok(loaded), 0)
 }
 
 #[test]
@@ -128,7 +133,12 @@ fn build_marks_models_that_need_a_newer_cli() {
 
 #[test]
 fn failed_read_gives_marked_fallback() {
-    let c = build_catalog(AdapterId::Agy, Some("1.6.4"), Err("timed out".to_owned()));
+    let c = build_catalog(
+        AdapterId::Agy,
+        Some("1.6.4"),
+        Err("timed out".to_owned()),
+        0,
+    );
     assert_eq!(c.source, CatalogSource::Fallback);
     assert_ne!(c.models.len(), 0);
     assert!(c.note.as_deref().unwrap().contains("timed out"));
@@ -232,7 +242,7 @@ fn selection_folds_agy_effort_into_the_model_id() {
 
 #[test]
 fn fallback_catalog_lets_a_well_formed_unknown_model_through() {
-    let c = build_catalog(AdapterId::Claude, None, Err("no catalog".to_owned()));
+    let c = build_catalog(AdapterId::Claude, None, Err("no catalog".to_owned()), 0);
     let s = resolve_selection(&c, Some("claude-future-9"), Some("high"), true).unwrap();
     assert_eq!(s.model.as_deref(), Some("claude-future-9"));
     assert!(
@@ -240,4 +250,246 @@ fn fallback_catalog_lets_a_well_formed_unknown_model_through() {
         "fast mode is never assumed for an unknown model"
     );
     assert!(resolve_selection(&c, Some("-x"), None, false).is_err());
+}
+
+fn model(id: &str) -> AgentModel {
+    fallback_models(AdapterId::Claude)
+        .into_iter()
+        .find(|m| m.id == id)
+        .unwrap_or_else(|| AgentModel {
+            id: id.to_owned(),
+            label: id.to_owned(),
+            ..fallback_models(AdapterId::Claude)[0].clone()
+        })
+}
+
+fn loaded(ids: &[&str], fetched: u64) -> Loaded {
+    Loaded {
+        models: ids.iter().map(|i| model(i)).collect(),
+        fetched_at_ms: Some(fetched),
+        stale_at_ms: None,
+    }
+}
+
+const ORG_A: &str = "11111111-1111-1111-1111-111111111111";
+const ORG_B: &str = "22222222-2222-2222-2222-222222222222";
+
+#[test]
+fn claude_uses_only_the_signed_in_organisations_files() {
+    let files = || {
+        vec![
+            (Some(ORG_A.to_owned()), loaded(&["claude-opus-5-5"], 100)),
+            (Some(ORG_B.to_owned()), loaded(&["claude-sonnet-5-5"], 900)),
+            (
+                Some(ORG_A.to_owned()),
+                loaded(&["claude-opus-5-5", "claude-haiku-5-5"], 500),
+            ),
+        ]
+    };
+    // Another organisation's newer file must not win.
+    let l = claude::choose(files(), Some(ORG_A)).unwrap();
+    assert_eq!(l.fetched_at_ms, Some(500));
+    assert_eq!(l.models.len(), 2);
+    // Signed in to an organisation that has no file: no guessing.
+    assert!(claude::choose(files(), Some("33333333-3333-3333-3333-333333333333")).is_err());
+    assert!(claude::choose(Vec::new(), None).is_err());
+}
+
+#[test]
+fn claude_without_a_known_organisation_offers_only_models_every_file_has() {
+    let files = vec![
+        (
+            Some(ORG_A.to_owned()),
+            loaded(&["claude-opus-5-5", "claude-haiku-5-5"], 500),
+        ),
+        (
+            Some(ORG_B.to_owned()),
+            loaded(&["claude-opus-5-5", "claude-sonnet-5-5"], 900),
+        ),
+        (None, loaded(&["claude-opus-5-5"], 100)),
+    ];
+    let l = claude::choose(files, None).unwrap();
+    assert_eq!(
+        l.models.iter().map(|m| m.id.as_str()).collect::<Vec<_>>(),
+        ["claude-opus-5-5"]
+    );
+    assert_eq!(l.fetched_at_ms, Some(900));
+    let none = vec![
+        (None, loaded(&["claude-opus-5-5"], 1)),
+        (None, loaded(&["claude-haiku-5-5"], 2)),
+    ];
+    assert!(claude::choose(none, None).is_err());
+}
+
+#[test]
+fn claude_locate_reads_the_signed_in_organisation_from_the_config() {
+    let home = tempfile::tempdir().unwrap();
+    std::fs::write(
+        home.path().join(".claude.json"),
+        format!(r#"{{"oauthAccount":{{"organizationUuid":"{ORG_A}"}}}}"#),
+    )
+    .unwrap();
+    let src = claude::locate(Some(home.path())).unwrap();
+    if std::env::var_os("CLAUDE_CONFIG_DIR").is_none_or(|v| v.is_empty()) {
+        assert_eq!(src.org.as_deref(), Some(ORG_A));
+    }
+}
+
+#[test]
+fn catalog_files_pick_up_their_organisation_from_name_or_content() {
+    let dir = tempfile::tempdir().unwrap();
+    let body = |fetched: u64, label: &str| {
+        CLAUDE_JSON
+            .replace("1796199835313", &fetched.to_string())
+            .replace("Opus 5.5", label)
+    };
+    std::fs::write(
+        dir.path().join(format!("{ORG_A}-abc-cc.json")),
+        body(10, "FromA"),
+    )
+    .unwrap();
+    std::fs::write(
+        dir.path().join(format!("{ORG_B}-abc-cc.json")),
+        body(99, "FromB"),
+    )
+    .unwrap();
+    let src = claude::ClaudeSource {
+        catalog_dir: dir.path().to_path_buf(),
+        config_file: None,
+        org: Some(ORG_A.to_owned()),
+    };
+    assert_eq!(claude::load(&src).unwrap().models[0].label, "FromA");
+}
+
+#[test]
+fn staleness_comes_from_the_cli_catalog_and_the_clock() {
+    let mut l = loaded(&["claude-opus-5-5"], 1000);
+    l.stale_at_ms = Some(5000);
+    let c = build_catalog(AdapterId::Claude, None, Ok(l), 4000);
+    assert!(!c.stale);
+    assert_eq!((c.fetched_at_ms, c.stale_at_ms), (Some(1000), Some(5000)));
+    let mut l = loaded(&["claude-opus-5-5"], 1000);
+    l.stale_at_ms = Some(5000);
+    assert!(build_catalog(AdapterId::Claude, None, Ok(l), 5001).stale);
+    assert!(
+        !build_catalog(
+            AdapterId::Claude,
+            None,
+            Ok(loaded(&["claude-opus-5-5"], 1)),
+            u64::MAX
+        )
+        .stale
+    );
+    let parsed = claude::parse_catalog(
+        &CLAUDE_JSON.replace(r#""fetchedAt""#, r#""staleAt":42,"fetchedAt""#),
+    )
+    .unwrap();
+    assert_eq!(parsed.stale_at_ms, Some(42));
+}
+
+#[test]
+fn untrusted_text_is_cleaned_and_bounded() {
+    let long = "x".repeat(500);
+    let json = format!(
+        r#"{{"fetchedAt":1,"catalog":{{"config":{{"models":[{{"id":"m1","name":"Bad\u0007Name\u001b[31m","description":"{long}","min_claude_code_version":"2.1.1; rm -rf","runtime":{{}}}},
+        {{"id":"m2","name":"\u0001\u0002","min_claude_code_version":"2.1.9","runtime":{{}}}}]}}}}}}"#
+    );
+    let l = claude::parse_catalog(&json).unwrap();
+    assert_eq!(l.models[0].label, "BadName[31m");
+    assert_eq!(
+        l.models[0]
+            .description
+            .as_deref()
+            .map(|d| d.chars().count()),
+        Some(200)
+    );
+    assert_eq!(l.models[0].min_cli_version, None, "not a plain version");
+    assert_eq!(
+        l.models[1].label, "m2",
+        "an empty name falls back to the id"
+    );
+    assert_eq!(l.models[1].min_cli_version.as_deref(), Some("2.1.9"));
+    assert_eq!(clean_text("a\u{0}b\n c", 10).as_deref(), Some("ab c"));
+    assert_eq!(clean_text("\u{1}", 10), None);
+    let agy = agy::parse_models("m-high\tName\u{7} \u{1b}[0m (High)\n").unwrap();
+    assert_eq!(agy.models[0].label, "Name [0m");
+}
+
+#[test]
+fn oversized_and_broken_catalog_files_are_skipped() {
+    let dir = tempfile::tempdir().unwrap();
+    let big = format!(
+        "{}{}",
+        CLAUDE_JSON,
+        " ".repeat(usize::try_from(MAX_FILE_BYTES).unwrap() + 1)
+    );
+    std::fs::write(dir.path().join("big-cc.json"), big).unwrap();
+    std::fs::write(dir.path().join("trunc-cc.json"), &CLAUDE_JSON[..40]).unwrap();
+    let src = claude::ClaudeSource {
+        catalog_dir: dir.path().to_path_buf(),
+        config_file: None,
+        org: None,
+    };
+    assert!(claude::load(&src).is_err());
+    std::fs::write(dir.path().join("ok-cc.json"), CLAUDE_JSON).unwrap();
+    assert_eq!(claude::load(&src).unwrap().models[0].id, "claude-opus-5-5");
+    // Many models are capped.
+    let many: String = (0..400)
+        .map(|i| format!(r#"{{"id":"m{i}","runtime":{{}}}}"#))
+        .collect::<Vec<_>>()
+        .join(",");
+    let json = format!(r#"{{"catalog":{{"config":{{"models":[{many}]}}}}}}"#);
+    assert_eq!(claude::parse_catalog(&json).unwrap().models.len(), 200);
+}
+
+#[test]
+fn cache_lookup_serves_stale_entries_and_slow_loads_do_not_block_other_agents() {
+    let cache: CatalogCache<AdapterId, u32> = CatalogCache::new();
+    let c = |_| (not_installed(AdapterId::Claude), Duration::ZERO);
+    assert!(matches!(cache.lookup(AdapterId::Claude, &1), Lookup::Miss));
+    cache.get_or_load(AdapterId::Claude, &1, false, c);
+    assert!(
+        matches!(cache.lookup(AdapterId::Claude, &1), Lookup::Stale(_)),
+        "zero TTL is stale at once"
+    );
+    assert!(
+        matches!(cache.lookup(AdapterId::Claude, &2), Lookup::Miss),
+        "a changed key is a miss, not stale"
+    );
+    cache.get_or_load(AdapterId::Claude, &1, true, |_| {
+        (not_installed(AdapterId::Claude), Duration::from_secs(60))
+    });
+    assert!(matches!(
+        cache.lookup(AdapterId::Claude, &1),
+        Lookup::Fresh(_)
+    ));
+
+    // While Agy is loading (slowly), Claude loads without waiting for it.
+    let cache = std::sync::Arc::new(CatalogCache::<AdapterId, u32>::new());
+    let (started_tx, started_rx) = std::sync::mpsc::channel();
+    let (release_tx, release_rx) = std::sync::mpsc::channel::<()>();
+    let slow = {
+        let cache = std::sync::Arc::clone(&cache);
+        std::thread::spawn(move || {
+            cache.get_or_load(AdapterId::Agy, &1, false, |_| {
+                started_tx.send(()).unwrap();
+                release_rx.recv().unwrap();
+                (not_installed(AdapterId::Agy), Duration::from_secs(60))
+            });
+        })
+    };
+    started_rx.recv().unwrap();
+    let fast = cache.get_or_load(AdapterId::Claude, &1, false, |_| {
+        (not_installed(AdapterId::Claude), Duration::from_secs(60))
+    });
+    assert_eq!(fast.agent, AdapterId::Claude);
+    // A background refresh of the busy agent returns at once instead of queueing behind it.
+    let ran = Cell::new(false);
+    cache.refresh_unless_running(AdapterId::Agy, &1, |_| {
+        ran.set(true);
+        (not_installed(AdapterId::Agy), Duration::ZERO)
+    });
+    assert!(!ran.get());
+    release_tx.send(()).unwrap();
+    slow.join().unwrap();
 }

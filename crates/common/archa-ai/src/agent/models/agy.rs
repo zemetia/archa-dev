@@ -2,7 +2,7 @@
 //! effort is part of the id (`gemini-helium-high`), so variants of one family are folded into a
 //! single model whose effort levels are the suffixes; the runner puts the suffix back.
 
-use super::{AgentModel, Loaded, ModelGroup, is_effort, is_model_id};
+use super::{AgentModel, Loaded, ModelGroup, cap_models, clean_text, is_effort, is_model_id};
 use crate::agent::AdapterId;
 
 const ORDER: [&str; 5] = ["low", "medium", "high", "xhigh", "max"];
@@ -17,8 +17,12 @@ pub fn parse_models(stdout: &str) -> Result<Loaded, String> {
         let Some((id, label)) = line.trim_end().split_once('\t') else {
             continue;
         };
-        let (id, label) = (id.trim(), label.trim());
-        if !is_model_id(id) || label.is_empty() {
+        let id = id.trim();
+        let Some(label) = clean_text(label, 80) else {
+            continue;
+        };
+        let label = label.as_str();
+        if !is_model_id(id) {
             continue;
         }
         let (base, level) = match id.rsplit_once('-') {
@@ -45,7 +49,7 @@ pub fn parse_models(stdout: &str) -> Result<Loaded, String> {
     if families.is_empty() {
         return Err("`agy models` listed no models".to_owned());
     }
-    let models = families
+    let mut models: Vec<AgentModel> = families
         .into_iter()
         .map(|(id, label, mut levels)| {
             levels.sort_by_key(|l| ORDER.iter().position(|o| o == l));
@@ -68,8 +72,10 @@ pub fn parse_models(stdout: &str) -> Result<Loaded, String> {
             }
         })
         .collect();
+    cap_models(&mut models);
     Ok(Loaded {
         models,
         fetched_at_ms: None,
+        stale_at_ms: None,
     })
 }

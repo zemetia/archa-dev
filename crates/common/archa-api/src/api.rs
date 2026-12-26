@@ -8,8 +8,8 @@ use archa_ai::agent::{
     AdapterId, AdapterInfo, AgentCliRequest, AgentEvent, ChatMessage, ChatStore, CliRunConfig,
     CliRunOutcome, DEFAULT_WAIT_TIMEOUT, DelegateRequest, McpRunConfig, MemoryEntry, MemoryStore,
     ModelCatalog, OrchestraHub, OrchestraWorker, TellWorkerResult, WaitWorkersResult, find_mcp_bin,
-    list_adapters, model_catalog, probe_adapters, resolve_cli_request, resolve_selection,
-    spawn_and_stream,
+    list_adapters, model_catalog, model_catalog_for_run, probe_adapters, resolve_cli_request,
+    resolve_selection, spawn_and_stream,
 };
 use archa_ai::providers::Capability;
 use archa_ai::providers::store::{
@@ -692,7 +692,7 @@ impl Api {
         // reach an argument list (Antigravity folds the effort into the model id here).
         let mut checked = req.clone();
         if req.model.is_some() || req.effort.is_some() {
-            let catalog = model_catalog(req.adapter, false);
+            let catalog = model_catalog_for_run(req.adapter);
             let sel = resolve_selection(
                 &catalog,
                 req.model.as_deref(),
