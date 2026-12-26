@@ -9,6 +9,7 @@ use std::ffi::OsString;
 use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
+use std::sync::mpsc;
 use std::time::{Duration, Instant};
 
 /// Extensions `CreateProcess` can run directly (not `.ps1`, not npm's extensionless sh shim).
@@ -107,6 +108,8 @@ impl ResolveEnv {
             dirs.push(PathBuf::from("/opt/homebrew/bin"));
             dirs.push(PathBuf::from("/usr/local/bin"));
         }
+        // A relative entry (e.g. `.`) would resolve against the CWD: never run a binary from there.
+        dirs.retain(|d| d.is_absolute());
         dirs
     }
 }
@@ -169,17 +172,23 @@ pub fn clean_version_output(raw: &str) -> Option<String> {
     Some(line.chars().take(80).collect())
 }
 
-fn drain<R: Read + Send + 'static>(r: Option<R>) -> std::thread::JoinHandle<Vec<u8>> {
+/// Reads a pipe on a thread and sends the (capped) bytes when it hits EOF.
+fn drain<R: Read + Send + 'static>(r: Option<R>) -> mpsc::Receiver<Vec<u8>> {
+    let (tx, rx) = mpsc::channel();
     std::thread::spawn(move || {
         let mut buf = Vec::new();
         if let Some(r) = r {
             let _ = r.take(64 * 1024).read_to_end(&mut buf);
         }
-        buf
-    })
+        let _ = tx.send(buf);
+    });
+    rx
 }
 
 /// Runs `<bin> --version` (no window, no shell) and returns the cleaned first answer line.
+///
+/// On timeout the child's whole process tree is killed (a `.cmd` shim spawns `node`), and the
+/// reader threads are left to end on their own once the pipes close.
 ///
 /// # Errors
 /// A human-readable reason when the CLI cannot start, times out, exits non-zero or prints nothing.
@@ -195,6 +204,11 @@ pub fn probe_version(bin: &Path, timeout: Duration) -> Result<String, String> {
         use std::os::windows::process::CommandExt;
         cmd.creation_flags(0x0800_0000); // CREATE_NO_WINDOW
     }
+    #[cfg(unix)]
+    {
+        use std::os::unix::process::CommandExt;
+        cmd.process_group(0); // own group, so the tree can be killed without touching us
+    }
     let mut child = cmd
         .spawn()
         .map_err(|e| format!("found at {} but could not be started: {e}", bin.display()))?;
@@ -206,18 +220,20 @@ pub fn probe_version(bin: &Path, timeout: Duration) -> Result<String, String> {
             Ok(Some(s)) => break s,
             Ok(None) if Instant::now() < deadline => std::thread::sleep(Duration::from_millis(20)),
             Ok(None) => {
-                let _ = child.kill();
+                super::runner::kill_process_tree(&mut child);
                 let _ = child.wait();
                 return Err(format!(
                     "`--version` timed out after {}s",
-                    timeout.as_secs()
+                    timeout.as_secs().max(1)
                 ));
             }
             Err(e) => return Err(format!("could not wait for `--version`: {e}")),
         }
     };
-    let stdout = String::from_utf8_lossy(&out.join().unwrap_or_default()).into_owned();
-    let stderr = String::from_utf8_lossy(&err.join().unwrap_or_default()).into_owned();
+    // A grandchild may keep a pipe open after the CLI exits: wait briefly, never forever.
+    let grace = Duration::from_millis(500);
+    let stdout = String::from_utf8_lossy(&out.recv_timeout(grace).unwrap_or_default()).into_owned();
+    let stderr = String::from_utf8_lossy(&err.recv_timeout(grace).unwrap_or_default()).into_owned();
     if !status.success() {
         let detail = clean_version_output(&stderr)
             .or_else(|| clean_version_output(&stdout))

@@ -757,7 +757,7 @@ pub fn build_cli_command(cfg: &CliRunConfig) -> Result<BuiltCliCommand> {
 
 /// Kills the child process and its descendants (entire process tree on Windows via `taskkill /T /F`,
 /// and process group via `kill -KILL -- -<pgid>` on Unix).
-fn kill_process_tree(child: &mut Child) {
+pub(super) fn kill_process_tree(child: &mut Child) {
     let pid = child.id();
     #[cfg(target_os = "windows")]
     {
