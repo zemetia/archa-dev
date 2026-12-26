@@ -41,6 +41,7 @@
     "allow-ai-generate-image",
     "allow-ai-decide",
     "allow-list-agent-adapters",
+    "allow-probe-agent-adapters",
     "allow-list-agent-models",
     "allow-chat-list",
     "allow-chat-append",

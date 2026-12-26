@@ -8,7 +8,8 @@ use archa_ai::agent::{
     AdapterId, AdapterInfo, AgentCliRequest, AgentEvent, ChatMessage, ChatStore, CliRunConfig,
     CliRunOutcome, DEFAULT_WAIT_TIMEOUT, DelegateRequest, McpRunConfig, MemoryEntry, MemoryStore,
     ModelOption, OrchestraHub, OrchestraWorker, TellWorkerResult, WaitWorkersResult,
-    default_models, find_mcp_bin, list_adapters, resolve_cli_request, spawn_and_stream,
+    default_models, find_mcp_bin, list_adapters, probe_adapters, resolve_cli_request,
+    spawn_and_stream,
 };
 use archa_ai::providers::Capability;
 use archa_ai::providers::store::{
@@ -579,6 +580,12 @@ impl Api {
     #[must_use]
     pub fn list_agent_adapters(&self) -> Vec<AdapterInfo> {
         list_adapters()
+    }
+
+    /// Like `list_agent_adapters` but also runs `--version` on each found CLI (slow, cached).
+    #[must_use]
+    pub fn probe_agent_adapters(&self) -> Vec<AdapterInfo> {
+        probe_adapters()
     }
 
     pub fn list_agent_models(&self, agent_id: &str) -> Result<Vec<ModelOption>> {

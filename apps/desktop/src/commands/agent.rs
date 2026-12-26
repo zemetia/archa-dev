@@ -129,10 +129,15 @@ pub fn ai_decide(
     Ok(state.api.ai_decide(&request)?)
 }
 
-// `async`: `--version` probes may take seconds and must not block the main thread.
-#[tauri::command(async)]
+#[tauri::command]
 pub fn list_agent_adapters(state: State<'_, AppState>) -> Vec<AdapterInfo> {
     state.api.list_agent_adapters()
+}
+
+// `async`: runs `--version` on every CLI, which may take seconds; never on the main thread.
+#[tauri::command(async)]
+pub fn probe_agent_adapters(state: State<'_, AppState>) -> Vec<AdapterInfo> {
+    state.api.probe_agent_adapters()
 }
 
 #[tauri::command]

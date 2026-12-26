@@ -1,12 +1,12 @@
 //! CLI launch-mode adapters and JSON stream parsers (ported from Electron `agent-adapters.ts`).
 
 use std::path::PathBuf;
-use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
+use super::adapter_probe::{FAIL_TTL, ProbeKey, cached_outcome, probe_cached_with};
 use super::bin_resolve::{ResolveEnv, probe_version, resolve_bin_in};
 use super::events::{AgentEvent, ToolImage, extract_step_meta, tool_summary};
 
@@ -80,9 +80,47 @@ pub struct ModelOption {
     pub description: Option<String>,
 }
 
-/// Lists all supported agent CLIs: location, version and (when found but broken) why it fails.
+fn info_for(
+    id: AdapterId,
+    found: Option<PathBuf>,
+    probe: Option<Result<String, String>>,
+) -> AdapterInfo {
+    let (version, error) = match probe {
+        Some(Ok(v)) => (Some(v), None),
+        Some(Err(e)) => (None, Some(e)),
+        None => (None, None),
+    };
+    AdapterInfo {
+        id,
+        label: id.label().to_owned(),
+        available: found.is_some(),
+        bin: found.map(|p| p.to_string_lossy().into_owned()),
+        version,
+        error,
+    }
+}
+
+/// Lists all supported agent CLIs without running any of them: location only, plus the version
+/// or failure if an earlier [`probe_adapters`] already learned it. Never blocks.
 #[must_use]
 pub fn list_adapters() -> Vec<AdapterInfo> {
+    let env = ResolveEnv::from_process();
+    AdapterId::ALL
+        .iter()
+        .map(|&id| {
+            let found = resolve_bin_in(id.bin(), &env);
+            let known = found
+                .as_deref()
+                .and_then(|p| cached_outcome(&ProbeKey::for_path(p)));
+            info_for(id, found, known)
+        })
+        .collect()
+}
+
+/// Like [`list_adapters`] but runs `--version` for every found CLI (in parallel, cached and
+/// single-flight per executable). Can take several seconds: call off the UI path.
+#[must_use]
+pub fn probe_adapters() -> Vec<AdapterInfo> {
     let env = ResolveEnv::from_process();
     let handles: Vec<_> = AdapterId::ALL
         .iter()
@@ -90,39 +128,16 @@ pub fn list_adapters() -> Vec<AdapterInfo> {
             let env = env.clone();
             std::thread::spawn(move || {
                 let found = resolve_bin_in(id.bin(), &env);
-                let (version, error) = match &found {
-                    Some(p) => match cached_version(p) {
-                        Ok(v) => (Some(v), None),
-                        Err(e) => (None, Some(e)),
-                    },
-                    None => (None, None),
-                };
-                AdapterInfo {
-                    id,
-                    label: id.label().to_owned(),
-                    available: found.is_some(),
-                    bin: found.map(|p| p.to_string_lossy().into_owned()),
-                    version,
-                    error,
-                }
+                let probe = found.as_deref().map(|p| {
+                    probe_cached_with(&ProbeKey::for_path(p), FAIL_TTL, || {
+                        probe_version(p, Duration::from_secs(8))
+                    })
+                });
+                info_for(id, found, probe)
             })
         })
         .collect();
     handles.into_iter().filter_map(|h| h.join().ok()).collect()
-}
-
-fn cached_version(bin: &std::path::Path) -> Result<String, String> {
-    static CACHE: Mutex<Vec<(PathBuf, String)>> = Mutex::new(Vec::new());
-    if let Ok(c) = CACHE.lock()
-        && let Some((_, v)) = c.iter().find(|(p, _)| p == bin)
-    {
-        return Ok(v.clone());
-    }
-    let v = probe_version(bin, Duration::from_secs(8))?;
-    if let Ok(mut c) = CACHE.lock() {
-        c.push((bin.to_path_buf(), v.clone()));
-    }
-    Ok(v)
 }
 
 /// Default model options per CLI adapter (fallback when CLI cannot be queried live).

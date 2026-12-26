@@ -109,7 +109,7 @@ export type AccountsOverview = { clis: AgentCli[]; accounts: AgentAccount[]; pro
 
 export type ModelOption = { id: string; label: string; description?: string };
 /** user: display name for comments (git user.name, else the OS account). */
-export type AppInfo = { version: string; user: string; cliPath: string; mcpCommand: string[]; agents: Array<{ id: string; label: string; available: boolean }> };
+export type AppInfo = { version: string; user: string; cliPath: string; mcpCommand: string[]; agents: Array<{ id: string; label: string; available: boolean; error?: string }> };
 
 /** An image pasted into the chat composer: base64 pixels for the agent, a small data-URL thumbnail for the history. */
 export type ChatImage = { mime: 'image/png' | 'image/jpeg' | 'image/webp' | 'image/gif'; data: string; thumb: string };

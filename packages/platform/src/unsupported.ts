@@ -83,6 +83,7 @@ export function unsupportedAdapter(kind: PlatformKind): PlatformAdapter {
       aiGenerateImage: fail('agent.aiGenerateImage'),
       aiDecide: fail('agent.aiDecide'),
       listAdapters: fail('agent.listAdapters'),
+      probeAdapters: fail('agent.probeAdapters'),
       listModels: fail('agent.listModels'),
       chatList: fail('agent.chatList'),
       chatAppend: fail('agent.chatAppend'),

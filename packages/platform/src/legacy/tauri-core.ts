@@ -983,7 +983,10 @@ export function createTauriCore(docsApi: DocumentsApi, agentApi: AgentApi): Core
           handled: true,
           result: {
             ...STUB_INFO,
-            agents: STUB_INFO.agents.map((a) => ({ ...a, available: Boolean(adapters.get(a.id)?.bin) })),
+            agents: STUB_INFO.agents.map((a) => {
+              const d = adapters.get(a.id);
+              return { ...a, available: Boolean(d?.bin), ...(d?.error ? { error: d.error } : {}) };
+            }),
           } satisfies AppInfo,
         };
       }
@@ -993,10 +996,30 @@ export function createTauriCore(docsApi: DocumentsApi, agentApi: AgentApi): Core
     }
   };
 
-  /** Agent CLIs detected by the Rust side (PATH + well-known install folders); empty map if the call fails. */
+  let probing = false;
+  /**
+   * Runs the slow `--version` probe in the background for CLIs whose version/failure is not known
+   * yet, then tells clients to re-read (`accounts.changed`). Never awaited by a request.
+   */
+  const probeInBackground = (adapters: Map<string, DetectedAdapter>) => {
+    const pending = [...adapters.values()].some((a) => a.bin && !a.version && !a.error);
+    if (!pending || probing) return;
+    probing = true;
+    void agentApi
+      .probeAdapters()
+      .then(() => emitEvent('accounts.changed', {}))
+      .catch(() => {})
+      .finally(() => {
+        probing = false;
+      });
+  };
+
+  /** Agent CLIs located by Rust (PATH + well-known folders). Instant: it only stats files. */
   const detectAdapters = async (): Promise<Map<string, DetectedAdapter>> => {
     try {
-      return parseAdapters(await agentApi.listAdapters());
+      const adapters = parseAdapters(await agentApi.listAdapters());
+      probeInBackground(adapters);
+      return adapters;
     } catch {
       return new Map();
     }
