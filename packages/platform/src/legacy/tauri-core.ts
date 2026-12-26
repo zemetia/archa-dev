@@ -160,6 +160,8 @@ export function createTauriCore(docsApi: DocumentsApi, agentApi: AgentApi): Core
     startedAt: number;
     thinkingStartedAt?: number;
     sawError?: boolean;
+    /** The last agent reply shown in this run: the closing `final` repeats it. */
+    lastShownText?: string;
   }
   const activeChatRuns = new Map<string, ActiveChatRun>();
 
@@ -383,6 +385,9 @@ export function createTauriCore(docsApi: DocumentsApi, agentApi: AgentApi): Core
           text: ev.text ?? '',
         });
       } else if (ev.kind === 'text' || ev.kind === 'final') {
+        const key = (ev.text ?? '').trim();
+        if (ev.kind === 'final' && run.lastShownText === key) return;
+        run.lastShownText = key;
         emitEvent('chat.message', {
           ...baseMsg,
           id: `agent-${msgSeq++}`,
@@ -390,6 +395,7 @@ export function createTauriCore(docsApi: DocumentsApi, agentApi: AgentApi): Core
           text: ev.text ?? '',
         });
       } else if (ev.kind === 'tool') {
+        run.lastShownText = undefined;
         emitEvent('chat.message', {
           ...baseMsg,
           id: ev.callId ? `tool-${ev.callId}` : `tool-${msgSeq++}`,
@@ -800,6 +806,7 @@ export function createTauriCore(docsApi: DocumentsApi, agentApi: AgentApi): Core
                 timedOut?: boolean;
                 stderr?: string;
                 finalText?: string;
+                exitCode?: number | null;
               };
               const isFailed = Boolean(outcome.failed || outcome.timedOut);
               if (isFailed && !runState.sawError) {
@@ -814,7 +821,9 @@ export function createTauriCore(docsApi: DocumentsApi, agentApi: AgentApi): Core
                   text:
                     outcome.stderr?.trim() ||
                     outcome.finalText?.trim() ||
-                    (outcome.timedOut ? 'Agent run timed out' : 'Agent run failed'),
+                    (outcome.timedOut
+                      ? 'Agent run timed out'
+                      : `Agent run failed${typeof outcome.exitCode === 'number' ? ` (exit code ${outcome.exitCode})` : ''}`),
                 });
               }
               emitEvent('chat.run', {
