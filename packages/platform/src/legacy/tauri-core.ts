@@ -160,8 +160,8 @@ export function createTauriCore(docsApi: DocumentsApi, agentApi: AgentApi): Core
     startedAt: number;
     thinkingStartedAt?: number;
     sawError?: boolean;
-    /** Agent replies already shown in this run: the closing `final` repeats the last one. */
-    shownText?: Set<string>;
+    /** The last agent reply shown in this run: the closing `final` repeats it. */
+    lastShownText?: string;
   }
   const activeChatRuns = new Map<string, ActiveChatRun>();
 
@@ -385,11 +385,9 @@ export function createTauriCore(docsApi: DocumentsApi, agentApi: AgentApi): Core
           text: ev.text ?? '',
         });
       } else if (ev.kind === 'text' || ev.kind === 'final') {
-        const shown = run.shownText ?? new Set<string>();
-        run.shownText = shown;
         const key = (ev.text ?? '').trim();
-        if (ev.kind === 'final' && shown.has(key)) return;
-        shown.add(key);
+        if (ev.kind === 'final' && run.lastShownText === key) return;
+        run.lastShownText = key;
         emitEvent('chat.message', {
           ...baseMsg,
           id: `agent-${msgSeq++}`,
@@ -397,6 +395,7 @@ export function createTauriCore(docsApi: DocumentsApi, agentApi: AgentApi): Core
           text: ev.text ?? '',
         });
       } else if (ev.kind === 'tool') {
+        run.lastShownText = undefined;
         emitEvent('chat.message', {
           ...baseMsg,
           id: ev.callId ? `tool-${ev.callId}` : `tool-${msgSeq++}`,

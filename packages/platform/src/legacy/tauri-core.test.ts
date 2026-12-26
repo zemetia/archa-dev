@@ -405,6 +405,18 @@ describe('createTauriCore', () => {
     onAgentEvent?.({ runId: runA.runId, kind: 'final', text: 'From A' });
     await new Promise((resolve) => setTimeout(resolve, 10));
     expect(messages.filter((m) => m.threadId === 'thread-a' && m.text === 'From A')).toHaveLength(1);
+    // A final that equals an EARLIER reply (not the last one shown) is a real message.
+    onAgentEvent?.({ runId: runA.runId, kind: 'text', text: 'Ok' });
+    onAgentEvent?.({ runId: runA.runId, kind: 'text', text: 'Working on it' });
+    onAgentEvent?.({ runId: runA.runId, kind: 'final', text: 'Ok' });
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    expect(messages.filter((m) => m.threadId === 'thread-a' && m.text === 'Ok')).toHaveLength(2);
+    // "Ok", a tool call, then a final "Ok": the tool call separates them, so both show.
+    onAgentEvent?.({ runId: runA.runId, kind: 'text', text: 'Yes' });
+    onAgentEvent?.({ runId: runA.runId, kind: 'tool', text: 'set_plan', callId: 'c1' });
+    onAgentEvent?.({ runId: runA.runId, kind: 'final', text: 'Yes' });
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    expect(messages.filter((m) => m.threadId === 'thread-a' && m.text === 'Yes')).toHaveLength(2);
 
     expect(messages.some((m) => m.threadId === 'thread-a' && m.text === 'From A')).toBe(true);
     expect(messages.some((m) => m.threadId === 'thread-b' && m.text === 'From B')).toBe(true);
