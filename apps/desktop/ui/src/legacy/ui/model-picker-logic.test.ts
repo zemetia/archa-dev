@@ -1,6 +1,7 @@
 import type { AgentModel, ModelCatalog } from '@archa/protocol';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import {
+  createPickerActions, dotCenters, fillShare, levelAtFraction, levelAtPointer, sliderKey,
   ageLabel, droppedModelNotice, effectiveEffort, freshnessLine, listKey, refreshTitle, groupModels, keys, loadPrefs, savePick, searchModels, selectable, triggerLabel, type KV, type PickerEntry,
 } from './model-picker-logic';
 
@@ -144,5 +145,85 @@ describe('listKey', () => {
     expect(listKey('ArrowDown', 0, 0)).toBeNull();
     expect(listKey('Enter', 0, 0)).toBeNull();
     expect(listKey('Escape', 0, 0)).toEqual({ active: 0, close: true });
+  });
+});
+
+describe('slider geometry', () => {
+  const sizes = [2, 3, 4, 5, 6];
+  it('puts each dot in the middle of its own equal segment', () => {
+    for (const n of sizes) {
+      const c = dotCenters(n);
+      expect(c).toHaveLength(n);
+      expect(c[0]).toBeCloseTo(50 / n);
+      expect(c[n - 1]).toBeCloseTo(100 - 50 / n);
+      const gap = c[1]! - c[0]!;
+      for (let i = 1; i < n; i++) expect(c[i]! - c[i - 1]!).toBeCloseTo(gap);
+      expect(gap).toBeCloseTo(100 / n);
+    }
+  });
+  it('maps a pointer anywhere in a segment to that level, clamping outside', () => {
+    for (const n of sizes) {
+      for (let i = 0; i < n; i++) {
+        for (const off of [0.01, 0.5, 0.99]) expect(levelAtFraction((i + off) / n, n)).toBe(i);
+      }
+      expect(levelAtFraction(-0.5, n)).toBe(0);
+      expect(levelAtFraction(1, n)).toBe(n - 1);
+      expect(levelAtFraction(7, n)).toBe(n - 1);
+      expect(levelAtFraction(Number.NaN, n)).toBe(0);
+    }
+  });
+  it('maps click and drag positions over a real track', () => {
+    // A 200px track starting at x=40 with 5 levels: 40px per segment.
+    expect([40, 79, 80, 119, 120, 159, 160, 199, 239, 500, -10].map((x) => levelAtPointer(x, 40, 200, 5))).toEqual([0, 0, 1, 1, 2, 2, 3, 3, 4, 4, 0]);
+    // Dragging left to right only ever moves to the next level at a segment boundary.
+    const path = Array.from({ length: 201 }, (_, i) => levelAtPointer(40 + i, 40, 200, 5));
+    expect(path.every((v, i) => i === 0 || v - path[i - 1]! === 0 || v - path[i - 1]! === 1)).toBe(true);
+    expect(levelAtPointer(10, 0, 0, 5)).toBe(0);
+  });
+  it('fills the track up to the selected dot', () => {
+    expect(fillShare(0, 5)).toBe(0);
+    expect(fillShare(2, 5)).toBe(0.5);
+    expect(fillShare(4, 5)).toBe(1);
+    expect(fillShare(0, 1)).toBe(0);
+  });
+  it('steps with arrows and jumps with Home / End', () => {
+    expect(sliderKey('ArrowRight', 1, 5)).toBe(2);
+    expect(sliderKey('ArrowLeft', 0, 5)).toBe(0);
+    expect(sliderKey('ArrowUp', 4, 5)).toBe(4);
+    expect(sliderKey('Home', 3, 5)).toBe(0);
+    expect(sliderKey('End', 1, 5)).toBe(4);
+    expect(sliderKey('x', 1, 5)).toBeNull();
+    expect(sliderKey('End', 0, 0)).toBeNull();
+  });
+});
+
+describe('choosing keeps the popover open', () => {
+  const memory = (): KV => { const d = new Map<string, string>(); return { get: (k) => d.get(k) ?? null, set: (k, v) => void d.set(k, v) }; };
+  const setup = () => {
+    const onChange = vi.fn();
+    const close = vi.fn();
+    const value = { agent: 'claude', model: 'claude-opus-5-5', effort: 'medium', fast: false };
+    return { onChange, close, actions: createPickerActions({ value, onChange, kv: memory(), close }) };
+  };
+  it('picking a model applies it and does not close', () => {
+    const { onChange, close, actions } = setup();
+    actions.pickModel('claude', m('claude-sonnet-5-5', 'Sonnet 5.5'));
+    expect(onChange).toHaveBeenCalledWith({ agent: 'claude', model: 'claude-sonnet-5-5', effort: 'medium', fast: false });
+    actions.pickModel('claude', null);
+    expect(onChange).toHaveBeenLastCalledWith({ agent: 'claude', model: '', effort: '', fast: false });
+    expect(close).not.toHaveBeenCalled();
+  });
+  it('changing effort or fast mode applies at once and does not close', () => {
+    const { onChange, close, actions } = setup();
+    actions.setEffort('max');
+    expect(onChange).toHaveBeenLastCalledWith({ agent: 'claude', model: 'claude-opus-5-5', effort: 'max', fast: false });
+    actions.toggleFast();
+    expect(onChange).toHaveBeenLastCalledWith({ agent: 'claude', model: 'claude-opus-5-5', effort: 'medium', fast: true });
+    expect(close).not.toHaveBeenCalled();
+  });
+  it('Enter on a row picks without asking to close; only Escape asks', () => {
+    expect(listKey('Enter', 0, 3)).toEqual({ active: 0, pick: true });
+    expect(listKey('Enter', 0, 3)).not.toHaveProperty('close');
+    expect(listKey('Escape', 0, 3)).toHaveProperty('close', true);
   });
 });

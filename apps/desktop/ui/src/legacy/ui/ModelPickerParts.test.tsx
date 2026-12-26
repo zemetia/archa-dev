@@ -47,6 +47,15 @@ describe('EffortSlider', () => {
   it('labels every level', () => {
     for (const l of ['Low', 'Med', 'High']) expect(html).toContain(`>${l}</span>`);
   });
+  it('gives every level an equal column, whatever its label (2 to 6 levels)', () => {
+    const all = ['low', 'medium', 'high', 'xhigh', 'max', 'low2'];
+    for (let n = 2; n <= 6; n++) {
+      const h = renderToStaticMarkup(<EffortSlider label="m" levels={all.slice(0, n)} value="low" onChange={noop} />);
+      expect(h).toContain(`repeat(${n}, minmax(0, 1fr))`);
+      expect((h.match(/data-level=/g) ?? []).length).toBe(n);
+      expect(h).toContain(`left:${50 / n}%;right:${50 / n}%`);
+    }
+  });
 });
 
 describe('FastToggle, Notice, UpdateHint', () => {
