@@ -14,6 +14,7 @@ import type { DocumentData, Op } from '@archa/schema';
 import type { AgentApi, DocumentChangedPayload, DocumentsApi } from '../adapter';
 import type { CoreTransport } from './bridge';
 import { createStubCore, STUB_ACCOUNTS, STUB_INFO } from './stub-core';
+import { startTrailStep, trailStepsFromOps } from './trail-synth';
 
 interface LocalSlot {
   doc: ArchaDocument;
@@ -265,6 +266,20 @@ export function createTauriCore(docsApi: DocumentsApi, agentApi: AgentApi): Core
               delta.revision === existing.backendRevision + 1
             ) {
               try {
+                const deletedBounds = new Map<string, { x: number; y: number; width: number; height: number; name: string }>();
+                for (const op of delta.ops as Op[]) {
+                  if (op.op === 'delete') {
+                    const n = existing.doc.get(op.id);
+                    if (n) {
+                      try {
+                        const b = existing.doc.worldBounds(op.id);
+                        deletedBounds.set(op.id, { ...b, name: n.name || n.type });
+                      } catch {
+                        deletedBounds.set(op.id, { x: n.x, y: n.y, width: n.width, height: n.height, name: n.name || n.type });
+                      }
+                    }
+                  }
+                }
                 const { touched } = applyOps(existing.doc, delta.ops as Op[]);
                 existing.backendRevision = delta.revision;
                 existing.dirty = delta.dirty ?? true;
@@ -282,6 +297,27 @@ export function createTauriCore(docsApi: DocumentsApi, agentApi: AgentApi): Core
                     ops: delta.ops,
                     touched: Array.isArray(delta.touched) ? delta.touched : [...touched],
                   });
+                  const steps = trailStepsFromOps(existing.doc, delta.ops as Op[], deletedBounds);
+                  if (steps.length > 0) {
+                    const docRuns = [...activeChatRuns.values()].filter((r) => r.docId === changedId);
+                    if (docRuns.length > 0) {
+                      for (const r of docRuns) {
+                        emitEvent('agent.trail', {
+                          docId: changedId,
+                          author: { kind: 'agent', id: `${r.agent}:${r.runId}`, name: r.agent },
+                          runId: r.runId,
+                          threadId: r.threadId,
+                          steps,
+                        });
+                      }
+                    } else {
+                      emitEvent('agent.trail', {
+                        docId: changedId,
+                        author: { kind: 'agent', id: 'mcp:external', name: 'MCP' },
+                        steps,
+                      });
+                    }
+                  }
                 }
                 emitEvent('workspace.changed', buildSummaries());
                 return;
@@ -786,9 +822,17 @@ export function createTauriCore(docsApi: DocumentsApi, agentApi: AgentApi): Core
           text: prompt,
         };
         const runState: ActiveChatRun = { runId, threadId, docId, agent: adapter, startedAt };
+        const cursorAuthor = { kind: 'agent' as const, id: `${adapter}:${runId}`, name: adapter };
         activeChatRuns.set(runId, runState);
         emitEvent('chat.message', userMsg);
-        emitEvent('chat.run', { runId, docId, threadId, agent: adapter, status: 'running', startedAt });
+        emitEvent('chat.run', { runId, docId, threadId, agent: adapter, persona: adapter, status: 'running', startedAt });
+        emitEvent('agent.trail', {
+          docId,
+          author: cursorAuthor,
+          runId,
+          threadId,
+          steps: [startTrailStep(adapter)],
+        });
         void agentApi
           .runCli({
             adapter,
@@ -826,11 +870,13 @@ export function createTauriCore(docsApi: DocumentsApi, agentApi: AgentApi): Core
                       : `Agent run failed${typeof outcome.exitCode === 'number' ? ` (exit code ${outcome.exitCode})` : ''}`),
                 });
               }
+              emitEvent('agent.done', { docId, author: cursorAuthor, runId, threadId });
               emitEvent('chat.run', {
                 runId,
                 docId,
                 threadId,
                 agent: adapter,
+                persona: adapter,
                 status: isFailed ? 'failed' : 'finished',
                 startedAt,
               });
@@ -847,7 +893,8 @@ export function createTauriCore(docsApi: DocumentsApi, agentApi: AgentApi): Core
                 agent: adapter,
                 text: e instanceof Error ? e.message : String(e),
               });
-              emitEvent('chat.run', { runId, docId, threadId, agent: adapter, status: 'failed', startedAt });
+              emitEvent('agent.done', { docId, author: cursorAuthor, runId, threadId });
+              emitEvent('chat.run', { runId, docId, threadId, agent: adapter, persona: adapter, status: 'failed', startedAt });
               activeChatRuns.delete(runId);
             },
           );

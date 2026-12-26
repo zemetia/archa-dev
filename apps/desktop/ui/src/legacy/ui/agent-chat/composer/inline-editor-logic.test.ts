@@ -1,0 +1,73 @@
+import type { ChatImage } from '@archa/protocol';
+import { describe, expect, it } from 'vitest';
+import {
+  findSlashQuery,
+  formatComponentBadgeLabel,
+  formatImageBadgeLabel,
+  isTokensEmpty,
+  serializeComposerTokens,
+  shouldReplaceAutoComponentBadge,
+  type ComposerToken,
+} from './inline-editor-logic';
+
+const img = (n: number): ChatImage => ({
+  mime: 'image/png',
+  data: `img-${n}`,
+  thumb: `thumb-${n}`,
+});
+
+describe('inline-editor-logic', () => {
+  it('formats single and multi-select component badge labels', () => {
+    expect(formatComponentBadgeLabel([])).toBe('');
+    expect(formatComponentBadgeLabel(['Header'])).toBe('Header');
+    expect(formatComponentBadgeLabel(['Komponen A', 'B', 'C', 'D'])).toBe('Komponen A +3 more');
+  });
+
+  it('formats image badge labels starting at 1', () => {
+    expect(formatImageBadgeLabel(1)).toBe('[Image #1]');
+    expect(formatImageBadgeLabel(2)).toBe('[Image #2]');
+  });
+
+  it('serializes text, images, and components in exact inline order', () => {
+    const tokens: ComposerToken[] = [
+      { kind: 'text', text: 'Compare ' },
+      { kind: 'image', id: 'i1', image: img(1) },
+      { kind: 'text', text: ' with ' },
+      { kind: 'component', id: 'c1', nodeIds: ['n1', 'n2'], label: 'Hero +1 more' },
+      { kind: 'text', text: ' and ' },
+      { kind: 'image', id: 'i2', image: img(2) },
+    ];
+    const result = serializeComposerTokens(tokens);
+    expect(result.prompt).toBe('Compare [Image #1] with [Hero +1 more] and [Image #2]');
+    expect(result.images.map((i) => i.data)).toEqual(['img-1', 'img-2']);
+    expect(result.focus).toEqual(['n1', 'n2']);
+  });
+
+  it('deduplicates focus node IDs across multiple component badges', () => {
+    const result = serializeComposerTokens([
+      { kind: 'component', id: 'c1', nodeIds: ['n1', 'n2'], label: 'A +1 more' },
+      { kind: 'text', text: ' ' },
+      { kind: 'component', id: 'c2', nodeIds: ['n2', 'n3'], label: 'B +1 more' },
+    ]);
+    expect(result.focus).toEqual(['n1', 'n2', 'n3']);
+  });
+
+  it('replaces auto component badge only before user edits or refocuses', () => {
+    expect(shouldReplaceAutoComponentBadge(null, false)).toBe(false);
+    expect(shouldReplaceAutoComponentBadge('c1', false)).toBe(true);
+    expect(shouldReplaceAutoComponentBadge('c1', true)).toBe(false);
+  });
+
+  it('detects empty token lists accurately', () => {
+    expect(isTokensEmpty([])).toBe(true);
+    expect(isTokensEmpty([{ kind: 'text', text: '   ' }])).toBe(true);
+    expect(isTokensEmpty([{ kind: 'image', id: 'i1', image: img(1) }])).toBe(false);
+    expect(isTokensEmpty([{ kind: 'component', id: 'c1', nodeIds: ['n1'], label: 'Btn' }])).toBe(false);
+  });
+
+  it('finds slash queries before the caret', () => {
+    expect(findSlashQuery('use /des')).toEqual({ start: 4, end: 8, query: 'des' });
+    expect(findSlashQuery('/')).toEqual({ start: 0, end: 1, query: '' });
+    expect(findSlashQuery('no slash here')).toBeNull();
+  });
+});
