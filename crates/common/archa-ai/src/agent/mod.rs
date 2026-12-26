@@ -11,6 +11,7 @@ mod models;
 mod orchestra;
 mod plan;
 mod prompts;
+mod redact;
 mod runner;
 
 pub use adapter_probe::{FAIL_TTL, ProbeKey, cached_outcome, probe_cached_with};

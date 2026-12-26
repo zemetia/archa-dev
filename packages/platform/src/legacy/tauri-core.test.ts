@@ -401,7 +401,22 @@ describe('createTauriCore', () => {
     // Emit interleaved events for both runs.
     onAgentEvent?.({ runId: runB.runId, kind: 'text', text: 'From B' });
     onAgentEvent?.({ runId: runA.runId, kind: 'text', text: 'From A' });
+    // The closing `final` repeats the last reply: it must not show up twice.
+    onAgentEvent?.({ runId: runA.runId, kind: 'final', text: 'From A' });
     await new Promise((resolve) => setTimeout(resolve, 10));
+    expect(messages.filter((m) => m.threadId === 'thread-a' && m.text === 'From A')).toHaveLength(1);
+    // A final that equals an EARLIER reply (not the last one shown) is a real message.
+    onAgentEvent?.({ runId: runA.runId, kind: 'text', text: 'Ok' });
+    onAgentEvent?.({ runId: runA.runId, kind: 'text', text: 'Working on it' });
+    onAgentEvent?.({ runId: runA.runId, kind: 'final', text: 'Ok' });
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    expect(messages.filter((m) => m.threadId === 'thread-a' && m.text === 'Ok')).toHaveLength(2);
+    // "Ok", a tool call, then a final "Ok": the tool call separates them, so both show.
+    onAgentEvent?.({ runId: runA.runId, kind: 'text', text: 'Yes' });
+    onAgentEvent?.({ runId: runA.runId, kind: 'tool', text: 'set_plan', callId: 'c1' });
+    onAgentEvent?.({ runId: runA.runId, kind: 'final', text: 'Yes' });
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    expect(messages.filter((m) => m.threadId === 'thread-a' && m.text === 'Yes')).toHaveLength(2);
 
     expect(messages.some((m) => m.threadId === 'thread-a' && m.text === 'From A')).toBe(true);
     expect(messages.some((m) => m.threadId === 'thread-b' && m.text === 'From B')).toBe(true);
@@ -416,6 +431,31 @@ describe('createTauriCore', () => {
     expect(
       messages.some((m) => m.threadId === 'thread-b' && m.role === 'error' && m.text === 'CLI crashed'),
     ).toBe(true);
+  });
+
+  it('never leaves a run silent: a failed outcome without any error shows its exit code', async () => {
+    const docsApi = {
+      list: vi.fn(async () => []),
+      onChanged: vi.fn(() => () => {}),
+    } as unknown as DocumentsApi;
+    const agentApi = {
+      runCli: vi.fn(async () => ({ failed: true, exitCode: 3, stderr: '', finalText: '' })),
+      onEvent: vi.fn(() => () => {}),
+      onChanged: vi.fn(() => () => {}),
+      getIpcStatus: vi.fn(async () => ({ listening: true, connectedAgents: 0 })),
+    } as unknown as AgentApi;
+    const client = new RpcClient(createTauriCore(docsApi, agentApi));
+    const errors: string[] = [];
+    const statuses: string[] = [];
+    client.on('chat.message', (m) => {
+      if (m.role === 'error') errors.push(m.text);
+    });
+    client.on('chat.run', (r) => statuses.push(r.status));
+    await client.call('chat.send', { docId: 'doc-1', agent: 'claude', prompt: 'hi' });
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(errors).toHaveLength(1);
+    expect(errors[0]).toContain('exit code 3');
+    expect(statuses).toContain('failed');
   });
 
   it('applies sequential document:changed deltas without full refetch, respects suppressEcho, and falls back on gaps/errors', async () => {

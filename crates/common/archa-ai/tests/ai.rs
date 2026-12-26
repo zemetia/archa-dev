@@ -1282,3 +1282,233 @@ fn live_catalogs() {
         }
     }
 }
+
+/// Real `agy` 1.6.4 stream (`--output-format stream-json`), captured from a run that used a tool.
+const AGY_STREAM: &[&str] = &[
+    r#"{"event":"init","conversation_id":"c-1","init":{"cwd":"C:\x","tools":["run_command"]}}"#,
+    r#"{"event":"step_update","step_update":{"conversation_id":"c-1","step_index":0,"state":"DONE","step_type":"user_input"}}"#,
+    r#"{"event":"step_update","step_update":{"conversation_id":"c-1","step_index":1,"state":"DONE","step_type":"agent_response","duration_seconds":2.3,"usage":{"input_tokens":1}}}"#,
+    r#"{"event":"step_update","step_update":{"conversation_id":"c-1","step_index":2,"state":"ACTIVE","step_type":"tool","tool_name":"run_command","tool_info":{"name":"run_command","parameters":{"CommandLine":"echo hi"}}}}"#,
+    r#"{"event":"step_update","step_update":{"conversation_id":"c-1","step_index":2,"state":"DONE","step_type":"tool","tool_name":"run_command","tool_info":{"name":"run_command","parameters":{"CommandLine":"echo hi"},"output":"Command exited with code 0.\n\nCommand output:\nhi\r\n"}}}"#,
+    r#"{"event":"step_update","step_update":{"conversation_id":"c-1","step_index":3,"state":"ACTIVE","step_type":"agent_response","text_delta":"do"}}"#,
+    r#"{"event":"step_update","step_update":{"conversation_id":"c-1","step_index":3,"state":"ACTIVE","step_type":"agent_response","text_delta":"ne"}}"#,
+    r#"{"event":"step_update","step_update":{"conversation_id":"c-1","step_index":3,"state":"DONE","step_type":"agent_response","text_delta":"\n"}}"#,
+    r#"{"event":"result","result":{"conversation_id":"c-1","status":"SUCCESS","response":"done\n","num_turns":1}}"#,
+];
+
+#[test]
+fn agy_current_stream_yields_session_tool_reply_and_turn() {
+    let mut p = parser_for(AdapterId::Agy);
+    let events: Vec<AgentEvent> = AGY_STREAM.iter().flat_map(|l| p.line(l)).collect();
+    assert!(
+        events
+            .iter()
+            .any(|e| matches!(e, AgentEvent::Session { id } if id == "c-1"))
+    );
+    let deltas: Vec<_> = events
+        .iter()
+        .filter_map(|e| match e {
+            AgentEvent::Delta { text } => Some(text.as_str()),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(deltas, ["do", "done"]);
+    assert!(events.iter().any(|e| matches!(
+        e, AgentEvent::Tool { call_id: Some(id), .. } if id == "c-1:2"
+    )));
+    assert!(events.iter().any(|e| matches!(
+        e, AgentEvent::Result { call_id, failed: false, text, .. } if call_id == "c-1:2" && text.contains("hi")
+    )));
+    assert!(
+        events
+            .iter()
+            .any(|e| matches!(e, AgentEvent::Text { text } if text == "done"))
+    );
+    assert!(
+        events
+            .iter()
+            .any(|e| matches!(e, AgentEvent::Final { text } if text == "done"))
+    );
+    assert!(matches!(
+        events.last(),
+        Some(AgentEvent::Turn { ok: true, .. })
+    ));
+}
+
+#[test]
+fn agy_error_result_is_reported_as_error_and_failed_turn() {
+    let mut p = parser_for(AdapterId::Agy);
+    let ev = p.line(r#"{"event":"result","result":{"conversation_id":"","status":"ERROR","response":"","error":"invalid model selection (--model \"x\")"}}"#);
+    assert!(matches!(
+        ev.as_slice(),
+        [AgentEvent::Error { text }, AgentEvent::Turn { ok: false, .. }] if text.contains("invalid model")
+    ));
+}
+
+fn run_node(adapter: AdapterId, script: &str) -> archa_ai::agent::CliRunOutcome {
+    let node = archa_ai::agent::find_bin("node").expect("node on PATH");
+    let built = BuiltCliCommand {
+        bin: node,
+        args: vec!["-e".to_owned(), script.to_owned()],
+        stdin: None,
+    };
+    spawn_built_and_stream(adapter, &built, None, &[], Some(20_000), &mut |_| {}).unwrap()
+}
+
+#[test]
+fn silent_clean_exit_is_reported_as_a_failed_run_with_a_message() {
+    if archa_ai::agent::find_bin("node").is_none() {
+        return;
+    }
+    let out = run_node(
+        AdapterId::Agy,
+        r#"console.log(JSON.stringify({unknown:"format"}));"#,
+    );
+    assert!(out.failed);
+    let err = out.events.iter().find_map(|e| match e {
+        AgentEvent::Error { text } => Some(text.clone()),
+        _ => None,
+    });
+    let err = err.expect("an error event explains the silent run");
+    assert!(
+        err.contains("without a reply") && err.contains("exit code 0"),
+        "{err}"
+    );
+}
+
+#[test]
+fn non_zero_exit_without_output_reports_code_and_stderr() {
+    if archa_ai::agent::find_bin("node").is_none() {
+        return;
+    }
+    let out = run_node(
+        AdapterId::Claude,
+        r#"console.error("Not logged in · Please run /login"); process.exit(1);"#,
+    );
+    assert!(out.failed);
+    assert_eq!(out.exit_code, Some(1));
+    let err = out.events.iter().find_map(|e| match e {
+        AgentEvent::Error { text } => Some(text.clone()),
+        _ => None,
+    });
+    let err = err.expect("error event");
+    assert!(
+        err.contains("exited with code 1") && err.contains("Not logged in"),
+        "{err}"
+    );
+}
+
+#[test]
+fn a_reply_or_a_cli_error_is_not_overridden_by_the_silent_run_message() {
+    if archa_ai::agent::find_bin("node").is_none() {
+        return;
+    }
+    let ok = run_node(
+        AdapterId::Claude,
+        r#"console.log(JSON.stringify({type:"result",is_error:false,result:"fine"}));"#,
+    );
+    assert!(!ok.failed);
+    assert_eq!(
+        ok.events
+            .iter()
+            .filter(|e| matches!(e, AgentEvent::Error { .. }))
+            .count(),
+        0
+    );
+    let bad = run_node(
+        AdapterId::Claude,
+        r#"console.log(JSON.stringify({type:"result",is_error:true,result:"boom"})); process.exit(1);"#,
+    );
+    assert_eq!(
+        bad.events
+            .iter()
+            .filter(|e| matches!(e, AgentEvent::Error { .. }))
+            .count(),
+        1
+    );
+}
+
+#[test]
+fn tool_only_runs_are_legitimate_for_claude_and_agy() {
+    if archa_ai::agent::find_bin("node").is_none() {
+        return;
+    }
+    let claude = run_node(
+        AdapterId::Claude,
+        r#"
+console.log(JSON.stringify({type:"assistant",message:{content:[{type:"tool_use",id:"t1",name:"mcp__archadev__done",input:{summary:"x"}}]}}));
+console.log(JSON.stringify({type:"user",message:{content:[{type:"tool_result",tool_use_id:"t1",is_error:false,content:""}]}}));
+console.log(JSON.stringify({type:"result",is_error:false,result:""}));
+"#,
+    );
+    assert!(
+        !claude.failed,
+        "claude tool-only run flagged: {:?}",
+        claude.events
+    );
+    assert!(
+        !claude
+            .events
+            .iter()
+            .any(|e| matches!(e, AgentEvent::Error { .. }))
+    );
+
+    let agy = run_node(
+        AdapterId::Agy,
+        r#"
+console.log(JSON.stringify({event:"step_update",step_update:{conversation_id:"c",step_index:1,state:"ACTIVE",step_type:"tool",tool_name:"run_command",tool_info:{name:"run_command",parameters:{CommandLine:"echo hi"}}}}));
+console.log(JSON.stringify({event:"step_update",step_update:{conversation_id:"c",step_index:1,state:"DONE",step_type:"tool",tool_name:"run_command",tool_info:{name:"run_command",parameters:{},output:"Command exited with code 0.\n"}}}));
+console.log(JSON.stringify({event:"result",result:{conversation_id:"c",status:"SUCCESS",response:""}}));
+"#,
+    );
+    assert!(!agy.failed, "agy tool-only run flagged: {:?}", agy.events);
+    assert!(
+        !agy.events
+            .iter()
+            .any(|e| matches!(e, AgentEvent::Error { .. }))
+    );
+}
+
+#[test]
+fn tool_only_run_with_a_failing_exit_code_is_still_reported() {
+    if archa_ai::agent::find_bin("node").is_none() {
+        return;
+    }
+    let out = run_node(
+        AdapterId::Claude,
+        r#"
+console.log(JSON.stringify({type:"assistant",message:{content:[{type:"tool_use",id:"t1",name:"x",input:{}}]}}));
+console.error("crashed"); process.exit(2);
+"#,
+    );
+    assert!(out.failed);
+    assert!(
+        out.events
+            .iter()
+            .any(|e| matches!(e, AgentEvent::Error { text } if text.contains("code 2")))
+    );
+}
+
+#[test]
+fn stderr_shown_to_the_user_is_redacted() {
+    if archa_ai::agent::find_bin("node").is_none() {
+        return;
+    }
+    let out = run_node(
+        AdapterId::Claude,
+        r#"console.error("auth failed: token sk-ant-abc123 at /home/Someone/.claude"); process.exit(1);"#,
+    );
+    let shown: Vec<&str> = std::iter::once(out.stderr.as_str())
+        .chain(out.events.iter().filter_map(|e| match e {
+            AgentEvent::Error { text } => Some(text.as_str()),
+            _ => None,
+        }))
+        .collect();
+    assert!(shown.iter().any(|t| t.contains("auth failed")));
+    for t in shown {
+        assert!(
+            !t.contains("sk-ant-abc123") && !t.contains("Someone"),
+            "{t}"
+        );
+    }
+}
