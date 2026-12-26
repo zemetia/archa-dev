@@ -1427,3 +1427,64 @@ fn a_reply_or_a_cli_error_is_not_overridden_by_the_silent_run_message() {
         1
     );
 }
+
+#[test]
+fn tool_only_runs_are_legitimate_for_claude_and_agy() {
+    if archa_ai::agent::find_bin("node").is_none() {
+        return;
+    }
+    let claude = run_node(
+        AdapterId::Claude,
+        r#"
+console.log(JSON.stringify({type:"assistant",message:{content:[{type:"tool_use",id:"t1",name:"mcp__archadev__done",input:{summary:"x"}}]}}));
+console.log(JSON.stringify({type:"user",message:{content:[{type:"tool_result",tool_use_id:"t1",is_error:false,content:""}]}}));
+console.log(JSON.stringify({type:"result",is_error:false,result:""}));
+"#,
+    );
+    assert!(
+        !claude.failed,
+        "claude tool-only run flagged: {:?}",
+        claude.events
+    );
+    assert!(
+        !claude
+            .events
+            .iter()
+            .any(|e| matches!(e, AgentEvent::Error { .. }))
+    );
+
+    let agy = run_node(
+        AdapterId::Agy,
+        r#"
+console.log(JSON.stringify({event:"step_update",step_update:{conversation_id:"c",step_index:1,state:"ACTIVE",step_type:"tool",tool_name:"run_command",tool_info:{name:"run_command",parameters:{CommandLine:"echo hi"}}}}));
+console.log(JSON.stringify({event:"step_update",step_update:{conversation_id:"c",step_index:1,state:"DONE",step_type:"tool",tool_name:"run_command",tool_info:{name:"run_command",parameters:{},output:"Command exited with code 0.\n"}}}));
+console.log(JSON.stringify({event:"result",result:{conversation_id:"c",status:"SUCCESS",response:""}}));
+"#,
+    );
+    assert!(!agy.failed, "agy tool-only run flagged: {:?}", agy.events);
+    assert!(
+        !agy.events
+            .iter()
+            .any(|e| matches!(e, AgentEvent::Error { .. }))
+    );
+}
+
+#[test]
+fn tool_only_run_with_a_failing_exit_code_is_still_reported() {
+    if archa_ai::agent::find_bin("node").is_none() {
+        return;
+    }
+    let out = run_node(
+        AdapterId::Claude,
+        r#"
+console.log(JSON.stringify({type:"assistant",message:{content:[{type:"tool_use",id:"t1",name:"x",input:{}}]}}));
+console.error("crashed"); process.exit(2);
+"#,
+    );
+    assert!(out.failed);
+    assert!(
+        out.events
+            .iter()
+            .any(|e| matches!(e, AgentEvent::Error { text } if text.contains("code 2")))
+    );
+}

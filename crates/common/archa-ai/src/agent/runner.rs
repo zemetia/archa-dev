@@ -1034,6 +1034,7 @@ fn spawn_built_and_stream_with_guard(
     let mut failed = false;
     let mut timed_out = false;
     let mut saw_reply = false;
+    let mut saw_activity = false;
     let mut saw_error = false;
     let deadline = timeout_ms.map(|ms| Instant::now() + Duration::from_millis(ms));
     let mut child_exit: Option<std::process::ExitStatus> = None;
@@ -1056,6 +1057,10 @@ fn spawn_built_and_stream_with_guard(
                     failed = true;
                 }
                 AgentEvent::Turn { ok: false, .. } => failed = true,
+                // Tool work and a successful turn prove a legitimate run even without closing text.
+                AgentEvent::Tool { .. } | AgentEvent::Result { .. } | AgentEvent::Turn { .. } => {
+                    saw_activity = true;
+                }
                 _ => {}
             }
             on_event(&ev);
@@ -1147,7 +1152,8 @@ fn spawn_built_and_stream_with_guard(
         final_text = last_text;
     }
     // A run must never end silently: without a reply and without the CLI's own error, say why.
-    if !timed_out && !saw_error && !saw_reply {
+    let clean_exit = exit_code == Some(0);
+    if !timed_out && !saw_error && !saw_reply && (!saw_activity || !clean_exit) {
         failed = true;
         let ev = AgentEvent::Error {
             text: silent_exit_message(adapter, exit_code, &stderr_text),
