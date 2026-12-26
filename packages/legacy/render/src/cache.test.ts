@@ -98,4 +98,50 @@ describe('FrameBitmapCache', () => {
     expect(cache.budget).toBeGreaterThanOrEqual(256 * 1024 * 1024);
     expect(cache.budget).toBeLessThanOrEqual(512 * 1024 * 1024);
   });
+
+  describe('interactive gestures (zoom/pan)', () => {
+    it('reuses a bitmap of the same content at another bucket instead of re-baking', () => {
+      const cache = new FrameBitmapCache();
+      const { doc, ids } = makeDoc(1, 100, 100);
+      const first = cache.get(doc, ids[0]!, 1)!;
+      expect(cache.stats().misses).toBe(1);
+      const during = cache.get(doc, ids[0]!, 4, 'interactive');
+      expect(during).toBe(first);
+      expect(cache.bucketOf(during!)).toBe(1);
+      expect(cache.stats().misses).toBe(1);
+      expect(cache.stats().hits).toBe(1);
+    });
+
+    it('bakes a gesture miss at half scale, then re-bakes at the exact bucket and full quality afterwards', () => {
+      const cache = new FrameBitmapCache();
+      const { doc, ids } = makeDoc(1, 100, 100);
+      const coarse = cache.get(doc, ids[0]!, 2, 'interactive')!;
+      expect(coarse.width).toBe(102);
+      expect(cache.bucketOf(coarse)).toBe(1);
+      const full = cache.get(doc, ids[0]!, 2, 'full')!;
+      expect(cache.stats().misses).toBe(2);
+      expect(full.width).toBe(202);
+      expect(cache.bucketOf(full)).toBe(2);
+      // settled: the exact bucket now hits, and a different bucket at full quality does not reuse it
+      expect(cache.get(doc, ids[0]!, 2, 'full')).toBe(full);
+      cache.get(doc, ids[0]!, 1, 'full');
+      expect(cache.stats().misses).toBe(3);
+    });
+
+    it('never shows a stale bitmap after an edit, gesture or not', () => {
+      const cache = new FrameBitmapCache();
+      const { doc, ids } = makeDoc(1, 100, 100);
+      const before = cache.get(doc, ids[0]!, 1)!;
+      doc.require(ids[0]!).width = 150;
+      doc.revision += 1;
+      const during = cache.get(doc, ids[0]!, 1, 'interactive')!;
+      expect(during).not.toBe(before);
+      expect(cache.stats().misses).toBe(2);
+      // a no-revision edit (drag preview) is covered by invalidate(), as in Canvas
+      (doc.require(ids[0]!) as unknown as { fills: string[] }).fills = ['#000'];
+      cache.invalidate([ids[0]!], doc);
+      cache.get(doc, ids[0]!, 1, 'interactive');
+      expect(cache.stats().misses).toBe(3); // re-baked (the canvas object may be recycled, the content is not)
+    });
+  });
 });

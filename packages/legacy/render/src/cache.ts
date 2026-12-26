@@ -2,7 +2,7 @@ import { contentHash, invalidateSubtreeHash, type ArchaDocument } from '@archa/c
 import { drawNode } from './draw';
 import type { DrawQuality } from './quality';
 
-type Entry = { key: string; canvas: OffscreenCanvas; bytes: number; quality: DrawQuality };
+type Entry = { key: string; hash: string; bucket: number; canvas: OffscreenCanvas; bytes: number; quality: DrawQuality };
 
 const MB = 1024 * 1024;
 const MAX_BUDGET_BYTES = 512 * MB;
@@ -30,6 +30,7 @@ export class FrameBitmapCache {
   private hashRevision = -1;
   private lastDoc: ArchaDocument | null = null;
   private hashes = new Map<string, string>();
+  private bakedAt = new WeakMap<OffscreenCanvas, number>();
   private budgetBytes: number;
   private readonly adaptive: boolean;
   hits = 0;
@@ -71,19 +72,31 @@ export class FrameBitmapCache {
     return h;
   }
 
-  /** Returns a bitmap of the node at `bucket` scale, or null when too large to cache. */
+  /** Zoom bucket a cached bitmap was baked at (a gesture may draw one baked coarser than the request). */
+  bucketOf(canvas: OffscreenCanvas): number | undefined {
+    return this.bakedAt.get(canvas);
+  }
+
+  /**
+   * Returns a bitmap of the node at `bucket` scale, or null when too large to cache.
+   * During an interactive gesture any bitmap of the same content (same hash) is reused at whatever
+   * scale it was baked, and a miss is baked at half the scale: zooming/panning never pays a full-size
+   * bake per step. Full quality demands the exact bucket again, so the picture settles identically.
+   */
   get(doc: ArchaDocument, nodeId: string, bucket: number, quality: DrawQuality = 'full'): OffscreenCanvas | null {
     const node = doc.get(nodeId);
     if (!node) return null;
-    const w = Math.ceil(node.width * bucket) + 2;
-    const h = Math.ceil(node.height * bucket) + 2;
+    const bakeBucket = quality === 'interactive' ? Math.max(1 / 16, bucket / 2) : bucket;
+    const w = Math.ceil(node.width * bakeBucket) + 2;
+    const h = Math.ceil(node.height * bakeBucket) + 2;
     const entryBytes = w * h * 4;
     const maxEntryBytes = Math.min(MAX_ENTRY_PIXELS * 4, this.budgetBytes * 0.5);
     if (w < 1 || h < 1 || w * h > MAX_ENTRY_PIXELS || entryBytes > maxEntryBytes) return null;
-    const key = `${this.hashFor(doc, nodeId)}@${bucket}`;
+    const hash = this.hashFor(doc, nodeId);
     const hit = this.entries.get(nodeId);
-    // Reuse a full-quality bitmap during interactive gestures; re-bake interactive entries once back at full quality.
-    if (hit && hit.key === key && (hit.quality === 'full' || hit.quality === quality)) {
+    const sameContent = hit !== undefined && hit.hash === hash;
+    // Full request: exact bucket at full quality. Gesture request: any bitmap of the same content.
+    if (hit && sameContent && (quality === 'interactive' || (hit.quality === 'full' && hit.bucket === bucket))) {
       // Move to most-recently-used tail in O(1) using Map insertion order.
       this.entries.delete(nodeId);
       this.entries.set(nodeId, hit);
@@ -95,14 +108,15 @@ export class FrameBitmapCache {
     const ctx = canvas.getContext('2d')!;
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.clearRect(0, 0, w, h);
-    ctx.scale(bucket, bucket);
+    ctx.scale(bakeBucket, bakeBucket);
     ctx.translate(-node.x, -node.y);
     drawNode(ctx, doc, node, undefined, quality);
     if (hit) {
       this.bytes -= hit.bytes;
       this.entries.delete(nodeId);
     }
-    const entry: Entry = { key, canvas, bytes: entryBytes, quality };
+    this.bakedAt.set(canvas, bakeBucket);
+    const entry: Entry = { key: `${hash}@${bakeBucket}`, hash, bucket: bakeBucket, canvas, bytes: entryBytes, quality };
     this.entries.set(nodeId, entry);
     this.bytes += entry.bytes;
     this.evict();

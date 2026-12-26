@@ -3,6 +3,7 @@ import { attachedBox, connectorRoute, insertOpsFor, routeConnectors, runLayout, 
 import { drawNode, drawPage, FrameBitmapCache, type DrawQuality } from '@archa/render';
 import { isContainer, type ConnectorEnd, type ConnectorNode, type Node, type NodeInput, type Op } from '@archa/schema';
 import { commit, resync, select, setTool, useStore, type Camera, type Tool } from '../lib/store';
+import { foldWheelSteps, type WheelStep } from './wheel';
 import { applyMat, selectionBounds, connectorEnds, containerAt, fitCamera, handlesFor, hitPath, nodeHandlePoint, nodeMatrix, normalizeAngle, originOf, pageRoot, pageRotation, pickFromPath, resizedBox, resizeFrame, rotateHandlePoint, toWorld, turnedCursor, type Handle, type ResizeFrame } from '../lib/geometry';
 import { drawOverlay, type OverlayExtras } from './overlay';
 import { cursorAlive, drawCursors } from './cursors';
@@ -220,27 +221,36 @@ export function Canvas() {
   }, []);
 
   /* ------------------------------- wheel ------------------------------- */
+  const wheelQueue = useRef<WheelStep[]>([]);
+  const wheelFrame = useRef(0);
+  const flushWheel = () => {
+    const steps = wheelQueue.current;
+    if (!steps.length) return;
+    wheelQueue.current = [];
+    useStore.setState({ camera: foldWheelSteps(useStore.getState().camera, steps) });
+  };
+  useEffect(() => () => cancelAnimationFrame(wheelFrame.current), []);
   const onWheel = (e: React.WheelEvent) => {
-    const cam = useStore.getState().camera;
     const { sx, sy } = pointer(e);
-    if (e.ctrlKey || e.metaKey) {
-      markInteractive(150);
-      const zoom = Math.min(64, Math.max(0.02, cam.zoom * Math.exp(-e.deltaY * 0.0025 * (e.deltaMode ? 30 : 1))));
-      const w = toWorld(cam, sx, sy);
-      useStore.setState({ camera: { zoom, x: sx - w.x * zoom, y: sy - w.y * zoom } });
-    } else {
-      const dx = e.shiftKey ? e.deltaY : e.deltaX;
-      const dy = e.shiftKey ? 0 : e.deltaY;
+    const zoom = e.ctrlKey || e.metaKey;
+    const dx = e.shiftKey ? e.deltaY : e.deltaX;
+    const dy = e.shiftKey ? 0 : e.deltaY;
+    if (!zoom) {
       // A wheel over the selected web page scrolls the page, not the canvas.
       const st = useStore.getState();
       const sel = st.selection.length === 1 ? st.doc?.get(st.selection[0]!) : undefined;
       if (sel?.type === 'embed') {
-        const w = toWorld(cam, sx, sy);
+        const w = toWorld(st.camera, sx, sy);
         const lx = w.x - sel.x, ly = w.y - sel.y;
         if (lx >= 0 && ly >= 0 && lx <= sel.width && ly <= sel.height && scrollEmbed(sel.id, lx, ly, dx, dy)) return;
       }
-      markInteractive(150);
-      useStore.setState({ camera: { ...cam, x: cam.x - dx, y: cam.y - dy } });
+    }
+    markInteractive(150);
+    wheelQueue.current.push({ zoom, dx, dy: zoom ? e.deltaY : dy, deltaMode: e.deltaMode, sx, sy });
+    // Leading edge applies at once (no added latency at one event per frame); the rest of this frame's events fold into one update.
+    if (!wheelFrame.current) {
+      flushWheel();
+      wheelFrame.current = requestAnimationFrame(() => { wheelFrame.current = 0; flushWheel(); });
     }
   };
 
