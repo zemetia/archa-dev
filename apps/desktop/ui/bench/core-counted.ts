@@ -1,9 +1,18 @@
 // Bench-only alias of `@archa/core`: identical exports, but `runLayout` calls made by the canvas are counted and timed.
-import { runLayout as realRunLayout, type ArchaDocument } from '../../../../packages/legacy/core/src/index';
+import {
+  type ArchaDocument,
+  runLayout as realRunLayout,
+} from '../../../../packages/legacy/core/src/index';
 
 export * from '../../../../packages/legacy/core/src/index';
 
-export const layoutCounter = { calls: 0, incrementalCalls: 0, fullCalls: 0, totalMs: 0, nodesVisited: 0 };
+export const layoutCounter = {
+  calls: 0,
+  incrementalCalls: 0,
+  fullCalls: 0,
+  totalMs: 0,
+  nodesVisited: 0,
+};
 
 function countSubtree(doc: ArchaDocument, ids: Iterable<string>): number {
   const seen = new Set<string>();

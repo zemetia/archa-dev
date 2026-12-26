@@ -1,6 +1,6 @@
-import { useEffect, useState, type RefObject } from 'react';
 import { subtreeHash } from '@archa/core';
 import { renderNodeBlob } from '@archa/render';
+import { type RefObject, useEffect, useState } from 'react';
 import { select, useStore } from './store';
 
 /*
@@ -24,7 +24,20 @@ let totalBytes = 0;
 
 export const MAX_THUMB_ENTRIES = 300;
 export const MAX_THUMB_BYTES = 32 * 1024 * 1024;
+/** Box (px) every slide thumbnail is rendered for, so the Slides panel and the slide-view strip share one cached bitmap per slide. */
+export const SLIDE_THUMB_BOX = 268;
 const MAX_CONCURRENT = 2;
+
+/** Resolves after the browser had a chance to paint (idle slot, capped), so a thumbnail raster never lands in the frame that opened a panel. */
+export function afterPaint(maxWaitMs = 120): Promise<void> {
+  return new Promise((resolve) => {
+    const ric = (
+      globalThis as { requestIdleCallback?: (cb: () => void, o?: { timeout: number }) => number }
+    ).requestIdleCallback;
+    if (ric) ric(() => resolve(), { timeout: maxWaitMs });
+    else setTimeout(resolve, 16);
+  });
+}
 
 type QueueEntry = {
   priority: number;
@@ -81,10 +94,16 @@ export function scheduleRender<T>(
       fn()
         .then(
           (val) => {
-            if (!settled) { settled = true; resolve(val); }
+            if (!settled) {
+              settled = true;
+              resolve(val);
+            }
           },
           (err) => {
-            if (!settled) { settled = true; reject(err); }
+            if (!settled) {
+              settled = true;
+              reject(err);
+            }
           },
         )
         .finally(() => {
@@ -212,7 +231,10 @@ export function clearThumbCache(): void {
 }
 
 /** Tracks whether an element is currently in (or near) the viewport so offscreen slides stay lazy. */
-export function useInViewport<T extends Element>(ref: RefObject<T | null>, rootMargin = '180px'): boolean {
+export function useInViewport<T extends Element>(
+  ref: RefObject<T | null>,
+  rootMargin = '180px',
+): boolean {
   const [visible, setVisible] = useState(() => typeof IntersectionObserver === 'undefined');
 
   useEffect(() => {
@@ -234,7 +256,12 @@ export function useInViewport<T extends Element>(ref: RefObject<T | null>, rootM
   return visible;
 }
 
-export function useNodeThumb(nodeId: string, box: number, enabled = true, priority?: number): string | null {
+export function useNodeThumb(
+  nodeId: string,
+  box: number,
+  enabled = true,
+  priority?: number,
+): string | null {
   const doc = useStore((s) => s.doc);
   useStore((s) => s.rev);
   const hash = doc?.get(nodeId) ? subtreeHash(doc, nodeId) : null;
@@ -250,7 +277,10 @@ export function useNodeThumb(nodeId: string, box: number, enabled = true, priori
   useEffect(() => {
     if (!doc || !key) return;
     const hit = getCachedThumb(key);
-    if (hit) { setUrl(hit); return; }
+    if (hit) {
+      setUrl(hit);
+      return;
+    }
     if (!enabled) return;
     let live = true;
     let cancelJob: (() => void) | null = null;
@@ -259,15 +289,27 @@ export function useNodeThumb(nodeId: string, box: number, enabled = true, priori
       const n = doc.get(nodeId);
       if (!n || !live) return;
       const scale = Math.min(2, (box * 2) / Math.max(1, n.width, n.height));
-      const job = scheduleRender(() => renderNodeBlob(doc, nodeId, scale, 'png'), jobPriority);
+      const job = scheduleRender(async () => {
+        await afterPaint();
+        if (!live) throw new Error('Thumbnail render cancelled');
+        return renderNodeBlob(doc, nodeId, scale, 'png');
+      }, jobPriority);
       cancelJob = job.cancel;
-      void job.promise.then((blob) => {
-        const objectUrl = URL.createObjectURL(blob);
-        const cachedUrl = setCachedThumb(key, objectUrl, blob.size);
-        if (live) setUrl(cachedUrl);
-      }).catch(() => { /* cancelled or node deleted mid-render: keep previous thumbnail */ });
+      void job.promise
+        .then((blob) => {
+          const objectUrl = URL.createObjectURL(blob);
+          const cachedUrl = setCachedThumb(key, objectUrl, blob.size);
+          if (live) setUrl(cachedUrl);
+        })
+        .catch(() => {
+          /* cancelled or node deleted mid-render: keep previous thumbnail */
+        });
     }, 250);
-    return () => { live = false; clearTimeout(t); cancelJob?.(); };
+    return () => {
+      live = false;
+      clearTimeout(t);
+      cancelJob?.();
+    };
   }, [doc, key, nodeId, box, enabled, jobPriority]);
 
   return url;
@@ -281,6 +323,21 @@ export function revealNode(id: string) {
   select([id]);
   const b = doc.worldBounds(id);
   const pad = 80;
-  const zoom = Math.min(4, Math.max(0.02, Math.min((el.clientWidth - pad * 2) / Math.max(1, b.width), (el.clientHeight - pad * 2) / Math.max(1, b.height))));
-  useStore.setState({ camera: { zoom, x: el.clientWidth / 2 - (b.x + b.width / 2) * zoom, y: el.clientHeight / 2 - (b.y + b.height / 2) * zoom } });
+  const zoom = Math.min(
+    4,
+    Math.max(
+      0.02,
+      Math.min(
+        (el.clientWidth - pad * 2) / Math.max(1, b.width),
+        (el.clientHeight - pad * 2) / Math.max(1, b.height),
+      ),
+    ),
+  );
+  useStore.setState({
+    camera: {
+      zoom,
+      x: el.clientWidth / 2 - (b.x + b.width / 2) * zoom,
+      y: el.clientHeight / 2 - (b.y + b.height / 2) * zoom,
+    },
+  });
 }

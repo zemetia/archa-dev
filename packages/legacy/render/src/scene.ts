@@ -41,7 +41,10 @@ export function drawPage(
     if (fx?.live.has(node.id)) { drawNode(ctx, doc, node, fx.anim, quality); continue; }
     // The bitmap cache holds the upright box, so turned frames draw directly.
     const bmp = (node.type === 'frame' || node.type === 'group') && !node.rotation ? cache.get(doc, node.id, bucket, quality) : null;
-    if (bmp) ctx.drawImage(bmp, node.x, node.y, bmp.width / bucket, bmp.height / bucket);
+    if (bmp) {
+      const baked = cache.bucketOf(bmp) ?? bucket;
+      ctx.drawImage(bmp, node.x, node.y, bmp.width / baked, bmp.height / baked);
+    }
     else drawNode(ctx, doc, node, undefined, quality);
   }
   ctx.restore();

@@ -112,3 +112,21 @@ describe('thumbs byte LRU, deferred ObjectURL revoke, and priority queue', () =>
     expect(getThumbCacheStats().pendingRevokes).toBe(0);
   });
 });
+
+describe('thumbnail scheduling', () => {
+  it('shares one thumbnail box between the Slides panel and the slide strip', async () => {
+    const { SLIDE_THUMB_BOX } = await import('./thumbs');
+    expect(SLIDE_THUMB_BOX).toBe(268);
+  });
+
+  it('afterPaint resolves via an idle slot, else a short timer, without running work synchronously', async () => {
+    const { afterPaint } = await import('./thumbs');
+    let ran = false;
+    const p = afterPaint().then(() => {
+      ran = true;
+    });
+    expect(ran).toBe(false);
+    await p;
+    expect(ran).toBe(true);
+  });
+});

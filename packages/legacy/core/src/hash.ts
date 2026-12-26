@@ -13,11 +13,32 @@ function fnv1a(s: string): string {
   return (h >>> 0).toString(16).padStart(8, '0');
 }
 
+/** Strings longer than this (inlined data URLs, pasted SVG) are digested once and memoised instead of re-walked on every rehash. */
+export const LONG_STRING = 512;
+const LONG_MAX_ENTRIES = 256;
+const longDigests = new Map<string, string>();
+
+/** `JSON.stringify` stand-in for long strings; V8 caches the string's own hash, so a repeat lookup of the same string is O(1). */
+function longDigest(s: string): string {
+  let d = longDigests.get(s);
+  if (d === undefined) {
+    d = `~${s.length}:${fnv1a(s)}`;
+    if (longDigests.size >= LONG_MAX_ENTRIES)
+      longDigests.delete(longDigests.keys().next().value as string);
+    longDigests.set(s, d);
+  }
+  return d;
+}
+
 function canonical(v: unknown): string {
+  if (typeof v === 'string' && v.length > LONG_STRING) return longDigest(v);
   if (typeof v === 'number') return Number.isInteger(v) ? String(v) : v.toFixed(4);
   if (Array.isArray(v)) return `[${v.map(canonical).join(',')}]`;
   if (v && typeof v === 'object') {
-    return `{${Object.keys(v).sort().map((k) => `${k}:${canonical((v as Record<string, unknown>)[k])}`).join(',')}}`;
+    return `{${Object.keys(v)
+      .sort()
+      .map((k) => `${k}:${canonical((v as Record<string, unknown>)[k])}`)
+      .join(',')}}`;
   }
   return JSON.stringify(v);
 }

@@ -3,12 +3,12 @@ import { Copy, Frame, Presentation, Trash2 } from 'lucide-react';
 import { componentMeta, instanceOf } from '@archa/core';
 import { commit, select, useStore } from '../lib/store';
 import { pageRoot } from '../lib/geometry';
-import { revealNode, useInViewport, useNodeThumb } from '../lib/thumbs';
+import { revealNode, SLIDE_THUMB_BOX, useInViewport, useNodeThumb } from '../lib/thumbs';
 import { closeSlidesView, openSlidesView, scrollToSlide } from './SlidesView';
 import { cn } from './controls';
 import { duplicateSlideOps, moveSlideOps, slideFrames } from '../lib/slides';
 
-const THUMB = 268;
+const THUMB = SLIDE_THUMB_BOX;
 
 /* Every top-level frame of the page as a picture, at its own aspect ratio — a visual alternative to Layers. The button opens the full slide view (ui/SlidesView.tsx). */
 export function SlidesPanel() {
