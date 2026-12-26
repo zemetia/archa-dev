@@ -185,16 +185,25 @@ fn drain<R: Read + Send + 'static>(r: Option<R>) -> mpsc::Receiver<Vec<u8>> {
     rx
 }
 
-/// Runs `<bin> --version` (no window, no shell) and returns the cleaned first answer line.
+/// Output of a finished [`run_capture`] call.
+pub(super) struct Captured {
+    pub stdout: String,
+    pub stderr: String,
+}
+
+/// Runs `<bin> <args>` (no window, no shell, no stdin) and captures its (capped) output.
 ///
-/// On timeout the child's whole process tree is killed (a `.cmd` shim spawns `node`), and the
-/// reader threads are left to end on their own once the pipes close.
-///
-/// # Errors
-/// A human-readable reason when the CLI cannot start, times out, exits non-zero or prints nothing.
-pub fn probe_version(bin: &Path, timeout: Duration) -> Result<String, String> {
+/// `what` names the call in error messages (e.g. "`--version`"). On timeout the child's whole
+/// process tree is killed (a `.cmd` shim spawns `node`), and the reader threads are left to end on
+/// their own once the pipes close.
+pub(super) fn run_capture(
+    bin: &Path,
+    args: &[&str],
+    what: &str,
+    timeout: Duration,
+) -> Result<Captured, String> {
     let mut cmd = Command::new(bin);
-    cmd.arg("--version")
+    cmd.args(args)
         .env("NO_COLOR", "1")
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
@@ -223,11 +232,11 @@ pub fn probe_version(bin: &Path, timeout: Duration) -> Result<String, String> {
                 super::runner::kill_process_tree(&mut child);
                 let _ = child.wait();
                 return Err(format!(
-                    "`--version` timed out after {}s",
+                    "{what} timed out after {}s",
                     timeout.as_secs().max(1)
                 ));
             }
-            Err(e) => return Err(format!("could not wait for `--version`: {e}")),
+            Err(e) => return Err(format!("could not wait for {what}: {e}")),
         }
     };
     // A grandchild may keep a pipe open after the CLI exits: wait briefly, never forever.
@@ -238,9 +247,18 @@ pub fn probe_version(bin: &Path, timeout: Duration) -> Result<String, String> {
         let detail = clean_version_output(&stderr)
             .or_else(|| clean_version_output(&stdout))
             .unwrap_or_default();
-        return Err(format!("`--version` exited with {status}: {detail}"));
+        return Err(format!("{what} exited with {status}: {detail}"));
     }
-    clean_version_output(&stdout)
-        .or_else(|| clean_version_output(&stderr))
+    Ok(Captured { stdout, stderr })
+}
+
+/// Runs `<bin> --version` and returns the cleaned first answer line.
+///
+/// # Errors
+/// A human-readable reason when the CLI cannot start, times out, exits non-zero or prints nothing.
+pub fn probe_version(bin: &Path, timeout: Duration) -> Result<String, String> {
+    let out = run_capture(bin, &["--version"], "`--version`", timeout)?;
+    clean_version_output(&out.stdout)
+        .or_else(|| clean_version_output(&out.stderr))
         .ok_or_else(|| "`--version` printed nothing".to_owned())
 }

@@ -270,7 +270,7 @@ export function createStubCore(): CoreTransport {
           warm: false,
         };
       case 'agents.models':
-        return { models: [], source: 'stub' };
+        return { agent: String(params.agent ?? 'claude'), installed: false, source: 'fallback', models: [] };
       case 'accounts.overview':
         return STUB_ACCOUNTS;
       case 'skills.list':

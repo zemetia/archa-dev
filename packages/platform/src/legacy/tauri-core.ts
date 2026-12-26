@@ -1,6 +1,15 @@
 import type { Document, DocumentSummary } from '@archa/bindings';
 import { applyOps, ArchaDocument, runLayout } from '@archa/core';
-import type { AccountsOverview, AgentClient, AppInfo, DocSummary, Message, ProjectFile } from '@archa/protocol';
+import type {
+  AccountsOverview,
+  AgentClient,
+  AgentModel,
+  AppInfo,
+  DocSummary,
+  Message,
+  ModelCatalog,
+  ProjectFile,
+} from '@archa/protocol';
 import type { DocumentData, Op } from '@archa/schema';
 import type { AgentApi, DocumentChangedPayload, DocumentsApi } from '../adapter';
 import type { CoreTransport } from './bridge';
@@ -64,6 +73,56 @@ export function parseAdapters(raw: unknown): Map<string, DetectedAdapter> {
     });
   }
   return out;
+}
+
+const str = (v: unknown): string | undefined => (typeof v === 'string' && v ? v : undefined);
+
+function parseModel(raw: unknown, agent: string): AgentModel | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const o = raw as Record<string, unknown>;
+  const id = str(o.id);
+  if (!id) return null;
+  const levels = Array.isArray(o.effortLevels)
+    ? o.effortLevels.filter((l): l is string => typeof l === 'string')
+    : [];
+  const minCliVersion = str(o.minCliVersion);
+  const description = str(o.description);
+  const defaultEffort = str(o.defaultEffort);
+  return {
+    id,
+    label: str(o.label) ?? id,
+    agent: str(o.agent) ?? agent,
+    group: o.group === 'more' ? 'more' : 'main',
+    needsUpdate: o.needsUpdate === true,
+    effortLevels: levels,
+    fastMode: o.fastMode === true,
+    ...(description ? { description } : {}),
+    ...(minCliVersion ? { minCliVersion } : {}),
+    ...(defaultEffort && levels.includes(defaultEffort) ? { defaultEffort } : {}),
+  };
+}
+
+/** Validates the `agent_model_catalog` payload (Rust `ModelCatalog`); malformed input becomes an empty fallback. */
+export function parseModelCatalog(raw: unknown, agent: string): ModelCatalog {
+  const o = raw && typeof raw === 'object' ? (raw as Record<string, unknown>) : {};
+  const models = (Array.isArray(o.models) ? o.models : [])
+    .map((m) => parseModel(m, agent))
+    .filter((m): m is AgentModel => m !== null);
+  const cliVersion = str(o.cliVersion);
+  const updateCommand = str(o.updateCommand);
+  const note = str(o.note);
+  return {
+    agent: str(o.agent) ?? agent,
+    installed: o.installed === true,
+    source: o.source === 'cli' ? 'cli' : 'fallback',
+    models,
+    ...(cliVersion ? { cliVersion } : {}),
+    ...(updateCommand ? { updateCommand } : {}),
+    ...(typeof o.fetchedAtMs === 'number' ? { fetchedAtMs: o.fetchedAtMs } : {}),
+    ...(typeof o.staleAtMs === 'number' ? { staleAtMs: o.staleAtMs } : {}),
+    stale: o.stale === true,
+    ...(note ? { note } : {}),
+  };
 }
 
 function toAgentClients(count: number): AgentClient[] {
@@ -632,8 +691,9 @@ export function createTauriCore(docsApi: DocumentsApi, agentApi: AgentApi): Core
 
       case 'agents.models': {
         const agentId = typeof params.agent === 'string' ? params.agent : String(params.agentId ?? 'claude');
-        const models = await agentApi.listModels(agentId);
-        return { handled: true, result: { models, source: 'tauri' } };
+        const refresh = params.refresh === true;
+        const catalog = parseModelCatalog(await agentApi.listModels(agentId, refresh), agentId);
+        return { handled: true, result: catalog };
       }
 
       case 'providers.overview': {
@@ -701,6 +761,8 @@ export function createTauriCore(docsApi: DocumentsApi, agentApi: AgentApi): Core
         const adapter = typeof params.agent === 'string' ? params.agent : 'claude';
         const prompt = String(params.prompt ?? '');
         const model = typeof params.model === 'string' && params.model.trim() ? params.model : undefined;
+        const effort = typeof params.effort === 'string' && params.effort.trim() ? params.effort : undefined;
+        const fastMode = params.fastMode === true;
         const threadId =
           typeof params.threadId === 'string' && params.threadId.trim()
             ? params.threadId
@@ -727,6 +789,8 @@ export function createTauriCore(docsApi: DocumentsApi, agentApi: AgentApi): Core
             prompt,
             runId,
             ...(model ? { model } : {}),
+            ...(effort ? { effort } : {}),
+            ...(fastMode ? { fastMode } : {}),
             ...(docId ? { docId } : {}),
           })
           .then(

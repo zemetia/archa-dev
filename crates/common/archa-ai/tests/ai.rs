@@ -466,6 +466,7 @@ fn cli_command_builder_is_injection_safe() {
         mcp: None,
         include_designer_prompt: false,
         research: false,
+        fast_mode: false,
     })
     .unwrap();
     assert_eq!(claude.bin, claude_bin);
@@ -488,6 +489,7 @@ fn cli_command_builder_is_injection_safe() {
         mcp: None,
         include_designer_prompt: false,
         research: false,
+        fast_mode: false,
     })
     .unwrap();
     assert!(!agy.args.iter().any(|a| a.contains("%PATH%")));
@@ -508,6 +510,7 @@ fn cli_command_builder_is_injection_safe() {
         mcp: None,
         include_designer_prompt: false,
         research: false,
+        fast_mode: false,
     })
     .unwrap();
     assert_eq!(codex.stdin.as_deref(), Some(malicious));
@@ -554,6 +557,7 @@ fn cli_request_security_validations_reject_unsafe_inputs() {
             mcp: None,
             include_designer_prompt: false,
             research: false,
+            fast_mode: false,
         })
         .is_err()
     );
@@ -576,6 +580,7 @@ fn cli_request_security_validations_reject_unsafe_inputs() {
                 model: Some("--evil".to_owned()),
                 session_id: None,
                 effort: None,
+                fast_mode: false,
                 doc_id: None,
                 timeout_ms: None,
             },
@@ -851,6 +856,7 @@ fn build_cli_command_wires_mcp_and_designer_prompt_for_all_adapters() {
         mcp: Some(mcp.clone()),
         include_designer_prompt: true,
         research: false,
+        fast_mode: false,
     })
     .unwrap();
     assert!(claude.args.contains(&"--mcp-config".to_owned()));
@@ -889,6 +895,7 @@ fn build_cli_command_wires_mcp_and_designer_prompt_for_all_adapters() {
         mcp: Some(mcp.clone()),
         include_designer_prompt: true,
         research: false,
+        fast_mode: false,
     })
     .unwrap();
     let fresh_json: serde_json::Value =
@@ -920,6 +927,7 @@ fn build_cli_command_wires_mcp_and_designer_prompt_for_all_adapters() {
         mcp: None,
         include_designer_prompt: true,
         research: false,
+        fast_mode: false,
     })
     .unwrap();
     let resume_json: serde_json::Value =
@@ -944,6 +952,7 @@ fn build_cli_command_wires_mcp_and_designer_prompt_for_all_adapters() {
         mcp: Some(mcp),
         include_designer_prompt: true,
         research: false,
+        fast_mode: false,
     })
     .unwrap();
     assert!(
@@ -1208,4 +1217,68 @@ fn cleanup_orphan_mcp_configs_keeps_recent_and_unrelated_files() {
     cleanup_orphan_mcp_configs(tmp.path());
     assert!(recent.exists());
     assert!(other.exists());
+}
+
+#[test]
+fn claude_fast_mode_is_a_fixed_settings_argument() {
+    let mk = |fast_mode: bool| CliRunConfig {
+        adapter: AdapterId::Claude,
+        bin: Some(std::path::PathBuf::from("/usr/bin/claude")),
+        prompt: "hi".to_owned(),
+        model: Some("claude-opus-5-5".to_owned()),
+        session_id: None,
+        effort: Some("xhigh".to_owned()),
+        cwd: None,
+        env: Vec::new(),
+        extra_args: Vec::new(),
+        timeout_ms: None,
+        mcp: None,
+        include_designer_prompt: false,
+        research: false,
+        fast_mode,
+    };
+    let on = build_cli_command(&mk(true)).unwrap().args;
+    let i = on
+        .iter()
+        .position(|a| a == "--settings")
+        .expect("--settings");
+    assert_eq!(on[i + 1], r#"{"fastMode":true}"#);
+    assert!(on.windows(2).any(|w| w[0] == "--effort" && w[1] == "xhigh"));
+    assert!(
+        !build_cli_command(&mk(false))
+            .unwrap()
+            .args
+            .contains(&"--settings".to_owned())
+    );
+}
+
+/// Reads the real catalogs of the CLIs installed on this machine. Run by hand:
+/// `cargo test -p archa-ai --test ai live_catalogs -- --ignored --nocapture`.
+#[test]
+#[ignore = "needs the real CLIs; prints what each one offers"]
+fn live_catalogs() {
+    for id in AdapterId::ALL {
+        let c = archa_ai::agent::model_catalog(id, true);
+        println!(
+            "{}: installed={} source={:?} version={:?} models={}",
+            id.bin(),
+            c.installed,
+            c.source,
+            c.cli_version,
+            c.models.len()
+        );
+        for m in &c.models {
+            println!(
+                "  {} | {} | {:?} | levels={:?} default={:?} fast={} min={:?} needsUpdate={}",
+                m.id,
+                m.label,
+                m.group,
+                m.effort_levels,
+                m.default_effort,
+                m.fast_mode,
+                m.min_cli_version,
+                m.needs_update
+            );
+        }
+    }
 }

@@ -7,9 +7,9 @@ use std::{
 use archa_ai::agent::{
     AdapterId, AdapterInfo, AgentCliRequest, AgentEvent, ChatMessage, ChatStore, CliRunConfig,
     CliRunOutcome, DEFAULT_WAIT_TIMEOUT, DelegateRequest, McpRunConfig, MemoryEntry, MemoryStore,
-    ModelOption, OrchestraHub, OrchestraWorker, TellWorkerResult, WaitWorkersResult,
-    default_models, find_mcp_bin, list_adapters, probe_adapters, resolve_cli_request,
-    spawn_and_stream,
+    ModelCatalog, OrchestraHub, OrchestraWorker, TellWorkerResult, WaitWorkersResult, find_mcp_bin,
+    list_adapters, model_catalog, model_catalog_for_run, probe_adapters, resolve_cli_request,
+    resolve_selection, spawn_and_stream,
 };
 use archa_ai::providers::Capability;
 use archa_ai::providers::store::{
@@ -588,11 +588,13 @@ impl Api {
         probe_adapters()
     }
 
-    pub fn list_agent_models(&self, agent_id: &str) -> Result<Vec<ModelOption>> {
+    /// Models, effort levels and minimum CLI versions of one agent CLI. Cached; `refresh` asks the
+    /// CLI again. Can take seconds the first time: call off the UI path.
+    pub fn agent_model_catalog(&self, agent_id: &str, refresh: bool) -> Result<ModelCatalog> {
         let id = AdapterId::parse(agent_id).ok_or_else(|| {
             archa_ai::AiError::Unsupported(format!("Unknown agent \"{agent_id}\""))
         })?;
-        Ok(default_models(id))
+        Ok(model_catalog(id, refresh))
     }
 
     #[must_use]
@@ -686,6 +688,24 @@ impl Api {
     where
         F: FnMut(&AgentEvent),
     {
+        // Model, effort and fast mode are checked against the CLI's own catalog before they can
+        // reach an argument list (Antigravity folds the effort into the model id here).
+        let mut checked = req.clone();
+        if req.model.is_some() || req.effort.is_some() {
+            let catalog = model_catalog_for_run(req.adapter);
+            let sel = resolve_selection(
+                &catalog,
+                req.model.as_deref(),
+                req.effort.as_deref(),
+                req.fast_mode,
+            )?;
+            checked.model = sel.model;
+            checked.effort = sel.effort;
+            checked.fast_mode = sel.fast_mode;
+        } else {
+            checked.fast_mode = false;
+        }
+        let req = &checked;
         let mut cfg = resolve_cli_request(req, self.data_dir.as_deref(), self.data_dir.as_deref())?;
         let allowed_tools = self
             .list_tools()
@@ -755,6 +775,7 @@ impl Api {
                     mcp: Some(mcp),
                     include_designer_prompt: true,
                     research: false,
+                    fast_mode: false,
                 };
                 match spawn_and_stream(&cfg, |_| {}) {
                     Ok(out) if !out.failed => return Ok(out.final_text),

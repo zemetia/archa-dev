@@ -7,6 +7,7 @@ mod bin_resolve;
 mod chat_store;
 mod events;
 mod memory;
+mod models;
 mod orchestra;
 mod plan;
 mod prompts;
@@ -14,8 +15,8 @@ mod runner;
 
 pub use adapter_probe::{FAIL_TTL, ProbeKey, cached_outcome, probe_cached_with};
 pub use adapters::{
-    AdapterId, AdapterInfo, AgyParser, ClaudeParser, CodexParser, ModelOption, StreamParser,
-    default_models, list_adapters, parser_for, probe_adapters,
+    AdapterId, AdapterInfo, AgyParser, ClaudeParser, CodexParser, StreamParser, list_adapters,
+    parser_for, probe_adapters,
 };
 pub use agent_loop::{AgentLoop, StepOutcome};
 pub use bin_resolve::{ResolveEnv, clean_version_output, find_bin, probe_version, resolve_bin_in};
@@ -25,6 +26,10 @@ pub use events::{
     extract_step_meta, normalize_plan_steps, tool_summary,
 };
 pub use memory::{MemoryEntry, MemoryStore};
+pub use models::{
+    AgentModel, CatalogSource, ModelCatalog, ModelGroup, ResolvedSelection, model_catalog,
+    model_catalog_for_run, resolve_selection,
+};
 pub use orchestra::{
     DEFAULT_WAIT_TIMEOUT, DelegateRequest, MAX_WORKERS, OrchestraHub, OrchestraWorker,
     TellWorkerResult, WaitWorkersResult, WorkerStatus,

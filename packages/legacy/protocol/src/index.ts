@@ -107,7 +107,26 @@ export type AgentCli = { id: AccountAgent; label: string; bin: string | null; ve
   error?: string };
 export type AccountsOverview = { clis: AgentCli[]; accounts: AgentAccount[]; profilesDir: string };
 
-export type ModelOption = { id: string; label: string; description?: string };
+/** One model an agent CLI offers (Rust `AgentModel`). */
+export type AgentModel = {
+  id: string; label: string; description?: string; agent: string;
+  /** `main` models are listed first; `more` are older or less common. */
+  group: 'main' | 'more';
+  /** Oldest CLI version that can run it; `needsUpdate` is set when the installed CLI is older. */
+  minCliVersion?: string; needsUpdate: boolean;
+  /** Valid effort levels, weakest first (empty: no effort setting) and the CLI's default. */
+  effortLevels: string[]; defaultEffort?: string;
+  /** The model has a fast mode (a toggle in the picker). */
+  fastMode: boolean;
+};
+/** What an installed agent CLI offers (Rust `ModelCatalog`). `fallback` means the CLI could not be asked. */
+export type ModelCatalog = {
+  agent: string; installed: boolean; source: 'cli' | 'fallback'; cliVersion?: string; models: AgentModel[];
+  /** Command that updates the CLI. Shown to the person, never run for them. */
+  updateCommand?: string; fetchedAtMs?: number; note?: string;
+  /** When the CLI itself considers its saved list out of date, and whether that moment has passed. */
+  staleAtMs?: number; stale?: boolean;
+};
 /** user: display name for comments (git user.name, else the OS account). */
 export type AppInfo = { version: string; user: string; cliPath: string; mcpCommand: string[]; agents: Array<{ id: string; label: string; available: boolean; error?: string }> };
 

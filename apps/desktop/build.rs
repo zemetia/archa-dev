@@ -40,7 +40,7 @@ const COMMANDS: &[&str] = &[
     "ai_decide",
     "list_agent_adapters",
     "probe_agent_adapters",
-    "list_agent_models",
+    "agent_model_catalog",
     "chat_list",
     "chat_append",
     "chat_delete_thread",

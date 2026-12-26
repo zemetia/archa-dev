@@ -71,15 +71,6 @@ pub struct AdapterInfo {
     pub error: Option<String>,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct ModelOption {
-    pub id: String,
-    pub label: String,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub description: Option<String>,
-}
-
 fn info_for(
     id: AdapterId,
     found: Option<PathBuf>,
@@ -138,54 +129,6 @@ pub fn probe_adapters() -> Vec<AdapterInfo> {
         })
         .collect();
     handles.into_iter().filter_map(|h| h.join().ok()).collect()
-}
-
-/// Default model options per CLI adapter (fallback when CLI cannot be queried live).
-#[must_use]
-pub fn default_models(id: AdapterId) -> Vec<ModelOption> {
-    match id {
-        AdapterId::Claude => vec![
-            ModelOption {
-                id: "claude-sonnet-4-6".to_owned(),
-                label: "Claude Sonnet 4.6".to_owned(),
-                description: Some("Fast balanced design & coding".to_owned()),
-            },
-            ModelOption {
-                id: "claude-opus-4-6".to_owned(),
-                label: "Claude Opus 4.6".to_owned(),
-                description: Some("Deep reasoning for complex layouts".to_owned()),
-            },
-            ModelOption {
-                id: "claude-haiku-4-5".to_owned(),
-                label: "Claude Haiku 4.5".to_owned(),
-                description: Some("Quick edits & low latency".to_owned()),
-            },
-        ],
-        AdapterId::Agy => vec![
-            ModelOption {
-                id: "gemini-2.5-pro".to_owned(),
-                label: "Gemini 2.5 Pro".to_owned(),
-                description: Some("Antigravity default".to_owned()),
-            },
-            ModelOption {
-                id: "gemini-2.5-flash".to_owned(),
-                label: "Gemini 2.5 Flash".to_owned(),
-                description: Some("Fast turns".to_owned()),
-            },
-        ],
-        AdapterId::Codex => vec![
-            ModelOption {
-                id: "o4-mini".to_owned(),
-                label: "o4-mini".to_owned(),
-                description: Some("Codex default".to_owned()),
-            },
-            ModelOption {
-                id: "gpt-5".to_owned(),
-                label: "GPT-5".to_owned(),
-                description: Some("High reasoning".to_owned()),
-            },
-        ],
-    }
 }
 
 /// Line-oriented NDJSON stream parser for agent CLIs.

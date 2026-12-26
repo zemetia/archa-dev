@@ -168,7 +168,8 @@ export interface AgentApi {
   listAdapters(): Promise<unknown>;
   /** Locates and runs `--version` on each CLI. Slow (seconds); never await it on a boot path. */
   probeAdapters(): Promise<unknown>;
-  listModels(agentId: string): Promise<unknown>;
+  /** Models, effort levels and minimum CLI versions of one agent CLI (cached in Rust; `refresh` asks the CLI again). */
+  listModels(agentId: string, refresh?: boolean): Promise<unknown>;
   chatList(docId: string): Promise<unknown>;
   chatAppend(docId: string, message: unknown): Promise<void>;
   chatDeleteThread(docId: string, threadId: string): Promise<void>;

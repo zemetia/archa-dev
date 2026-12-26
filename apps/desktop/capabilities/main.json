@@ -42,7 +42,7 @@
     "allow-ai-decide",
     "allow-list-agent-adapters",
     "allow-probe-agent-adapters",
-    "allow-list-agent-models",
+    "allow-agent-model-catalog",
     "allow-chat-list",
     "allow-chat-append",
     "allow-chat-delete-thread",
