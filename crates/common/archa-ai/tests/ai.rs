@@ -1488,3 +1488,27 @@ console.error("crashed"); process.exit(2);
             .any(|e| matches!(e, AgentEvent::Error { text } if text.contains("code 2")))
     );
 }
+
+#[test]
+fn stderr_shown_to_the_user_is_redacted() {
+    if archa_ai::agent::find_bin("node").is_none() {
+        return;
+    }
+    let out = run_node(
+        AdapterId::Claude,
+        r#"console.error("auth failed: token sk-ant-abc123 at /home/Someone/.claude"); process.exit(1);"#,
+    );
+    let shown: Vec<&str> = std::iter::once(out.stderr.as_str())
+        .chain(out.events.iter().filter_map(|e| match e {
+            AgentEvent::Error { text } => Some(text.as_str()),
+            _ => None,
+        }))
+        .collect();
+    assert!(shown.iter().any(|t| t.contains("auth failed")));
+    for t in shown {
+        assert!(
+            !t.contains("sk-ant-abc123") && !t.contains("Someone"),
+            "{t}"
+        );
+    }
+}

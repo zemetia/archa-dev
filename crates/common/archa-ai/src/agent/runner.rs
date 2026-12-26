@@ -1141,9 +1141,12 @@ fn spawn_built_and_stream_with_guard(
     let exit_code = status.and_then(|s| s.code());
     // Bounded join so a grandchild holding stdout/stderr open cannot hang us indefinitely.
     let _ = stdout_done_rx.recv_timeout(PIPE_JOIN_TIMEOUT);
-    let stderr_text = stderr_rx
-        .recv_timeout(PIPE_JOIN_TIMEOUT)
-        .unwrap_or_default();
+    // Never show keys, tokens or the user's home path from CLI stderr.
+    let stderr_text = super::redact::redact(
+        &stderr_rx
+            .recv_timeout(PIPE_JOIN_TIMEOUT)
+            .unwrap_or_default(),
+    );
 
     if !timed_out && status.is_some_and(|s| !s.success()) {
         failed = true;
