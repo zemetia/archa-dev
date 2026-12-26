@@ -3,12 +3,16 @@ import { describe, expect, it, vi } from 'vitest';
 import type { AgentApi, DocumentsApi } from '../adapter';
 import { createTauriCore, parseAdapters } from './tauri-core';
 
-function makeClient(listAdapters: () => Promise<unknown>) {
+function makeClient(
+  listAdapters: () => Promise<unknown>,
+  probeAdapters: () => Promise<unknown> = async () => [],
+) {
   const docsApi = { onChanged: vi.fn(() => () => {}) } as unknown as DocumentsApi;
   const agentApi = {
     onChanged: vi.fn(() => () => {}),
     onEvent: vi.fn(() => () => {}),
     listAdapters,
+    probeAdapters,
   } as unknown as AgentApi;
   return new RpcClient(createTauriCore(docsApi, agentApi));
 }
@@ -62,5 +66,38 @@ describe('agent CLI detection bridge', () => {
     const m = parseAdapters([null, 3, { id: 7 }, { id: 'claude', available: true, bin: 'x' }]);
     expect([...m.keys()]).toEqual(['claude']);
     expect(parseAdapters('nope').size).toBe(0);
+  });
+
+  it('app.info never waits for the slow version probe', async () => {
+    const pending = [
+      { id: 'claude', label: 'Claude Code', available: true, bin: 'C:/x/claude.exe' },
+    ];
+    const probe = vi.fn(() => new Promise<unknown>(() => {})); // hangs forever
+    const info = await makeClient(async () => pending, probe).call('app.info');
+    expect(info.agents.find((a) => a.id === 'claude')?.available).toBe(true);
+    expect(probe).toHaveBeenCalledTimes(1);
+  });
+
+  it('probes once in the background, then announces accounts.changed', async () => {
+    const pending = [
+      { id: 'claude', label: 'Claude Code', available: true, bin: 'C:/x/claude.exe' },
+    ];
+    let release: (v: unknown) => void = () => {};
+    const probe = vi.fn(() => new Promise<unknown>((r) => (release = r)));
+    const client = makeClient(async () => pending, probe);
+    const changed = vi.fn();
+    client.on('accounts.changed', changed);
+    await client.call('app.info');
+    await client.call('accounts.overview');
+    expect(probe).toHaveBeenCalledTimes(1);
+    expect(changed).not.toHaveBeenCalled();
+    release([]);
+    await new Promise((r) => setTimeout(r, 10));
+    expect(changed).toHaveBeenCalledTimes(1);
+  });
+
+  it('app.info exposes a failed-to-run CLI as unavailable context', async () => {
+    const info = await makeClient(async () => DETECTED).call('app.info');
+    expect(info.agents.find((a) => a.id === 'agy')?.error).toMatch(/timed out/);
   });
 });

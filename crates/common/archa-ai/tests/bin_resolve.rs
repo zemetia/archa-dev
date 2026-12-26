@@ -152,3 +152,109 @@ fn probe_version_reports_a_clear_error_when_the_cli_cannot_start() {
     .unwrap_err();
     assert!(err.contains("could not be started"), "{err}");
 }
+
+#[test]
+fn relative_path_entries_are_ignored_so_the_cwd_cannot_hijack() {
+    // A real dir under the CWD (the crate root while testing), referenced relatively.
+    let t = tempfile::Builder::new()
+        .prefix("rel-hijack-")
+        .tempdir_in(".")
+        .unwrap();
+    touch(&t.path().join("claude.exe"));
+    let rel = PathBuf::from(".").join(t.path().file_name().unwrap());
+    assert!(rel.is_relative());
+    let mut env = win_env(Path::new("/nonexistent-root"), &[rel, PathBuf::from(".")]);
+    env.home = Some(PathBuf::from("relative-home"));
+    assert_eq!(resolve_bin_in("claude", &env), None);
+}
+
+#[test]
+fn resolved_paths_are_always_absolute() {
+    let t = tempfile::tempdir().unwrap();
+    let d = t.path().join("bin");
+    touch(&d.join("claude.exe"));
+    let env = win_env(t.path(), std::slice::from_ref(&d));
+    assert!(resolve_bin_in("claude", &env).unwrap().is_absolute());
+}
+
+#[test]
+fn a_directory_named_like_the_binary_is_not_a_match() {
+    let t = tempfile::tempdir().unwrap();
+    let d = t.path().join("bin");
+    fs::create_dir_all(d.join("claude.exe")).unwrap();
+    let env = win_env(t.path(), std::slice::from_ref(&d));
+    assert_eq!(resolve_bin_in("claude", &env), None);
+    touch(&d.join("claude.cmd"));
+    assert_eq!(resolve_bin_in("claude", &env), Some(d.join("claude.cmd")));
+}
+
+/// Writes an executable script: `.cmd` on Windows, `sh` elsewhere.
+fn script(dir: &Path, name: &str, win: &str, unix: &str) -> PathBuf {
+    fs::create_dir_all(dir).unwrap();
+    #[cfg(windows)]
+    let (p, body) = (
+        dir.join(format!("{name}.cmd")),
+        format!("@echo off\r\n{win}\r\n"),
+    );
+    #[cfg(unix)]
+    let (p, body) = (dir.join(name), format!("#!/bin/sh\n{unix}\n"));
+    #[cfg(windows)]
+    let _ = unix;
+    #[cfg(unix)]
+    let _ = win;
+    fs::write(&p, body).unwrap();
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        fs::set_permissions(&p, fs::Permissions::from_mode(0o755)).unwrap();
+    }
+    p
+}
+
+#[test]
+fn probe_version_times_out_without_hanging() {
+    let t = tempfile::tempdir().unwrap();
+    let bin = script(t.path(), "hang", "ping -n 30 127.0.0.1 >nul", "sleep 30");
+    let start = std::time::Instant::now();
+    let err = probe_version(&bin, std::time::Duration::from_secs(1)).unwrap_err();
+    assert!(err.contains("timed out"), "{err}");
+    assert!(
+        start.elapsed() < std::time::Duration::from_secs(10),
+        "took {:?}",
+        start.elapsed()
+    );
+}
+
+#[cfg(unix)]
+#[test]
+fn probe_timeout_kills_grandchildren() {
+    let t = tempfile::tempdir().unwrap();
+    let pidfile = t.path().join("pid");
+    let body = format!("sleep 30 &\necho $! > '{}'\nwait", pidfile.display());
+    let bin = script(t.path(), "tree", "", &body);
+    let _ = probe_version(&bin, std::time::Duration::from_secs(1)).unwrap_err();
+    std::thread::sleep(std::time::Duration::from_millis(300));
+    let pid = fs::read_to_string(&pidfile).unwrap().trim().to_owned();
+    let alive = std::process::Command::new("kill")
+        .args(["-0", &pid])
+        .status()
+        .unwrap()
+        .success();
+    assert!(!alive, "grandchild {pid} survived the timeout");
+}
+
+#[test]
+fn probe_version_reports_non_zero_exit_with_stderr() {
+    let t = tempfile::tempdir().unwrap();
+    let bin = script(
+        t.path(),
+        "bad",
+        "echo please log in 1>&2\r\nexit /b 3",
+        "echo please log in >&2; exit 3",
+    );
+    let err = probe_version(&bin, std::time::Duration::from_secs(10)).unwrap_err();
+    assert!(
+        err.contains("exited") && err.contains("please log in"),
+        "{err}"
+    );
+}
