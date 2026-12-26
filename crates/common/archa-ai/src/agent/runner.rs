@@ -77,6 +77,9 @@ pub struct AgentCliRequest {
     pub session_id: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub effort: Option<String>,
+    /// The model's fast mode (only honoured for models whose catalog entry has it).
+    #[serde(default)]
+    pub fast_mode: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub doc_id: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -145,6 +148,9 @@ pub struct CliRunConfig {
     pub mcp: Option<McpRunConfig>,
     #[serde(default)]
     pub include_designer_prompt: bool,
+    /// Claude Code fast mode, sent as `--settings {"fastMode":true}`.
+    #[serde(default)]
+    pub fast_mode: bool,
     /// When `true`, `agy_tools_note` includes web research / browser tool hints. Defaults to `false`
     /// to align with `DESIGNER_PROMPT`'s no-research rule unless the user explicitly requested research.
     #[serde(default)]
@@ -558,6 +564,7 @@ pub fn resolve_cli_request(
         timeout_ms: timeout_ms.or(Some(300_000)),
         mcp: None,
         include_designer_prompt: true,
+        fast_mode: req.fast_mode,
         research: false,
     })
 }
@@ -656,6 +663,10 @@ pub fn build_cli_command(cfg: &CliRunConfig) -> Result<BuiltCliCommand> {
             if let Some(effort) = clean_opt(cfg.effort.as_deref()) {
                 args.push("--effort".to_owned());
                 args.push(validate_identifier("effort", effort)?);
+            }
+            if cfg.fast_mode {
+                args.push("--settings".to_owned());
+                args.push(r#"{"fastMode":true}"#.to_owned());
             }
             Some(cfg.prompt.clone())
         }

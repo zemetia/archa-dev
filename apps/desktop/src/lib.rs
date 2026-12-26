@@ -67,7 +67,7 @@ pub fn run() {
             commands::agent::ai_decide,
             commands::agent::list_agent_adapters,
             commands::agent::probe_agent_adapters,
-            commands::agent::list_agent_models,
+            commands::agent::agent_model_catalog,
             commands::agent::chat_list,
             commands::agent::chat_append,
             commands::agent::chat_delete_thread,

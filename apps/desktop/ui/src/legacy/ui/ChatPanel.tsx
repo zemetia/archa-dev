@@ -1,13 +1,14 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { ArrowLeft, ArrowUp, Copy, Crosshair, FileText, History, ImagePlus, Loader2, MessageSquare, Network, Settings, Sparkles, Square, SquarePen, Timer, UserRound, X, Zap } from 'lucide-react';
-import { chatThreads, formatElapsed, GUIDES, TASK_PROFILES, threadOf, type ChatImage, type ChatMode, type ModelOption } from '@archa/protocol';
+import { chatThreads, formatElapsed, GUIDES, TASK_PROFILES, threadOf, type ChatImage, type ChatMode, type ModelCatalog } from '@archa/protocol';
 import { loadSkills, runOfThread, toast, useStore } from '../lib/store';
 import { imageFiles, MAX_CHAT_IMAGES, toChatImage } from '../lib/chatImages';
 import { assetUrl } from '../lib/asset-urls';
 import { personaBg } from './persona';
 import { cn } from './controls';
 import { Dropdown, type DropdownOption } from './Dropdown';
-import { BrandMark, type Brand } from './settings/Logo';
+import { ModelPicker, type AgentChoice, type Pick } from './ModelPicker';
+import { browserStore, keys, loadPrefs, savePick } from './model-picker-logic';
 import { Markdown } from './Markdown';
 import { ArchaLogo } from './ArchaLogo';
 import { LiveThinking, StepRow, Turn, turnsOf, type TimelineItem } from './ChatTimeline';
@@ -266,27 +267,12 @@ function Hint({ title, children }: { title: string; children: ReactNode }) {
   );
 }
 
-const AGENT_HINT: Record<string, string> = {
-  claude: 'Anthropic · claude CLI',
-  agy: 'Google Antigravity · agy CLI',
-  codex: 'OpenAI · codex CLI',
-};
-
 function remembered(key: string, fallback: string) {
   try { return localStorage.getItem(key) ?? fallback; } catch { return fallback; }
 }
 function remember(key: string, value: string) {
   try { localStorage.setItem(key, value); } catch { /* storage blocked: choice lasts this session */ }
 }
-
-const AGENT_BRAND: Record<string, Brand> = { claude: 'claude', agy: 'agy', codex: 'codex' };
-
-/** The agent's logo (a dot for agents without one); dimmed when its CLI is not installed. */
-const AgentIcon = ({ agent, dim }: { agent: string; dim?: boolean }) => {
-  const brand = AGENT_BRAND[agent];
-  if (brand) return <BrandMark brand={brand} size={14} className={cn(dim && 'opacity-40 grayscale')} />;
-  return <span className={cn('h-2 w-2 shrink-0 rounded-full', AGENT_DOT[agent] ?? 'bg-fg-subtle', dim && 'opacity-40')} />;
-};
 
 export function ChatComposer() {
   const info = useStore((s) => s.info);
@@ -304,11 +290,15 @@ export function ChatComposer() {
   const mode: ChatMode = threadStarted ? (threadRole && 'lead' in threadRole ? 'orchestrate' : 'chat') : chatMode;
   const isWorker = !!threadRole && 'parent' in threadRole;
   const setMode = (m: ChatMode) => { useStore.setState({ chatMode: m }); remember('archa.chatMode', m); };
-  const [agent, setAgentState] = useState(() => remembered('archa.chatAgent', 'claude'));
-  const [model, setModelState] = useState(() => remembered(`archa.chatModel.${agent}`, ''));
+  const [pick, setPickState] = useState<Pick>(() => {
+    const kv = browserStore();
+    const agent = remembered(keys.agent, 'claude');
+    const model = remembered(keys.model(agent), '');
+    const prefs = loadPrefs(kv, agent, model);
+    return { agent, model, effort: prefs.effort ?? '', fast: prefs.fast };
+  });
+  const { agent, model } = pick;
   const [account, setAccount] = useState('');
-  const [models, setModels] = useState<{ agent: string; list: ModelOption[]; source: string } | null>(null);
-  const [loadingModels, setLoadingModels] = useState(false);
   const [sending, setSending] = useState(false);
   // Images pasted into the composer, sent with the next message.
   const [images, setImages] = useState<ChatImage[]>([]);
@@ -324,13 +314,16 @@ export function ChatComposer() {
   // A thread id reserved by pre-warming a new chat, used by its first Send.
   const reserved = useRef<string | null>(null);
 
+  const setPick = (next: Pick) => { setPickState(next); savePick(browserStore(), next); };
+  // Switching agent restores the model, effort and fast mode last used with that agent.
   const setAgent = (a: string) => {
-    setAgentState(a);
-    setModelState(remembered(`archa.chatModel.${a}`, ''));
+    const m = remembered(keys.model(a), '');
+    const prefs = loadPrefs(browserStore(), a, m);
+    setPickState({ agent: a, model: m, effort: prefs.effort ?? '', fast: prefs.fast });
+    remember(keys.agent, a);
     setAccount('');
-    remember('archa.chatAgent', a);
   };
-  const setModel = (m: string) => { setModelState(m); remember(`archa.chatModel.${agent}`, m); };
+  const choose = (next: Pick) => { if (next.agent !== agent) setAccount(''); setPick(next); };
 
   useEffect(() => {
     focusComposer = () => { const el = input.current; if (el) { el.focus(); el.setSelectionRange(el.value.length, el.value.length); } };
@@ -350,36 +343,14 @@ export function ChatComposer() {
   const defaultAccount = agentAccounts.find((a) => a.isDefault);
   useEffect(() => { if (account && account !== 'host' && !agentAccounts.some((a) => a.id === account)) setAccount(''); }, [account, agentAccounts]);
 
-  // Ask the installed CLI which models it offers (agy queries its service, so this can take a few seconds).
-  useEffect(() => {
-    if (!client || !available?.available) { setModels(null); return; }
-    let live = true;
-    setLoadingModels(true);
-    client.call('agents.models', { agent, account: account || undefined })
-      .then((r) => { if (live) setModels({ agent, list: r.models, source: r.source }); })
-      .catch(() => { if (live) setModels({ agent, list: [], source: 'Could not list models' }); })
-      .finally(() => { if (live) setLoadingModels(false); });
-    return () => { live = false; };
-  }, [client, agent, account, available?.available]);
-
-  const modelList = models?.agent === agent ? models.list : [];
-  const modelOptions: Array<DropdownOption<string>> = [
-    { value: '', label: 'Default model', description: 'Whatever the CLI is set to use' },
-    ...modelList.map((m) => ({ value: m.id, label: m.label, description: m.description ?? (m.label !== m.id ? m.id : undefined) })),
-    // Keep a remembered model visible even before the list arrives.
-    ...(model && !modelList.some((m) => m.id === model) ? [{ value: model, label: model, note: loadingModels ? undefined : 'saved' }] : []),
-  ];
-
-  // A CLI that was found but fails to run (hangs, broken install) cannot be chosen; say why.
-  const agentOptions: Array<DropdownOption<string>> = (info?.agents ?? []).map((a) => {
+  const agentChoices: AgentChoice[] = (info?.agents ?? []).map((a) => {
     const broken = a.error ?? clis?.find((c) => c.id === a.id)?.error;
-    const usable = a.available && !broken;
-    return {
-      value: a.id, label: a.label, description: broken ? `Found but failed to run: ${broken}` : AGENT_HINT[a.id],
-      icon: <AgentIcon agent={a.id} dim={!usable} />,
-      note: broken ? 'Failed to run' : a.available ? undefined : 'Not installed', disabled: !usable,
-    };
+    return { id: a.id, label: a.label, available: a.available, ...(broken ? { error: broken } : {}) };
   });
+  const loadCatalog = (id: string, refresh: boolean): Promise<ModelCatalog> => {
+    if (!client) return Promise.reject(new Error('Not connected'));
+    return client.call('agents.models', { agent: id, refresh });
+  };
 
   const accountOptions: Array<DropdownOption<string>> = [
     { value: '', label: `Default · ${defaultAccount ? defaultAccount.email || defaultAccount.name : "this computer's login"}` },
@@ -471,7 +442,7 @@ export function ChatComposer() {
       const threadId = thread ?? reserved.current ?? undefined;
       const text = prompt.trim() || (images.length > 1 ? 'Use the attached images.' : 'Use the attached image.');
       const r = await client.call('chat.send', {
-        docId, agent, model: model || undefined, account: account || undefined, prompt: text, threadId, now: running ? now : undefined, mode: threadStarted ? undefined : mode,
+        docId, agent, model: model || undefined, effort: model && pick.effort ? pick.effort : undefined, fastMode: model && pick.fast ? true : undefined, account: account || undefined, prompt: text, threadId, now: running ? now : undefined, mode: threadStarted ? undefined : mode,
         focus: focusNodes.map((n) => n.id), images: images.length ? images : undefined,
       });
       reserved.current = null;
@@ -554,8 +525,7 @@ export function ChatComposer() {
         }}
         className="block w-full resize-none bg-transparent px-1.5 py-1 text-[12.5px] leading-relaxed placeholder:text-fg-subtle" />
       <div className="flex items-center gap-0.5">
-        <Dropdown className="max-w-[45%] shrink-0" value={agent} options={agentOptions} onChange={setAgent} header="Agent" title="Agent that runs this prompt" menuWidth={250} />
-        <Dropdown className="flex-1" value={model} options={modelOptions} onChange={setModel} header={models?.source ?? 'Model'} loading={loadingModels} title="Model" menuWidth={260} />
+        <ModelPicker className="flex-1" agents={agentChoices} value={pick} onChange={choose} loadCatalog={loadCatalog} />
         {running && (prompt.trim() || images.length > 0) ? (
           <button title={`Send now — stops ${running.persona}'s current turn (Ctrl+Enter). Enter queues instead.`} disabled={!canSend} onClick={() => void send(true)}
             className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-agent text-fg shadow-lg shadow-agent/30"><Zap size={14} /></button>

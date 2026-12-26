@@ -2,7 +2,7 @@ use archa_api::dto::AgentRunRequest;
 use archa_api::{
     AdapterInfo, AgentCliRequest, Capability, ChatMessage, ChatRequest, CliRunOutcome,
     DecisionRequest, DecisionResponse, DelegateRequest, ImageRequest, ImageResponse, LlmResponse,
-    MemoryEntry, ModelOption, OrchestraWorker, ProviderModelsResult, ProviderTestResult,
+    MemoryEntry, ModelCatalog, OrchestraWorker, ProviderModelsResult, ProviderTestResult,
     ProvidersOverview, TellWorkerResult, WaitWorkersResult,
 };
 use serde::Serialize;
@@ -140,12 +140,15 @@ pub fn probe_agent_adapters(state: State<'_, AppState>) -> Vec<AdapterInfo> {
     state.api.probe_agent_adapters()
 }
 
-#[tauri::command]
-pub fn list_agent_models(
+#[tauri::command(async)]
+pub fn agent_model_catalog(
     state: State<'_, AppState>,
     agent_id: String,
-) -> Result<Vec<ModelOption>, CommandError> {
-    Ok(state.api.list_agent_models(&agent_id)?)
+    refresh: Option<bool>,
+) -> Result<ModelCatalog, CommandError> {
+    Ok(state
+        .api
+        .agent_model_catalog(&agent_id, refresh.unwrap_or(false))?)
 }
 
 #[tauri::command]

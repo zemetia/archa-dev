@@ -9,7 +9,7 @@ import type { EstimateInput } from './pdf-export';
 import type { McpImportCandidate, McpServer, McpTestResult, MemoryEntry, Skill, SkillsOverview } from './settings';
 import type {
   AccountsOverview, ActivityEntry, AgentAccount, AgentClient, AppInfo, ChatMessage, ChatQueued, ChatRunEvent, CompareResult, CompareStats,
-  AppSettings, CustomIconInfo, DocSummary, ExecuteResult, LibraryItem, LoginState, ModelOption, OrchestraReport, OrchestraWorker, ProjectFile, Shot,
+  AppSettings, CustomIconInfo, DocSummary, ExecuteResult, LibraryItem, LoginState, ModelCatalog, OrchestraReport, OrchestraWorker, ProjectFile, Shot,
 } from './index';
 
 /* ----------------------------------------------------------------------------
@@ -157,7 +157,7 @@ export const RPC = {
    */
   'chat.send': m(z.object({
     docId: z.string().min(1), agent: z.string().min(1), prompt: z.string().min(1).max(100_000),
-    model: z.string().max(100).optional(), account: z.string().max(100).optional(), threadId: threadId.optional(),
+    model: z.string().max(100).optional(), effort: z.string().max(20).optional(), fastMode: z.boolean().optional(), account: z.string().max(100).optional(), threadId: threadId.optional(),
     now: z.boolean().optional(), focus: z.array(z.string().min(1).max(100)).max(50).optional(), mode: z.enum(['chat', 'orchestrate']).optional(),
     images: z.array(z.object({
       mime: z.enum(['image/png', 'image/jpeg', 'image/webp', 'image/gif']),
@@ -177,7 +177,7 @@ export const RPC = {
   'chat.list': m(z.object({ docId: docRef }), out<ChatMessage[]>(), 'Chat history of a document'),
   'chat.deleteThread': m(z.object({ docId: z.string().min(1), threadId: z.string().min(1).max(64) }), out<void>(), 'Delete a conversation'),
   /** Models the installed agent CLI offers (agy asks the network; cached). */
-  'agents.models': m(z.object({ agent: z.string().pipe(agentId), account: z.string().max(100).optional() }), out<{ models: ModelOption[]; source: string }>(), 'Models an agent CLI offers'),
+  'agents.models': m(z.object({ agent: z.string().pipe(agentId), account: z.string().max(100).optional(), refresh: z.boolean().optional() }), out<ModelCatalog>(), 'Models an agent CLI offers'),
   // Global component libraries (blueprint DESIGN_SYSTEM/02)
   'library.list': m(none, out<LibraryItem[]>(), 'Every library component'),
   'library.publish': m(z.object({ docId: z.string().min(1), nodeId: z.string().min(1), library: libName.default(DEFAULT_LIBRARY), png: z.string().max(4_000_000).optional() }), out<LibraryItem>(), 'Publish a node to a library'),

@@ -2,7 +2,7 @@ import type { Document, DocumentSummary } from '@archa/bindings';
 import { RpcClient } from '@archa/protocol';
 import { describe, expect, it, vi } from 'vitest';
 import type { DocumentChangedPayload, AgentApi, DocumentsApi } from '../adapter';
-import { createTauriCore } from './tauri-core';
+import { createTauriCore, parseModelCatalog } from './tauri-core';
 
 function makeDoc(id: string, name: string): Document {
   return {
@@ -144,7 +144,12 @@ describe('createTauriCore', () => {
       aiDecide: vi.fn(async () => ({ choice: 'a', reason: 'r' })),
       listAdapters: vi.fn(async () => []),
       probeAdapters: vi.fn(async () => []),
-      listModels: vi.fn(async () => [{ id: 'claude-sonnet-4-6', label: 'Claude Sonnet 4.6' }]),
+      listModels: vi.fn(async () => ({
+        agent: 'claude',
+        installed: true,
+        source: 'cli',
+        models: [{ id: 'claude-sonnet-5-5', label: 'Sonnet 5.5', agent: 'claude', group: 'main', needsUpdate: false, effortLevels: ['low'], fastMode: false }],
+      })),
       chatList: vi.fn(async () => []),
       chatAppend: vi.fn(async () => {}),
       chatDeleteThread: vi.fn(async () => {}),
@@ -271,7 +276,7 @@ describe('createTauriCore', () => {
     expect(agentApi.providersOverview).toHaveBeenCalledTimes(1);
     const models = await client.call('agents.models', { agent: 'claude' });
     expect(models.models).toHaveLength(1);
-    expect(agentApi.listModels).toHaveBeenCalledWith('claude');
+    expect(agentApi.listModels).toHaveBeenCalledWith('claude', false);
 
     // F7: skills.list, skills.read, and agent.readSkill route to Rust backend.
     const skillsOverview = await client.call('skills.list', { docId: 'legacy-1' });
@@ -620,5 +625,47 @@ describe('createTauriCore', () => {
     expect(docsApi.list).toHaveBeenCalledTimes(listCallsAfterLocal + 5);
     expect(docsApi.get).toHaveBeenCalledTimes(getCallsAfterLocal + 5);
     expect(appliedEvents.at(-1)?.ops).toEqual([]);
+  });
+});
+
+describe('parseModelCatalog', () => {
+  it('keeps valid models and drops malformed ones', () => {
+    const c = parseModelCatalog(
+      {
+        agent: 'claude',
+        installed: true,
+        source: 'cli',
+        cliVersion: '2.1.337',
+        updateCommand: 'claude update',
+        models: [
+          {
+            id: 'claude-opus-5-5',
+            label: 'Opus 5.5',
+            agent: 'claude',
+            group: 'main',
+            minCliVersion: '2.1.280',
+            needsUpdate: false,
+            effortLevels: ['low', 'medium', 5],
+            defaultEffort: 'medium',
+            fastMode: true,
+          },
+          { label: 'no id' },
+          null,
+          { id: 'x', defaultEffort: 'high', effortLevels: ['low'] },
+        ],
+      },
+      'claude',
+    );
+    expect(c.source).toBe('cli');
+    expect(c.models.map((m) => m.id)).toEqual(['claude-opus-5-5', 'x']);
+    expect(c.models[0]).toMatchObject({ effortLevels: ['low', 'medium'], fastMode: true, defaultEffort: 'medium' });
+    expect(c.models[1]).toMatchObject({ label: 'x', group: 'main', needsUpdate: false });
+    expect(c.models[1]?.defaultEffort).toBeUndefined();
+    expect(c.updateCommand).toBe('claude update');
+  });
+
+  it('turns garbage into an empty fallback catalog', () => {
+    expect(parseModelCatalog(null, 'agy')).toEqual({ agent: 'agy', installed: false, source: 'fallback', models: [] });
+    expect(parseModelCatalog([], 'agy').models).toEqual([]);
   });
 });

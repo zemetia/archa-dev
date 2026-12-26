@@ -136,7 +136,7 @@ export function createTauriAdapter(): PlatformAdapter {
     aiDecide: (request) => call('ai_decide', { request }),
     listAdapters: () => call('list_agent_adapters'),
     probeAdapters: () => call('probe_agent_adapters'),
-    listModels: (agentId) => call('list_agent_models', { agentId }),
+    listModels: (agentId, refresh) => call('agent_model_catalog', { agentId, refresh }),
     chatList: (docId) => call('chat_list', { docId }),
     chatAppend: (docId, message) => call('chat_append', { docId, message }),
     chatDeleteThread: (docId, threadId) => call('chat_delete_thread', { docId, threadId }),
