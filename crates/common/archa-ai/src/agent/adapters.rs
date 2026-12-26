@@ -349,10 +349,123 @@ impl StreamParser for ClaudeParser {
 }
 
 /// Parser for Antigravity (`agy`) `--output-format stream-json`.
+///
+/// Understands the current (1.6.x) `init` / `step_update` / `result` stream and, for older builds,
+/// the flat `thinking` / `text` / `tool_call` / `done` events.
 #[derive(Default)]
 pub struct AgyParser {
     thinking_buf: String,
     thinking_started: Option<Instant>,
+    /// Streamed text of the `agent_response` steps still in progress, by step index.
+    steps: std::collections::HashMap<u64, String>,
+    /// Tool steps whose `Tool` event was already emitted.
+    tools_seen: std::collections::HashSet<u64>,
+}
+
+impl AgyParser {
+    /// One `step_update` of the current stream: assistant text deltas and tool calls.
+    fn step_update(&mut self, step: &Value) -> Vec<AgentEvent> {
+        let mut events = Vec::new();
+        let idx = step.get("step_index").and_then(Value::as_u64).unwrap_or(0);
+        let done = step.get("state").and_then(Value::as_str) == Some("DONE");
+        match step.get("step_type").and_then(Value::as_str) {
+            Some("agent_response") => {
+                let buf = self.steps.entry(idx).or_default();
+                if let Some(t) = step.get("text_delta").and_then(Value::as_str) {
+                    buf.push_str(t);
+                }
+                if done {
+                    let text = self.steps.remove(&idx).unwrap_or_default();
+                    if !text.trim().is_empty() {
+                        events.push(AgentEvent::Text {
+                            text: text.trim().to_owned(),
+                        });
+                    }
+                } else if !buf.trim().is_empty() {
+                    events.push(AgentEvent::Delta { text: buf.clone() });
+                }
+            }
+            Some("tool") => {
+                let conv = step
+                    .get("conversation_id")
+                    .and_then(Value::as_str)
+                    .unwrap_or("agy");
+                let call_id = format!("{conv}:{idx}");
+                let info = step.get("tool_info").unwrap_or(&Value::Null);
+                let name = step
+                    .get("tool_name")
+                    .or_else(|| info.get("name"))
+                    .and_then(Value::as_str)
+                    .unwrap_or("tool");
+                let input = info.get("parameters").unwrap_or(&Value::Null);
+                if self.tools_seen.insert(idx) {
+                    events.push(AgentEvent::Tool {
+                        text: tool_summary(name, input),
+                        detail: serde_json::to_string_pretty(input)
+                            .ok()
+                            .map(|s| clip(&s, 2000)),
+                        call_id: Some(call_id.clone()),
+                        meta: extract_step_meta(name, input),
+                    });
+                }
+                if done {
+                    let output = info
+                        .get("output")
+                        .map(extract_result_text)
+                        .unwrap_or_default();
+                    let failed = output
+                        .strip_prefix("Command exited with code ")
+                        .is_some_and(|rest| !rest.starts_with('0'));
+                    events.push(AgentEvent::Result {
+                        call_id,
+                        text: clip(&output, 4000),
+                        failed,
+                        images: Vec::new(),
+                    });
+                }
+            }
+            _ => {}
+        }
+        events
+    }
+
+    /// The closing `result` record: the reply, or the CLI's own error.
+    fn result(res: &Value) -> Vec<AgentEvent> {
+        if res.get("status").and_then(Value::as_str) == Some("SUCCESS") {
+            let mut events = Vec::new();
+            if let Some(text) = res.get("response").and_then(Value::as_str)
+                && !text.trim().is_empty()
+            {
+                events.push(AgentEvent::Final {
+                    text: text.trim().to_owned(),
+                });
+            }
+            events.push(AgentEvent::Turn {
+                ok: true,
+                cost_usd: None,
+            });
+            return events;
+        }
+        let status = res
+            .get("status")
+            .and_then(Value::as_str)
+            .unwrap_or("unknown");
+        let text = res
+            .get("error")
+            .and_then(Value::as_str)
+            .filter(|e| !e.trim().is_empty())
+            .map_or_else(
+                || format!("Antigravity finished with status {status}"),
+                str::to_owned,
+            );
+        vec![
+            AgentEvent::Error { text },
+            AgentEvent::Turn {
+                ok: false,
+                cost_usd: None,
+            },
+        ]
+    }
 }
 
 impl StreamParser for AgyParser {
@@ -366,6 +479,23 @@ impl StreamParser for AgyParser {
             events.push(AgentEvent::Session { id: cid.to_owned() });
         }
         match v.get("event").and_then(Value::as_str) {
+            Some("step_update") => {
+                if let Some(step) = v.get("step_update") {
+                    events.extend(self.step_update(step));
+                }
+            }
+            Some("result") => {
+                if let Some(res) = v.get("result") {
+                    if let Some(cid) = res
+                        .get("conversation_id")
+                        .and_then(Value::as_str)
+                        .filter(|c| !c.is_empty())
+                    {
+                        events.push(AgentEvent::Session { id: cid.to_owned() });
+                    }
+                    events.extend(Self::result(res));
+                }
+            }
             Some("thinking") => {
                 if let Some(t) = v.get("text").and_then(Value::as_str) {
                     if self.thinking_started.is_none() {

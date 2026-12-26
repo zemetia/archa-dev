@@ -796,6 +796,45 @@ pub(super) fn kill_process_tree(child: &mut Child) {
     let _ = child.kill();
 }
 
+/// Explains a CLI run that ended without any reply or error event (a failing exit code, or a clean
+/// exit that produced nothing, e.g. an unrecognised stream format).
+fn silent_exit_message(adapter: AdapterId, exit_code: Option<i32>, stderr: &str) -> String {
+    let label = adapter.label();
+    let detail = stderr.trim();
+    let detail = if detail.chars().count() > 1_500 {
+        let tail: String = detail
+            .chars()
+            .rev()
+            .take(1_500)
+            .collect::<Vec<_>>()
+            .into_iter()
+            .rev()
+            .collect();
+        format!("…{tail}")
+    } else {
+        detail.to_owned()
+    };
+    let hint = format!(
+        "Check that `{}` is signed in (run `{}` in a terminal once) and that the selected model is valid.",
+        adapter.bin(),
+        adapter.bin()
+    );
+    let message = match exit_code {
+        Some(0) => format!("{label} finished without a reply (exit code 0). {hint}"),
+        Some(code) => format!("{label} exited with code {code} and no reply. {hint}"),
+        None => format!("{label} was stopped before it replied. {hint}"),
+    };
+    if detail.is_empty() {
+        message
+    } else {
+        format!(
+            "{message}
+
+{detail}"
+        )
+    }
+}
+
 /// Spawns the configured CLI, registers/writes per-run MCP config if configured,
 /// streams parsed [`AgentEvent`] items live via `on_event`, and enforces timeout.
 pub fn spawn_and_stream<F>(cfg: &CliRunConfig, mut on_event: F) -> Result<CliRunOutcome>
@@ -994,6 +1033,8 @@ fn spawn_built_and_stream_with_guard(
     let mut final_text = String::new();
     let mut failed = false;
     let mut timed_out = false;
+    let mut saw_reply = false;
+    let mut saw_error = false;
     let deadline = timeout_ms.map(|ms| Instant::now() + Duration::from_millis(ms));
     let mut child_exit: Option<std::process::ExitStatus> = None;
     let mut exit_grace_deadline: Option<Instant> = None;
@@ -1002,11 +1043,19 @@ fn spawn_built_and_stream_with_guard(
         for ev in parser.line(line) {
             match &ev {
                 AgentEvent::Session { id } => session_id = Some(id.clone()),
-                AgentEvent::Text { text } => text.clone_into(&mut last_text),
-                AgentEvent::Final { text } => text.clone_into(&mut final_text),
-                AgentEvent::Error { .. } | AgentEvent::Turn { ok: false, .. } => {
+                AgentEvent::Text { text } => {
+                    saw_reply = true;
+                    text.clone_into(&mut last_text);
+                }
+                AgentEvent::Final { text } => {
+                    saw_reply = true;
+                    text.clone_into(&mut final_text);
+                }
+                AgentEvent::Error { .. } => {
+                    saw_error = true;
                     failed = true;
                 }
+                AgentEvent::Turn { ok: false, .. } => failed = true,
                 _ => {}
             }
             on_event(&ev);
@@ -1096,6 +1145,15 @@ fn spawn_built_and_stream_with_guard(
     }
     if final_text.is_empty() {
         final_text = last_text;
+    }
+    // A run must never end silently: without a reply and without the CLI's own error, say why.
+    if !timed_out && !saw_error && !saw_reply {
+        failed = true;
+        let ev = AgentEvent::Error {
+            text: silent_exit_message(adapter, exit_code, &stderr_text),
+        };
+        on_event(&ev);
+        events.push(ev);
     }
 
     Ok(CliRunOutcome {

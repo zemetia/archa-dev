@@ -160,6 +160,8 @@ export function createTauriCore(docsApi: DocumentsApi, agentApi: AgentApi): Core
     startedAt: number;
     thinkingStartedAt?: number;
     sawError?: boolean;
+    /** Agent replies already shown in this run: the closing `final` repeats the last one. */
+    shownText?: Set<string>;
   }
   const activeChatRuns = new Map<string, ActiveChatRun>();
 
@@ -383,6 +385,11 @@ export function createTauriCore(docsApi: DocumentsApi, agentApi: AgentApi): Core
           text: ev.text ?? '',
         });
       } else if (ev.kind === 'text' || ev.kind === 'final') {
+        const shown = run.shownText ?? new Set<string>();
+        run.shownText = shown;
+        const key = (ev.text ?? '').trim();
+        if (ev.kind === 'final' && shown.has(key)) return;
+        shown.add(key);
         emitEvent('chat.message', {
           ...baseMsg,
           id: `agent-${msgSeq++}`,
@@ -800,6 +807,7 @@ export function createTauriCore(docsApi: DocumentsApi, agentApi: AgentApi): Core
                 timedOut?: boolean;
                 stderr?: string;
                 finalText?: string;
+                exitCode?: number | null;
               };
               const isFailed = Boolean(outcome.failed || outcome.timedOut);
               if (isFailed && !runState.sawError) {
@@ -814,7 +822,9 @@ export function createTauriCore(docsApi: DocumentsApi, agentApi: AgentApi): Core
                   text:
                     outcome.stderr?.trim() ||
                     outcome.finalText?.trim() ||
-                    (outcome.timedOut ? 'Agent run timed out' : 'Agent run failed'),
+                    (outcome.timedOut
+                      ? 'Agent run timed out'
+                      : `Agent run failed${typeof outcome.exitCode === 'number' ? ` (exit code ${outcome.exitCode})` : ''}`),
                 });
               }
               emitEvent('chat.run', {
