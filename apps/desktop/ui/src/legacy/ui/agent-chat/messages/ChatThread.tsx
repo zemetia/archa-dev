@@ -5,7 +5,7 @@ import { runOfThread, toast, useStore } from '../../../lib/store';
 import { ArchaLogo } from '../../ArchaLogo';
 import { cn } from '../../controls';
 import { personaBg } from '../../persona';
-import { LiveThinking, Turn, turnsOf, type TimelineItem } from '../steps';
+import { LiveThinking, PlanCard, resolvePlanState, Turn, turnsOf, type TimelineItem } from '../steps';
 import { AgentMessage } from './AgentMessage';
 import { Elapsed } from './Elapsed';
 import { MessageItem } from './MessageItem';
@@ -102,6 +102,15 @@ export function ChatThread({ onFocusComposer }: { onFocusComposer?: () => void }
   };
 
   const turns = useMemo(() => turnsOf(items), [items]);
+  const activePlan = useMemo(() => {
+    for (let i = turns.length - 1; i >= 0; i--) {
+      const t = turns[i]!;
+      if (!t.runId) continue;
+      const plan = resolvePlanState(t.items, running?.runId === t.runId);
+      if (plan) return plan;
+    }
+    return null;
+  }, [turns, running?.runId]);
   const hasRunOutput = !!running && items.some((m) => m.runId === running.runId && (m.role === 'agent' || m.role === 'tool' || m.role === 'thinking'));
   const startLabel = running?.size ? `Starting · ${TASK_PROFILES[running.size].label}…` : 'Starting…';
   const renderMessage = (m: TimelineItem) => (
@@ -191,7 +200,8 @@ export function ChatThread({ onFocusComposer }: { onFocusComposer?: () => void }
           ))}
         </div>
       )}
-      <div ref={scroller} onScroll={onScroll} className="min-h-0 flex-1 select-text space-y-2 overflow-y-auto px-3 pb-3 [overflow-anchor:none]">
+      {activePlan && <PlanCard plan={activePlan} sticky />}
+      <div ref={scroller} onScroll={onScroll} className="min-h-0 flex-1 select-text space-y-2 overflow-y-auto px-3 pb-3 pt-2 [overflow-anchor:none]">
         {items.length === 0 && (
           <div className="space-y-5 px-1 pt-6">
             <div>

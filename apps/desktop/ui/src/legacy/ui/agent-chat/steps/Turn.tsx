@@ -21,20 +21,22 @@ export function turnsOf(items: TimelineItem[]): Array<{ key: string; runId: stri
   return out;
 }
 
-/** One turn: plan card, phase groups, replies. `render` draws messages that are not steps. */
+/** One turn: phase groups and replies (the active plan is pinned sticky above the chat scroller). */
 export function Turn({
   items,
   running,
   showThinking,
+  showPlan = false,
   render,
 }: {
   items: TimelineItem[];
   running: boolean;
   showThinking: boolean;
+  showPlan?: boolean;
   render: (m: TimelineItem) => ReactNode;
 }) {
   const visible = showThinking ? items : items.filter((m) => m.role !== 'thinking');
-  const plan = resolvePlanState(visible, running);
+  const plan = showPlan ? resolvePlanState(visible, running) : null;
   const blocks = groupTurn(visible) as Array<
     TurnBlock & { items?: Array<StepItem & { nodeIds?: string[] }>; message?: TimelineItem }
   >;

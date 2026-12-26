@@ -56,18 +56,30 @@ describe('resolvePlanState', () => {
 });
 
 describe('PlanCard', () => {
-  it('renders status attributes for each step', () => {
-    const plan = resolvePlanState(
-      [
-        baseMsg({ id: 'p1', text: 'plan · 3 steps', plan: ['One', 'Two', 'Three'] }),
-        baseMsg({ id: 's1', text: 'execute · two', step: 2 }),
-      ],
-      true,
-    )!;
-    const html = renderToStaticMarkup(<PlanCard plan={plan} />);
+  const samplePlan = resolvePlanState(
+    [
+      baseMsg({ id: 'p1', text: 'plan · 3 steps', plan: ['One', 'Two', 'Three'] }),
+      baseMsg({ id: 's1', text: 'execute · two', step: 2 }),
+    ],
+    true,
+  )!;
+
+  it('renders sticky expanded state with status attributes for each step', () => {
+    const html = renderToStaticMarkup(<PlanCard plan={samplePlan} sticky />);
+    expect(html).toContain('data-sticky="true"');
+    expect(html).toContain('data-collapsed="false"');
+    expect(html).toContain('aria-expanded="true"');
     expect(html).toContain('data-status="done"');
     expect(html).toContain('data-status="running"');
     expect(html).toContain('data-status="pending"');
     expect(html).toContain('1/3');
+  });
+
+  it('renders compact collapsed summary when defaultCollapsed is true', () => {
+    const html = renderToStaticMarkup(<PlanCard plan={samplePlan} sticky defaultCollapsed />);
+    expect(html).toContain('data-collapsed="true"');
+    expect(html).toContain('aria-expanded="false"');
+    expect(html).toContain('Two');
+    expect(html).not.toContain('data-status="done"');
   });
 });
