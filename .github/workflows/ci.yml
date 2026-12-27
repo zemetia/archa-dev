@@ -22,6 +22,8 @@ jobs:
           components: rustfmt, clippy
       - uses: Swatinem/rust-cache@v2
       - run: cargo fmt --all --check
+      - name: Build bundled CLI sidecar for tauri-build externalBin check
+        run: node scripts/build-cli-sidecar.mjs --debug
       - run: cargo clippy --workspace --all-targets -- -D warnings
       - run: cargo test --workspace
       - name: Dependency and import boundaries (Rust DAG, tauri placement, TS feature rules)

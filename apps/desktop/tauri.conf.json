@@ -6,7 +6,7 @@
     "frontendDist": "ui/dist",
     "devUrl": "http://localhost:1420",
     "beforeDevCommand": "pnpm --filter @archa/desktop-ui dev",
-    "beforeBuildCommand": "pnpm --filter @archa/desktop-ui build"
+    "beforeBuildCommand": "pnpm -w build:cli-sidecar && pnpm --filter @archa/desktop-ui build"
   },
   "app": {
     "windows": [
@@ -35,8 +35,16 @@
       "icons/icon.icns",
       "icons/icon.ico"
     ],
+    "externalBin": [
+      "binaries/archa"
+    ],
     "resources": {
       "../../skills": "skills"
+    },
+    "windows": {
+      "nsis": {
+        "installerHooks": "nsis/installer-hooks.nsh"
+      }
     }
   },
   "plugins": {

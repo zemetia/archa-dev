@@ -12,6 +12,7 @@
     "dev": "pnpm --dir apps/desktop exec cargo tauri dev",
     "build": "pnpm --dir apps/desktop exec cargo tauri build",
     "ui:dev": "pnpm --filter @archa/desktop-ui dev",
+    "build:cli-sidecar": "node scripts/build-cli-sidecar.mjs",
     "typecheck": "pnpm -r typecheck",
     "lint": "biome lint --error-on-warnings .",
     "format:check": "biome format .",
