@@ -62,6 +62,32 @@ pub fn take_pending_open_intents(buffer: State<'_, OpenIntentBuffer>) -> Vec<Ope
     buffer.take_pending()
 }
 
+/// Parses startup command-line arguments and buffers any open intent for the UI to consume once
+/// its `open-intent` listener finishes subscribing.
+pub fn enqueue_startup_intent<R: Runtime>(app: &AppHandle<R>) {
+    let argv: Vec<String> = std::env::args().collect();
+    let cwd = std::env::current_dir().unwrap_or_else(|_| PathBuf::from("."));
+    let Some(buffer) = app.try_state::<OpenIntentBuffer>() else {
+        return;
+    };
+    if let Some(intent) = enqueue_intent_from_argv(&buffer, &argv, &cwd) {
+        tracing::info!(?intent, "buffered open intent from first launch argv");
+    }
+}
+
+fn enqueue_intent_from_argv(
+    buffer: &OpenIntentBuffer,
+    argv: &[String],
+    cwd: &Path,
+) -> Option<OpenIntent> {
+    let intent = parse_argv(argv, cwd);
+    if matches!(intent, OpenIntent::None) {
+        return None;
+    }
+    let _ = buffer.push_or_should_emit(&intent);
+    Some(intent)
+}
+
 /// Registers the single-instance plugin. Must be registered **first** on `tauri::Builder` so a
 /// duplicate process exits before dialogs, notifications, database, or IPC initialization run.
 pub fn plugin<R: Runtime>() -> tauri::plugin::TauriPlugin<R> {
@@ -308,5 +334,37 @@ mod tests {
         assert_eq!(replayed, vec![intent.clone()]);
         assert_eq!(buffer.take_pending(), Vec::<OpenIntent>::new());
         assert!(buffer.push_or_should_emit(&intent));
+    }
+
+    #[test]
+    fn enqueue_intent_from_argv_buffers_project_on_first_launch() {
+        let dir = tempfile::tempdir().unwrap();
+        let site = dir.path().join("site");
+        std::fs::create_dir_all(&site).unwrap();
+        let buffer = OpenIntentBuffer::default();
+
+        let queued = enqueue_intent_from_argv(
+            &buffer,
+            &args(&["archa-desktop", "--project", &site.to_string_lossy()]),
+            dir.path(),
+        );
+        let expected = OpenIntent::Project {
+            path: site.to_string_lossy().into_owned(),
+        };
+        assert_eq!(queued, Some(expected.clone()));
+        assert_eq!(buffer.take_pending(), vec![expected]);
+        assert_eq!(buffer.take_pending(), Vec::<OpenIntent>::new());
+    }
+
+    #[test]
+    fn enqueue_intent_from_argv_ignores_empty_or_non_matching_args() {
+        let dir = tempfile::tempdir().unwrap();
+        let buffer = OpenIntentBuffer::default();
+
+        assert_eq!(
+            enqueue_intent_from_argv(&buffer, &args(&["archa-desktop"]), dir.path()),
+            None
+        );
+        assert_eq!(buffer.take_pending(), Vec::<OpenIntent>::new());
     }
 }
