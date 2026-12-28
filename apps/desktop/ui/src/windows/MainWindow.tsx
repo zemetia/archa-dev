@@ -6,7 +6,7 @@ export function MainWindow() {
   return (
     <div className="flex h-full">
       <nav className="flex w-44 flex-col gap-1 border-r border-line bg-surface p-3">
-        <div className="mb-3 text-sm font-semibold text-accent">ArchaDev Beta</div>
+        <div className="mb-3 text-sm font-semibold text-accent">ArchaDev</div>
         {routes.map((r) => (
           <a
             key={r.path}

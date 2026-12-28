@@ -1,11 +1,11 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "ArchaDev Beta",
+  "productName": "ArchaDev",
   "identifier": "dev.archa.desktop.beta",
   "build": {
     "frontendDist": "ui/dist",
     "devUrl": "http://localhost:1420",
-    "beforeDevCommand": "pnpm --filter @archa/desktop-ui dev",
+    "beforeDevCommand": "pnpm -w build:cli-sidecar:dev && pnpm --filter @archa/desktop-ui dev",
     "beforeBuildCommand": "pnpm -w build:cli-sidecar && pnpm --filter @archa/desktop-ui build"
   },
   "app": {
@@ -17,7 +17,8 @@
         "height": 900,
         "minWidth": 960,
         "minHeight": 600,
-        "decorations": false
+        "decorations": false,
+        "zoomHotkeysEnabled": false
       }
     ],
     "security": {
@@ -36,7 +37,8 @@
       "icons/icon.ico"
     ],
     "externalBin": [
-      "binaries/archa"
+      "binaries/archa",
+      "binaries/archa-mcp"
     ],
     "resources": {
       "../../skills": "skills"
