@@ -109,6 +109,10 @@ pub struct TempMcpConfig {
 }
 
 impl TempMcpConfig {
+    pub(super) fn from_path(path: PathBuf) -> Self {
+        Self { path }
+    }
+
     #[must_use]
     pub fn path(&self) -> &Path {
         &self.path
@@ -341,7 +345,7 @@ pub fn cleanup_orphan_mcp_configs(dir: &Path) {
 }
 
 /// Ensures `dir` exists and, on Unix, has owner-only permissions (`0700`).
-fn ensure_private_dir(dir: &Path) -> Result<()> {
+pub(super) fn ensure_private_dir(dir: &Path) -> Result<()> {
     std::fs::create_dir_all(dir)
         .map_err(|e| AiError::Agent(format!("create MCP config dir: {e}")))?;
     #[cfg(unix)]
@@ -447,32 +451,22 @@ fn prepare_agy_mcp_locked(
         return Ok(());
     }
 
-    let mut cmd = Command::new(bin);
-    cmd.args(["mcp", "add"]);
+    let mut argv: Vec<String> = vec!["mcp".to_owned(), "add".to_owned()];
     for (k, v) in &mcp.env {
-        cmd.arg("--env").arg(format!("{k}={v}"));
+        argv.push("--env".to_owned());
+        argv.push(format!("{k}={v}"));
     }
-    cmd.args(["archadev", "--"])
-        .arg(&mcp.command)
-        .args(&agy_args)
-        .stdin(Stdio::null())
+    argv.extend(["archadev".to_owned(), "--".to_owned()]);
+    argv.push(mcp.command.to_string_lossy().into_owned());
+    argv.extend(agy_args);
+    let mut cmd = super::win_spawn::command(bin, &argv).map_err(AiError::Agent)?;
+    cmd.stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
     for (k, _) in std::env::vars() {
         if k.len() >= 5 && k[..5].eq_ignore_ascii_case("ORCA_") {
             cmd.env_remove(&k);
         }
-    }
-    #[cfg(target_os = "windows")]
-    {
-        use std::os::windows::process::CommandExt;
-        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
-        cmd.creation_flags(CREATE_NO_WINDOW);
-    }
-    #[cfg(unix)]
-    {
-        use std::os::unix::process::CommandExt;
-        cmd.process_group(0);
     }
 
     let mut child = cmd
@@ -915,7 +909,13 @@ where
         }
     }
 
-    let built = build_cli_command(&effective_cfg)?;
+    let mut built = build_cli_command(&effective_cfg)?;
+    let _prompt_file = if effective_cfg.adapter == AdapterId::Claude {
+        let run_id = Uuid::new_v4().simple().to_string();
+        super::prompt_file::externalize_system_prompt(&mut built, &mcp_temp_dir(), &run_id)?
+    } else {
+        None
+    };
     spawn_built_and_stream(
         effective_cfg.adapter,
         &built,
@@ -952,9 +952,8 @@ fn spawn_built_and_stream_with_guard(
     on_event: &mut dyn FnMut(&AgentEvent),
     spawn_lock: Option<std::sync::MutexGuard<'static, Option<String>>>,
 ) -> Result<CliRunOutcome> {
-    let mut cmd = Command::new(&built.bin);
-    cmd.args(&built.args)
-        .stdin(Stdio::piped())
+    let mut cmd = super::win_spawn::command(&built.bin, &built.args).map_err(AiError::Agent)?;
+    cmd.stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
 
@@ -970,18 +969,6 @@ fn spawn_built_and_stream_with_guard(
     for (k, v) in env {
         cmd.env(k, v);
     }
-    #[cfg(target_os = "windows")]
-    {
-        use std::os::windows::process::CommandExt;
-        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
-        cmd.creation_flags(CREATE_NO_WINDOW);
-    }
-    #[cfg(unix)]
-    {
-        use std::os::unix::process::CommandExt;
-        cmd.process_group(0);
-    }
-
     let mut child = cmd.spawn().map_err(|e| {
         AiError::Agent(format!(
             "failed to spawn {} (`{}`): {e}",

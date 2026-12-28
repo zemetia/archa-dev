@@ -8,7 +8,7 @@
 use std::ffi::OsString;
 use std::io::Read;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
+use std::process::Stdio;
 use std::sync::mpsc;
 use std::time::{Duration, Instant};
 
@@ -202,22 +202,11 @@ pub(super) fn run_capture(
     what: &str,
     timeout: Duration,
 ) -> Result<Captured, String> {
-    let mut cmd = Command::new(bin);
-    cmd.args(args)
-        .env("NO_COLOR", "1")
+    let mut cmd = super::win_spawn::command(bin, args)?;
+    cmd.env("NO_COLOR", "1")
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
-    #[cfg(windows)]
-    {
-        use std::os::windows::process::CommandExt;
-        cmd.creation_flags(0x0800_0000); // CREATE_NO_WINDOW
-    }
-    #[cfg(unix)]
-    {
-        use std::os::unix::process::CommandExt;
-        cmd.process_group(0); // own group, so the tree can be killed without touching us
-    }
     let mut child = cmd
         .spawn()
         .map_err(|e| format!("found at {} but could not be started: {e}", bin.display()))?;

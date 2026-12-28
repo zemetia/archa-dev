@@ -10,9 +10,11 @@ mod memory;
 mod models;
 mod orchestra;
 mod plan;
+mod prompt_file;
 mod prompts;
 mod redact;
 mod runner;
+mod win_spawn;
 
 pub use adapter_probe::{FAIL_TTL, ProbeKey, cached_outcome, probe_cached_with};
 pub use adapters::{

@@ -1512,3 +1512,31 @@ fn stderr_shown_to_the_user_is_redacted() {
         );
     }
 }
+
+/// Runs the real Claude Code (through whatever shim is installed) with the full designer prompt and
+/// asserts a reply arrives. Run by hand:
+/// `cargo test -p archa-ai --test ai live_claude_replies -- --ignored --nocapture`.
+#[test]
+#[ignore = "needs the real Claude Code CLI and network"]
+fn live_claude_replies() {
+    let cfg = CliRunConfig {
+        adapter: AdapterId::Claude,
+        bin: None,
+        prompt: "Reply with the single word PONG. \"quotes\" %PATH% ^ & |\nsecond line".to_owned(),
+        model: None,
+        session_id: None,
+        effort: None,
+        cwd: None,
+        env: vec![],
+        extra_args: vec![],
+        timeout_ms: Some(120_000),
+        mcp: None,
+        include_designer_prompt: true,
+        research: false,
+        fast_mode: false,
+    };
+    let out = archa_ai::agent::spawn_and_stream(&cfg, |_| {}).expect("spawn Claude Code");
+    println!("final_text={:?} stderr={:?}", out.final_text, out.stderr);
+    assert!(!out.failed, "run failed: {}", out.stderr);
+    assert_ne!(out.final_text.trim(), "");
+}
