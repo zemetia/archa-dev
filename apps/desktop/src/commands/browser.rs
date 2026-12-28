@@ -109,3 +109,22 @@ pub fn import_capture_to_canvas(
     events::emit_document_changed(&app, outcome.doc_id.as_str());
     Ok(outcome)
 }
+
+/// Zoom/pinch settings WebView2 actually applies to the main UI webview (gesture diagnostics panel).
+#[tauri::command(async)]
+pub fn webview_zoom_settings(
+    webview: tauri::Webview,
+) -> Result<archa_tauri_browser::ZoomSettings, CommandError> {
+    archa_tauri_browser::zoom_settings(&webview)
+        .map_err(|e| CommandError::new("webview", e.to_string()))
+}
+
+/// Switches WebView2 zoom/pinch handling at run time (A/B switch in the gesture diagnostics panel).
+#[tauri::command(async)]
+pub fn set_webview_zoom_options(
+    webview: tauri::Webview,
+    options: archa_tauri_browser::ZoomOptions,
+) -> Result<(), CommandError> {
+    archa_tauri_browser::apply_zoom_options(&webview, options)
+        .map_err(|e| CommandError::new("webview", e.to_string()))
+}

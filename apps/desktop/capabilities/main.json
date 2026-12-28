@@ -59,6 +59,8 @@
     "allow-skills-read",
     "allow-agent-read-skill",
     "allow-browser-status",
+    "allow-webview-zoom-settings",
+    "allow-set-webview-zoom-options",
     "allow-browser-set-bounds",
     "allow-browser-navigate",
     "allow-browser-snapshot",

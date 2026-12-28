@@ -16,15 +16,28 @@ mod profile;
 pub mod spike;
 pub mod url;
 mod webview;
+mod zoom;
 
 pub use control::CdpBrowser;
 pub use error::{BrowserError, Result};
 pub use events::{CdpEvent, EventLog};
 #[cfg(windows)]
-pub use native::disable_browser_zoom;
+pub use native::{apply_zoom_options, disable_browser_zoom, zoom_settings};
 #[cfg(not(windows))]
 pub fn disable_browser_zoom<R: tauri::Runtime>(_webview: &tauri::Webview<R>) -> Result<()> {
     Ok(())
+}
+pub use zoom::{ZoomOptions, ZoomSettings};
+#[cfg(not(windows))]
+pub fn apply_zoom_options<R: tauri::Runtime>(
+    _webview: &tauri::Webview<R>,
+    _options: ZoomOptions,
+) -> Result<()> {
+    Ok(())
+}
+#[cfg(not(windows))]
+pub fn zoom_settings<R: tauri::Runtime>(_webview: &tauri::Webview<R>) -> Result<ZoomSettings> {
+    Ok(ZoomSettings::default())
 }
 pub use panel::{
     BrowserAgentBanner, BrowserEmulatedViewport, BrowserPanel, BrowserPanelState, BrowserTabState,

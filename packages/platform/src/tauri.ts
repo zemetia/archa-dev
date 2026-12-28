@@ -131,7 +131,12 @@ export function createTauriAdapter(): PlatformAdapter {
     providersModels: (provider, capability, refresh) =>
       call('providers_models', { provider, capability, refresh: refresh ?? false }),
     providersTest: (provider, key, capability, model) =>
-      call('providers_test', { provider, key: key ?? null, capability: capability ?? null, model: model ?? null }),
+      call('providers_test', {
+        provider,
+        key: key ?? null,
+        capability: capability ?? null,
+        model: model ?? null,
+      }),
     aiComplete: (request) => call('ai_complete', { request }),
     aiGenerateImage: (request) => call('ai_generate_image', { request }),
     aiDecide: (request) => call('ai_decide', { request }),
@@ -154,7 +159,8 @@ export function createTauriAdapter(): PlatformAdapter {
       call('orchestra_list', { parentThreadId: parentThreadId ?? null }),
     skillsList: (docId) => call('skills_list', { docId: docId ?? null }),
     skillsRead: (id) => call<{ content: string }>('skills_read', { id }),
-    readSkill: (name, file) => call<{ text: string }>('agent_read_skill', { name, file: file ?? null }),
+    readSkill: (name, file) =>
+      call<{ text: string }>('agent_read_skill', { name, file: file ?? null }),
   };
   const files: PlatformAdapter['files'] = {
     ...base.files,
@@ -343,6 +349,8 @@ export function createTauriAdapter(): PlatformAdapter {
       close: () => currentWindow().close(),
       isMaximized: () => currentWindow().isMaximized(),
       startDragging: () => currentWindow().startDragging(),
+      zoomSettings: () => call('webview_zoom_settings'),
+      setZoomOptions: (options) => call('set_webview_zoom_options', { options }),
       onResized: (cb) => {
         const stop = currentWindow().onResized(() => cb());
         return () => {

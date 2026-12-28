@@ -107,6 +107,8 @@ export function unsupportedAdapter(kind: PlatformKind): PlatformAdapter {
       close: fail('window.close'),
       isMaximized: async () => false,
       startDragging: fail('window.startDragging'),
+      zoomSettings: fail('window.zoomSettings'),
+      setZoomOptions: fail('window.setZoomOptions'),
       onResized: quiet(),
     },
   };

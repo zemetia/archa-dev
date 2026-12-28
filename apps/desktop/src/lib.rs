@@ -84,6 +84,8 @@ pub fn run() {
             commands::skills::skills_read,
             commands::skills::agent_read_skill,
             commands::browser::browser_status,
+            commands::browser::webview_zoom_settings,
+            commands::browser::set_webview_zoom_options,
             commands::browser::browser_get_state,
             commands::browser::browser_set_bounds,
             commands::browser::browser_navigate,

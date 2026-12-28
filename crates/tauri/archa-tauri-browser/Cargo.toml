@@ -42,6 +42,8 @@ ureq = { workspace = true }
 # Same major as the copy tauri links, so the COM types are identical.
 webview2-com = "0.38"
 windows-core = "0.61"
+# Raw Input device list (touchpad diagnostics); same copy webview2-com links.
+windows = { version = "0.61", features = ["Win32_UI_Input", "Win32_Foundation"] }
 
 [dev-dependencies]
 tempfile = { workspace = true }

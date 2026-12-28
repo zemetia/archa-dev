@@ -157,7 +157,11 @@ export interface AgentApi {
   onChanged(cb: (connectedAgents: number) => void): Unsubscribe;
   providersOverview(): Promise<unknown>;
   providersSetKey(provider: string, key: string | null): Promise<unknown>;
-  providersSelect(capability: string, provider: string | null, model: string | null): Promise<unknown>;
+  providersSelect(
+    capability: string,
+    provider: string | null,
+    model: string | null,
+  ): Promise<unknown>;
   providersModels(provider: string, capability: string, refresh?: boolean): Promise<unknown>;
   providersTest(
     provider: string,
@@ -198,6 +202,28 @@ export interface WindowApi {
   isMaximized(): Promise<boolean>;
   startDragging(): Promise<void>;
   onResized(cb: () => void): Unsubscribe;
+  /** Zoom/pinch settings the web view really applies (gesture diagnostics). */
+  zoomSettings(): Promise<WebviewZoomSettings>;
+  /** Changes zoom/pinch handling of the web view at run time (diagnostics A/B switch). */
+  setZoomOptions(options: WebviewZoomOptions): Promise<void>;
+}
+
+/** What WebView2 reports for the settings that decide pinch/zoom behaviour; `null` = not exposed. */
+export interface WebviewZoomSettings {
+  isZoomControlEnabled: boolean | null;
+  isPinchZoomEnabled: boolean | null;
+  isSwipeNavigationEnabled: boolean | null;
+  areBrowserAcceleratorKeysEnabled: boolean | null;
+  zoomFactor: number | null;
+  additionalBrowserArguments: string | null;
+  /** Precision-touchpad devices Windows reports (`vid:pid`). */
+  precisionTouchpads: string[];
+  otherPointingDevices: string[];
+}
+
+export interface WebviewZoomOptions {
+  zoomControl?: boolean;
+  pinchZoom?: boolean;
 }
 
 /** Official plugin registry, resumable installer, and sidecar invocations. */

@@ -1,4 +1,6 @@
 import { useEffect } from 'react';
+import { GestureDiagnostics } from './ui/gesture-diag/GestureDiagnostics';
+import { useGestureDiag } from './ui/gesture-diag/store';
 import { PanelRightOpen } from 'lucide-react';
 import { init, newDoc, openExportPanel, openFile, openProject, redo, save, select, setTool, togglePanel, toggleRailPanel, undo, useStore } from './lib/store';
 import { importImageOrSvg } from './lib/importers';
@@ -75,6 +77,7 @@ export function App() {
       </div>
       <OrchestraView />
       <SettingsDialog />
+      <GestureDiagnostics />
       <PdfJobsStack />
       <ContextMenu />
       <div className="pointer-events-none fixed bottom-16 left-1/2 z-50 flex -translate-x-1/2 flex-col items-center gap-2">
@@ -95,6 +98,8 @@ function onPaste(e: ClipboardEvent) {
 }
 
 function onKey(e: KeyboardEvent) {
+  // Hidden gesture diagnostics (works from any field, like the browser toggle).
+  if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key.toLowerCase() === 'd') { e.preventDefault(); useGestureDiag.getState().toggle(); return; }
   // The browser toggle works from the address bar too.
   if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key.toLowerCase() === 'b') { e.preventDefault(); toggleBrowser(); return; }
   const t = e.target as HTMLElement | null;

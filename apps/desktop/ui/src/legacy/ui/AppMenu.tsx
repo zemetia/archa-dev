@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useGestureDiag } from './gesture-diag/store';
 import { ChevronDown } from 'lucide-react';
 import { ArchaLogo } from './ArchaLogo';
 import { EDGE, Rows, SEP, SUB_WIDTH, type Entry } from './ContextMenu';
@@ -131,6 +132,7 @@ function MenuPanel({ anchor, close }: { anchor: React.RefObject<HTMLDivElement |
     SEP,
     { kind: 'item', label: 'Settings…', keys: 'Ctrl+,', run: () => openSettings() },
     { kind: 'sub', label: 'Help', items: [
+      { kind: 'item', label: 'Gesture diagnostics', keys: 'Ctrl+Shift+D', run: () => useGestureDiag.getState().toggle() },
       { kind: 'item', label: 'About ArchaDev', run: () => openSettings('about') },
     ] },
   ];

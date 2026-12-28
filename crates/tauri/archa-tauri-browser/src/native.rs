@@ -15,7 +15,8 @@ use webview2_com::Microsoft::Web::WebView2::Win32::{
     COREWEBVIEW2_PERMISSION_KIND, COREWEBVIEW2_PERMISSION_STATE,
     COREWEBVIEW2_PERMISSION_STATE_DENY, ICoreWebView2_11, ICoreWebView2Controller3,
     ICoreWebView2DevToolsProtocolEventReceivedEventArgs2,
-    ICoreWebView2PermissionRequestedEventArgs2, ICoreWebView2Settings5,
+    ICoreWebView2PermissionRequestedEventArgs2, ICoreWebView2Settings3, ICoreWebView2Settings5,
+    ICoreWebView2Settings6,
 };
 use webview2_com::{
     CallDevToolsProtocolMethodCompletedHandler, DevToolsProtocolEventReceivedEventHandler,
@@ -26,7 +27,7 @@ use webview2_com::{
 use windows_core::{HSTRING, Interface, PWSTR};
 
 use crate::url::normalize_navigation_url;
-use crate::{BrowserError, CdpEvent, EventLog, NativeTabEvent, Result};
+use crate::{BrowserError, CdpEvent, EventLog, NativeTabEvent, Result, ZoomOptions, ZoomSettings};
 
 /// How long a CDP call may take before the caller gives up (also what a call made *from* the UI thread costs).
 pub const CALL_TIMEOUT: Duration = Duration::from_secs(20);
@@ -52,8 +53,8 @@ fn on_ui_thread<R: Runtime, T: Send + 'static>(
     })?
 }
 
-/// Disables WebView2's built-in browser zoom controls and native pinch-to-zoom so the canvas
-/// receives zoom gestures without scaling the entire app UI.
+/// Turns WebView2's page zoom controls off (so the UI chrome never scales) and pinch zoom on (so a touchpad pinch
+/// reaches the page as a ctrl+wheel for the canvas), see the comment below.
 pub fn disable_browser_zoom<R: Runtime>(webview: &Webview<R>) -> Result<()> {
     webview
         .with_webview(|platform| {
@@ -67,38 +68,138 @@ pub fn disable_browser_zoom<R: Runtime>(webview: &Webview<R>) -> Result<()> {
                     return;
                 };
                 let _ = settings.SetIsZoomControlEnabled(false);
+                // wry ties pinch zoom to `zoomHotkeysEnabled` (false in tauri.conf.json), which leaves it off. Off can
+                // make Chromium drop a precision-touchpad pinch before it becomes a ctrl+wheel for the page, so it is
+                // turned back on, like Electron v1. The page cancels that wheel itself, so the UI never zooms.
+                // `ARCHA_PINCH_ZOOM=0` keeps it off (A/B testing).
                 if let Ok(settings5) = settings.cast::<ICoreWebView2Settings5>() {
-                    let _ = settings5.SetIsPinchZoomEnabled(false);
-                }
-                if std::env::var_os("ARCHA_DIAG").is_some() {
-                    report_zoom_settings(&settings);
+                    let on = std::env::var("ARCHA_PINCH_ZOOM").map_or(true, |v| v != "0");
+                    let _ = settings5.SetIsPinchZoomEnabled(on);
                 }
             }
         })
         .map_err(cdp)
 }
 
-/// Diagnostics (`ARCHA_DIAG=1`): prints the zoom settings WebView2 actually reports after they were applied.
-///
-/// # Safety
-/// `settings` must be a live WebView2 settings object, used on the UI thread.
-// SAFETY: contract is documented above; the only caller passes the live settings object on the UI thread.
-unsafe fn report_zoom_settings(
-    settings: &webview2_com::Microsoft::Web::WebView2::Win32::ICoreWebView2Settings,
-) {
-    let mut zoom_control = windows_core::BOOL(-1);
-    let mut pinch = windows_core::BOOL(-1);
-    // SAFETY: the caller guarantees `settings` is live and on the UI thread; the out-pointers outlive the calls.
+/// Changes zoom-related WebView2 settings while the app runs (gesture diagnostics A/B switch).
+pub fn apply_zoom_options<R: Runtime>(webview: &Webview<R>, options: ZoomOptions) -> Result<()> {
+    on_ui_thread(webview, CALL_TIMEOUT, move |platform, tx| {
+        // SAFETY: UI thread (inside `with_webview`); controller and core pointers are valid for this closure.
+        unsafe {
+            if let Ok(core) = platform.controller().CoreWebView2()
+                && let Ok(settings) = core.Settings()
+            {
+                if let Some(on) = options.zoom_control {
+                    let _ = settings.SetIsZoomControlEnabled(on);
+                }
+                if let Some(on) = options.pinch_zoom
+                    && let Ok(s5) = settings.cast::<ICoreWebView2Settings5>()
+                {
+                    let _ = s5.SetIsPinchZoomEnabled(on);
+                }
+            }
+        }
+        let _ = tx.send(Ok(()));
+    })
+}
+
+/// Lists HID devices Raw Input reports that can be touchpads: `(precision, other)` as `vid:pid [page/usage]`.
+fn touchpad_devices() -> (Vec<String>, Vec<String>) {
+    use windows::Win32::UI::Input::{
+        GetRawInputDeviceInfoW, GetRawInputDeviceList, RAWINPUTDEVICELIST, RID_DEVICE_INFO,
+        RIDI_DEVICEINFO, RIM_TYPEHID,
+    };
+    let (mut precision, mut other) = (Vec::new(), Vec::new());
+    let size = u32::try_from(std::mem::size_of::<RAWINPUTDEVICELIST>()).unwrap_or(0);
+    let mut count = 0_u32;
+    // SAFETY: Raw Input query calls; every out-pointer refers to a live local, buffers are sized by the first call.
     unsafe {
-        let _ = settings.IsZoomControlEnabled(&raw mut zoom_control);
-        if let Ok(s5) = settings.cast::<ICoreWebView2Settings5>() {
-            let _ = s5.IsPinchZoomEnabled(&raw mut pinch);
+        if GetRawInputDeviceList(None, &raw mut count, size) != 0 || count == 0 {
+            return (precision, other);
+        }
+        let mut list = vec![RAWINPUTDEVICELIST::default(); count as usize];
+        let got = GetRawInputDeviceList(Some(list.as_mut_ptr()), &raw mut count, size);
+        if got == u32::MAX {
+            return (precision, other);
+        }
+        for dev in list
+            .iter()
+            .take(got as usize)
+            .filter(|d| d.dwType == RIM_TYPEHID)
+        {
+            let mut info = RID_DEVICE_INFO {
+                cbSize: u32::try_from(std::mem::size_of::<RID_DEVICE_INFO>()).unwrap_or(0),
+                ..Default::default()
+            };
+            let mut len = info.cbSize;
+            if GetRawInputDeviceInfoW(
+                Some(dev.hDevice),
+                RIDI_DEVICEINFO,
+                Some((&raw mut info).cast()),
+                &raw mut len,
+            ) == u32::MAX
+            {
+                continue;
+            }
+            let hid = info.Anonymous.hid;
+            let id = format!("{:04x}:{:04x}", hid.dwVendorId, hid.dwProductId);
+            match (hid.usUsagePage, hid.usUsage) {
+                (0x0D, 0x05) => precision.push(id),
+                (0x01, 0x02) | (0x0D, 0x04) | (0xFF00..=0xFFFF, _) => {
+                    other.push(format!("{id} {:#x}/{:#x}", hid.usUsagePage, hid.usUsage));
+                }
+                _ => {}
+            }
         }
     }
-    eprintln!(
-        "[archa-diag] webview2 IsZoomControlEnabled={} IsPinchZoomEnabled={}",
-        zoom_control.0, pinch.0
-    );
+    (precision, other)
+}
+
+/// Reads back the zoom-related settings WebView2 actually applies (diagnostics panel).
+pub fn zoom_settings<R: Runtime>(webview: &Webview<R>) -> Result<ZoomSettings> {
+    on_ui_thread(webview, CALL_TIMEOUT, |platform, tx| {
+        // SAFETY: UI thread (inside `with_webview`); controller and core pointers are valid for this closure, and
+        // every out-pointer outlives its call.
+        let out = unsafe {
+            let mut z = ZoomSettings {
+                additional_browser_arguments: std::env::var(
+                    "WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS",
+                )
+                .ok(),
+                ..ZoomSettings::default()
+            };
+            let mut factor = 0.0_f64;
+            if platform.controller().ZoomFactor(&raw mut factor).is_ok() {
+                z.zoom_factor = Some(factor);
+            }
+            if let Ok(core) = platform.controller().CoreWebView2()
+                && let Ok(settings) = core.Settings()
+            {
+                z.is_zoom_control_enabled = read_bool(|b| settings.IsZoomControlEnabled(b));
+                if let Ok(s3) = settings.cast::<ICoreWebView2Settings3>() {
+                    z.are_browser_accelerator_keys_enabled =
+                        read_bool(|b| s3.AreBrowserAcceleratorKeysEnabled(b));
+                }
+                if let Ok(s5) = settings.cast::<ICoreWebView2Settings5>() {
+                    z.is_pinch_zoom_enabled = read_bool(|b| s5.IsPinchZoomEnabled(b));
+                }
+                if let Ok(s6) = settings.cast::<ICoreWebView2Settings6>() {
+                    z.is_swipe_navigation_enabled = read_bool(|b| s6.IsSwipeNavigationEnabled(b));
+                }
+            }
+            (z.precision_touchpads, z.other_pointing_devices) = touchpad_devices();
+            z
+        };
+        let _ = tx.send(Ok(out));
+    })
+}
+
+/// Runs a WebView2 getter that fills a `BOOL` out-parameter.
+fn read_bool(
+    get: impl FnOnce(*mut windows_core::BOOL) -> windows_core::Result<()>,
+) -> Option<bool> {
+    let mut b = windows_core::BOOL(0);
+    get(&raw mut b).ok().map(|()| b.as_bool())
 }
 
 /// One CDP call. `session` addresses an attached target (see `Target.setAutoAttach`), `None` the page itself.

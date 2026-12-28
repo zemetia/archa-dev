@@ -57,6 +57,8 @@ const COMMANDS: &[&str] = &[
     "skills_read",
     "agent_read_skill",
     "browser_status",
+    "webview_zoom_settings",
+    "set_webview_zoom_options",
     "browser_set_bounds",
     "browser_navigate",
     "browser_snapshot",
