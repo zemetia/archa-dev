@@ -3,13 +3,17 @@ import type { ChatImage } from '@archa/protocol';
 import { imageFiles, MAX_CHAT_IMAGES, toChatImage } from '../../../lib/chatImages';
 import { toast } from '../../../lib/store';
 import { cn } from '../../controls';
+import { ImagePreviews } from './ImagePreviews';
 import {
   formatComponentBadgeLabel,
   formatImageBadgeLabel,
+  imagePreviews,
   isTokensEmpty,
+  samePreviews,
   serializeComposerTokens,
   shouldReplaceAutoComponentBadge,
   type ComposerToken,
+  type ImagePreview,
   type SerializedComposer,
 } from './inline-editor-logic';
 
@@ -139,6 +143,7 @@ export const InlineBadgeEditor = forwardRef<InlineBadgeEditorHandle, InlineBadge
     const lastAutoBadgeIdRef = useRef<string | null>(null);
     const committedByUserRef = useRef(false);
     const [empty, setEmpty] = useState(true);
+    const [previews, setPreviews] = useState<ImagePreview[]>([]);
 
     const readTokens = useCallback((): ComposerToken[] => {
       const root = editorRef.current;
@@ -204,10 +209,24 @@ export const InlineBadgeEditor = forwardRef<InlineBadgeEditorHandle, InlineBadge
         lastAutoBadgeIdRef.current = null;
       }
 
-      const nextEmpty = isTokensEmpty(readTokens());
+      const tokens = readTokens();
+      const nextPreviews = imagePreviews(tokens);
+      setPreviews((prev) => (samePreviews(prev, nextPreviews) ? prev : nextPreviews));
+      const nextEmpty = isTokensEmpty(tokens);
       setEmpty(nextEmpty);
       onEmptyChange?.(nextEmpty);
     }, [onEmptyChange, readTokens]);
+
+    /** Removing a thumbnail removes its `[Image #n]` badge too, so the two never disagree. */
+    const removeImage = useCallback(
+      (id: string) => {
+        editorRef.current?.querySelector(`[${BADGE_ID_ATTR}="${id}"]`)?.remove();
+        committedByUserRef.current = true;
+        syncState();
+        editorRef.current?.focus();
+      },
+      [syncState],
+    );
 
     const readSlashBeforeCaret = useCallback(() => {
       if (!onSlashText) return;
@@ -329,6 +348,7 @@ export const InlineBadgeEditor = forwardRef<InlineBadgeEditorHandle, InlineBadge
           lastAutoBadgeIdRef.current = null;
           committedByUserRef.current = false;
           setEmpty(true);
+          setPreviews([]);
           onEmptyChange?.(true);
           onSlashText?.(null);
         },
@@ -434,6 +454,8 @@ export const InlineBadgeEditor = forwardRef<InlineBadgeEditorHandle, InlineBadge
 
     return (
       <div className={cn('relative min-h-[60px] w-full', className)}>
+        <ImagePreviews items={previews} onRemove={removeImage} />
+        <div className="relative">
         {empty && (
           <div className="pointer-events-none absolute inset-x-1.5 top-1 select-none text-[12.5px] leading-relaxed text-fg-subtle">
             {placeholder}
@@ -468,6 +490,7 @@ export const InlineBadgeEditor = forwardRef<InlineBadgeEditorHandle, InlineBadge
           onPaste={handlePaste}
           className="block max-h-48 min-h-[60px] w-full overflow-y-auto whitespace-pre-wrap break-words bg-transparent px-1.5 py-1 text-[12.5px] leading-relaxed text-fg outline-none"
         />
+        </div>
       </div>
     );
   },

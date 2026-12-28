@@ -232,8 +232,8 @@ export interface CoreEvents {
   /** Reasoning the model is streaming right now (whole block so far, since `startedAt`); '' clears it. */
   'chat.thinking': { docId: string; runId: string; threadId: string; agent: string; text: string; startedAt: number };
   'chat.run': ChatRunEvent;
-  /** A thread's queue changed (every item, oldest first; empty when nothing waits). */
-  'chat.queue': { docId: string; threadId: string; items: ChatQueued[] };
+  /** A thread's queue changed (every item, oldest first; empty when nothing waits). `paused`: the last turn failed or was stopped, so nothing auto-sends until resumed. */
+  'chat.queue': { docId: string; threadId: string; items: ChatQueued[]; paused?: boolean };
   /** Where an agent session just worked; the canvas moves its cursor along the steps. */
   'agent.trail': AgentTrail;
   /** An agent session called done(): its cursor fades now instead of idling until the process exits. */

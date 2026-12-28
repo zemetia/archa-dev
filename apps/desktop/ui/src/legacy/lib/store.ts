@@ -57,6 +57,8 @@ type State = {
   runs: Record<string, ChatRunEvent>;
   /** Messages waiting for a thread's running turn (pinned above the composer), by thread. */
   chatQueue: Record<string, ChatQueued[]>;
+  /** Conversations whose queue waits for the person (last turn failed or was stopped). */
+  chatQueuePaused: Record<string, boolean>;
   /** Replies still being written (streamed), by thread. */
   chatLive: Record<string, { runId: string; threadId: string; agent: string; text: string }>;
   /** Reasoning the model is streaming right now, by thread (never stored in the document). */
@@ -123,7 +125,7 @@ export const useStore = create<State>(() => ({
   client: null, info: null, project: null, docs: [], settings: null, activeDocId: null, doc: null, rev: 0,
   selection: [], hover: null, tool: 'select', camera: { x: 0, y: 0, zoom: 1 }, leftTab: 'layers', chatThread: null, slidesView: false, orchestraView: null, chatMode: readMode(), library: null,
   leftOpen: readFlag('archa.leftOpen'), rightOpen: readFlag('archa.rightOpen'), chatDraft: '',
-  agents: [], activity: [], chat: [], runs: {}, chatQueue: {}, chatLive: {}, chatThinking: {}, showThinking: readFlag('archa.showThinking'), cursors: {}, editingText: null, textEffectsOpen: false, toasts: [], fitRequest: 0,
+  agents: [], activity: [], chat: [], runs: {}, chatQueue: {}, chatQueuePaused: {}, chatLive: {}, chatThinking: {}, showThinking: readFlag('archa.showThinking'), cursors: {}, editingText: null, textEffectsOpen: false, toasts: [], fitRequest: 0,
   settingsOpen: false, settingsPage: 'providers', accounts: null, skills: null, mcpServers: null, providers: null,
   browserOpen: false, browserWidth: BROWSER_MIN_WIDTH, browser: { tabs: [], activeId: null, agent: null, emulated: null },
   railPanel: null, showComments: true, openComment: null, commentDraft: null, interactEmbed: null,
@@ -269,7 +271,10 @@ export async function init() {
     set((s) => ({ chatLive: d.text ? { ...s.chatLive, [d.threadId]: { runId: d.runId, threadId: d.threadId, agent: d.agent, text: d.text } } : omit(s.chatLive, d.threadId) }));
   });
   client.on('chat.queue', (q) => {
-    set((s) => ({ chatQueue: q.items.length ? { ...s.chatQueue, [q.threadId]: q.items } : omit(s.chatQueue, q.threadId) }));
+    set((s) => ({
+      chatQueue: q.items.length ? { ...s.chatQueue, [q.threadId]: q.items } : omit(s.chatQueue, q.threadId),
+      chatQueuePaused: q.items.length && q.paused ? { ...s.chatQueuePaused, [q.threadId]: true } : omit(s.chatQueuePaused, q.threadId),
+    }));
   });
   client.on('chat.run', (r) => {
     onChatRun(r.runId, r.status);

@@ -172,6 +172,10 @@ export const RPC = {
   'chat.queued': m(z.object({ threadId }), out<ChatQueued[]>(), 'Messages waiting in a thread'),
   'chat.sendQueued': m(chatQueueParams, out<void>(), 'Run a queued message now'),
   'chat.unqueue': m(chatQueueParams, out<void>(), 'Drop a queued message'),
+  'chat.editQueued': m(chatQueueParams.extend({ text: z.string().min(1).max(100_000) }), out<void>(), 'Change the text of a queued message'),
+  /** After a failed or stopped turn the queue waits: resume sends the next message, clear drops them all. */
+  'chat.resumeQueue': m(z.object({ threadId }), out<void>(), 'Continue a paused queue'),
+  'chat.clearQueue': m(z.object({ threadId }), out<void>(), 'Drop every queued message of a thread'),
   /** Runs still working, so a reloaded window shows every parallel session. */
   'chat.runs': m(none, out<ChatRunEvent[]>(), 'Runs still working'),
   'chat.list': m(z.object({ docId: docRef }), out<ChatMessage[]>(), 'Chat history of a document'),

@@ -4,6 +4,8 @@ import {
   findSlashQuery,
   formatComponentBadgeLabel,
   formatImageBadgeLabel,
+  imagePreviews,
+  samePreviews,
   isTokensEmpty,
   serializeComposerTokens,
   shouldReplaceAutoComponentBadge,
@@ -69,5 +71,28 @@ describe('inline-editor-logic', () => {
     expect(findSlashQuery('use /des')).toEqual({ start: 4, end: 8, query: 'des' });
     expect(findSlashQuery('/')).toEqual({ start: 0, end: 1, query: '' });
     expect(findSlashQuery('no slash here')).toBeNull();
+  });
+
+  it('lists one preview per image badge, numbered like the badges', () => {
+    const tokens: ComposerToken[] = [
+      { kind: 'text', text: 'see ' },
+      { kind: 'image', id: 'a', image: img(1) },
+      { kind: 'component', id: 'c', nodeIds: ['n'], label: 'Button' },
+      { kind: 'image', id: 'b', image: img(2) },
+    ];
+    const previews = imagePreviews(tokens);
+    expect(previews.map((p) => [p.id, p.n, p.thumb])).toEqual([
+      ['a', 1, 'thumb-1'],
+      ['b', 2, 'thumb-2'],
+    ]);
+    expect(previews[1]?.full).toBe('data:image/png;base64,img-2');
+    // Removing the first badge renumbers the rest, like the badge labels.
+    expect(imagePreviews(tokens.filter((t) => !(t.kind === 'image' && t.id === 'a'))).map((p) => p.n)).toEqual([1]);
+  });
+
+  it('detects unchanged previews', () => {
+    const a = imagePreviews([{ kind: 'image', id: 'a', image: img(1) }]);
+    expect(samePreviews(a, imagePreviews([{ kind: 'image', id: 'a', image: img(1) }]))).toBe(true);
+    expect(samePreviews(a, [])).toBe(false);
   });
 });

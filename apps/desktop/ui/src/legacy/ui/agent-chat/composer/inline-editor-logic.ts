@@ -91,3 +91,32 @@ export function findSlashQuery(
     query,
   };
 }
+
+export interface ImagePreview {
+  id: string;
+  /** 1-based, matches the `[Image #n]` badge in the text. */
+  n: number;
+  thumb: string;
+  /** The full picture for the larger view. */
+  full: string;
+}
+
+/** The thumbnails shown above the input, one per image badge and in the badges' order. */
+export function imagePreviews(tokens: readonly ComposerToken[]): ImagePreview[] {
+  const out: ImagePreview[] = [];
+  for (const t of tokens) {
+    if (t.kind !== 'image') continue;
+    out.push({
+      id: t.id,
+      n: out.length + 1,
+      thumb: t.image.thumb,
+      full: `data:${t.image.mime};base64,${t.image.data}`,
+    });
+  }
+  return out;
+}
+
+/** Keeps the previous array when nothing changed, so React does not re-render for every keystroke. */
+export function samePreviews(a: readonly ImagePreview[], b: readonly ImagePreview[]): boolean {
+  return a.length === b.length && a.every((p, i) => p.id === b[i]!.id && p.n === b[i]!.n);
+}

@@ -16,6 +16,7 @@ import type { AgentApi, DocumentChangedPayload, DocumentsApi } from '../adapter'
 import type { CoreTransport } from './bridge';
 import { createStubCore, STUB_ACCOUNTS, STUB_INFO } from './stub-core';
 import { type ChatRun, createChatRuns, runAuthor } from './chat-runs';
+import { createChatQueue, type TurnEnd } from './chat-queue';
 import { createToolSteps } from './tool-steps';
 import { startTrailStep, trailStepsFromDiff, trailStepsFromOps } from './trail-synth';
 
@@ -158,6 +159,7 @@ export function createTauriCore(docsApi: DocumentsApi, agentApi: AgentApi): Core
   let subscribed = false;
   const chatRuns = createChatRuns();
   const toolSteps = createToolSteps();
+  const chatQueue = createChatQueue<SendParams>();
 
   /**
    * Shows where an agent just worked. The run named by `origin` owns the change; when the change
@@ -218,6 +220,16 @@ export function createTauriCore(docsApi: DocumentsApi, agentApi: AgentApi): Core
       startedAt,
     });
     chatRuns.finish(runId);
+    const end: TurnEnd = stopped ? 'stopped' : failed ? 'failed' : 'finished';
+    const next = chatQueue.settled(threadId, end);
+    emitQueue(docId, threadId);
+    if (next) startTurn({ ...next.params, prompt: next.text });
+  };
+
+  /** Tells the UI what waits in a conversation (and whether the queue is paused). */
+  const emitQueue = (docId: string, threadId: string) => {
+    const { items, paused } = chatQueue.view(threadId);
+    emitEvent('chat.queue', { docId, threadId, items, paused });
   };
 
   const emit = (msg: Message) => {
@@ -518,6 +530,89 @@ export function createTauriCore(docsApi: DocumentsApi, agentApi: AgentApi): Core
     }
     emit(msg);
   });
+
+  /** What one `chat.send` needs to start a turn; a queued message keeps it until its turn comes. */
+  interface SendParams {
+    docId: string;
+    agent: string;
+    prompt: string;
+    threadId?: string;
+    model?: string;
+    effort?: string;
+    fastMode: boolean;
+    thumbs?: string[];
+  }
+  const parseSend = (params: Record<string, unknown>, fallbackDoc: string | null): SendParams => {
+    const text = (v: unknown) => (typeof v === 'string' && v.trim() ? v : undefined);
+    const images = Array.isArray(params.images) ? (params.images as Array<{ thumb?: unknown }>) : [];
+    const thumbs = images.map((i) => (typeof i.thumb === 'string' ? i.thumb : '')).filter(Boolean);
+    const threadId = text(params.threadId);
+    const model = text(params.model);
+    const effort = text(params.effort);
+    return {
+      docId: typeof params.docId === 'string' ? params.docId : (fallbackDoc ?? ''),
+      agent: typeof params.agent === 'string' ? params.agent : 'claude',
+      prompt: String(params.prompt ?? ''),
+      fastMode: params.fastMode === true,
+      ...(threadId ? { threadId } : {}),
+      ...(model ? { model } : {}),
+      ...(effort ? { effort } : {}),
+      ...(thumbs.length ? { thumbs } : {}),
+    };
+  };
+  /** The document each conversation's queue belongs to (for the `chat.queue` event). */
+  const chatQueueDocs = new Map<string, string>();
+  const emitQueueFor = (threadId: string) => {
+    const docId = chatQueueDocs.get(threadId);
+    if (docId) emitQueue(docId, threadId);
+  };
+
+  /** Starts an agent turn: shows the user's message, announces the run, spawns the CLI. */
+  const startTurn = ({ docId, agent: adapter, prompt, threadId: askedThread, model, effort, fastMode }: SendParams) => {
+    const run = chatRuns.start({
+      docId,
+      agent: adapter,
+      threadId: askedThread,
+    });
+    const { runId, threadId, persona, startedAt } = run;
+    const userMsg = {
+      id: `user-${msgSeq++}`,
+      docId,
+      runId,
+      threadId,
+      ts: startedAt,
+      role: 'user',
+      agent: adapter,
+      persona,
+      text: prompt,
+    };
+    const cursorAuthor = runAuthor(run);
+    emitChat(userMsg);
+    emitEvent('chat.run', { runId, docId, threadId, agent: adapter, persona, status: 'running', startedAt });
+    emitEvent('agent.trail', {
+      docId,
+      author: cursorAuthor,
+      runId,
+      threadId,
+      steps: [startTrailStep(adapter)],
+    });
+    void agentApi
+      .runCli({
+        adapter,
+        prompt,
+        runId,
+        ...(model ? { model } : {}),
+        ...(effort ? { effort } : {}),
+        ...(fastMode ? { fastMode } : {}),
+        ...(docId ? { docId } : {}),
+      })
+      .then(
+        (res) => settleRun(run, (res ?? {}) as RunOutcome),
+        (e: unknown) => settleRun(run, { failed: true, stderr: e instanceof Error ? e.message : String(e) }),
+      );
+    chatQueueDocs.set(threadId, docId);
+    return { runId, threadId, persona };
+  };
 
   const handle = async (method: string, params: Record<string, unknown>): Promise<{ handled: boolean; result?: unknown }> => {
     ensureSubscriptions();
@@ -866,54 +961,56 @@ export function createTauriCore(docsApi: DocumentsApi, agentApi: AgentApi): Core
       }
 
       case 'chat.send': {
-        const docId = typeof params.docId === 'string' ? params.docId : activeDocId ?? '';
-        const adapter = typeof params.agent === 'string' ? params.agent : 'claude';
-        const prompt = String(params.prompt ?? '');
-        const model = typeof params.model === 'string' && params.model.trim() ? params.model : undefined;
-        const effort = typeof params.effort === 'string' && params.effort.trim() ? params.effort : undefined;
-        const fastMode = params.fastMode === true;
-        const run = chatRuns.start({
-          docId,
-          agent: adapter,
-          threadId: typeof params.threadId === 'string' ? params.threadId : undefined,
-        });
-        const { runId, threadId, persona, startedAt } = run;
-        const userMsg = {
-          id: `user-${msgSeq++}`,
-          docId,
-          runId,
-          threadId,
-          ts: startedAt,
-          role: 'user',
-          agent: adapter,
-          persona,
-          text: prompt,
-        };
-        const cursorAuthor = runAuthor(run);
-        emitChat(userMsg);
-        emitEvent('chat.run', { runId, docId, threadId, agent: adapter, persona, status: 'running', startedAt });
-        emitEvent('agent.trail', {
-          docId,
-          author: cursorAuthor,
-          runId,
-          threadId,
-          steps: [startTrailStep(adapter)],
-        });
-        void agentApi
-          .runCli({
-            adapter,
-            prompt,
-            runId,
-            ...(model ? { model } : {}),
-            ...(effort ? { effort } : {}),
-            ...(fastMode ? { fastMode } : {}),
-            ...(docId ? { docId } : {}),
-          })
-          .then(
-            (res) => settleRun(run, (res ?? {}) as RunOutcome),
-            (e: unknown) => settleRun(run, { failed: true, stderr: e instanceof Error ? e.message : String(e) }),
-          );
-        return { handled: true, result: { runId, threadId } };
+        const send = parseSend(params, activeDocId);
+        const busy = send.threadId ? chatRuns.forThread(send.threadId) : [];
+        if (busy.length === 0 || !send.threadId) {
+          const { runId, threadId, persona } = startTurn(send);
+          return { handled: true, result: { runId, threadId, persona } };
+        }
+        const threadId = send.threadId;
+        const persona = busy[0]?.persona ?? '';
+        if (params.now === true) {
+          // Send now: the running turn is stopped cleanly and this message takes over.
+          chatQueue.handOff(threadId, send.prompt, send);
+          for (const r of busy) if (chatRuns.beginStop(r.runId)) await agentApi.stopRun(r.runId);
+        } else {
+          chatQueue.enqueue(threadId, send.prompt, send, send.thumbs);
+          emitQueue(send.docId, threadId);
+        }
+        return { handled: true, result: { runId: '', threadId, persona, queued: true } };
+      }
+
+      case 'chat.queued':
+        return { handled: true, result: chatQueue.view(String(params.threadId ?? '')).items };
+
+      case 'chat.unqueue':
+      case 'chat.editQueued':
+      case 'chat.sendQueued': {
+        const threadId = String(params.threadId ?? '');
+        const id = String(params.id ?? '');
+        if (method === 'chat.unqueue') chatQueue.remove(threadId, id);
+        else if (method === 'chat.editQueued') chatQueue.edit(threadId, id, String(params.text ?? ''));
+        else {
+          const item = chatQueue.sendNow(threadId, id);
+          const busy = chatRuns.forThread(threadId);
+          if (item && busy.length === 0) startTurn({ ...item.params, prompt: item.text });
+          else for (const r of busy) if (chatRuns.beginStop(r.runId)) await agentApi.stopRun(r.runId);
+        }
+        emitQueueFor(threadId);
+        return { handled: true, result: undefined };
+      }
+
+      case 'chat.resumeQueue':
+      case 'chat.clearQueue': {
+        const threadId = String(params.threadId ?? '');
+        const docId = chatQueueDocs.get(threadId);
+        if (method === 'chat.clearQueue') chatQueue.clear(threadId);
+        else if (chatRuns.forThread(threadId).length === 0) {
+          const next = chatQueue.resume(threadId);
+          if (next) startTurn({ ...next.params, prompt: next.text });
+        }
+        if (docId) emitQueue(docId, threadId);
+        return { handled: true, result: undefined };
       }
 
       case 'chat.deleteThread': {
