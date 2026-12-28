@@ -203,6 +203,7 @@ pub enum SizingMode {
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 #[cfg_attr(feature = "ts", ts(export))]
+#[serde(default)]
 pub struct Sizing {
     pub horizontal: SizingMode,
     pub vertical: SizingMode,
@@ -211,6 +212,7 @@ pub struct Sizing {
 #[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 #[cfg_attr(feature = "ts", ts(export))]
+#[serde(default)]
 pub struct Padding {
     pub top: f64,
     pub right: f64,

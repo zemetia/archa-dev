@@ -209,6 +209,9 @@ pub enum AgentEvent {
 #[must_use]
 pub fn tool_summary(name: &str, input: &Value) -> String {
     let short = name.strip_prefix("mcp__archadev__").unwrap_or(name);
+    if let Some(line) = super::mcp_call::canvas_summary(short, input) {
+        return line;
+    }
     let s = |k: &str| input.get(k).and_then(Value::as_str).unwrap_or("");
     match short {
         "get_state" => "get_state · read the canvas".to_owned(),

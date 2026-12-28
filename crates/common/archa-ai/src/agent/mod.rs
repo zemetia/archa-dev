@@ -6,6 +6,7 @@ mod agent_loop;
 mod bin_resolve;
 mod chat_store;
 mod events;
+mod mcp_call;
 mod memory;
 mod models;
 mod orchestra;

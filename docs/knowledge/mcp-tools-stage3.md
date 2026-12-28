@@ -18,7 +18,9 @@ All existing Electron tool names are kept verbatim without renaming:
 The following tools do **not** exist in Electron (Electron mutated via the JS `execute` tool, which will be ported in a later stage). They are **additive** v2 tools that share the single Rust `apply_ops` + `run_layout` + undo/redo stack and never rename or replace any Electron tool:
 
 - `get_node` (document) — full JSON of a single node by id or unique name.
+- `build` (document) — insert a whole tree in ONE call: `{ nodes: [{type,name,…,children:[…]}], parent? }`, depth-first, atomic (one undo step), max 500 nodes; returns `{created, nodes:[[name,id],…]}`. Preferred over repeated `create_node`.
 - `create_node` (document) — insert a node under `parent` (default: first page root) at optional `index`.
+- Lenient input (`create_node`, `update_node`, `build`): hex colours (`#rrggbb`, `#rgb`, `#rrggbbaa`, `{r,g,b}`) are converted to oklch; bare colour strings in `fills`/`strokes` become solid paints/strokes; `padding` accepts a number, `[y,x]` or `[t,r,b,l]`; `sizing:"hug"` applies to both axes.
 - `update_node` (document) — patch mutable properties of an existing node.
 - `move_node` (document) — reparent or reorder a node inside a container.
 - `delete_node` (document) — delete a node and its descendants.

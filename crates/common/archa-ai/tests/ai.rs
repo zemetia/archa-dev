@@ -1190,12 +1190,16 @@ fn agy_tools_note_variants_and_registry_list() {
     use archa_ai::agent::agy_tools_note;
     let tools = vec![
         "get_state".to_owned(),
+        "build".to_owned(),
         "say".to_owned(),
         "browser".to_owned(),
         "custom_tool".to_owned(),
     ];
     let no_research = agy_tools_note(false, &tools);
-    assert!(no_research.contains("get_state {}"));
+    // The state is already in the message: no hint for get_state, and an explicit "do not call it".
+    assert!(!no_research.contains("get_state {}"));
+    assert!(no_research.contains("do not call get_state"));
+    assert!(no_research.contains("build { parent?, nodes"));
     assert!(no_research.contains("say { text }"));
     assert!(no_research.contains("custom_tool { … }"));
     assert!(!no_research.contains("browser { action"));

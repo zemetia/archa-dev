@@ -16,6 +16,7 @@ import type { AgentApi, DocumentChangedPayload, DocumentsApi } from '../adapter'
 import type { CoreTransport } from './bridge';
 import { createStubCore, STUB_ACCOUNTS, STUB_INFO } from './stub-core';
 import { type ChatRun, createChatRuns, runAuthor } from './chat-runs';
+import { createToolSteps } from './tool-steps';
 import { startTrailStep, trailStepsFromDiff, trailStepsFromOps } from './trail-synth';
 
 interface LocalSlot {
@@ -156,6 +157,7 @@ export function createTauriCore(docsApi: DocumentsApi, agentApi: AgentApi): Core
   let msgSeq = 1;
   let subscribed = false;
   const chatRuns = createChatRuns();
+  const toolSteps = createToolSteps();
 
   /**
    * Shows where an agent just worked. The run named by `origin` owns the change; when the change
@@ -188,6 +190,7 @@ export function createTauriCore(docsApi: DocumentsApi, agentApi: AgentApi): Core
   /** Ends a run in the chat: error text if it failed, a marker if it was stopped, then idle. */
   const settleRun = (run: ChatRun, outcome: RunOutcome) => {
     const { runId, docId, threadId, agent, persona, startedAt } = run;
+    toolSteps.clearRun(runId);
     const stopped = Boolean(outcome.stopped) || Boolean(run.stopping);
     const failed = !stopped && Boolean(outcome.failed || outcome.timedOut);
     const note = (role: 'error' | 'status', text: string) =>
@@ -476,6 +479,7 @@ export function createTauriCore(docsApi: DocumentsApi, agentApi: AgentApi): Core
         });
       } else if (ev.kind === 'tool') {
         run.lastShownText = undefined;
+        toolSteps.start(run.runId, ev.callId, { text: ev.text ?? '', detail: ev.detail, meta: ev.meta });
         emitChat({
           ...baseMsg,
           id: ev.callId ? `tool-${ev.callId}` : `tool-${msgSeq++}`,
@@ -492,8 +496,7 @@ export function createTauriCore(docsApi: DocumentsApi, agentApi: AgentApi): Core
           role: 'tool',
           text: ev.text ?? '',
           callId: ev.callId,
-          result: ev.text ?? '',
-          failed: Boolean(ev.failed),
+          ...toolSteps.finish(run.runId, ev.callId, { result: ev.text ?? '', failed: Boolean(ev.failed) }),
         });
       } else if (ev.kind === 'error') {
         run.sawError = true;

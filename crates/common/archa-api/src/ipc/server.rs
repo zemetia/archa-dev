@@ -553,6 +553,7 @@ fn execute_method(
                     "new_document"
                         | "open_document"
                         | "save_document"
+                        | "build"
                         | "create_node"
                         | "update_node"
                         | "move_node"

@@ -9,6 +9,7 @@ use serde_json::Value;
 use super::adapter_probe::{FAIL_TTL, ProbeKey, cached_outcome, probe_cached_with};
 use super::bin_resolve::{ResolveEnv, probe_version, resolve_bin_in};
 use super::events::{AgentEvent, ToolImage, extract_step_meta, tool_summary};
+use super::mcp_call::unwrap_mcp_call;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -397,7 +398,8 @@ impl AgyParser {
                     .or_else(|| info.get("name"))
                     .and_then(Value::as_str)
                     .unwrap_or("tool");
-                let input = info.get("parameters").unwrap_or(&Value::Null);
+                let (name, input) =
+                    unwrap_mcp_call(name, info.get("parameters").unwrap_or(&Value::Null));
                 if self.tools_seen.insert(idx) {
                     events.push(AgentEvent::Tool {
                         text: tool_summary(name, input),

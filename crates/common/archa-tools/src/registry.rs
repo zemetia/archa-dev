@@ -138,6 +138,7 @@ impl ToolRegistry {
         r.register(Box::new(builtin::frames::ListFrames));
         r.register(Box::new(builtin::canvas::Inspect));
         r.register(Box::new(builtin::canvas::GetNode));
+        r.register(Box::new(builtin::build::Build));
         r.register(Box::new(builtin::canvas::CreateNode));
         r.register(Box::new(builtin::canvas::UpdateNode));
         r.register(Box::new(builtin::canvas::MoveNode));

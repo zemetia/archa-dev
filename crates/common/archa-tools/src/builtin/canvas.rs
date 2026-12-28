@@ -10,16 +10,26 @@ use archa_core::Id;
 use archa_models::{Document, Node, Op};
 use serde_json::{Map, Value, json};
 
+use super::lenient::normalize_node;
 use crate::{Result, Tool, ToolContext, ToolError};
 
-fn bad(tool: &'static str, reason: impl Into<String>) -> ToolError {
+/// Applies the lenient-input conversions (hex colours, padding / sizing shorthands) to a node or patch.
+fn normalize_node_map(map: &mut Map<String, Value>) {
+    let mut v = Value::Object(std::mem::take(map));
+    normalize_node(&mut v);
+    if let Value::Object(m) = v {
+        *map = m;
+    }
+}
+
+pub(super) fn bad(tool: &'static str, reason: impl Into<String>) -> ToolError {
     ToolError::BadInput {
         tool,
         reason: reason.into(),
     }
 }
 
-fn resolve_node_ref(doc: &Document, reference: &str, tool: &'static str) -> Result<Id> {
+pub(super) fn resolve_node_ref(doc: &Document, reference: &str, tool: &'static str) -> Result<Id> {
     if let Ok(id) = Id::parse(reference)
         && doc.node(&id).is_some()
     {
@@ -42,7 +52,7 @@ fn resolve_node_ref(doc: &Document, reference: &str, tool: &'static str) -> Resu
     }
 }
 
-fn default_parent(doc: &Document) -> Result<Id> {
+pub(super) fn default_parent(doc: &Document) -> Result<Id> {
     doc.pages
         .first()
         .map(|p| p.root_id.clone())
@@ -398,6 +408,7 @@ impl Tool for CreateNode {
                 .unwrap_or("Layer");
             node_obj.insert("name".to_owned(), Value::String(ty.to_owned()));
         }
+        normalize_node_map(&mut node_obj);
         let doc = ctx.document()?;
         let parent_id = match input
             .get("parent")
@@ -464,6 +475,8 @@ impl Tool for UpdateNode {
             .and_then(Value::as_object)
             .cloned()
             .ok_or_else(|| bad("update_node", "`patch` must be a JSON object"))?;
+        let mut patch = patch;
+        normalize_node_map(&mut patch);
         ctx.apply_ops(&[Op::Update {
             id: id.clone(),
             patch,
