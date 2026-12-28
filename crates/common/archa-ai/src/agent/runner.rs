@@ -265,21 +265,41 @@ pub fn validate_bin_for_adapter(adapter: AdapterId, bin: &Path) -> Result<()> {
     }
 }
 
+/// Locates the `archa-mcp` binary inside `dir`: exact name first, then target-triple sidecar name.
+fn find_mcp_bin_in_dir(dir: &Path) -> Option<PathBuf> {
+    let (exact, prefix, suffix) = if cfg!(windows) {
+        ("archa-mcp.exe", "archa-mcp-", ".exe")
+    } else {
+        ("archa-mcp", "archa-mcp-", "")
+    };
+    let sibling = dir.join(exact);
+    if sibling.is_file() {
+        return Some(sibling);
+    }
+    let entries = std::fs::read_dir(dir).ok()?;
+    for entry in entries.flatten() {
+        let path = entry.path();
+        if !path.is_file() {
+            continue;
+        }
+        if let Some(name) = path.file_name().and_then(|n| n.to_str())
+            && name.starts_with(prefix)
+            && name.ends_with(suffix)
+        {
+            return Some(path);
+        }
+    }
+    None
+}
+
 /// Locates the `archa-mcp` binary: sibling of the running executable first, then `PATH`.
 #[must_use]
 pub fn find_mcp_bin() -> Option<PathBuf> {
-    let name = if cfg!(windows) {
-        "archa-mcp.exe"
-    } else {
-        "archa-mcp"
-    };
     if let Ok(exe) = std::env::current_exe()
         && let Some(dir) = exe.parent()
+        && let Some(found) = find_mcp_bin_in_dir(dir)
     {
-        let sibling = dir.join(name);
-        if sibling.is_file() {
-            return Some(sibling);
-        }
+        return Some(found);
     }
     find_bin("archa-mcp")
 }
@@ -1174,4 +1194,32 @@ fn spawn_built_and_stream_with_guard(
         stderr: stderr_text,
         events,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::find_mcp_bin_in_dir;
+
+    #[test]
+    fn find_mcp_bin_prefers_exact_name_over_sidecar_triple() {
+        let dir = tempfile::tempdir().unwrap();
+        let (exact_name, triple_name) = if cfg!(windows) {
+            ("archa-mcp.exe", "archa-mcp-x86_64-pc-windows-msvc.exe")
+        } else {
+            ("archa-mcp", "archa-mcp-x86_64-unknown-linux-gnu")
+        };
+        let triple = dir.path().join(triple_name);
+        std::fs::write(&triple, b"bin").unwrap();
+        assert_eq!(find_mcp_bin_in_dir(dir.path()), Some(triple));
+
+        let exact = dir.path().join(exact_name);
+        std::fs::write(&exact, b"bin").unwrap();
+        assert_eq!(find_mcp_bin_in_dir(dir.path()), Some(exact));
+    }
+
+    #[test]
+    fn find_mcp_bin_returns_none_when_missing() {
+        let dir = tempfile::tempdir().unwrap();
+        assert_eq!(find_mcp_bin_in_dir(dir.path()), None);
+    }
 }
