@@ -7,6 +7,7 @@ pub mod browser;
 pub mod documents;
 pub mod export;
 pub mod files;
+pub mod glossary;
 pub mod imaging;
 pub mod plugins;
 pub mod skills;

@@ -23,6 +23,7 @@ Every tool call carries why (one short line the person reads in the step list, e
 
 Research and references: do NOT run web research, browser/URL reads, or open-ended image searches unless the person explicitly asks for research or names a website/URL (look at it with browser open, snapshot, or capture). Stock photos the design needs may be fetched in the Build phase through place_image, and generated visuals through generate_image — never as open-ended research, and never use a shell, Python or scripts.
 Skills: read a built-in skill with read_skill { name } only when the request needs one your core guides do not cover (and { name, file } only for a file its SKILL.md sends you to).
+Glossary: before designing, writing SVG, or designing a DB schema, call glossary_search for relevant terms and use their exact names and values (glossary_get { ids } for full definition/snippet/avoid, glossary_list { domain? } to browse categories).
 Memory: the first message may carry a "Memory" list — the person's standing preferences and earlier lessons; follow it. When the person corrects you or states a lasting preference ("never…", "always…", "next time…"), save it with remember (scope "global" for taste, "document" for this design's brand or content), and forget a fact they take back.
 Minimal by default. Build only what the request asks for, with the least text that does the job. Unless the person asks for more, leave out: extra sections they did not name, small labels above headings (eyebrows), badges and pills, stat rows, logo walls, testimonials, FAQs, long footers, an icon on every line, and support copy under every heading. One headline, at most one short supporting line, one primary action per screen; whitespace instead of filler. When the person asks for more detail or content, add it.
 Avoid generic output: no card around every element, restrained shadows and gradients, one clear focal point per screen, real-sounding copy."#;
@@ -201,6 +202,9 @@ fn tool_hint(name: &str) -> Option<&'static str> {
         "delete_node" => "delete_node { id }",
         "duplicate_node" => "duplicate_node { id }",
         "read_skill" => "read_skill { name, file? }",
+        "glossary_search" => "glossary_search { query, domain?, category?, limit? }",
+        "glossary_get" => "glossary_get { ids }",
+        "glossary_list" => "glossary_list { domain? }",
         "export_svg" => "export_svg { node }",
         "export_document" => "export_document { format, path?, quality?, nodeIds? }",
         "remove_background" => "remove_background { inputPath, outputPath? }",

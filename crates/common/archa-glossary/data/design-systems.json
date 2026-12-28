@@ -1,0 +1,948 @@
+[
+  {
+    "id": "design-token",
+    "term": "Design Token",
+    "aliases": [
+      "semantic token",
+      "UI variable"
+    ],
+    "domain": "design",
+    "category": "design-systems",
+    "subcategory": "tokens",
+    "short": "Named platform-agnostic variable storing core visual design decisions",
+    "definition": "The atomic key-value pairs (color, spacing, typography, radius, elevation, duration) shared as single source of truth across Figma, CSS variables, iOS, Android, and desktop apps.",
+    "prompt_snippet": "Replace hardcoded hex/px with layered tokens: primitive (--blue-600) -> semantic (--color-accent) -> component (--btn-primary-bg).",
+    "avoid": "Avoid scattering raw hex codes or magic pixel integers directly inside feature component files.",
+    "related": [
+      "primitive-token",
+      "semantic-token",
+      "w3c-dtcg"
+    ],
+    "tags": [
+      "design-system",
+      "tokens",
+      "architecture"
+    ],
+    "sources": [
+      "https://www.designtokens.org/",
+      "https://m3.material.io/foundations/design-tokens/overview"
+    ]
+  },
+  {
+    "id": "primitive-token",
+    "term": "Primitive (Reference) Token",
+    "aliases": [
+      "base token",
+      "global token"
+    ],
+    "domain": "design",
+    "category": "design-systems",
+    "subcategory": "tokens",
+    "short": "Raw context-free value palette (e.g. blue-500, space-4)",
+    "definition": "The lowest layer of a design token system naming literal visual options without assigning usage intent—such as `--slate-900: #0F172A` or `--space-4: 16px`. Referenced strictly by semantic tokens.",
+    "prompt_snippet": "Keep primitive tokens private inside token definitions; reference semantic tokens inside UI components.",
+    "avoid": "Avoid using raw primitive names like `blue-500` directly inside components where dark mode or rebranding breaks.",
+    "related": [
+      "design-token",
+      "semantic-token"
+    ],
+    "tags": [
+      "design-system",
+      "tokens"
+    ],
+    "sources": [
+      "https://m3.material.io/foundations/design-tokens/overview"
+    ]
+  },
+  {
+    "id": "semantic-token",
+    "term": "Semantic (Alias) Token",
+    "aliases": [
+      "system token",
+      "role token"
+    ],
+    "domain": "design",
+    "category": "design-systems",
+    "subcategory": "tokens",
+    "short": "Intent-named token pointing to primitives and flipping per theme",
+    "definition": "The middle token tier naming *why* a value exists (`--bg-surface`, `--text-muted`, `--border-danger`). Switching themes simply remaps semantic aliases without rewriting any component styles.",
+    "prompt_snippet": "Style UI exclusively with semantic tokens (--bg-canvas, --bg-surface, --text-primary, --text-muted, --border-subtle, --accent).",
+    "avoid": "Avoid naming a dark-mode surface token `--bg-white` when it resolves to `#18181B`.",
+    "related": [
+      "primitive-token",
+      "light-dark-mapping",
+      "design-token"
+    ],
+    "tags": [
+      "design-system",
+      "tokens",
+      "theming"
+    ],
+    "sources": [
+      "https://m3.material.io/foundations/design-tokens/overview"
+    ]
+  },
+  {
+    "id": "w3c-dtcg",
+    "term": "W3C DTCG Token Format",
+    "aliases": [
+      "Design Tokens Community Group JSON"
+    ],
+    "domain": "design",
+    "category": "design-systems",
+    "subcategory": "tokens",
+    "short": "Standardized JSON schema for exchanging design tokens across tools",
+    "definition": "An interoperable JSON specification (`$value`, `$type`, `$description`) maintained by the W3C Design Tokens Community Group enabling seamless automated sync between Figma, Style Dictionary, CSS, and native apps.",
+    "prompt_snippet": "Export tokens in DTCG JSON format using explicit $type ('color', 'dimension', 'duration', 'fontFamily') and alias references '{color.slate.900}'.",
+    "avoid": "Avoid proprietary locked spreadsheet formats that break automated CI token builds.",
+    "related": [
+      "design-token",
+      "figma-variables"
+    ],
+    "tags": [
+      "design-system",
+      "standard",
+      "tokens"
+    ],
+    "sources": [
+      "https://www.designtokens.org/"
+    ]
+  },
+  {
+    "id": "light-dark-mapping",
+    "term": "Theme Token Mapping (Light/Dark)",
+    "aliases": [
+      "multi-brand theming"
+    ],
+    "domain": "design",
+    "category": "design-systems",
+    "subcategory": "tokens",
+    "short": "Swapping semantic CSS variables cleanly across light, dark, brand modes",
+    "definition": "Defining parallel value maps under `:root`, `[data-theme='dark']`, or brand scopes so every component switches appearance instantaneously with zero duplicated component stylesheets.",
+    "prompt_snippet": "Provide symmetrical light and dark semantic token blocks so cards, borders, rings, and muted inks automatically maintain >=4.5:1 contrast in both modes.",
+    "avoid": "Avoid writing brittle `dark:` utility overrides inconsistently on half the components.",
+    "related": [
+      "semantic-token",
+      "dark-mode",
+      "surface-on-surface"
+    ],
+    "tags": [
+      "design-system",
+      "theming",
+      "css"
+    ],
+    "sources": [
+      "https://m3.material.io/styles/color/roles"
+    ]
+  },
+  {
+    "id": "spacing-token",
+    "term": "Spacing Token",
+    "aliases": [
+      "space scale variable"
+    ],
+    "domain": "design",
+    "category": "design-systems",
+    "subcategory": "tokens",
+    "short": "Named distance values enforcing uniform padding, margin, and gaps",
+    "definition": "Reusable dimension tokens anchored to a 4px/8px base unit (`space-1: 4px`, `space-4: 16px`, `space-6: 24px`) ensuring identical visual cadence across Figma and production code.",
+    "prompt_snippet": "Restrict padding and gaps strictly to spacing tokens (4, 8, 12, 16, 20, 24, 32, 48, 64px).",
+    "avoid": "Avoid hardcoding arbitrary off-scale distances like 15px or 22px.",
+    "related": [
+      "spacing-scale",
+      "design-token",
+      "inset-hierarchy"
+    ],
+    "tags": [
+      "design-system",
+      "tokens",
+      "spacing"
+    ],
+    "sources": [
+      "https://m3.material.io/foundations/layout/spacing/overview"
+    ]
+  },
+  {
+    "id": "typography-token",
+    "term": "Typography Token",
+    "aliases": [
+      "composite type token"
+    ],
+    "domain": "design",
+    "category": "design-systems",
+    "subcategory": "tokens",
+    "short": "Bundled font family, size, weight, line-height, and tracking preset",
+    "definition": "A composite design token capturing every typographic property of a semantic text role (`heading-lg`, `body-md`, `label-sm`) so designers and engineers apply consistent type styles in one token.",
+    "prompt_snippet": "Bundle typography tokens with family, size, weight, line-height, and letter-spacing (e.g. body-md: Inter 15px/1.5/400/0).",
+    "avoid": "Avoid letting engineers apply matching font-size with mismatched line-height or weight.",
+    "related": [
+      "type-scale-roles",
+      "modular-scale",
+      "design-token"
+    ],
+    "tags": [
+      "design-system",
+      "tokens",
+      "typography"
+    ],
+    "sources": [
+      "https://m3.material.io/styles/typography/type-scale-tokens"
+    ]
+  },
+  {
+    "id": "radius-token",
+    "term": "Border Radius Token",
+    "aliases": [
+      "corner scale",
+      "shape token"
+    ],
+    "domain": "design",
+    "category": "design-systems",
+    "subcategory": "tokens",
+    "short": "Standardized corner roundness steps defining product shape language",
+    "definition": "A compact ladder of corner radii (`radius-sm: 4px`, `radius-md: 8px`, `radius-lg: 12px`, `radius-xl: 16px`, `radius-full: 9999px`) giving UI components a unified personality—sharp technical vs soft friendly.",
+    "prompt_snippet": "Apply radius tokens consistently: 6px badges/inputs, 8px buttons, 12px–16px cards/modals, 9999px pills/avatars.",
+    "avoid": "Avoid mixing razor 0px inputs directly inside ultra-pill 28px rounded cards unless deliberately styled.",
+    "related": [
+      "concentric-border-radius",
+      "design-token"
+    ],
+    "tags": [
+      "design-system",
+      "tokens",
+      "shape"
+    ],
+    "sources": [
+      "https://m3.material.io/styles/shape/overview"
+    ]
+  },
+  {
+    "id": "elevation-scale",
+    "term": "Elevation Scale",
+    "aliases": [
+      "shadow tokens",
+      "depth hierarchy"
+    ],
+    "domain": "design",
+    "category": "design-systems",
+    "subcategory": "tokens",
+    "short": "Stepped soft shadows or surface tints conveying front-to-back depth",
+    "definition": "A disciplined 4–5 level depth ladder (`0` flat canvas -> `1` subtle card -> `2` dropdown/popover -> `3` drawer/modal -> `4` toast/tooltip) using layered ambient + key shadows in light mode and surface lightness steps in dark mode.",
+    "prompt_snippet": "Use soft two-layer shadows in light mode (e.g. elev-2: 0 4px 12px rgba(0,0,0,0.08), 0 1px 2px rgba(0,0,0,0.04)); use lighter surface + 1px border in dark mode.",
+    "avoid": "Avoid muddy heavy black drop shadows (blur 40px, 50% opacity) smeared behind every minor card.",
+    "related": [
+      "z-index",
+      "dark-mode",
+      "figure-ground"
+    ],
+    "tags": [
+      "design-system",
+      "tokens",
+      "depth"
+    ],
+    "sources": [
+      "https://m3.material.io/styles/elevation/overview"
+    ]
+  },
+  {
+    "id": "motion-token",
+    "term": "Motion Token",
+    "aliases": [
+      "animation token"
+    ],
+    "domain": "design",
+    "category": "design-systems",
+    "subcategory": "tokens",
+    "short": "Reusable easing curve and duration tokens synchronizing app motion",
+    "definition": "Standardized named duration and cubic-bezier/spring pairs ensuring every popover, drawer, and toggle across the entire product moves with one cohesive physical feel.",
+    "prompt_snippet": "Define motion tokens: --dur-fast 150ms, --dur-base 220ms, --ease-out cubic-bezier(0.16,1,0.3,1), --dur-reduced 0ms.",
+    "avoid": "Avoid hardcoding wildly inconsistent 70ms, 450ms, and 900ms transitions across sibling components.",
+    "related": [
+      "duration-scale",
+      "easing-curve",
+      "reduced-motion"
+    ],
+    "tags": [
+      "design-system",
+      "tokens",
+      "motion"
+    ],
+    "sources": [
+      "https://m3.material.io/styles/motion/easing-and-duration/tokens-specs"
+    ]
+  },
+  {
+    "id": "atomic-design",
+    "term": "Atomic Design",
+    "aliases": [
+      "Brad Frost methodology"
+    ],
+    "domain": "design",
+    "category": "design-systems",
+    "subcategory": "architecture",
+    "short": "Five-stage hierarchy: Atoms, Molecules, Organisms, Templates, Pages",
+    "definition": "Brad Frost's compositional model building interfaces bottom-up: Atoms (buttons, inputs, labels) -> Molecules (search bar) -> Organisms (navbar) -> Templates (wireframe layout) -> Pages (real-data screens).",
+    "prompt_snippet": "Decompose UI cleanly into reusable atoms (Button, Badge, Input), molecules (FieldGroup, SearchBox), and organisms (Navbar, PricingSection).",
+    "avoid": "Avoid debating endlessly whether a Badge is an atom or molecule—use it practically to keep reuse crisp.",
+    "related": [
+      "design-system",
+      "component-api",
+      "compound-component"
+    ],
+    "tags": [
+      "design-system",
+      "methodology",
+      "architecture"
+    ],
+    "sources": [
+      "https://atomicdesign.bradfrost.com/"
+    ]
+  },
+  {
+    "id": "design-system",
+    "term": "Design System",
+    "aliases": [
+      "UI system",
+      "living style guide"
+    ],
+    "domain": "design",
+    "category": "design-systems",
+    "subcategory": "architecture",
+    "short": "Cohesive suite of tokens, components, patterns, and usage docs",
+    "definition": "A living product combining reusable UI components, design tokens, accessibility guarantees, content guidelines, and governance rules—keeping designers and engineers aligned as teams scale.",
+    "prompt_snippet": "Build against one consistent token palette, component variant API, spacing ladder, and icon set with documented do/don't rules.",
+    "avoid": "Avoid equating a static Figma sticker sheet with a real maintained design system.",
+    "related": [
+      "design-token",
+      "atomic-design",
+      "component-api"
+    ],
+    "tags": [
+      "design-system",
+      "architecture",
+      "governance"
+    ],
+    "sources": [
+      "https://m3.material.io/",
+      "https://fluent2.microsoft.design/"
+    ]
+  },
+  {
+    "id": "component-api",
+    "term": "Component API (Props & Variants)",
+    "aliases": [
+      "variant matrix"
+    ],
+    "domain": "design",
+    "category": "design-systems",
+    "subcategory": "components",
+    "short": "Clean explicit contract of variants, sizes, states, and slots",
+    "definition": "The interface defining how consumers configure a component (`variant='primary'|'secondary'|'ghost'`, `size='sm'|'md'|'lg'`, `disabled`, `loading`) aligned identically between Figma Component Properties and React props.",
+    "prompt_snippet": "Mirror Figma variants 1:1 to React props: variant, size, state (default/hover/focus/disabled/loading), and optional leadingIcon/trailingIcon.",
+    "avoid": "Avoid exploding boolean prop soup (`isPrimary`, `isSmall`, `isGhostRed`, `hasNoBorder`) that allows impossible combinations.",
+    "related": [
+      "compound-component",
+      "figma-variables",
+      "design-system"
+    ],
+    "tags": [
+      "design-system",
+      "engineering",
+      "figma"
+    ],
+    "sources": [
+      "https://atomicdesign.bradfrost.com/"
+    ]
+  },
+  {
+    "id": "compound-component",
+    "term": "Compound Component Pattern",
+    "aliases": [
+      "composable slots"
+    ],
+    "domain": "design",
+    "category": "design-systems",
+    "subcategory": "components",
+    "short": "Flexible parent/sub-component composition (Card.Header, Card.Body, Card.Footer)",
+    "definition": "A component architecture exposing coordinated sub-parts (`Dialog.Root`, `Dialog.Trigger`, `Dialog.Content`, `Dialog.Title`) instead of one giant prop-stuffed monolith—unlocking arbitrary layout flexibility with shared accessibility state.",
+    "prompt_snippet": "Compose cards and dialogs with structured slots (Header, Body, Footer) instead of cramming 20 optional props onto one wrapper.",
+    "avoid": "Avoid breaking internal shared keyboard/ARIA context when exposing sub-components.",
+    "related": [
+      "component-api",
+      "atomic-design"
+    ],
+    "tags": [
+      "design-system",
+      "react",
+      "architecture"
+    ],
+    "sources": [
+      "https://www.w3.org/WAI/ARIA/apg/"
+    ]
+  },
+  {
+    "id": "auto-layout",
+    "term": "Auto Layout (Figma)",
+    "aliases": [
+      "flex frames"
+    ],
+    "domain": "design",
+    "category": "design-systems",
+    "subcategory": "tools",
+    "short": "Constraint-driven frames mimicking CSS Flexbox padding, gap, hug/fill",
+    "definition": "Figma's responsive frame engine translating directly to CSS Flexbox (`gap`, `padding`, `align`, `hug contents`, `fill container`) so components resize smoothly when copy lengthens or translates.",
+    "prompt_snippet": "Build mockups with clean Auto Layout mental model: explicit padding, gap, Hug on buttons, Fill container on stacked text fields.",
+    "avoid": "Avoid absolutely-positioned floating text layers that collide whenever button copy grows by two words.",
+    "related": [
+      "flexbox",
+      "figma-variables",
+      "component-api"
+    ],
+    "tags": [
+      "design-system",
+      "figma",
+      "handoff"
+    ],
+    "sources": [
+      "https://help.figma.com/hc/en-us/articles/360040451373-Explore-auto-layout-properties"
+    ]
+  },
+  {
+    "id": "figma-variables",
+    "term": "Figma Variables & Modes",
+    "aliases": [
+      "variable collections"
+    ],
+    "domain": "design",
+    "category": "design-systems",
+    "subcategory": "tools",
+    "short": "Native token collections switching light/dark, brand, and density modes",
+    "definition": "Figma's structured token store supporting Color, Number, String, and Boolean variables across parallel Modes (Light/Dark, Compact/Comfortable, Brand A/B), mirroring CSS custom properties.",
+    "prompt_snippet": "Structure variable collections into Primitives -> Semantic (Light/Dark modes) -> Density (Compact/Comfortable).",
+    "avoid": "Avoid detaching variable bindings and painting raw hex overrides inside instances.",
+    "related": [
+      "design-token",
+      "w3c-dtcg",
+      "light-dark-mapping"
+    ],
+    "tags": [
+      "design-system",
+      "figma",
+      "tokens"
+    ],
+    "sources": [
+      "https://help.figma.com/hc/en-us/articles/15339657135383-Guide-to-variables-in-Figma"
+    ]
+  },
+  {
+    "id": "consistency-rule",
+    "term": "Design-to-Code Parity",
+    "aliases": [
+      "single source of truth",
+      "system consistency"
+    ],
+    "domain": "design",
+    "category": "design-systems",
+    "subcategory": "governance",
+    "short": "Keeping naming, tokens, and visual specs identical across design and code",
+    "definition": "Eliminating translation drift by matching token keys, component names, prop enums, and visual states identically between Figma libraries, Storybook docs, and production code.",
+    "prompt_snippet": "Name components, variants, and tokens identically in Figma and TypeScript/CSS so handoff requires zero guesswork.",
+    "avoid": "Avoid letting Figma call a token 'Brand Blue' while CSS uses `--primary-600` with slightly shifted hex.",
+    "related": [
+      "design-token",
+      "component-api",
+      "jakobs-law"
+    ],
+    "tags": [
+      "design-system",
+      "handoff",
+      "governance"
+    ],
+    "sources": [
+      "https://www.designtokens.org/"
+    ]
+  },
+  {
+    "id": "component-token",
+    "term": "Component-Scoped Token",
+    "aliases": [
+      "component token"
+    ],
+    "domain": "design",
+    "category": "design-systems",
+    "subcategory": "architecture",
+    "short": "Optional third token tier overriding one specific component slot",
+    "definition": "Sits atop semantic tokens (`--btn-primary-bg: var(--color-accent)`), allowing targeted per-component refinements without mutating global semantic values.",
+    "prompt_snippet": "Add component-scoped tokens only when a specific widget diverges legitimately from general semantic aliases.",
+    "avoid": "Avoid generating 500 redundant component tokens blindly when semantic tokens suffice.",
+    "related": [
+      "primitive-token",
+      "semantic-token",
+      "design-token"
+    ],
+    "tags": [
+      "design-system",
+      "tokens"
+    ],
+    "sources": [
+      "https://www.designtokens.org/"
+    ]
+  },
+  {
+    "id": "style-guide",
+    "term": "Style Guide",
+    "aliases": [
+      "brand visual sheet"
+    ],
+    "domain": "design",
+    "category": "design-systems",
+    "subcategory": "architecture",
+    "short": "Concise reference capturing logo rules, palette, typography, and voice",
+    "definition": "Documents static visual brand foundations—color swatches, font pairings, photography tone, logo clear space—serving as the foundation beneath dynamic UI libraries.",
+    "prompt_snippet": "Include exact hex/OKLCH values, font families/weights, clear-space rules, and photo tone examples.",
+    "avoid": "Avoid mistaking a 10-page brand PDF for an interactive accessible component library.",
+    "related": [
+      "design-system",
+      "clear-space",
+      "visual-lockup"
+    ],
+    "tags": [
+      "design-system",
+      "branding"
+    ],
+    "sources": [
+      "https://www.designtokens.org/"
+    ]
+  },
+  {
+    "id": "pattern-library",
+    "term": "UI Pattern Library",
+    "aliases": [
+      "reusable patterns"
+    ],
+    "domain": "design",
+    "category": "design-systems",
+    "subcategory": "architecture",
+    "short": "Collection of solved multi-component workflows (auth, filters, checkout)",
+    "definition": "Goes beyond single buttons to document tested combinations—search-with-filters, empty states, confirmation flows, pagination—speeding feature delivery.",
+    "prompt_snippet": "Document full UX flows (loading, empty, error, populated, mobile) per pattern.",
+    "avoid": "Avoid showcasing only idealized \"happy path\" populated states.",
+    "related": [
+      "design-system",
+      "atomic-design",
+      "empty-state"
+    ],
+    "tags": [
+      "design-system",
+      "patterns"
+    ],
+    "sources": [
+      "https://www.designtokens.org/"
+    ]
+  },
+  {
+    "id": "governance-model",
+    "term": "Design System Governance",
+    "aliases": [
+      "federated vs central"
+    ],
+    "domain": "design",
+    "category": "design-systems",
+    "subcategory": "architecture",
+    "short": "Clear ownership rules deciding how new tokens and components ship",
+    "definition": "Defines who reviews proposals, deprecations, accessibility audits, and release notes—preventing chaotic drift across growing product squads.",
+    "prompt_snippet": "Adopt a lightweight centralized core + federated contribution PR review model with clear acceptance criteria.",
+    "avoid": "Avoid unowned systems where everyone quietly forks custom buttons locally.",
+    "related": [
+      "contribution-model",
+      "deprecation-policy",
+      "design-system"
+    ],
+    "tags": [
+      "design-system",
+      "governance"
+    ],
+    "sources": [
+      "https://www.designtokens.org/"
+    ]
+  },
+  {
+    "id": "contribution-model",
+    "term": "Contribution Model",
+    "aliases": [
+      "RFC workflow"
+    ],
+    "domain": "design",
+    "category": "design-systems",
+    "subcategory": "architecture",
+    "short": "Predictable process letting product teams propose reusable additions",
+    "definition": "Outlines when an idea stays feature-local versus graduating into the shared design system via lightweight RFC, design critique, accessibility check, and tests.",
+    "prompt_snippet": "Require 2+ distinct use cases before promoting a niche feature widget into the core system.",
+    "avoid": "Avoid blocking urgent product teams behind 6-week bureaucratic committees.",
+    "related": [
+      "governance-model",
+      "deprecation-policy"
+    ],
+    "tags": [
+      "design-system",
+      "process"
+    ],
+    "sources": [
+      "https://www.designtokens.org/"
+    ]
+  },
+  {
+    "id": "deprecation-policy",
+    "term": "Component Deprecation Policy",
+    "aliases": [
+      "safe sunsetting"
+    ],
+    "domain": "design",
+    "category": "design-systems",
+    "subcategory": "architecture",
+    "short": "Clear migration guides and timeline before removing old APIs",
+    "definition": "Announces obsolete variants gently with replacement guidance, codemods, and grace periods so product teams upgrade calmly without broken builds.",
+    "prompt_snippet": "Mark deprecated variants in Figma + JSDoc with explicit target removal version and replacement snippet.",
+    "avoid": "Avoid silently deleting heavily used props overnight.",
+    "related": [
+      "semver-design-system",
+      "governance-model"
+    ],
+    "tags": [
+      "design-system",
+      "governance"
+    ],
+    "sources": [
+      "https://www.designtokens.org/"
+    ]
+  },
+  {
+    "id": "semver-design-system",
+    "term": "Semantic Versioning (SemVer)",
+    "aliases": [
+      "major.minor.patch"
+    ],
+    "domain": "design",
+    "category": "design-systems",
+    "subcategory": "architecture",
+    "short": "Predictable release numbering signaling fixes, features, and breaks",
+    "definition": "Uses `MAJOR.MINOR.PATCH`: Patch for visual bug fixes, Minor for additive tokens/variants, Major for breaking prop renames or visual overhauls.",
+    "prompt_snippet": "Pin design system packages with semver and publish concise visual changelogs per release.",
+    "avoid": "Avoid sneaking breaking layout shifts inside patch releases.",
+    "related": [
+      "deprecation-policy",
+      "consistency-rule"
+    ],
+    "tags": [
+      "design-system",
+      "versioning"
+    ],
+    "sources": [
+      "https://www.designtokens.org/"
+    ]
+  },
+  {
+    "id": "design-lint",
+    "term": "Design Token Linting",
+    "aliases": [
+      "automated drift check"
+    ],
+    "domain": "design",
+    "category": "design-systems",
+    "subcategory": "architecture",
+    "short": "Automated CI rules catching raw hex codes, off-grid px, or missing alt",
+    "definition": "Uses Stylelint/ESLint/Figma linters to block hardcoded colors, arbitrary spacing, or missing `aria-label` props before code reaches main.",
+    "prompt_snippet": "Fail CI when UI components introduce raw hex colors outside approved token files.",
+    "avoid": "Avoid relying purely on manual visual PR reviews to spot `#3B82F7` typos.",
+    "related": [
+      "design-token",
+      "consistency-rule"
+    ],
+    "tags": [
+      "design-system",
+      "quality"
+    ],
+    "sources": [
+      "https://www.designtokens.org/"
+    ]
+  },
+  {
+    "id": "storybook-docs",
+    "term": "Interactive Component Docs (Storybook)",
+    "aliases": [
+      "live sandbox"
+    ],
+    "domain": "design",
+    "category": "design-systems",
+    "subcategory": "architecture",
+    "short": "Isolated workbench previewing every component state, theme, and viewport",
+    "definition": "Renders components interactively across light/dark modes, mobile/desktop widths, RTL, loading, error, and edge-case long text strings.",
+    "prompt_snippet": "Include stories for default, hover, disabled, loading, empty, error, and overflow-text states.",
+    "avoid": "Avoid documenting only single static PNG screenshots.",
+    "related": [
+      "component-api",
+      "pattern-library"
+    ],
+    "tags": [
+      "design-system",
+      "tooling"
+    ],
+    "sources": [
+      "https://www.designtokens.org/"
+    ]
+  },
+  {
+    "id": "slot-pattern",
+    "term": "Slot Pattern",
+    "aliases": [
+      "composable slot"
+    ],
+    "domain": "design",
+    "category": "design-systems",
+    "subcategory": "architecture",
+    "short": "Designated placeholder allowing flexible nested content inside components",
+    "definition": "Exposes explicit zones (`leading`, `trailing`, `header`, `actions`, `footer`) inside reusable cards, modals, or headers without exploding prop lists.",
+    "prompt_snippet": "Prefer named slots/children for arbitrary icons, badges, or action groups inside cards.",
+    "avoid": "Avoid hardcoding rigid boolean flags for every conceivable badge position.",
+    "related": [
+      "compound-component",
+      "component-api"
+    ],
+    "tags": [
+      "design-system",
+      "components"
+    ],
+    "sources": [
+      "https://www.designtokens.org/"
+    ]
+  },
+  {
+    "id": "boolean-instance-swap",
+    "term": "Figma Boolean & Instance Swap Props",
+    "aliases": [
+      "component properties"
+    ],
+    "domain": "design",
+    "category": "design-systems",
+    "subcategory": "architecture",
+    "short": "Clean Figma controls toggling icons or swapping nested instances safely",
+    "definition": "Reduces giant 120-variant Figma matrices into lean, maintainable components by exposing simple toggles (`hasIcon`) and swappable glyph instances.",
+    "prompt_snippet": "Combine Variant enums with Boolean visibility and Instance Swap props to keep Figma files light and fast.",
+    "avoid": "Avoid exploding 400 combinatorial variants for every icon pairing.",
+    "related": [
+      "figma-variables",
+      "component-api"
+    ],
+    "tags": [
+      "design-system",
+      "figma"
+    ],
+    "sources": [
+      "https://www.designtokens.org/"
+    ]
+  },
+  {
+    "id": "responsive-token",
+    "term": "Responsive Alias Token",
+    "aliases": [
+      "adaptive space token"
+    ],
+    "domain": "design",
+    "category": "design-systems",
+    "subcategory": "architecture",
+    "short": "Single semantic token scaling automatically across mobile and desktop",
+    "definition": "Example: `--section-pad-y` resolves to `48px` on mobile, `72px` on tablet, and `96px` on desktop—keeping page code completely free of repetitive breakpoint classes.",
+    "prompt_snippet": "Use fluid clamp() or breakpoint-scoped semantic spacing tokens for major layout margins and display sizes.",
+    "avoid": "Avoid cluttering every section with five duplicated responsive padding utility classes.",
+    "related": [
+      "spacing-token",
+      "breakpoint",
+      "fluid-typography"
+    ],
+    "tags": [
+      "design-system",
+      "responsive"
+    ],
+    "sources": [
+      "https://www.designtokens.org/"
+    ]
+  },
+  {
+    "id": "icon-grid",
+    "term": "Icon Design Grid (24x24 / 16x16)",
+    "aliases": [
+      "optical icon keyline"
+    ],
+    "domain": "design",
+    "category": "design-systems",
+    "subcategory": "architecture",
+    "short": "Standardized bounding box and keyline shapes harmonizing icon sets",
+    "definition": "Draws every UI icon inside a consistent live area (e.g. `20x20` inside `24x24` frame with `2px` padding) using circle/square/vertical/horizontal keylines for equal visual weight.",
+    "prompt_snippet": "Snap icons to 24px grid with uniform 1.5–1.75px stroke weight, round caps/joins, and optical balance.",
+    "avoid": "Avoid mixing filled 16px, thin 24px, and clipped 32px icons across the same sidebar.",
+    "related": [
+      "svg-format",
+      "optical-spacing",
+      "monoline-editorial"
+    ],
+    "tags": [
+      "design-system",
+      "icons"
+    ],
+    "sources": [
+      "https://www.designtokens.org/"
+    ]
+  },
+  {
+    "id": "opacity-token",
+    "term": "Opacity Scale Token",
+    "aliases": [
+      "alpha tokens"
+    ],
+    "domain": "design",
+    "category": "design-systems",
+    "subcategory": "architecture",
+    "short": "Finite transparency ladder for disabled states, scrims, and hairlines",
+    "definition": "Constrains ad-hoc translucency to deliberate steps (e.g., `8%` hover/border, `16%` active tint, `45%` scrim, `50%` disabled) ensuring consistent visual layering.",
+    "prompt_snippet": "Use consistent alpha tokens rather than random `opacity: 0.37` overrides.",
+    "avoid": "Avoid fading primary readable text below WCAG contrast using opacity shortcuts.",
+    "related": [
+      "alpha-opacity",
+      "scrim",
+      "design-token"
+    ],
+    "tags": [
+      "design-system",
+      "tokens"
+    ],
+    "sources": [
+      "https://www.designtokens.org/"
+    ]
+  },
+  {
+    "id": "breakpoint-token",
+    "term": "Breakpoint Token",
+    "aliases": [
+      "viewport token"
+    ],
+    "domain": "design",
+    "category": "design-systems",
+    "subcategory": "architecture",
+    "short": "Named canonical screen-width thresholds shared across CSS and Figma",
+    "definition": "Single set of shared widths (`sm: 640px`, `md: 768px`, `lg: 1024px`, `xl: 1280px`, `2xl: 1536px`) aligning design artboards, media queries, and docs.",
+    "prompt_snippet": "Import canonical breakpoint tokens uniformly rather than guessing 760px vs 780px across files.",
+    "avoid": "Avoid inconsistent magic breakpoint numbers scattered across components.",
+    "related": [
+      "breakpoint",
+      "design-token",
+      "mobile-first"
+    ],
+    "tags": [
+      "design-system",
+      "responsive"
+    ],
+    "sources": [
+      "https://www.designtokens.org/"
+    ]
+  },
+  {
+    "id": "visual-regression-test",
+    "term": "Visual Regression Testing",
+    "aliases": [
+      "screenshot diff CI"
+    ],
+    "domain": "design",
+    "category": "design-systems",
+    "subcategory": "ops",
+    "short": "Automated pixel diffs catching accidental UI shifts across PRs",
+    "definition": "Renders Storybook components in headless browsers across light/dark/mobile viewports to flag broken padding, wrapping, or contrast automatically.",
+    "prompt_snippet": "Run automated Playwright/Chromatic visual diffs on core shared UI primitives before merging.",
+    "avoid": "Avoid shipping global CSS token edits blind without checking downstream components.",
+    "related": [
+      "storybook-docs",
+      "design-lint"
+    ],
+    "tags": [
+      "design-system",
+      "testing"
+    ],
+    "sources": [
+      "https://www.designtokens.org/"
+    ]
+  },
+  {
+    "id": "token-pipeline",
+    "term": "Token Build Pipeline (Style Dictionary)",
+    "aliases": [
+      "multi-platform tokens"
+    ],
+    "domain": "design",
+    "category": "design-systems",
+    "subcategory": "ops",
+    "short": "Compiles single DTCG JSON source into CSS, Swift, Kotlin, and TS outputs",
+    "definition": "Automates cross-platform synchronization so updating one semantic accent updates web, desktop, iOS, and Android identically in one PR.",
+    "prompt_snippet": "Generate CSS custom properties, Tailwind theme config, and native tokens directly from DTCG JSON.",
+    "avoid": "Avoid manually copy-pasting hex edits across four separate platform repositories.",
+    "related": [
+      "w3c-dtcg",
+      "design-token"
+    ],
+    "tags": [
+      "design-system",
+      "tooling"
+    ],
+    "sources": [
+      "https://www.designtokens.org/"
+    ]
+  },
+  {
+    "id": "adoption-metrics",
+    "term": "Design System Adoption Metrics",
+    "aliases": [
+      "coverage tracking"
+    ],
+    "domain": "design",
+    "category": "design-systems",
+    "subcategory": "ops",
+    "short": "Tracks percentage of product screens using shared primitives vs one-offs",
+    "definition": "Measures real system ROI—spotting outdated deprecated components and prioritizing missing reusable patterns pragmatically.",
+    "prompt_snippet": "Track token compliance and component reuse quarterly rather than counting raw Figma components built.",
+    "avoid": "Avoid policing 100% dogma on bespoke marketing hero experiments.",
+    "related": [
+      "governance-model",
+      "deprecation-policy"
+    ],
+    "tags": [
+      "design-system",
+      "governance"
+    ],
+    "sources": [
+      "https://www.designtokens.org/"
+    ]
+  },
+  {
+    "id": "elevation-border-pairing",
+    "term": "Border + Shadow Elevation Pairing",
+    "aliases": [
+      "crisp edge depth"
+    ],
+    "domain": "design",
+    "category": "design-systems",
+    "subcategory": "ops",
+    "short": "Combining ultra-faint 1px alpha border with soft diffuse shadow",
+    "definition": "Creates unmistakably sharp, modern floating surfaces (popovers, cards, menus) that stay readable across both bright white and muted gray areas.",
+    "prompt_snippet": "Pair 1px rgba(0,0,0,0.06) border with soft layered shadow (0 8px 24px rgba(0,0,0,0.08)) in light mode.",
+    "avoid": "Avoid sloppy dark muddy shadows with zero edge crispness.",
+    "related": [
+      "elevation-scale",
+      "figure-ground"
+    ],
+    "tags": [
+      "design-system",
+      "craft"
+    ],
+    "sources": [
+      "https://www.designtokens.org/"
+    ]
+  }
+]

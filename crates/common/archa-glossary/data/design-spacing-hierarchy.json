@@ -1,0 +1,975 @@
+[
+  {
+    "id": "proximity",
+    "term": "Proximity",
+    "aliases": [
+      "spatial grouping"
+    ],
+    "domain": "design",
+    "category": "spacing-hierarchy",
+    "subcategory": "grouping",
+    "short": "Related items sit closer together than unrelated items",
+    "definition": "A fundamental spacing principle asserting that physical closeness signals conceptual relationship. Tight internal gaps bind labels to inputs or titles to descriptions, while larger outer gaps separate distinct sections.",
+    "prompt_snippet": "Keep label-to-input gap at 6px, field-to-field gap at 16px, and section-to-section gap at 32px–48px so grouping reads without extra borders.",
+    "avoid": "Avoid uniform spacing everywhere (e.g., 16px between everything), which destroys grouping cues.",
+    "related": [
+      "law-of-proximity",
+      "whitespace",
+      "spacing-scale"
+    ],
+    "tags": [
+      "spacing",
+      "gestalt",
+      "hierarchy"
+    ],
+    "sources": [
+      "https://lawsofux.com/law-of-proximity/",
+      "https://www.nngroup.com/articles/gestalt-proximity/"
+    ]
+  },
+  {
+    "id": "whitespace",
+    "term": "Whitespace",
+    "aliases": [
+      "negative space",
+      "breathing room"
+    ],
+    "domain": "design",
+    "category": "spacing-hierarchy",
+    "subcategory": "space-types",
+    "short": "Intentional empty space clarifying focus and scannability",
+    "definition": "Any unmarked area around or between UI elements—whether white, dark, or colored—used deliberately to reduce cognitive clutter, direct attention, and elevate perceived polish.",
+    "prompt_snippet": "Reserve at least 30–40% open whitespace on landing sections with 80px–120px vertical band padding and 24px–32px card padding.",
+    "avoid": "Avoid treating empty canvas as wasted space to be filled with redundant badges or decorative lines.",
+    "related": [
+      "macro-whitespace",
+      "micro-whitespace",
+      "negative-space"
+    ],
+    "tags": [
+      "spacing",
+      "clarity",
+      "layout"
+    ],
+    "sources": [
+      "https://www.nngroup.com/articles/whitespace/"
+    ]
+  },
+  {
+    "id": "macro-whitespace",
+    "term": "Macro Whitespace",
+    "aliases": [
+      "structural whitespace"
+    ],
+    "domain": "design",
+    "category": "spacing-hierarchy",
+    "subcategory": "space-types",
+    "short": "Large open areas separating major layout regions",
+    "definition": "The generous spacing placed between major page sections, around hero blocks, and inside outer page margins. It establishes calm pacing and separates high-level themes.",
+    "prompt_snippet": "Apply 64px–128px vertical macro whitespace between landing page sections and 48px–64px margins around feature showcases.",
+    "avoid": "Avoid keeping huge macro gaps inside compact data tools where scrolling endlessly hurts operator efficiency.",
+    "related": [
+      "whitespace",
+      "micro-whitespace",
+      "vertical-rhythm"
+    ],
+    "tags": [
+      "spacing",
+      "editorial",
+      "marketing"
+    ],
+    "sources": [
+      "https://www.nngroup.com/articles/whitespace/"
+    ]
+  },
+  {
+    "id": "micro-whitespace",
+    "term": "Micro Whitespace",
+    "aliases": [
+      "internal whitespace"
+    ],
+    "domain": "design",
+    "category": "spacing-hierarchy",
+    "subcategory": "space-types",
+    "short": "Small gaps inside components improving legibility",
+    "definition": "The tight spacing between letters, lines of text, icons and labels, or stacked items inside a single card. Proper micro whitespace directly drives readability and perceived craft.",
+    "prompt_snippet": "Use 8px icon-to-label gap, 4px–6px heading-to-subtitle gap, and 1.5 line-height for crisp micro whitespace inside cards.",
+    "avoid": "Avoid compressing line-height below 1.35 on body text or wedging icons within 2px of text labels.",
+    "related": [
+      "whitespace",
+      "macro-whitespace",
+      "leading",
+      "kerning"
+    ],
+    "tags": [
+      "spacing",
+      "typography",
+      "components"
+    ],
+    "sources": [
+      "https://fonts.google.com/knowledge/glossary"
+    ]
+  },
+  {
+    "id": "spacing-scale",
+    "term": "Spacing Scale",
+    "aliases": [
+      "spatial scale",
+      "space tokens"
+    ],
+    "domain": "design",
+    "category": "spacing-hierarchy",
+    "subcategory": "scales",
+    "short": "Finite ordered set of reusable spacing values",
+    "definition": "A constrained ladder of pixel or rem increments (such as 0, 4, 8, 12, 16, 24, 32, 48, 64, 96px) used across padding, margins, and gaps so spacing stays predictable and cohesive.",
+    "prompt_snippet": "Restrict all spacing to the scale: 4, 8, 12, 16, 20, 24, 32, 40, 48, 64, 80, 96, 128px (tokens space-1 through space-32).",
+    "avoid": "Avoid introducing one-off values like 17px or 26px that undermine systematic rhythm.",
+    "related": [
+      "eight-point-grid",
+      "four-point-grid",
+      "spacing-token"
+    ],
+    "tags": [
+      "spacing",
+      "tokens",
+      "design-system"
+    ],
+    "sources": [
+      "https://m3.material.io/foundations/layout/spacing/overview"
+    ]
+  },
+  {
+    "id": "vertical-rhythm",
+    "term": "Vertical Rhythm",
+    "aliases": [
+      "typographic rhythm"
+    ],
+    "domain": "design",
+    "category": "spacing-hierarchy",
+    "subcategory": "rhythm",
+    "short": "Consistent vertical cadence between headings, paragraphs, and blocks",
+    "definition": "A predictable repeating vertical tempo created by pairing consistent line-heights with harmonious top/bottom margins between headings, paragraphs, lists, and media blocks.",
+    "prompt_snippet": "Maintain vertical rhythm with 1.5 body line-height (24px), 16px paragraph gap, 40px top margin above H2 headings, and 12px below H2 headings.",
+    "avoid": "Avoid placing a heading closer to the paragraph above it than to the paragraph it introduces.",
+    "related": [
+      "baseline-grid",
+      "proximity",
+      "modular-scale"
+    ],
+    "tags": [
+      "rhythm",
+      "typography",
+      "editorial"
+    ],
+    "sources": [
+      "https://fonts.google.com/knowledge/glossary"
+    ]
+  },
+  {
+    "id": "horizontal-rhythm",
+    "term": "Horizontal Rhythm",
+    "aliases": [
+      "lateral cadence"
+    ],
+    "domain": "design",
+    "category": "spacing-hierarchy",
+    "subcategory": "rhythm",
+    "short": "Even horizontal pacing across columns, nav links, and rows",
+    "definition": "The visual tempo produced by consistent gutters, balanced column widths, and predictable spacing across horizontal navigation bars, card strips, and table columns.",
+    "prompt_snippet": "Keep top nav links evenly spaced with gap: 24px and toolbar action groups separated by 16px gaps or subtle 1px vertical dividers.",
+    "avoid": "Avoid unequal gaps between peer navigation items unless intentionally splitting a separate group.",
+    "related": [
+      "gutter",
+      "vertical-rhythm",
+      "spacing-scale"
+    ],
+    "tags": [
+      "rhythm",
+      "layout",
+      "navigation"
+    ],
+    "sources": [
+      "https://m3.material.io/foundations/layout/spacing/overview"
+    ]
+  },
+  {
+    "id": "visual-hierarchy",
+    "term": "Visual Hierarchy",
+    "aliases": [
+      "information hierarchy"
+    ],
+    "domain": "design",
+    "category": "spacing-hierarchy",
+    "subcategory": "hierarchy",
+    "short": "Ranking elements by importance using size, contrast, and space",
+    "definition": "The deliberate arrangement of size, weight, color contrast, position, and whitespace so viewers immediately grasp what matters most, second, and least without reading every word.",
+    "prompt_snippet": "Establish a 3-tier hierarchy: primary (32px semibold high-contrast), secondary (16px regular muted-dark), tertiary (12px–13px uppercase or subtle gray).",
+    "avoid": "Avoid styling every badge, heading, and button at full bold contrast—if everything shouts, nothing stands out.",
+    "related": [
+      "typographic-hierarchy",
+      "emphasis",
+      "focal-point"
+    ],
+    "tags": [
+      "hierarchy",
+      "ux",
+      "readability"
+    ],
+    "sources": [
+      "https://www.nngroup.com/articles/visual-hierarchy-ux-definition/"
+    ]
+  },
+  {
+    "id": "typographic-hierarchy",
+    "term": "Typographic Hierarchy",
+    "aliases": [
+      "type hierarchy"
+    ],
+    "domain": "design",
+    "category": "spacing-hierarchy",
+    "subcategory": "hierarchy",
+    "short": "Distinguishing headings, body, and metadata via type attributes",
+    "definition": "A subset of visual hierarchy using font size, weight, line-height, tracking, case, and color to create clear scanning levels across text-heavy interfaces and documents.",
+    "prompt_snippet": "Use Display 48px/700, H1 32px/600, H2 24px/600, H3 18px/600, Body 15px–16px/400, Caption 12px/500 muted.",
+    "avoid": "Avoid relying solely on tiny 1–2px size jumps between heading levels without pairing weight or color shifts.",
+    "related": [
+      "visual-hierarchy",
+      "modular-scale",
+      "font-weight-contrast"
+    ],
+    "tags": [
+      "typography",
+      "hierarchy",
+      "scannability"
+    ],
+    "sources": [
+      "https://m3.material.io/styles/typography/overview",
+      "https://fonts.google.com/knowledge/glossary"
+    ]
+  },
+  {
+    "id": "squint-test",
+    "term": "Squint Test",
+    "aliases": [
+      "blur test"
+    ],
+    "domain": "design",
+    "category": "spacing-hierarchy",
+    "subcategory": "evaluation",
+    "short": "Blurring vision to verify hierarchy and focal clarity",
+    "definition": "A rapid critique technique where you squint or apply a 10px blur to a layout to strip away literal text, verifying whether the primary CTA, main headline, and content groups remain unmistakably clear.",
+    "prompt_snippet": "Verify hierarchy passes a 10px Gaussian blur test: primary CTA, hero heading, and major card regions must remain the top 3 contrasting shapes.",
+    "avoid": "Avoid adding extra drop shadows just to pass the squint test; contrast and spacing should carry the weight first.",
+    "related": [
+      "visual-hierarchy",
+      "focal-point",
+      "visual-weight"
+    ],
+    "tags": [
+      "critique",
+      "hierarchy",
+      "ux"
+    ],
+    "sources": [
+      "https://www.nngroup.com/articles/visual-hierarchy-ux-definition/"
+    ]
+  },
+  {
+    "id": "figure-ground",
+    "term": "Figure-Ground Relationship",
+    "aliases": [
+      "foreground-background separation"
+    ],
+    "domain": "design",
+    "category": "spacing-hierarchy",
+    "subcategory": "perception",
+    "short": "Visual separation between active foreground and recessed background",
+    "definition": "A Gestalt perception principle describing how viewers instantly differentiate the focal subject (figure) from the canvas behind it (ground) using luminance contrast, blur, elevation, or borders.",
+    "prompt_snippet": "Separate foreground cards (#FFFFFF or #18181B) from canvas ground (#F5F5F7 or #09090B) with subtle contrast step plus 1px hairline border.",
+    "avoid": "Avoid matching modal or card surface brightness too closely to a noisy patterned background.",
+    "related": [
+      "contrast-ratio",
+      "scrim",
+      "elevation-scale"
+    ],
+    "tags": [
+      "gestalt",
+      "contrast",
+      "perception"
+    ],
+    "sources": [
+      "https://www.nngroup.com/articles/gestalt-proximity/"
+    ]
+  },
+  {
+    "id": "padding-vs-margin",
+    "term": "Padding vs Margin",
+    "aliases": [
+      "box model spacing"
+    ],
+    "domain": "design",
+    "category": "spacing-hierarchy",
+    "subcategory": "box-model",
+    "short": "Inner component cushion versus outer sibling separation",
+    "definition": "In the CSS box model, padding creates internal breathing room inside a component's border/background (and expands clickable hit area), while margin pushes external neighboring elements away.",
+    "prompt_snippet": "Apply padding: 20px–24px inside cards, gap: 16px on parent containers for sibling spacing, and reserve margin mainly for prose flow.",
+    "avoid": "Avoid putting outer margins on reusable components themselves—let parent containers control gaps between siblings.",
+    "related": [
+      "gap-property",
+      "spacing-scale",
+      "target-size"
+    ],
+    "tags": [
+      "css",
+      "spacing",
+      "components"
+    ],
+    "sources": [
+      "https://developer.mozilla.org/en-US/docs/Web/CSS/CSS_box_model"
+    ]
+  },
+  {
+    "id": "gap-property",
+    "term": "Gap (Layout Spacing)",
+    "aliases": [
+      "row-gap",
+      "column-gap"
+    ],
+    "domain": "design",
+    "category": "spacing-hierarchy",
+    "subcategory": "box-model",
+    "short": "Parent-owned spacing exclusively between sibling items",
+    "definition": "A Flexbox and CSS Grid spacing property placing uniform space strictly between adjacent children without adding stray leading or trailing margins at outer container edges.",
+    "prompt_snippet": "Replace sibling margin-bottom/margin-right hacks with display: flex/grid and gap: 12px (or row-gap: 24px; column-gap: 16px).",
+    "avoid": "Avoid combining gap and child margins simultaneously unless intentionally offsetting a single divider group.",
+    "related": [
+      "padding-vs-margin",
+      "flexbox",
+      "css-grid"
+    ],
+    "tags": [
+      "css",
+      "spacing",
+      "layout"
+    ],
+    "sources": [
+      "https://developer.mozilla.org/en-US/docs/Web/CSS/gap"
+    ]
+  },
+  {
+    "id": "density-compact",
+    "term": "Compact Density",
+    "aliases": [
+      "high-density UI"
+    ],
+    "domain": "design",
+    "category": "spacing-hierarchy",
+    "subcategory": "density",
+    "short": "Tight spacing showing maximum data for power users",
+    "definition": "A spacing mode tailored for expert tools, trading terminals, IDEs, and spreadsheets where seeing more rows and controls at once outweighs expansive breathing room.",
+    "prompt_snippet": "Use compact density: 28px–32px row height, 12px–13px UI text, 4px–8px inner padding, and 1px subtle row dividers.",
+    "avoid": "Avoid compact density on touch-first mobile apps where small hit targets cause mis-taps.",
+    "related": [
+      "density-comfortable",
+      "density-spacious",
+      "four-point-grid"
+    ],
+    "tags": [
+      "density",
+      "enterprise",
+      "data-table"
+    ],
+    "sources": [
+      "https://m3.material.io/foundations/layout/spacing/overview"
+    ]
+  },
+  {
+    "id": "density-comfortable",
+    "term": "Comfortable Density",
+    "aliases": [
+      "default UI density"
+    ],
+    "domain": "design",
+    "category": "spacing-hierarchy",
+    "subcategory": "density",
+    "short": "Balanced default spacing for everyday web and mobile apps",
+    "definition": "The standard spacing tier balancing information throughput with generous touch targets and visual calm—typically used as the default in SaaS apps and design systems.",
+    "prompt_snippet": "Use comfortable density: 40px–44px button/input heights, 44px–48px table rows, 14px–16px body text, and 16px–24px card padding.",
+    "avoid": "Avoid mixing compact 28px rows directly next to spacious 56px inputs inside the same form.",
+    "related": [
+      "density-compact",
+      "density-spacious",
+      "target-size"
+    ],
+    "tags": [
+      "density",
+      "saas",
+      "default"
+    ],
+    "sources": [
+      "https://m3.material.io/foundations/layout/spacing/overview"
+    ]
+  },
+  {
+    "id": "density-spacious",
+    "term": "Spacious Density",
+    "aliases": [
+      "low-density UI",
+      "airy layout"
+    ],
+    "domain": "design",
+    "category": "spacing-hierarchy",
+    "subcategory": "density",
+    "short": "Generous padding emphasizing luxury, clarity, and onboarding calm",
+    "definition": "An airy spacing tier prioritizing comprehension, elegance, and emotional tone over raw data volume. Common in editorial publications, luxury brands, checkout flows, and marketing pages.",
+    "prompt_snippet": "Use spacious density: 56px–64px touch rows, 32px–48px card padding, 80px+ section breaks, and 16px–18px reading text.",
+    "avoid": "Avoid spacious density in high-volume operational queues where operators must scan 50+ items per screen.",
+    "related": [
+      "density-comfortable",
+      "macro-whitespace",
+      "editorial-style"
+    ],
+    "tags": [
+      "density",
+      "marketing",
+      "editorial"
+    ],
+    "sources": [
+      "https://m3.material.io/foundations/layout/spacing/overview"
+    ]
+  },
+  {
+    "id": "optical-spacing",
+    "term": "Optical Spacing",
+    "aliases": [
+      "perceptual padding"
+    ],
+    "domain": "design",
+    "category": "spacing-hierarchy",
+    "subcategory": "craft",
+    "short": "Adjusting padding visually rather than purely mathematically",
+    "definition": "Compensating for letter descenders, ascenders, rounded corners, or asymmetrical icons so spacing *looks* balanced even when raw pixel measurements differ by 1–4px.",
+    "prompt_snippet": "Use asymmetric horizontal padding inside icon+text buttons (e.g., padding: 10px 16px 10px 12px) so the icon side does not look looser than the text edge.",
+    "avoid": "Avoid sacrificing systematic tokens everywhere; reserve optical adjustments for final component polish.",
+    "related": [
+      "optical-grid-alignment",
+      "micro-whitespace",
+      "alignment"
+    ],
+    "tags": [
+      "spacing",
+      "craft",
+      "polish"
+    ],
+    "sources": [
+      "https://fonts.google.com/knowledge/glossary"
+    ]
+  },
+  {
+    "id": "alignment",
+    "term": "Alignment",
+    "aliases": [
+      "edge alignment",
+      "axis alignment"
+    ],
+    "domain": "design",
+    "category": "spacing-hierarchy",
+    "subcategory": "grouping",
+    "short": "Snapping elements along shared imaginary vertical or horizontal lines",
+    "definition": "Placing elements so their edges or centers share common invisible axes. Strong alignment reduces visual noise and creates invisible connections even across wide gaps.",
+    "prompt_snippet": "Left-align multi-line text blocks, right-align numeric table columns (tabular-nums), and snap labels, values, and section titles to one shared vertical axis.",
+    "avoid": "Avoid mixing left-, center-, and right-aligned text blocks arbitrarily within the same card.",
+    "related": [
+      "edge-alignment",
+      "baseline-grid",
+      "tabular-figures"
+    ],
+    "tags": [
+      "alignment",
+      "layout",
+      "craft"
+    ],
+    "sources": [
+      "https://www.nngroup.com/articles/"
+    ]
+  },
+  {
+    "id": "edge-alignment",
+    "term": "Strong Edge Alignment",
+    "aliases": [
+      "flush alignment"
+    ],
+    "domain": "design",
+    "category": "spacing-hierarchy",
+    "subcategory": "grouping",
+    "short": "Anchoring icons, titles, and content along crisp vertical rails",
+    "definition": "A disciplined layout practice limiting a screen to just a few crisp vertical anchor edges (e.g. left text rail and right action rail) so the eye travels straight down effortlessly.",
+    "prompt_snippet": "Keep headings, form labels, inputs, and primary buttons locked to a single left edge rail; minimize jagged indentations.",
+    "avoid": "Avoid centering long paragraphs or multi-field forms on desktop where ragged left edges slow scanning.",
+    "related": [
+      "alignment",
+      "column-grid",
+      "proximity"
+    ],
+    "tags": [
+      "alignment",
+      "scannability",
+      "forms"
+    ],
+    "sources": [
+      "https://www.nngroup.com/articles/"
+    ]
+  },
+  {
+    "id": "concentric-border-radius",
+    "term": "Concentric Border Radius",
+    "aliases": [
+      "nested radius math"
+    ],
+    "domain": "design",
+    "category": "spacing-hierarchy",
+    "subcategory": "craft",
+    "short": "Inner radius equals outer radius minus padding thickness",
+    "definition": "A geometric harmony formula for nested rounded containers: `innerRadius = max(0, outerRadius - padding)`. It keeps the curved bands parallel and visually smooth instead of pinched.",
+    "prompt_snippet": "If an outer card has border-radius: 20px and padding: 8px, set the inner image/box border-radius to 12px (20 - 8).",
+    "avoid": "Avoid giving both outer card and nested child the exact same border-radius, which creates thick awkward corners.",
+    "related": [
+      "radius-token",
+      "card-component",
+      "optical-spacing"
+    ],
+    "tags": [
+      "geometry",
+      "polish",
+      "cards"
+    ],
+    "sources": [
+      "https://developer.apple.com/design/human-interface-guidelines/layout"
+    ]
+  },
+  {
+    "id": "de-emphasis",
+    "term": "De-emphasis",
+    "aliases": [
+      "visual recession",
+      "muting"
+    ],
+    "domain": "design",
+    "category": "spacing-hierarchy",
+    "subcategory": "hierarchy",
+    "short": "Softening secondary elements so primary content shines",
+    "definition": "Deliberately reducing the contrast, weight, or size of supporting metadata, labels, and chrome so the primary content stands out without inflating headline sizes excessively.",
+    "prompt_snippet": "Style supporting timestamps and helper captions at 12px–13px with muted neutral tone (~55–65% contrast / #6B7280 on white) rather than pure black.",
+    "avoid": "Avoid de-emphasizing body or label text below WCAG 4.5:1 contrast just to look sleek.",
+    "related": [
+      "visual-hierarchy",
+      "contrast-ratio",
+      "emphasis"
+    ],
+    "tags": [
+      "hierarchy",
+      "color",
+      "craft"
+    ],
+    "sources": [
+      "https://m3.material.io/styles/color/overview"
+    ]
+  },
+  {
+    "id": "divider-restraint",
+    "term": "Divider Restraint",
+    "aliases": [
+      "borderless grouping"
+    ],
+    "domain": "design",
+    "category": "spacing-hierarchy",
+    "subcategory": "grouping",
+    "short": "Prefer whitespace and tone shifts over excessive 1px lines",
+    "definition": "A clean-UI practice replacing heavy gridlines and nested box borders with spacing, subtle surface color shifts, or light hairlines only where dense rows truly need separation.",
+    "prompt_snippet": "Separate sections with 32px–48px vertical spacing or subtle surface tint (#F8FAFC vs #FFFFFF) before adding 1px dividers.",
+    "avoid": "Avoid wrapping cards inside bordered containers inside bordered panels ('box soup').",
+    "related": [
+      "proximity",
+      "whitespace",
+      "figure-ground"
+    ],
+    "tags": [
+      "clarity",
+      "minimalism",
+      "borders"
+    ],
+    "sources": [
+      "https://m3.material.io/foundations/layout/spacing/overview"
+    ]
+  },
+  {
+    "id": "progressive-spacing-ratio",
+    "term": "Geometric Spacing Ratio",
+    "aliases": [
+      "t-shirt spacing scale"
+    ],
+    "domain": "design",
+    "category": "spacing-hierarchy",
+    "subcategory": "scales",
+    "short": "Larger containers receive proportionally bigger internal spacing",
+    "definition": "A proportional spacing principle where step sizes grow wider at the top end of the scale (4, 8, 12, 16, 24, 32, 48, 64, 96) because humans perceive percentage differences rather than absolute pixels.",
+    "prompt_snippet": "Use fine steps (4px) for tight inline UI, medium steps (8px–16px) for component padding, and wide jumps (32px–48px) for page-level sections.",
+    "avoid": "Avoid linear spacing like 4, 8, 12, 16, 20, 24, 28, 32, 36, 40 all the way up where adjacent steps look indistinguishable.",
+    "related": [
+      "spacing-scale",
+      "modular-scale",
+      "eight-point-grid"
+    ],
+    "tags": [
+      "spacing",
+      "scale",
+      "perception"
+    ],
+    "sources": [
+      "https://m3.material.io/foundations/layout/spacing/overview"
+    ]
+  },
+  {
+    "id": "scannability",
+    "term": "Scannability",
+    "aliases": [
+      "skim-friendly layout"
+    ],
+    "domain": "design",
+    "category": "spacing-hierarchy",
+    "subcategory": "hierarchy",
+    "short": "Structuring copy for rapid eye-scanning rather than word-by-word reading",
+    "definition": "Organizing pages with clear descriptive headings, concise paragraphs, bulleted lists, bolded keywords, and generous spacing because web users typically scan pages instead of reading linearly.",
+    "prompt_snippet": "Break text into 2–4 line paragraphs, add subheadings every 150–200 words, bold key takeaways, and use concise bullet lists.",
+    "avoid": "Avoid walls of unbroken prose wider than 75ch without visual anchors.",
+    "related": [
+      "f-pattern",
+      "typographic-hierarchy",
+      "whitespace"
+    ],
+    "tags": [
+      "ux",
+      "content",
+      "readability"
+    ],
+    "sources": [
+      "https://www.nngroup.com/articles/how-users-read-on-the-web/"
+    ]
+  },
+  {
+    "id": "reading-measure-spacing",
+    "term": "Vertical Section Pacing",
+    "aliases": [
+      "band rhythm",
+      "content cadence"
+    ],
+    "domain": "design",
+    "category": "spacing-hierarchy",
+    "subcategory": "rhythm",
+    "short": "Alternating visual weight and whitespace across stacked sections",
+    "definition": "Varying section layouts, background surfaces, and spacing between consecutive landing-page bands to sustain reader interest while preserving structural rhythm.",
+    "prompt_snippet": "Alternate section backgrounds subtly (canvas, surface-tinted, dark accent) with 96px desktop / 64px mobile vertical padding and vary left/right media alignment.",
+    "avoid": "Avoid repeating five identical 3-column icon grids vertically in a row.",
+    "related": [
+      "macro-whitespace",
+      "vertical-rhythm",
+      "variety"
+    ],
+    "tags": [
+      "landing-page",
+      "rhythm",
+      "composition"
+    ],
+    "sources": [
+      "https://www.nngroup.com/articles/"
+    ]
+  },
+  {
+    "id": "information-density-ratio",
+    "term": "Data-Ink Ratio",
+    "aliases": [
+      "Tufte data-ink principle"
+    ],
+    "domain": "design",
+    "category": "spacing-hierarchy",
+    "subcategory": "evaluation",
+    "short": "Maximize pixels showing real data; strip decorative chartjunk",
+    "definition": "Edward Tufte's guideline for information visualization: devote the largest possible share of visual elements to conveying meaningful data rather than redundant borders, heavy gridlines, 3D bevels, or ornament.",
+    "prompt_snippet": "Strip heavy chart borders, use faint 1px horizontal gridlines (#E5E7EB at 60%), label series directly on lines, and emphasize only key data points.",
+    "avoid": "Avoid stripping away axis units or legends that users actually need to interpret the numbers accurately.",
+    "related": [
+      "divider-restraint",
+      "whitespace",
+      "data-grid"
+    ],
+    "tags": [
+      "data-viz",
+      "clarity",
+      "minimalism"
+    ],
+    "sources": [
+      "https://www.nngroup.com/articles/"
+    ]
+  },
+  {
+    "id": "content-breathing-buffer",
+    "term": "Clearance Buffer",
+    "aliases": [
+      "protective margin",
+      "minimum padding"
+    ],
+    "domain": "design",
+    "category": "spacing-hierarchy",
+    "subcategory": "box-model",
+    "short": "Minimum gap keeping distinct controls from colliding visually",
+    "definition": "A mandatory protective buffer between adjacent interactive elements (such as buttons, chips, or links) preventing accidental mis-clicks and visual crowding.",
+    "prompt_snippet": "Maintain at least 8px clearance between adjacent interactive buttons and 12px–16px between distinct form field groups.",
+    "avoid": "Avoid placing destructive Delete buttons flush beside Save buttons without separation.",
+    "related": [
+      "target-size",
+      "proximity",
+      "fitts-law"
+    ],
+    "tags": [
+      "spacing",
+      "accessibility",
+      "interaction"
+    ],
+    "sources": [
+      "https://www.w3.org/WAI/WCAG22/Understanding/target-size-minimum.html"
+    ]
+  },
+  {
+    "id": "inset-hierarchy",
+    "term": "Inset vs Stack Spacing",
+    "aliases": [
+      "inline vs stack tokens"
+    ],
+    "domain": "design",
+    "category": "spacing-hierarchy",
+    "subcategory": "scales",
+    "short": "Distinguishing container inner padding, vertical stack, and inline gap",
+    "definition": "A semantic spacing taxonomy separating `inset` (padding on all four sides of a box), `stack` (vertical spacing between stacked elements), and `inline` (horizontal spacing between side-by-side elements).",
+    "prompt_snippet": "Use inset-md (16px) for card padding, stack-sm (8px) between card title and body, and inline-sm (8px) between icon and badge label.",
+    "avoid": "Avoid applying one undifferentiated gap token across nested horizontal and vertical axes.",
+    "related": [
+      "spacing-scale",
+      "padding-vs-margin",
+      "spacing-token"
+    ],
+    "tags": [
+      "tokens",
+      "spacing",
+      "design-system"
+    ],
+    "sources": [
+      "https://www.designtokens.org/"
+    ]
+  },
+  {
+    "id": "law-of-common-region",
+    "term": "Law of Common Region",
+    "aliases": [
+      "enclosure grouping"
+    ],
+    "domain": "design",
+    "category": "spacing-hierarchy",
+    "subcategory": "grouping",
+    "short": "Elements sharing a bounded area read as one group",
+    "definition": "A Gestalt principle stating that placing a subtle background fill or border around items immediately binds them into a single perceived group, even more strongly than proximity alone.",
+    "prompt_snippet": "Group related filter controls inside one subtle rounded-xl container (#F4F4F5 fill, 12px padding) so users parse them as one cohesive panel.",
+    "avoid": "Avoid wrapping every individual item in its own card border when whitespace already groups them clearly.",
+    "related": [
+      "proximity",
+      "divider-restraint",
+      "card-component"
+    ],
+    "tags": [
+      "gestalt",
+      "grouping",
+      "ui"
+    ],
+    "sources": [
+      "https://lawsofux.com/law-of-common-region/"
+    ]
+  },
+  {
+    "id": "law-of-uniform-connectedness",
+    "term": "Law of Uniform Connectedness",
+    "aliases": [
+      "visual connectors"
+    ],
+    "domain": "design",
+    "category": "spacing-hierarchy",
+    "subcategory": "grouping",
+    "short": "Lines or connectors visually link related nodes strongest",
+    "definition": "A Gestalt principle where elements physically linked by lines, arrows, or shared tracks (such as stepper bars, timelines, and flowcharts) are perceived as more strongly related than unconnected elements.",
+    "prompt_snippet": "Connect multi-step wizard nodes with a 2px progress line (accent color for completed segments, muted gray for upcoming).",
+    "avoid": "Avoid drawing connector lines across unrelated sections where they add visual spaghetti.",
+    "related": [
+      "stepper-component",
+      "timeline-component",
+      "law-of-common-region"
+    ],
+    "tags": [
+      "gestalt",
+      "flow",
+      "navigation"
+    ],
+    "sources": [
+      "https://lawsofux.com/law-of-uniform-connectedness/"
+    ]
+  },
+  {
+    "id": "content-first-hierarchy",
+    "term": "Content-First Spacing",
+    "aliases": [
+      "chrome minimization"
+    ],
+    "domain": "design",
+    "category": "spacing-hierarchy",
+    "subcategory": "craft",
+    "short": "Allocates primary viewport area to user work rather than heavy toolbars",
+    "definition": "Trims oversized decorative headers, redundant breadcrumbs, and thick outer frames so data, canvas, or reading prose breathe effortlessly.",
+    "prompt_snippet": "Keep app chrome slim (48px header, compact sidebar) reserving >=75% of viewport pixels for actual user content.",
+    "avoid": "Avoid fat 140px decorative banners pushing core dashboards below the fold.",
+    "related": [
+      "canvas-zoom-shell",
+      "whitespace"
+    ],
+    "tags": [
+      "hierarchy",
+      "ux",
+      "productivity"
+    ],
+    "sources": [
+      "https://www.nngroup.com/articles/visual-hierarchy-ux-definition/"
+    ]
+  },
+  {
+    "id": "progressive-zoom-density",
+    "term": "Spatial Grouping via Scale",
+    "aliases": [
+      "size hierarchy ratio"
+    ],
+    "domain": "design",
+    "category": "spacing-hierarchy",
+    "subcategory": "craft",
+    "short": "Uses clear >=1.5x jumps between display, heading, and body tiers",
+    "definition": "Tiny timid size jumps (14px body, 16px subhead, 18px title) force readers to hunt—distinct scale steps communicate structure instantly.",
+    "prompt_snippet": "Use unmistakable size steps: 14px–16px body, 20px–24px H2, 32px–40px H1, 48px–64px display hero.",
+    "avoid": "Avoid weak monotonous 14/15/16/17px typography ladders.",
+    "related": [
+      "typographic-hierarchy",
+      "modular-scale"
+    ],
+    "tags": [
+      "hierarchy",
+      "typography"
+    ],
+    "sources": [
+      "https://www.nngroup.com/articles/visual-hierarchy-ux-definition/"
+    ]
+  },
+  {
+    "id": "nested-padding-ratio",
+    "term": "Outer >= Inner Padding Rule",
+    "aliases": [
+      "nesting harmony"
+    ],
+    "domain": "design",
+    "category": "spacing-hierarchy",
+    "subcategory": "craft",
+    "short": "Container outer padding should equal or exceed gaps inside it",
+    "definition": "Maintains clean Gestalt proximity: items inside a card sit closer together (`8px–12px`) than the card's edge sits from the outer border (`20px–24px`).",
+    "prompt_snippet": "Keep card padding (20px–24px) >= internal title-to-body gap (8px–12px) >= icon-to-label gap (6px–8px).",
+    "avoid": "Avoid cramped 8px card padding paired with huge 28px internal item gaps.",
+    "related": [
+      "proximity",
+      "padding-vs-margin"
+    ],
+    "tags": [
+      "spacing",
+      "gestalt"
+    ],
+    "sources": [
+      "https://www.nngroup.com/articles/visual-hierarchy-ux-definition/"
+    ]
+  },
+  {
+    "id": "whitespace-luxury",
+    "term": "Active Empty Space Cue",
+    "aliases": [
+      "editorial restraint"
+    ],
+    "domain": "design",
+    "category": "spacing-hierarchy",
+    "subcategory": "craft",
+    "short": "Generous margins communicate calm confidence and premium quality",
+    "definition": "Scarcity attracts attention—luxury fashion, flagship hardware, and high-trust fintech rely on spacious frames around fewer crisper words.",
+    "prompt_snippet": "Increase outer margins and reduce word count rather than shrinking fonts to fit extra claims.",
+    "avoid": "Avoid filling every empty corner with extra badges and disclaimers.",
+    "related": [
+      "macro-whitespace",
+      "density-spacious"
+    ],
+    "tags": [
+      "spacing",
+      "branding"
+    ],
+    "sources": [
+      "https://www.nngroup.com/articles/visual-hierarchy-ux-definition/"
+    ]
+  },
+  {
+    "id": "baseline-margin-sync",
+    "term": "Half-Leading Compensation",
+    "aliases": [
+      "optical top alignment"
+    ],
+    "domain": "design",
+    "category": "spacing-hierarchy",
+    "subcategory": "craft",
+    "short": "Corrects top edge gaps caused by tall line-height above headings",
+    "definition": "Because CSS spreads extra line-height evenly above cap height, big titles inside cards sit slightly lower than adjacent icons unless trimmed.",
+    "prompt_snippet": "Optically align top edges of thumbnails and neighboring H2 titles by checking cap height rather than bounding box.",
+    "avoid": "Avoid mismatched vertical start lines across adjacent text + image card columns.",
+    "related": [
+      "cap-size-trim",
+      "optical-spacing"
+    ],
+    "tags": [
+      "spacing",
+      "craft"
+    ],
+    "sources": [
+      "https://www.nngroup.com/articles/visual-hierarchy-ux-definition/"
+    ]
+  },
+  {
+    "id": "table-column-padding",
+    "term": "Column Gutter Padding in Tables",
+    "aliases": [
+      "numeric breathing room"
+    ],
+    "domain": "design",
+    "category": "spacing-hierarchy",
+    "subcategory": "craft",
+    "short": "Extra horizontal padding separating right-aligned numbers from left-aligned text",
+    "definition": "Prevents a right-aligned `$1,200` column from visually colliding directly into the neighboring left-aligned status badge.",
+    "prompt_snippet": "Apply >=16px–24px horizontal cell padding inside dense data tables, adding clear separation between numeric and text columns.",
+    "avoid": "Avoid razor-tight 4px horizontal table gutters where adjacent strings smash together.",
+    "related": [
+      "data-grid",
+      "tabular-figures",
+      "alignment"
+    ],
+    "tags": [
+      "spacing",
+      "data-table"
+    ],
+    "sources": [
+      "https://www.nngroup.com/articles/visual-hierarchy-ux-definition/"
+    ]
+  }
+]

@@ -1,0 +1,938 @@
+[
+  {
+    "id": "primary-key",
+    "term": "Primary Key (PK)",
+    "aliases": [
+      "PK"
+    ],
+    "domain": "database",
+    "category": "keys-constraints",
+    "subcategory": "keys",
+    "short": "Immutable non-null unique identifier distinguishing every table row",
+    "definition": "A constraint guaranteeing every row in a table has a unique, non-null identity, automatically backed by a unique index (clustered in InnoDB/SQL Server, non-clustered heap pointer in PostgreSQL).",
+    "prompt_snippet": "Give every entity table an immutable PK (BIGINT GENERATED ALWAYS AS IDENTITY or UUIDv7) that never encodes mutable business values.",
+    "avoid": "Avoid using mutable fields like email addresses or phone numbers as primary keys.",
+    "related": [
+      "surrogate-key",
+      "natural-key",
+      "foreign-key"
+    ],
+    "tags": [
+      "database",
+      "keys",
+      "constraints"
+    ],
+    "sources": [
+      "https://www.postgresql.org/docs/current/ddl-constraints.html"
+    ]
+  },
+  {
+    "id": "foreign-key",
+    "term": "Foreign Key (FK)",
+    "aliases": [
+      "FK",
+      "referential constraint"
+    ],
+    "domain": "database",
+    "category": "keys-constraints",
+    "subcategory": "keys",
+    "short": "Constraint enforcing child rows reference valid existing parent rows",
+    "definition": "A relational constraint guaranteeing referential integrity so every non-null child key value matches an existing row in the parent table, paired with explicit `ON DELETE` / `ON UPDATE` actions.",
+    "prompt_snippet": "Define explicit foreign key constraints with intentional ON DELETE behavior (RESTRICT, CASCADE, or SET NULL) and always index FK columns in Postgres.",
+    "avoid": "Avoid relying solely on app code for referential integrity or forgetting to index FK columns (PostgreSQL does not auto-index FKs).",
+    "related": [
+      "primary-key",
+      "referential-integrity",
+      "on-delete-cascade"
+    ],
+    "tags": [
+      "database",
+      "keys",
+      "integrity"
+    ],
+    "sources": [
+      "https://www.postgresql.org/docs/current/ddl-constraints.html#DDL-CONSTRAINTS-FK"
+    ]
+  },
+  {
+    "id": "composite-key",
+    "term": "Composite Key",
+    "aliases": [
+      "compound primary key"
+    ],
+    "domain": "database",
+    "category": "keys-constraints",
+    "subcategory": "keys",
+    "short": "Unique or primary key spanning two or more columns together",
+    "definition": "A key combining multiple columns (e.g., `(org_id, user_id)` in a junction table or `(tenant_id, invoice_no)`) whose combined tuple uniquely identifies a row.",
+    "prompt_snippet": "Use PRIMARY KEY (project_id, user_id) on pure N:M junction tables to forbid duplicate memberships without an unneeded surrogate id.",
+    "avoid": "Avoid ordering composite key columns randomly; place the most frequently equality-filtered column leftmost.",
+    "related": [
+      "junction-table",
+      "composite-index",
+      "primary-key"
+    ],
+    "tags": [
+      "database",
+      "keys",
+      "constraints"
+    ],
+    "sources": [
+      "https://www.postgresql.org/docs/current/ddl-constraints.html"
+    ]
+  },
+  {
+    "id": "surrogate-key",
+    "term": "Surrogate Key",
+    "aliases": [
+      "artificial key",
+      "synthetic ID"
+    ],
+    "domain": "database",
+    "category": "keys-constraints",
+    "subcategory": "keys",
+    "short": "System-generated meaningless identifier decoupled from business data",
+    "definition": "An opaque database-generated ID (`BIGINT IDENTITY`, `UUIDv7`, `ULID`) carrying no mutable real-world meaning—keeping foreign keys narrow, stable, and immune to business renames.",
+    "prompt_snippet": "Use an immutable surrogate PK (BIGINT IDENTITY internally or UUIDv7 for distributed/API exposure) and keep business keys in UNIQUE columns.",
+    "avoid": "Avoid exposing sequential guessable integer IDs directly in public URLs when enumeration risks matter.",
+    "related": [
+      "natural-key",
+      "uuid-v7",
+      "ulid"
+    ],
+    "tags": [
+      "database",
+      "keys",
+      "architecture"
+    ],
+    "sources": [
+      "https://en.wikipedia.org/wiki/Surrogate_key"
+    ]
+  },
+  {
+    "id": "natural-key",
+    "term": "Natural Key",
+    "aliases": [
+      "business key",
+      "domain key"
+    ],
+    "domain": "database",
+    "category": "keys-constraints",
+    "subcategory": "keys",
+    "short": "Real-world unique identifier such as ISO code, SKU, or email",
+    "definition": "An existing domain attribute that uniquely identifies a row in the real world (e.g. ISO 3166 country code `'ID'`, currency `'USD'`, SKU). Excellent for tiny static lookup tables and UNIQUE constraints.",
+    "prompt_snippet": "Use compact immutable natural keys (e.g. ISO code CHAR(2) for countries) sparingly; otherwise enforce UNIQUE(natural_key) alongside a surrogate PK.",
+    "avoid": "Avoid using mutable names, emails, or SSNs (PII) as primary keys referenced by ten child tables.",
+    "related": [
+      "surrogate-key",
+      "unique-constraint",
+      "primary-key"
+    ],
+    "tags": [
+      "database",
+      "keys",
+      "modeling"
+    ],
+    "sources": [
+      "https://en.wikipedia.org/wiki/Natural_key"
+    ]
+  },
+  {
+    "id": "uuid-v4",
+    "term": "UUIDv4 (Random UUID)",
+    "aliases": [
+      "random 128-bit ID"
+    ],
+    "domain": "database",
+    "category": "keys-constraints",
+    "subcategory": "identifiers",
+    "short": "Globally unique 128-bit random ID causing B-tree insert fragmentation",
+    "definition": "A cryptographically random 128-bit identifier eliminating coordination across services, but whose random ordering scatters B-tree index inserts across random pages—inflating write amplification and bloat on massive tables.",
+    "prompt_snippet": "Prefer UUIDv7 or ULID over UUIDv4 for high-write relational primary keys; use UUIDv4 only for opaque unguessable tokens.",
+    "avoid": "Avoid UUIDv4 as clustered PKs on multi-hundred-million-row MySQL InnoDB tables.",
+    "related": [
+      "uuid-v7",
+      "ulid",
+      "btree-index"
+    ],
+    "tags": [
+      "database",
+      "keys",
+      "performance",
+      "uuid"
+    ],
+    "sources": [
+      "https://www.postgresql.org/docs/current/datatype-uuid.html"
+    ]
+  },
+  {
+    "id": "uuid-v7",
+    "term": "UUIDv7 (Time-Ordered UUID)",
+    "aliases": [
+      "RFC 9562 UUIDv7",
+      "sortable UUID"
+    ],
+    "domain": "database",
+    "category": "keys-constraints",
+    "subcategory": "identifiers",
+    "short": "Standard 128-bit UUID combining millisecond timestamp with randomness",
+    "definition": "Defined in RFC 9562, UUIDv7 puts a 48-bit Unix millisecond timestamp first followed by random bits—preserving global uniqueness AND B-tree append locality while sorting chronologically.",
+    "prompt_snippet": "Use UUIDv7 (RFC 9562) as distributed public PKs to avoid UUIDv4 B-tree fragmentation and get free chronological ordering.",
+    "avoid": "Avoid revealing exact account creation millisecond publicly if timing leakage violates privacy.",
+    "related": [
+      "uuid-v4",
+      "ulid",
+      "snowflake-id"
+    ],
+    "tags": [
+      "database",
+      "keys",
+      "uuid",
+      "modern"
+    ],
+    "sources": [
+      "https://www.rfc-editor.org/rfc/rfc9562.html"
+    ]
+  },
+  {
+    "id": "ulid",
+    "term": "ULID",
+    "aliases": [
+      "Universally Unique Lexicographically Sortable Identifier"
+    ],
+    "domain": "database",
+    "category": "keys-constraints",
+    "subcategory": "identifiers",
+    "short": "Compact 26-char Crockford Base32 time-ordered unique identifier",
+    "definition": "A 128-bit UUID-compatible ID (48-bit timestamp + 80-bit randomness) encoded in URL-safe 26-character Base32 (`01ARZ3NDEKTSV4RRFFQ69G5FAV`), keeping indexes fast and strings cleaner than dashed UUIDs.",
+    "prompt_snippet": "Store ULIDs as native 16-byte UUID/BINARY(16) in SQL and expose 26-char Base32 strings in URLs and API responses.",
+    "avoid": "Avoid storing 26-byte UTF-8 ULID strings in giant indexes when binary 16-byte storage cuts size by 40%.",
+    "related": [
+      "uuid-v7",
+      "snowflake-id",
+      "surrogate-key"
+    ],
+    "tags": [
+      "database",
+      "keys",
+      "modern",
+      "api"
+    ],
+    "sources": [
+      "https://github.com/ulid/spec"
+    ]
+  },
+  {
+    "id": "snowflake-id",
+    "term": "Snowflake ID",
+    "aliases": [
+      "Twitter Snowflake",
+      "64-bit k-sorted ID"
+    ],
+    "domain": "database",
+    "category": "keys-constraints",
+    "subcategory": "identifiers",
+    "short": "Compact 64-bit distributed time-ordered ID encoding timestamp, worker, sequence",
+    "definition": "A 64-bit integer packing millisecond timestamp (41 bits), machine/shard ID (10 bits), and per-ms sequence counter (12 bits)—half the size of UUIDs with blazing B-tree locality across distributed nodes.",
+    "prompt_snippet": "Use 64-bit Snowflake IDs (returned as strings in JSON to avoid JS 53-bit precision loss) for massive multi-region write workloads.",
+    "avoid": "Avoid serializing 64-bit integer Snowflake IDs as raw JS numbers where values > 2^53 silently round.",
+    "related": [
+      "ulid",
+      "uuid-v7",
+      "sharding"
+    ],
+    "tags": [
+      "database",
+      "keys",
+      "distributed"
+    ],
+    "sources": [
+      "https://en.wikipedia.org/wiki/Snowflake_ID"
+    ]
+  },
+  {
+    "id": "unique-constraint",
+    "term": "UNIQUE Constraint",
+    "aliases": [
+      "alternate key",
+      "uniqueness rule"
+    ],
+    "domain": "database",
+    "category": "keys-constraints",
+    "subcategory": "constraints",
+    "short": "Database guarantee forbidding duplicate values across rows",
+    "definition": "Enforces uniqueness across one or more columns atomically under concurrency (eliminating race conditions from 'check then insert' app code). Note SQL treats multiple `NULL`s as distinct unless `NULLS NOT DISTINCT` is set.",
+    "prompt_snippet": "Enforce uniqueness in SQL (UNIQUE(tenant_id, lower(email)) or UNIQUE NULLS NOT DISTINCT) instead of relying on application SELECT-then-INSERT.",
+    "avoid": "Avoid checking email uniqueness only in application middleware where concurrent requests insert duplicates.",
+    "related": [
+      "partial-index",
+      "check-constraint",
+      "natural-key"
+    ],
+    "tags": [
+      "database",
+      "constraints",
+      "concurrency"
+    ],
+    "sources": [
+      "https://www.postgresql.org/docs/current/ddl-constraints.html#DDL-CONSTRAINTS-UNIQUE-CONSTRAINTS"
+    ]
+  },
+  {
+    "id": "check-constraint",
+    "term": "CHECK Constraint",
+    "aliases": [
+      "domain validation rule"
+    ],
+    "domain": "database",
+    "category": "keys-constraints",
+    "subcategory": "constraints",
+    "short": "Boolean predicate guaranteeing every row satisfies business invariants",
+    "definition": "A SQL rule validated on every INSERT and UPDATE (e.g., `price_cents >= 0`, `end_at > start_at`, `status IN (...)`) protecting data integrity even from manual SQL scripts and background workers.",
+    "prompt_snippet": "Guard numeric bounds and date ranges at the DB layer: CHECK (amount_cents >= 0), CHECK (expires_at > created_at).",
+    "avoid": "Avoid putting cross-table queries inside CHECK constraints (SQL forbids subqueries in CHECK).",
+    "related": [
+      "unique-constraint",
+      "exclusion-constraint",
+      "currency-representation"
+    ],
+    "tags": [
+      "database",
+      "constraints",
+      "integrity"
+    ],
+    "sources": [
+      "https://www.postgresql.org/docs/current/ddl-constraints.html#DDL-CONSTRAINTS-CHECK-CONSTRAINTS"
+    ]
+  },
+  {
+    "id": "exclusion-constraint",
+    "term": "Exclusion Constraint (EXCLUDE)",
+    "aliases": [
+      "PostgreSQL range overlap guard"
+    ],
+    "domain": "database",
+    "category": "keys-constraints",
+    "subcategory": "constraints",
+    "short": "PostgreSQL rule forbidding overlapping ranges for the same entity",
+    "definition": "A powerful PostgreSQL GiST-backed constraint preventing two rows from colliding under custom operators—most famously preventing double-booked hotel rooms, meeting slots, or overlapping pricing effective dates.",
+    "prompt_snippet": "Use EXCLUDE USING gist (room_id WITH =, during WITH &&) with tstzrange to forbid double-bookings atomically at the DB layer.",
+    "avoid": "Avoid checking booking overlap only with SELECT queries under Read Committed isolation (allows race double-books).",
+    "related": [
+      "gist-index",
+      "check-constraint",
+      "write-skew"
+    ],
+    "tags": [
+      "database",
+      "postgresql",
+      "constraints"
+    ],
+    "sources": [
+      "https://www.postgresql.org/docs/current/ddl-constraints.html#DDL-CONSTRAINTS-EXCLUSION"
+    ]
+  },
+  {
+    "id": "on-delete-cascade",
+    "term": "ON DELETE CASCADE / RESTRICT / SET NULL",
+    "aliases": [
+      "referential actions"
+    ],
+    "domain": "database",
+    "category": "keys-constraints",
+    "subcategory": "constraints",
+    "short": "Policies defining what happens to children when parent row deletes",
+    "definition": "Foreign key deletion rules: `RESTRICT`/`NO ACTION` blocks deleting parents with active children (safest for invoices); `CASCADE` wipes dependent children automatically (good for weak entities like `session_tokens`); `SET NULL` detaches orphans safely.",
+    "prompt_snippet": "Use RESTRICT on financial parents (orders/invoices), CASCADE only on truly owned weak rows (order_items), and SET NULL on optional references (assigned_to).",
+    "avoid": "Avoid putting ON DELETE CASCADE blindly on users/organizations where one accidental delete erases years of invoices.",
+    "related": [
+      "foreign-key",
+      "weak-entity",
+      "soft-delete"
+    ],
+    "tags": [
+      "database",
+      "constraints",
+      "safety"
+    ],
+    "sources": [
+      "https://www.postgresql.org/docs/current/ddl-constraints.html#DDL-CONSTRAINTS-FK"
+    ]
+  },
+  {
+    "id": "referential-integrity",
+    "term": "Referential Integrity",
+    "aliases": [
+      "orphan prevention"
+    ],
+    "domain": "database",
+    "category": "keys-constraints",
+    "subcategory": "constraints",
+    "short": "Guaranteeing every foreign key points to a real existing parent row",
+    "definition": "The database invariant ensuring relationships stay consistent with zero dangling pointers—enforced atomically by foreign key constraints across concurrent transactions.",
+    "prompt_snippet": "Keep foreign keys enabled in production OLTP schemas to make orphan records mathematically impossible.",
+    "avoid": "Avoid skipping FKs solely for convenience in early prototypes unless operating at planet-scale Vitess/sharded boundaries.",
+    "related": [
+      "foreign-key",
+      "polymorphic-association"
+    ],
+    "tags": [
+      "database",
+      "integrity",
+      "relational"
+    ],
+    "sources": [
+      "https://en.wikipedia.org/wiki/Referential_integrity"
+    ]
+  },
+  {
+    "id": "deferrable-constraint",
+    "term": "DEFERRABLE Constraint",
+    "aliases": [
+      "INITIALLY DEFERRED"
+    ],
+    "domain": "database",
+    "category": "keys-constraints",
+    "subcategory": "constraints",
+    "short": "Postponing constraint verification until transaction COMMIT instead of row",
+    "definition": "Allows a transaction to temporarily swap unique values (e.g., swapping `position` 1 and 2 on two rows or inserting mutual FK cycles) and validate the invariant cleanly at `COMMIT`.",
+    "prompt_snippet": "Mark reorderable sort_order unique constraints DEFERRABLE INITIALLY IMMEDIATE and use SET CONSTRAINTS DEFERRED inside bulk swap transactions.",
+    "avoid": "Avoid making every constraint deferred permanently, which hides errors until commit and holds extra overhead.",
+    "related": [
+      "unique-constraint",
+      "transaction-basics"
+    ],
+    "tags": [
+      "database",
+      "postgresql",
+      "constraints"
+    ],
+    "sources": [
+      "https://www.postgresql.org/docs/current/sql-set-constraints.html"
+    ]
+  },
+  {
+    "id": "candidate-key",
+    "term": "Candidate Key",
+    "aliases": [
+      "minimal unique key"
+    ],
+    "domain": "database",
+    "category": "keys-constraints",
+    "subcategory": "keys",
+    "short": "Any minimal column set capable of uniquely identifying every row",
+    "definition": "A table may have multiple candidate keys (e.g. `id`, `email`, `username`); one becomes the Primary Key, the rest become **Alternate Keys** (`UNIQUE NOT NULL`).",
+    "prompt_snippet": "List all real candidate keys during logical modeling and enforce non-PK ones with UNIQUE constraints.",
+    "avoid": "Avoid forgetting unique constraints on alternate keys like slugs or external IDs.",
+    "related": [
+      "primary-key",
+      "superkey",
+      "natural-key"
+    ],
+    "tags": [
+      "database",
+      "keys",
+      "theory"
+    ],
+    "sources": [
+      "https://www.postgresql.org/docs/current/ddl-constraints.html"
+    ]
+  },
+  {
+    "id": "superkey",
+    "term": "Superkey",
+    "aliases": [
+      "identifying superset"
+    ],
+    "domain": "database",
+    "category": "keys-constraints",
+    "subcategory": "keys",
+    "short": "Any column set uniquely identifying rows—may include extra columns",
+    "definition": "Any superset containing a candidate key (e.g. `(id, email)` when `id` alone is unique). Minimal superkeys are candidate keys.",
+    "prompt_snippet": "Trim unnecessary extra columns from unique constraints down to true minimal candidate keys.",
+    "avoid": "Avoid bloated unique indexes like `UNIQUE(id, created_at, name)`.",
+    "related": [
+      "candidate-key",
+      "primary-key"
+    ],
+    "tags": [
+      "database",
+      "keys",
+      "theory"
+    ],
+    "sources": [
+      "https://www.postgresql.org/docs/current/ddl-constraints.html"
+    ]
+  },
+  {
+    "id": "alternate-key",
+    "term": "Alternate Key (AK)",
+    "aliases": [
+      "secondary unique key"
+    ],
+    "domain": "database",
+    "category": "keys-constraints",
+    "subcategory": "keys",
+    "short": "Candidate key not selected as PK—enforced via UNIQUE constraint",
+    "definition": "Supports business lookups (`users.email`, `orders.order_number`, `tenants.slug`) cleanly while keeping the surrogate PK immutable.",
+    "prompt_snippet": "Enforce alternate keys strictly with UNIQUE NOT NULL indexes.",
+    "avoid": "Avoid treating alternate keys casually as non-unique strings.",
+    "related": [
+      "candidate-key",
+      "unique-constraint",
+      "surrogate-key"
+    ],
+    "tags": [
+      "database",
+      "keys",
+      "constraints"
+    ],
+    "sources": [
+      "https://www.postgresql.org/docs/current/ddl-constraints.html"
+    ]
+  },
+  {
+    "id": "ksuid",
+    "term": "KSUID",
+    "aliases": [
+      "K-Sortable Unique ID"
+    ],
+    "domain": "database",
+    "category": "keys-constraints",
+    "subcategory": "keys",
+    "short": "20-byte timestamp-prefixed random ID encoded in 27 base62 chars",
+    "definition": "Segment's sortable ID packing a 32-bit second timestamp plus 128-bit cryptographic randomness—great URL safety and approximate chronological sorting without coordination.",
+    "prompt_snippet": "Use KSUID or preferably standard UUIDv7 for new distributed time-ordered IDs.",
+    "avoid": "Avoid choosing KSUID over RFC 9562 UUIDv7 when native 16-byte DB UUID support saves space.",
+    "related": [
+      "uuid-v7",
+      "ulid",
+      "snowflake-id"
+    ],
+    "tags": [
+      "database",
+      "keys",
+      "identifiers"
+    ],
+    "sources": [
+      "https://www.postgresql.org/docs/current/ddl-constraints.html"
+    ]
+  },
+  {
+    "id": "nanoid",
+    "term": "Nanoid",
+    "aliases": [
+      "compact random ID"
+    ],
+    "domain": "database",
+    "category": "keys-constraints",
+    "subcategory": "keys",
+    "short": "Tiny URL-safe cryptographic random string ID (typically 21 chars)",
+    "definition": "Lightweight collision-resistant ID popular for short public slugs, invite links, and share tokens—never leaks creation timestamps or sequential row counts.",
+    "prompt_snippet": "Use nanoid (16–21 chars) for public opaque share links while keeping compact integer/UUIDv7 PKs internally.",
+    "avoid": "Avoid ultra-short 6-char random IDs on giant high-volume tables without collision retry handling.",
+    "related": [
+      "uuid-v4",
+      "surrogate-key"
+    ],
+    "tags": [
+      "database",
+      "keys",
+      "identifiers"
+    ],
+    "sources": [
+      "https://www.postgresql.org/docs/current/ddl-constraints.html"
+    ]
+  },
+  {
+    "id": "identity-column",
+    "term": "IDENTITY Column (GENERATED ALWAYS)",
+    "aliases": [
+      "SQL standard auto-id"
+    ],
+    "domain": "database",
+    "category": "keys-constraints",
+    "subcategory": "keys",
+    "short": "Modern SQL-standard auto-increment replacing legacy PostgreSQL SERIAL",
+    "definition": "Preferred over `SERIAL` because it locks down accidental manual inserts, handles permissions cleanly, and drops dependent sequences automatically.",
+    "prompt_snippet": "Define integer PKs as `id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY` (not INT/SERIAL).",
+    "avoid": "Avoid 32-bit `INT` PKs on fast-growing event/log tables that overflow at 2.1 billion rows.",
+    "related": [
+      "primary-key",
+      "surrogate-key"
+    ],
+    "tags": [
+      "database",
+      "keys",
+      "postgresql"
+    ],
+    "sources": [
+      "https://www.postgresql.org/docs/current/ddl-constraints.html"
+    ]
+  },
+  {
+    "id": "not-null-constraint",
+    "term": "NOT NULL Constraint",
+    "aliases": [
+      "nullability guard"
+    ],
+    "domain": "database",
+    "category": "keys-constraints",
+    "subcategory": "keys",
+    "short": "Forbids missing/unknown NULL values in mandatory columns",
+    "definition": "Makes schemas self-documenting, eliminates defensive NULL checks and SQL three-valued logic bugs (`NULL != NULL`), and shrinks query surprises.",
+    "prompt_snippet": "Default every column to `NOT NULL` explicitly; permit NULL only when absence carries real distinct meaning.",
+    "avoid": "Avoid leaving strings, booleans, and timestamps nullable by laziness.",
+    "related": [
+      "check-constraint",
+      "boolean-naming"
+    ],
+    "tags": [
+      "database",
+      "constraints",
+      "safety"
+    ],
+    "sources": [
+      "https://www.postgresql.org/docs/current/ddl-constraints.html"
+    ]
+  },
+  {
+    "id": "default-constraint",
+    "term": "DEFAULT Value Constraint",
+    "aliases": [
+      "column fallback"
+    ],
+    "domain": "database",
+    "category": "keys-constraints",
+    "subcategory": "keys",
+    "short": "Supplies automatic fallback value when INSERT omits column",
+    "definition": "Standardizes creation metadata (`created_at DEFAULT now()`, `is_active DEFAULT true`, `version DEFAULT 1`) atomically at the DB layer.",
+    "prompt_snippet": "Use DB defaults for `created_at`, `id`, and initial workflow statuses—avoid trusting client clocks.",
+    "avoid": "Avoid putting dynamic app-only secrets inside column defaults.",
+    "related": [
+      "not-null-constraint",
+      "timestamptz"
+    ],
+    "tags": [
+      "database",
+      "constraints"
+    ],
+    "sources": [
+      "https://www.postgresql.org/docs/current/ddl-constraints.html"
+    ]
+  },
+  {
+    "id": "on-update-cascade",
+    "term": "ON UPDATE CASCADE",
+    "aliases": [
+      "key rename propagation"
+    ],
+    "domain": "database",
+    "category": "keys-constraints",
+    "subcategory": "keys",
+    "short": "Propagates natural-key PK changes automatically down to child FKs",
+    "definition": "Useful strictly when referencing editable natural keys (e.g. category codes), keeping child rows aligned automatically—unnecessary with immutable surrogate PKs.",
+    "prompt_snippet": "Use immutable surrogate PKs so ON UPDATE CASCADE rarely ever needs to fire.",
+    "avoid": "Avoid cascading massive PK updates across 50M-row child tables during peak hours.",
+    "related": [
+      "foreign-key",
+      "on-delete-cascade",
+      "natural-key"
+    ],
+    "tags": [
+      "database",
+      "constraints"
+    ],
+    "sources": [
+      "https://www.postgresql.org/docs/current/ddl-constraints.html"
+    ]
+  },
+  {
+    "id": "null-distinctness",
+    "term": "NULLS NOT DISTINCT",
+    "aliases": [
+      "PostgreSQL 15 unique null"
+    ],
+    "domain": "database",
+    "category": "keys-constraints",
+    "subcategory": "keys",
+    "short": "Treats multiple NULL values as equal inside UNIQUE constraints",
+    "definition": "Standard SQL treats every `NULL` as distinct (allowing unlimited duplicate `(tenant_id, NULL)` rows). PostgreSQL 15+ adds `UNIQUE NULLS NOT DISTINCT` to forbid multiple NULL duplicates cleanly.",
+    "prompt_snippet": "Add `NULLS NOT DISTINCT` when a nullable scope column should allow at most one global/NULL record.",
+    "avoid": "Avoid assuming ordinary `UNIQUE(a, b)` blocks duplicate `(1, NULL)` rows.",
+    "related": [
+      "unique-constraint",
+      "partial-index"
+    ],
+    "tags": [
+      "database",
+      "postgresql",
+      "constraints"
+    ],
+    "sources": [
+      "https://www.postgresql.org/docs/current/ddl-constraints.html"
+    ]
+  },
+  {
+    "id": "partial-unique-index",
+    "term": "Partial Unique Index",
+    "aliases": [
+      "conditional uniqueness"
+    ],
+    "domain": "database",
+    "category": "keys-constraints",
+    "subcategory": "keys",
+    "short": "Enforces uniqueness only on rows matching a filter predicate",
+    "definition": "Allows soft-deleted emails to be re-registered (`UNIQUE (email) WHERE deleted_at IS NULL`) or guarantees exactly one default address per user (`WHERE is_default = true`).",
+    "prompt_snippet": "Use partial unique indexes for soft-delete uniqueness and single-default-row invariants.",
+    "avoid": "Avoid checking single-default invariants purely in app code where concurrent toggles leave two defaults.",
+    "related": [
+      "soft-delete",
+      "partial-index",
+      "unique-constraint"
+    ],
+    "tags": [
+      "database",
+      "postgresql",
+      "constraints"
+    ],
+    "sources": [
+      "https://www.postgresql.org/docs/current/ddl-constraints.html"
+    ]
+  },
+  {
+    "id": "domain-type-pg",
+    "term": "PostgreSQL CREATE DOMAIN",
+    "aliases": [
+      "reusable constrained type"
+    ],
+    "domain": "database",
+    "category": "keys-constraints",
+    "subcategory": "keys",
+    "short": "Wraps base type plus reusable CHECK rules across multiple tables",
+    "definition": "Defines domain invariants once (e.g., `CREATE DOMAIN email_addr AS TEXT CHECK (value ~ ...)`) reused consistently across tables.",
+    "prompt_snippet": "Use CREATE DOMAIN sparingly for strict cross-schema types like positive money or non-empty trimmed slugs.",
+    "avoid": "Avoid complex brittle email regexes rejecting valid RFC addresses inside DB domains.",
+    "related": [
+      "check-constraint",
+      "domain-data-type"
+    ],
+    "tags": [
+      "database",
+      "postgresql",
+      "constraints"
+    ],
+    "sources": [
+      "https://www.postgresql.org/docs/current/ddl-constraints.html"
+    ]
+  },
+  {
+    "id": "sequence-gaps",
+    "term": "Sequence Gaps (Normal Behavior)",
+    "aliases": [
+      "non-contiguous IDs"
+    ],
+    "domain": "database",
+    "category": "keys-constraints",
+    "subcategory": "keys",
+    "short": "Sequences stay non-blocking and gap-tolerant when rollbacks occur",
+    "definition": "Auto-increment sequences intentionally never roll back on failed transactions to prevent severe global write locking. Never expect gapless invoice numbers from `IDENTITY`.",
+    "prompt_snippet": "Generate legally gapless sequential invoice numbers via a dedicated locked counter table per tenant/year—never PK sequences.",
+    "avoid": "Avoid promising accounting auditors gapless `orders.id` numbers.",
+    "related": [
+      "identity-column",
+      "pessimistic-locking"
+    ],
+    "tags": [
+      "database",
+      "keys",
+      "finance"
+    ],
+    "sources": [
+      "https://www.postgresql.org/docs/current/ddl-constraints.html"
+    ]
+  },
+  {
+    "id": "external-id-mapping",
+    "term": "Dual IDs (Internal BIGINT + Public UUIDv7)",
+    "aliases": [
+      "internal vs public ID"
+    ],
+    "domain": "database",
+    "category": "keys-constraints",
+    "subcategory": "keys",
+    "short": "Pairs fast 8-byte integer joins internally with opaque public API IDs",
+    "definition": "Gives the best of both worlds: razor-small 8-byte FKs/indexes internally while exposing unguessable `public_id` (UUIDv7/nanoid) in external URLs and APIs.",
+    "prompt_snippet": "Keep internal BIGINT PK/FK joins fast and expose public_id UUIDv7/prefixed ID (`inv_01J...`) over public REST/GraphQL APIs.",
+    "avoid": "Avoid leaking sequential integer user IDs in public invoice URLs.",
+    "related": [
+      "surrogate-key",
+      "uuid-v7",
+      "nanoid"
+    ],
+    "tags": [
+      "database",
+      "keys",
+      "security"
+    ],
+    "sources": [
+      "https://www.postgresql.org/docs/current/ddl-constraints.html"
+    ]
+  },
+  {
+    "id": "prefixed-id",
+    "term": "Stripe-Style Prefixed ID",
+    "aliases": [
+      "typed opaque ID"
+    ],
+    "domain": "database",
+    "category": "keys-constraints",
+    "subcategory": "keys",
+    "short": "Human-readable type prefix (`usr_`, `inv_`, `prj_`) + sortable random ID",
+    "definition": "Eliminates whole classes of copy-paste bugs in APIs, logs, and MCP tools because developers immediately recognize *which* entity an ID represents.",
+    "prompt_snippet": "Format public API identifiers as `<type>_<ulid/nanoid>` (e.g. `ord_01J9K...`) for effortless debugging.",
+    "avoid": "Avoid mixing untyped raw integers across unrelated webhook payloads.",
+    "related": [
+      "ulid",
+      "external-id-mapping"
+    ],
+    "tags": [
+      "database",
+      "keys",
+      "api"
+    ],
+    "sources": [
+      "https://www.postgresql.org/docs/current/ddl-constraints.html"
+    ]
+  },
+  {
+    "id": "on-delete-restrict",
+    "term": "ON DELETE RESTRICT vs NO ACTION",
+    "aliases": [
+      "safe delete block"
+    ],
+    "domain": "database",
+    "category": "keys-constraints",
+    "subcategory": "constraints",
+    "short": "Blocks deleting parent rows while active children still exist",
+    "definition": "Protects critical histories (orders, invoices, projects). `RESTRICT` checks immediately; `NO ACTION` allows deferring check until end of statement/transaction.",
+    "prompt_snippet": "Default financial and user-owned parent FKs to `ON DELETE RESTRICT` or explicit archival.",
+    "avoid": "Avoid accidental mass CASCADE wipes on core customer records.",
+    "related": [
+      "on-delete-cascade",
+      "referential-integrity"
+    ],
+    "tags": [
+      "database",
+      "constraints",
+      "safety"
+    ],
+    "sources": [
+      "https://www.postgresql.org/docs/current/ddl-constraints.html"
+    ]
+  },
+  {
+    "id": "on-delete-set-null",
+    "term": "ON DELETE SET NULL",
+    "aliases": [
+      "orphan detachment"
+    ],
+    "domain": "database",
+    "category": "keys-constraints",
+    "subcategory": "constraints",
+    "short": "Preserves child record while clearing optional link to deleted parent",
+    "definition": "Ideal for optional attribution (e.g., `assigned_to_user_id` or `approved_by_id`) so removing a departed employee never deletes historical tasks.",
+    "prompt_snippet": "Use ON DELETE SET NULL strictly on nullable non-critical reference columns.",
+    "avoid": "Avoid combining ON DELETE SET NULL with a NOT NULL column (fails at runtime).",
+    "related": [
+      "on-delete-cascade",
+      "foreign-key"
+    ],
+    "tags": [
+      "database",
+      "constraints"
+    ],
+    "sources": [
+      "https://www.postgresql.org/docs/current/ddl-constraints.html"
+    ]
+  },
+  {
+    "id": "on-delete-set-default",
+    "term": "ON DELETE SET DEFAULT",
+    "aliases": [
+      "fallback parent"
+    ],
+    "domain": "database",
+    "category": "keys-constraints",
+    "subcategory": "constraints",
+    "short": "Reassigns orphaned child rows automatically to a default fallback row",
+    "definition": "Useful occasionally when retiring a category/queue by reassigning linked rows safely to an `unassigned` default ID.",
+    "prompt_snippet": "Ensure the default target row itself is protected from deletion.",
+    "avoid": "Avoid pointing ON DELETE SET DEFAULT to a missing sentinel ID.",
+    "related": [
+      "on-delete-cascade",
+      "default-constraint"
+    ],
+    "tags": [
+      "database",
+      "constraints"
+    ],
+    "sources": [
+      "https://www.postgresql.org/docs/current/ddl-constraints.html"
+    ]
+  },
+  {
+    "id": "composite-foreign-key",
+    "term": "Composite Foreign Key",
+    "aliases": [
+      "tenant-safe FK"
+    ],
+    "domain": "database",
+    "category": "keys-constraints",
+    "subcategory": "constraints",
+    "short": "Enforces child belongs to same parent AND exact same tenant",
+    "definition": "Adding `FOREIGN KEY (tenant_id, project_id) REFERENCES projects (tenant_id, id)` makes cross-tenant data leakage mathematically impossible at the DB layer.",
+    "prompt_snippet": "Use composite tenant-scoped FKs on high-trust multi-tenant SaaS schemas.",
+    "avoid": "Avoid trusting single-column FKs alone where a bug can attach Tenant A's task to Tenant B's project.",
+    "related": [
+      "multitenancy-patterns",
+      "foreign-key",
+      "composite-key"
+    ],
+    "tags": [
+      "database",
+      "security",
+      "saas"
+    ],
+    "sources": [
+      "https://www.postgresql.org/docs/current/ddl-constraints.html"
+    ]
+  },
+  {
+    "id": "generated-column",
+    "term": "Generated (Computed) Column",
+    "aliases": [
+      "STORED vs VIRTUAL"
+    ],
+    "domain": "database",
+    "category": "keys-constraints",
+    "subcategory": "constraints",
+    "short": "Derives column automatically from same-row expressions consistently",
+    "definition": "Eliminates manual sync drift on derived fields like `full_name`, `line_total_cents = qty * unit_price_cents`, or `tsv tsvector`.",
+    "prompt_snippet": "Use `GENERATED ALWAYS AS (...) STORED` for frequently indexed derived expressions or full-text vectors.",
+    "avoid": "Avoid trying to reference other tables or mutable functions inside generated columns.",
+    "related": [
+      "expression-index",
+      "full-text-index",
+      "check-constraint"
+    ],
+    "tags": [
+      "database",
+      "postgresql",
+      "constraints"
+    ],
+    "sources": [
+      "https://www.postgresql.org/docs/current/ddl-constraints.html"
+    ]
+  }
+]

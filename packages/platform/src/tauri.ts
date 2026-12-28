@@ -314,6 +314,17 @@ export function createTauriAdapter(): PlatformAdapter {
       chromaKey: (request) => call<ChromaKeyResponse>('chroma_key_image', { request }),
       process: (request) => call<ProcessImageResponse>('process_image', { request }),
     },
+    glossary: {
+      search: (query, domain, category, limit) =>
+        call('glossary_search', {
+          query,
+          domain: domain ?? null,
+          category: category ?? null,
+          limit: limit ?? null,
+        }),
+      get: (ids) => call('glossary_get', { ids }),
+      list: (domain) => call('glossary_list', { domain: domain ?? null }),
+    },
     plugins: {
       list: () => call<PluginStatus[]>('list_plugins'),
       install: (pluginId, includeOptional) =>

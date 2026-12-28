@@ -127,6 +127,7 @@ dependencies = [
  "archa-ai",
  "archa-core",
  "archa-export",
+ "archa-glossary",
  "archa-imaging",
  "archa-models",
  "archa-storage",
@@ -217,6 +218,15 @@ dependencies = [
  "ts-rs",
  "ttf-parser",
  "zip 9.10.0",
+]
+
+[[package]]
+name = "archa-glossary"
+version = "2.0.1"
+dependencies = [
+ "serde",
+ "serde_json",
+ "thiserror 2.0.21",
 ]
 
 [[package]]

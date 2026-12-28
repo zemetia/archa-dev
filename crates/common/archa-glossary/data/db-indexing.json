@@ -1,0 +1,938 @@
+[
+  {
+    "id": "btree-index",
+    "term": "B-Tree Index",
+    "aliases": [
+      "B+ tree",
+      "balanced search tree index"
+    ],
+    "domain": "database",
+    "category": "indexing",
+    "subcategory": "index-types",
+    "short": "Default balanced tree index accelerating equality, ranges, and sorting",
+    "definition": "The universal default index in PostgreSQL, MySQL, and SQLite. Keeps keys sorted in balanced leaf pages delivering O(log N) lookups for `=`, `<`, `<=`, `>`, `>=`, `BETWEEN`, prefix `LIKE 'abc%'`, and `ORDER BY`.",
+    "prompt_snippet": "Use default B-tree indexes for equality, range filters, foreign keys, uniqueness, and ORDER BY pagination.",
+    "avoid": "Avoid expecting B-tree to accelerate leading-wildcard `LIKE '%abc'` or unsorted JSONB containment.",
+    "related": [
+      "composite-index",
+      "covering-index",
+      "hash-index",
+      "gin-index"
+    ],
+    "tags": [
+      "database",
+      "indexing",
+      "performance"
+    ],
+    "sources": [
+      "https://www.postgresql.org/docs/current/indexes-types.html",
+      "https://use-the-index-luke.com/"
+    ]
+  },
+  {
+    "id": "hash-index",
+    "term": "Hash Index",
+    "aliases": [
+      "equality hash index"
+    ],
+    "domain": "database",
+    "category": "indexing",
+    "subcategory": "index-types",
+    "short": "Compact index strictly supporting fast exact equality (=) checks",
+    "definition": "Maps hashed key values directly to heap buckets—occasionally smaller and faster than B-tree on long exact-match strings/URLs, but completely useless for range queries, sorting, or uniqueness.",
+    "prompt_snippet": "Consider a hash index only on very wide non-unique exact-equality columns (e.g. SHA-256 or long URLs); otherwise default to B-tree.",
+    "avoid": "Avoid hash indexes if queries ever run `<`, `>`, `BETWEEN`, or `ORDER BY` on that column.",
+    "related": [
+      "btree-index",
+      "gin-index"
+    ],
+    "tags": [
+      "database",
+      "indexing",
+      "postgresql"
+    ],
+    "sources": [
+      "https://www.postgresql.org/docs/current/indexes-types.html"
+    ]
+  },
+  {
+    "id": "gin-index",
+    "term": "GIN Index (Generalized Inverted Index)",
+    "aliases": [
+      "inverted index"
+    ],
+    "domain": "database",
+    "category": "indexing",
+    "subcategory": "index-types",
+    "short": "Multi-value inverted index for JSONB, arrays, full-text, and trigrams",
+    "definition": "PostgreSQL's inverted index mapping each individual element/token inside composite values (JSONB keys, `TEXT[]` tags, `tsvector` full-text, `pg_trgm` substrings) to matching rows. Fast reads, heavier writes.",
+    "prompt_snippet": "Create GIN index for JSONB containment (`@>`), array overlap (`&&`), or full-text search (tsvector); use jsonb_path_ops for smaller faster `@>` indexes.",
+    "avoid": "Avoid putting GIN indexes blindly on high-churn update-heavy tables without understanding pending-list bloat.",
+    "related": [
+      "gist-index",
+      "jsonb-column",
+      "trigram-index"
+    ],
+    "tags": [
+      "database",
+      "indexing",
+      "postgresql",
+      "jsonb"
+    ],
+    "sources": [
+      "https://www.postgresql.org/docs/current/gin.html"
+    ]
+  },
+  {
+    "id": "gist-index",
+    "term": "GiST Index (Generalized Search Tree)",
+    "aliases": [
+      "spatial tree index"
+    ],
+    "domain": "database",
+    "category": "indexing",
+    "subcategory": "index-types",
+    "short": "Extensible tree index for geometry, ranges, ltree, and KNN search",
+    "definition": "A balanced tree framework indexing complex overlapping data types—PostGIS coordinates, `tstzrange`/`int4range`, `ltree` hierarchies, and PostgreSQL `EXCLUDE` constraints.",
+    "prompt_snippet": "Use GiST index for spatial bounding boxes, date/time range overlap (`&&`), exclusion constraints, and ltree ancestry queries.",
+    "avoid": "Avoid GiST for ordinary scalar equality/range queries where B-tree is far faster and smaller.",
+    "related": [
+      "gin-index",
+      "exclusion-constraint",
+      "materialized-path"
+    ],
+    "tags": [
+      "database",
+      "indexing",
+      "postgresql",
+      "spatial"
+    ],
+    "sources": [
+      "https://www.postgresql.org/docs/current/gist.html"
+    ]
+  },
+  {
+    "id": "brin-index",
+    "term": "BRIN Index (Block Range Index)",
+    "aliases": [
+      "min-max block index"
+    ],
+    "domain": "database",
+    "category": "indexing",
+    "subcategory": "index-types",
+    "short": "Tiny min/max summary index for huge append-only time-series tables",
+    "definition": "Stores just the minimum and maximum value per contiguous physical disk block range (e.g., 128 pages). Often 1,000x smaller than B-tree on billion-row append-only log/event tables ordered by `created_at`.",
+    "prompt_snippet": "Use BRIN index on multi-million-row append-only timestamp/event tables whose physical write order correlates tightly with created_at.",
+    "avoid": "Avoid BRIN on randomly ordered UUID or heavily updated columns where min/max ranges overlap everything.",
+    "related": [
+      "btree-index",
+      "time-series-db",
+      "declarative-partitioning"
+    ],
+    "tags": [
+      "database",
+      "indexing",
+      "postgresql",
+      "scale"
+    ],
+    "sources": [
+      "https://www.postgresql.org/docs/current/brin.html"
+    ]
+  },
+  {
+    "id": "trigram-index",
+    "term": "Trigram Index (pg_trgm)",
+    "aliases": [
+      "substring search index"
+    ],
+    "domain": "database",
+    "category": "indexing",
+    "subcategory": "index-types",
+    "short": "GIN/GiST index accelerating fuzzy similarity and LIKE '%term%' queries",
+    "definition": "Breaks strings into overlapping 3-character chunks so PostgreSQL can index infix/wildcard `ILIKE '%search%'` and typo-tolerant similarity lookups natively without standing up Elasticsearch.",
+    "prompt_snippet": "Enable pg_trgm extension and create GIN (name gin_trgm_ops) to accelerate ILIKE '%foo%' autocomplete on catalogs under ~1M–5M rows.",
+    "avoid": "Avoid trigrams on ultra-short 1–2 character prefix searches where standard B-tree `text_pattern_ops` is faster.",
+    "related": [
+      "gin-index",
+      "btree-index"
+    ],
+    "tags": [
+      "database",
+      "indexing",
+      "search",
+      "postgresql"
+    ],
+    "sources": [
+      "https://www.postgresql.org/docs/current/pgtrgm.html"
+    ]
+  },
+  {
+    "id": "covering-index",
+    "term": "Covering Index (INCLUDE)",
+    "aliases": [
+      "index-only scan index"
+    ],
+    "domain": "database",
+    "category": "indexing",
+    "subcategory": "strategies",
+    "short": "Attaches extra non-key payload columns so queries skip table reads",
+    "definition": "An index storing all columns referenced by a query (`key` columns plus `INCLUDE (col1, col2)` payload columns) enabling ultra-fast **index-only scans** that never touch the main heap table.",
+    "prompt_snippet": "Create covering index ON orders (customer_id, created_at DESC) INCLUDE (status, total_cents) to satisfy hot list queries via Index-Only Scan.",
+    "avoid": "Avoid stuffing 15 wide TEXT columns into INCLUDE—bloated leaf pages erase memory cache efficiency.",
+    "related": [
+      "index-only-scan",
+      "btree-index",
+      "composite-index"
+    ],
+    "tags": [
+      "database",
+      "indexing",
+      "performance"
+    ],
+    "sources": [
+      "https://www.postgresql.org/docs/current/indexes-index-only-scans.html"
+    ]
+  },
+  {
+    "id": "index-only-scan",
+    "term": "Index-Only Scan",
+    "aliases": [
+      "IOS"
+    ],
+    "domain": "database",
+    "category": "indexing",
+    "subcategory": "execution",
+    "short": "Query reads all needed columns straight from index without heap hops",
+    "definition": "The fastest read plan node when a covering index holds every required column and the PostgreSQL visibility map confirms pages are all-visible—cutting random disk I/O dramatically.",
+    "prompt_snippet": "Verify `Index Only Scan` and `Heap Fetches: 0` in EXPLAIN ANALYZE on hot list/count queries after autovacuum.",
+    "avoid": "Avoid neglecting vacuuming on write-heavy tables where dirty visibility maps force extra heap fetches.",
+    "related": [
+      "covering-index",
+      "explain-analyze",
+      "vacuum-autovacuum"
+    ],
+    "tags": [
+      "database",
+      "indexing",
+      "performance"
+    ],
+    "sources": [
+      "https://www.postgresql.org/docs/current/indexes-index-only-scans.html"
+    ]
+  },
+  {
+    "id": "partial-index",
+    "term": "Partial (Filtered) Index",
+    "aliases": [
+      "conditional index"
+    ],
+    "domain": "database",
+    "category": "indexing",
+    "subcategory": "strategies",
+    "short": "Indexes only rows matching a WHERE predicate to stay tiny and fast",
+    "definition": "An index restricted to a targeted subset of rows (e.g., `WHERE status = 'pending'` or `WHERE deleted_at IS NULL`). Shrinks index size drastically, accelerates active queues, and enables conditional uniqueness.",
+    "prompt_snippet": "Index only hot subsets: CREATE INDEX idx_jobs_pending ON jobs (run_at) WHERE status = 'pending'; or UNIQUE (email) WHERE deleted_at IS NULL.",
+    "avoid": "Avoid partial indexes whose WHERE predicate does not match the exact predicate your queries actually emit.",
+    "related": [
+      "soft-delete",
+      "unique-constraint",
+      "btree-index"
+    ],
+    "tags": [
+      "database",
+      "indexing",
+      "postgresql",
+      "optimization"
+    ],
+    "sources": [
+      "https://www.postgresql.org/docs/current/indexes-partial.html"
+    ]
+  },
+  {
+    "id": "expression-index",
+    "term": "Expression (Functional) Index",
+    "aliases": [
+      "computed index"
+    ],
+    "domain": "database",
+    "category": "indexing",
+    "subcategory": "strategies",
+    "short": "Indexes precomputed function result such as lower(email) or JSON key",
+    "definition": "Indexes the output of an immutable expression (`lower(email)`, `(payload->>'sku')`) so queries filtering by that exact expression avoid expensive full sequential table scans.",
+    "prompt_snippet": "Create UNIQUE INDEX idx_users_lower_email ON users (lower(email)) to guarantee case-insensitive uniqueness and fast lookup.",
+    "avoid": "Avoid wrapping indexed columns in functions like `WHERE lower(email) = ...` unless a matching expression index exists.",
+    "related": [
+      "sargable",
+      "btree-index",
+      "unique-constraint"
+    ],
+    "tags": [
+      "database",
+      "indexing",
+      "postgresql"
+    ],
+    "sources": [
+      "https://www.postgresql.org/docs/current/indexes-expressional.html"
+    ]
+  },
+  {
+    "id": "composite-index",
+    "term": "Composite Index & Column Order (ESR)",
+    "aliases": [
+      "multicolumn index",
+      "leftmost prefix rule"
+    ],
+    "domain": "database",
+    "category": "indexing",
+    "subcategory": "strategies",
+    "short": "Multi-column index ordered Equality -> Sort -> Range for peak speed",
+    "definition": "A B-tree index spanning `(col_a, col_b, col_c)`. Because B-tree sorts hierarchically from left to right (**leftmost prefix rule**), place Equality columns first, then Sort (`ORDER BY`), then Range filters (`>`, `<`, `BETWEEN`).",
+    "prompt_snippet": "Order composite index keys by ESR rule: (tenant_id, status, created_at DESC) for `WHERE tenant_id=? AND status=? AND created_at>? ORDER BY created_at DESC`.",
+    "avoid": "Avoid putting a wide range column (`created_at`) *before* an equality column (`status`), breaking index filtering efficiency.",
+    "related": [
+      "btree-index",
+      "selectivity",
+      "multitenancy-patterns"
+    ],
+    "tags": [
+      "database",
+      "indexing",
+      "performance"
+    ],
+    "sources": [
+      "https://www.postgresql.org/docs/current/indexes-multicolumn.html",
+      "https://use-the-index-luke.com/sql/where-clause/the-equals-operator/concatenated-keys"
+    ]
+  },
+  {
+    "id": "selectivity",
+    "term": "Index Selectivity & Cardinality",
+    "aliases": [
+      "distinct ratio"
+    ],
+    "domain": "database",
+    "category": "indexing",
+    "subcategory": "theory",
+    "short": "Fraction of rows matched—high selectivity makes indexes shine",
+    "definition": "Cardinality counts unique values; **selectivity** measures how narrowly a predicate filters the table. High-selectivity columns (email, UUID) gain huge speedups; low-selectivity booleans alone rarely beat sequential scans.",
+    "prompt_snippet": "Avoid standalone indexes on 50/50 booleans (is_active); combine into composite or partial indexes targeting the rare value (e.g. WHERE status='failed').",
+    "avoid": "Avoid indexing every low-cardinality enum column separately on write-heavy tables.",
+    "related": [
+      "composite-index",
+      "partial-index",
+      "over-indexing"
+    ],
+    "tags": [
+      "database",
+      "indexing",
+      "theory"
+    ],
+    "sources": [
+      "https://use-the-index-luke.com/"
+    ]
+  },
+  {
+    "id": "clustered-index",
+    "term": "Clustered vs Non-Clustered Index",
+    "aliases": [
+      "index-organized table"
+    ],
+    "domain": "database",
+    "category": "indexing",
+    "subcategory": "storage",
+    "short": "Physically sorts table rows in index order versus separate pointer tree",
+    "definition": "A clustered index (MySQL InnoDB PK, SQL Server) stores actual table rows physically inside B-tree leaves (blazing PK/range reads, sensitive to random UUIDv4 splits). PostgreSQL uses heap tables with secondary non-clustered indexes.",
+    "prompt_snippet": "Keep InnoDB clustered PKs narrow and monotonic (BIGINT or UUIDv7) because every secondary index stores the PK as its row pointer.",
+    "avoid": "Avoid wide random UUID strings as InnoDB clustered PKs—they bloat every single secondary index on the table.",
+    "related": [
+      "uuid-v4",
+      "uuid-v7",
+      "btree-index"
+    ],
+    "tags": [
+      "database",
+      "indexing",
+      "storage",
+      "mysql"
+    ],
+    "sources": [
+      "https://dev.mysql.com/doc/refman/8.4/en/innodb-index-types.html"
+    ]
+  },
+  {
+    "id": "over-indexing",
+    "term": "Over-Indexing & Write Amplification",
+    "aliases": [
+      "redundant index"
+    ],
+    "domain": "database",
+    "category": "indexing",
+    "subcategory": "maintenance",
+    "short": "Too many unused indexes slow every INSERT/UPDATE and waste RAM",
+    "definition": "Every extra index must be updated, WAL-logged, vacuumed, and cached in memory on writes. Audit unused/duplicate indexes (e.g., `(a)` when `(a, b)` already exists) regularly via `pg_stat_user_indexes`.",
+    "prompt_snippet": "Drop redundant single-column indexes covered by a composite index's leftmost prefix and audit pg_stat_user_indexes for idx_scan = 0.",
+    "avoid": "Avoid blindly adding an index on every column 'just in case' queries might filter on it.",
+    "related": [
+      "selectivity",
+      "composite-index",
+      "pg-stat-statements"
+    ],
+    "tags": [
+      "database",
+      "indexing",
+      "ops",
+      "performance"
+    ],
+    "sources": [
+      "https://www.postgresql.org/docs/current/monitoring-stats.html"
+    ]
+  },
+  {
+    "id": "concurrent-index-creation",
+    "term": "CREATE INDEX CONCURRENTLY",
+    "aliases": [
+      "online index build"
+    ],
+    "domain": "database",
+    "category": "indexing",
+    "subcategory": "maintenance",
+    "short": "Builds production indexes without blocking live table writes",
+    "definition": "A standard `CREATE INDEX` in PostgreSQL takes a SHARE lock blocking all INSERT/UPDATE/DELETE until finished. `CONCURRENTLY` allows live traffic to keep writing (runs outside a transaction block).",
+    "prompt_snippet": "Always run CREATE INDEX CONCURRENTLY in production migrations on large active tables (and verify no INVALID index remained on failure).",
+    "avoid": "Avoid wrapping CREATE INDEX CONCURRENTLY inside BEGIN...COMMIT (PostgreSQL rejects it).",
+    "related": [
+      "zero-downtime-migration",
+      "online-ddl"
+    ],
+    "tags": [
+      "database",
+      "indexing",
+      "postgresql",
+      "ops"
+    ],
+    "sources": [
+      "https://www.postgresql.org/docs/current/sql-createindex.html"
+    ]
+  },
+  {
+    "id": "b-plus-tree",
+    "term": "B+ Tree Internals",
+    "aliases": [
+      "linked leaf tree"
+    ],
+    "domain": "database",
+    "category": "indexing",
+    "subcategory": "advanced",
+    "short": "Stores values exclusively in doubly-linked leaf pages for fast range scans",
+    "definition": "Variant powering almost every real SQL \"B-tree\" index: internal nodes hold routing keys only (high fan-out, tiny depth 3–4 even at 100M rows); linked leaves zip smoothly across `BETWEEN` scans.",
+    "prompt_snippet": "Keep indexed keys narrow so more keys fit per 8KB/16KB page, keeping tree height shallow in RAM.",
+    "avoid": "Avoid indexing giant 2KB raw text blobs directly in B-trees.",
+    "related": [
+      "btree-index",
+      "clustered-index"
+    ],
+    "tags": [
+      "database",
+      "indexing",
+      "internals"
+    ],
+    "sources": [
+      "https://www.postgresql.org/docs/current/indexes.html"
+    ]
+  },
+  {
+    "id": "sp-gist-index",
+    "term": "SP-GiST Index",
+    "aliases": [
+      "space-partitioned GiST"
+    ],
+    "domain": "database",
+    "category": "indexing",
+    "subcategory": "advanced",
+    "short": "Non-balanced tree index shining on IP prefixes, phone tries, and quadtrees",
+    "definition": "Supports radix trees and non-overlapping space partitions efficiently for uneven clustered data like CIDR blocks and points.",
+    "prompt_snippet": "Consider SP-GiST for IP network ranges (inet/cidr), prefix tries, or point clustering.",
+    "avoid": "Avoid SP-GiST for general relational sorting.",
+    "related": [
+      "gist-index",
+      "btree-index"
+    ],
+    "tags": [
+      "database",
+      "indexing",
+      "postgresql"
+    ],
+    "sources": [
+      "https://www.postgresql.org/docs/current/indexes.html"
+    ]
+  },
+  {
+    "id": "bloom-index",
+    "term": "Bloom Index (Multi-Column PG)",
+    "aliases": [
+      "signature index"
+    ],
+    "domain": "database",
+    "category": "indexing",
+    "subcategory": "advanced",
+    "short": "Compact lossy signature index supporting arbitrary combinations of many columns",
+    "definition": "PostgreSQL extension storing fixed-bit Bloom signatures so queries filtering any random subset of 8–12 equality columns avoid building 20 composite indexes.",
+    "prompt_snippet": "Use bloom indexes rarely on wide low-update analytical tables with unpredictable ad-hoc equality filters.",
+    "avoid": "Avoid bloom indexes for exact sorting or range queries.",
+    "related": [
+      "gin-index",
+      "composite-index"
+    ],
+    "tags": [
+      "database",
+      "indexing",
+      "postgresql"
+    ],
+    "sources": [
+      "https://www.postgresql.org/docs/current/indexes.html"
+    ]
+  },
+  {
+    "id": "full-text-index",
+    "term": "Full-Text Search Index (tsvector)",
+    "aliases": [
+      "PostgreSQL FTS"
+    ],
+    "domain": "database",
+    "category": "indexing",
+    "subcategory": "advanced",
+    "short": "Tokenizes, stems, and ranks natural language text natively inside SQL",
+    "definition": "Combines tsvector + GIN index + tsquery (@@) for fast multi-language stemmed search and relevance ranking without running an external cluster.",
+    "prompt_snippet": "Maintain a stored generated tsv tsvector column backed by GIN index for fast app search under millions of docs.",
+    "avoid": "Avoid raw LIKE %word% across huge prose columns with zero trigram or FTS index.",
+    "related": [
+      "gin-index",
+      "trigram-index"
+    ],
+    "tags": [
+      "database",
+      "indexing",
+      "search"
+    ],
+    "sources": [
+      "https://www.postgresql.org/docs/current/indexes.html"
+    ]
+  },
+  {
+    "id": "hnsw-index",
+    "term": "HNSW Vector Index",
+    "aliases": [
+      "Hierarchical Navigable Small World"
+    ],
+    "domain": "database",
+    "category": "indexing",
+    "subcategory": "advanced",
+    "short": "Multi-layer graph index delivering blazing high-recall vector ANN search",
+    "definition": "The go-to approximate nearest neighbor index (`pgvector`, Qdrant, Weaviate): faster queries and higher recall than IVFFlat, builds without training clusters, uses more RAM.",
+    "prompt_snippet": "Use HNSW (cosine ops) on pgvector when latency and recall matter and vectors fit comfortably in RAM.",
+    "avoid": "Avoid expecting instant zero-cost HNSW builds on 10M vectors on a tiny 2GB box.",
+    "related": [
+      "vector-db",
+      "ivfflat-index"
+    ],
+    "tags": [
+      "database",
+      "indexing",
+      "ai"
+    ],
+    "sources": [
+      "https://www.postgresql.org/docs/current/indexes.html"
+    ]
+  },
+  {
+    "id": "ivfflat-index",
+    "term": "IVFFlat Vector Index",
+    "aliases": [
+      "inverted file flat"
+    ],
+    "domain": "database",
+    "category": "indexing",
+    "subcategory": "advanced",
+    "short": "Clusters vectors into k lists—smaller RAM and faster build than HNSW",
+    "definition": "Splits embedding space into coarse centroids and searches only `probes` nearest clusters at query time. Needs representative rows populated *before* building.",
+    "prompt_snippet": "Populate sample rows first before building IVFFlat; tune `lists` (~sqrt(rows)) and `probes`.",
+    "avoid": "Avoid building IVFFlat on an empty table (centroids degenerate uselessly).",
+    "related": [
+      "vector-db",
+      "hnsw-index"
+    ],
+    "tags": [
+      "database",
+      "indexing",
+      "ai"
+    ],
+    "sources": [
+      "https://www.postgresql.org/docs/current/indexes.html"
+    ]
+  },
+  {
+    "id": "index-bloat",
+    "term": "Index Bloat & REINDEX",
+    "aliases": [
+      "sparse dead pages"
+    ],
+    "domain": "database",
+    "category": "indexing",
+    "subcategory": "advanced",
+    "short": "Fragmented empty index pages left behind by deletes and random UUID writes",
+    "definition": "Shrinks RAM cache hit rates and slows scans. Repaired online in PostgreSQL 12+ via `REINDEX INDEX CONCURRENTLY`.",
+    "prompt_snippet": "Monitor index bloat periodically on high-churn tables and rebuild online with REINDEX CONCURRENTLY.",
+    "avoid": "Avoid running blocking `REINDEX` during active peak traffic.",
+    "related": [
+      "concurrent-index-creation",
+      "vacuum-autovacuum",
+      "uuid-v4"
+    ],
+    "tags": [
+      "database",
+      "indexing",
+      "ops"
+    ],
+    "sources": [
+      "https://www.postgresql.org/docs/current/indexes.html"
+    ]
+  },
+  {
+    "id": "fillfactor",
+    "term": "Index & Table Fillfactor",
+    "aliases": [
+      "HOT update headroom"
+    ],
+    "domain": "database",
+    "category": "indexing",
+    "subcategory": "advanced",
+    "short": "Reserves free page space (e.g. 80–90%) so updates stay in-page cleanly",
+    "definition": "Lowering `fillfactor` leaves breathing room inside pages for **HOT (Heap-Only Tuple)** updates on PostgreSQL—cutting index writes and bloat significantly on update-heavy tables.",
+    "prompt_snippet": "Set fillfactor=80–90 on hot mutable tables updated frequently on non-indexed columns.",
+    "avoid": "Avoid lowering fillfactor on strictly append-only immutable log tables (leave 100%).",
+    "related": [
+      "vacuum-autovacuum",
+      "index-bloat"
+    ],
+    "tags": [
+      "database",
+      "indexing",
+      "postgresql"
+    ],
+    "sources": [
+      "https://www.postgresql.org/docs/current/indexes.html"
+    ]
+  },
+  {
+    "id": "bitmap-heap-scan",
+    "term": "Bitmap Index & Heap Scan",
+    "aliases": [
+      "combined multi-index scan"
+    ],
+    "domain": "database",
+    "category": "indexing",
+    "subcategory": "advanced",
+    "short": "OR/ANDs multiple index hits into page bitmap then reads disk sequentially",
+    "definition": "PostgreSQL merges hits from separate indexes cleanly via in-memory bitmap before fetching each matching heap page exactly once in physical order.",
+    "prompt_snippet": "Expect Bitmap scans when querying ~1–15% of rows or combining two separate indexed WHERE filters.",
+    "avoid": "Avoid adding redundant 3-column indexes immediately if BitmapAnd already performs fast.",
+    "related": [
+      "seq-vs-index-scan",
+      "btree-index"
+    ],
+    "tags": [
+      "database",
+      "indexing",
+      "planner"
+    ],
+    "sources": [
+      "https://www.postgresql.org/docs/current/indexes.html"
+    ]
+  },
+  {
+    "id": "descending-index",
+    "term": "Descending & NULLS LAST Index",
+    "aliases": [
+      "ORDER BY match"
+    ],
+    "domain": "database",
+    "category": "indexing",
+    "subcategory": "advanced",
+    "short": "Aligns leaf sort order and NULL placement strictly to hot queries",
+    "definition": "Prevents expensive in-memory Sort steps when querying `ORDER BY created_at DESC NULLS LAST LIMIT 20` on wide tables.",
+    "prompt_snippet": "Match composite index direction explicitly (`DESC NULLS LAST`) to multi-column sort orders.",
+    "avoid": "Avoid mismatched `ASC NULLS LAST` queries forcing sorts on mixed-direction indexes.",
+    "related": [
+      "composite-index",
+      "keyset-pagination"
+    ],
+    "tags": [
+      "database",
+      "indexing",
+      "performance"
+    ],
+    "sources": [
+      "https://www.postgresql.org/docs/current/indexes.html"
+    ]
+  },
+  {
+    "id": "index-skip-scan",
+    "term": "Index Skip Scan (Loose Scan)",
+    "aliases": [
+      "distinct prefix jump"
+    ],
+    "domain": "database",
+    "category": "indexing",
+    "subcategory": "advanced",
+    "short": "Jumps across distinct leading values to reuse composite indexes",
+    "definition": "Allows engines (Oracle, SQLite, modern MySQL 8/PG 18) to answer queries filtering only the *second* column when the leading column has very few distinct values.",
+    "prompt_snippet": "Still prefer matching composite indexes for hot queries; skip scans rescue low-cardinality prefixes.",
+    "avoid": "Avoid relying on skip scans when leading column has 100,000 distinct values.",
+    "related": [
+      "composite-index",
+      "selectivity"
+    ],
+    "tags": [
+      "database",
+      "indexing",
+      "planner"
+    ],
+    "sources": [
+      "https://www.postgresql.org/docs/current/indexes.html"
+    ]
+  },
+  {
+    "id": "multi-column-stats",
+    "term": "Extended Multivariate Statistics",
+    "aliases": [
+      "CREATE STATISTICS"
+    ],
+    "domain": "database",
+    "category": "indexing",
+    "subcategory": "advanced",
+    "short": "Teaches planner when two columns correlate (e.g. country & city)",
+    "definition": "Prevents catastrophic 100x row misestimates caused by planners assuming independent column distributions (city=Jakarta AND country=ID).",
+    "prompt_snippet": "Add CREATE STATISTICS (dependencies, ndistinct) ON (city, country) when EXPLAIN severely underestimates combined selectivity.",
+    "avoid": "Avoid leaving correlated multi-column filters misestimated on huge joins.",
+    "related": [
+      "cost-based-optimizer",
+      "explain-analyze"
+    ],
+    "tags": [
+      "database",
+      "indexing",
+      "postgresql"
+    ],
+    "sources": [
+      "https://www.postgresql.org/docs/current/indexes.html"
+    ]
+  },
+  {
+    "id": "reverse-fk-index",
+    "term": "Unindexed Foreign Key Risk",
+    "aliases": [
+      "missing child index"
+    ],
+    "domain": "database",
+    "category": "indexing",
+    "subcategory": "advanced",
+    "short": "Forgetting child FK indexes causes full table scans on parent deletes",
+    "definition": "PostgreSQL does *not* auto-index foreign key columns—deleting a single parent row scans the entire child table sequentially to check referential integrity.",
+    "prompt_snippet": "Audit and index every foreign key column on child tables explicitly in migrations.",
+    "avoid": "Avoid shipping large child tables lacking FK indexes.",
+    "related": [
+      "foreign-key",
+      "on-delete-cascade"
+    ],
+    "tags": [
+      "database",
+      "indexing",
+      "postgresql"
+    ],
+    "sources": [
+      "https://www.postgresql.org/docs/current/indexes.html"
+    ]
+  },
+  {
+    "id": "btree-gin-gist",
+    "term": "btree_gin / btree_gist Extensions",
+    "aliases": [
+      "mixed operator index"
+    ],
+    "domain": "database",
+    "category": "indexing",
+    "subcategory": "advanced",
+    "short": "Enables scalar equality types inside GiST/GIN exclusion constraints",
+    "definition": "Required in PostgreSQL so `EXCLUDE USING gist (room_id WITH =, during WITH &&)` combines plain integer/UUID equality with range overlap.",
+    "prompt_snippet": "Enable btree_gist extension before creating room/calendar exclusion constraints.",
+    "avoid": "Avoid assuming raw GiST supports `=` on plain UUID/INT columns out of the box.",
+    "related": [
+      "exclusion-constraint",
+      "gist-index"
+    ],
+    "tags": [
+      "database",
+      "indexing",
+      "postgresql"
+    ],
+    "sources": [
+      "https://www.postgresql.org/docs/current/indexes.html"
+    ]
+  },
+  {
+    "id": "key-length-limit",
+    "term": "Wide Index Key Overhead",
+    "aliases": [
+      "short index keys"
+    ],
+    "domain": "database",
+    "category": "indexing",
+    "subcategory": "advanced",
+    "short": "Keeping indexed columns compact slashes RAM footprint and speeds splits",
+    "definition": "Indexing 2KB URLs or raw blobs directly slows B-tree comparisons and exhausts buffer cache—hash prefix or index a normalized digest instead.",
+    "prompt_snippet": "Index compact keys (BIGINT, UUID, short slugs, SHA-256) rather than huge unconstrained TEXT blobs.",
+    "avoid": "Avoid slapping B-tree indexes straight onto multi-kilobyte descriptions.",
+    "related": [
+      "hash-index",
+      "btree-index"
+    ],
+    "tags": [
+      "database",
+      "indexing",
+      "performance"
+    ],
+    "sources": [
+      "https://www.postgresql.org/docs/current/indexes.html"
+    ]
+  },
+  {
+    "id": "leftmost-prefix-rule",
+    "term": "Leftmost Prefix Rule",
+    "aliases": [
+      "leading index key"
+    ],
+    "domain": "database",
+    "category": "indexing",
+    "subcategory": "ops",
+    "short": "Composite index `(a, b, c)` accelerates `(a)`, `(a,b)`, `(a,b,c)`—not `(b)` alone",
+    "definition": "Explains why composite column ordering dominates real query speed: skipping the leftmost key usually falls back to a full scan.",
+    "prompt_snippet": "Arrange composite keys with most-universal equality predicates leftmost (`tenant_id` first).",
+    "avoid": "Avoid creating `(status, created_at)` expecting standalone fast lookups on `created_at` alone.",
+    "related": [
+      "composite-index",
+      "index-skip-scan"
+    ],
+    "tags": [
+      "database",
+      "indexing",
+      "theory"
+    ],
+    "sources": [
+      "https://www.postgresql.org/docs/current/indexes.html"
+    ]
+  },
+  {
+    "id": "redundant-index",
+    "term": "Redundant / Duplicate Index",
+    "aliases": [
+      "shadowed index"
+    ],
+    "domain": "database",
+    "category": "indexing",
+    "subcategory": "ops",
+    "short": "Extra index already satisfied by another composite index leftmost prefix",
+    "definition": "Example: standalone `INDEX(a)` wastes RAM and slows writes when `INDEX(a, b)` already exists and covers `a` cleanly.",
+    "prompt_snippet": "Audit overlapping prefixes quarterly and drop strictly shadowed non-unique indexes.",
+    "avoid": "Avoid keeping both `UNIQUE(email)` and a separate duplicate `INDEX(email)`.",
+    "related": [
+      "over-indexing",
+      "leftmost-prefix-rule"
+    ],
+    "tags": [
+      "database",
+      "indexing",
+      "maintenance"
+    ],
+    "sources": [
+      "https://www.postgresql.org/docs/current/indexes.html"
+    ]
+  },
+  {
+    "id": "nulls-last-index",
+    "term": "NULL Placement in Sort Indexes",
+    "aliases": [
+      "NULLS FIRST / LAST"
+    ],
+    "domain": "database",
+    "category": "indexing",
+    "subcategory": "ops",
+    "short": "Matches explicit NULL ordering so index satisfies ORDER BY without sorting",
+    "definition": "PostgreSQL defaults `DESC` to `NULLS FIRST`—forgetting `NULLS LAST` breaks index-ordered pagination over nullable columns like `published_at`.",
+    "prompt_snippet": "Create index matching exact query clause: `(published_at DESC NULLS LAST, id DESC)`.",
+    "avoid": "Avoid assuming `DESC` puts NULLs at the bottom automatically in Postgres.",
+    "related": [
+      "descending-index",
+      "keyset-pagination"
+    ],
+    "tags": [
+      "database",
+      "indexing",
+      "postgresql"
+    ],
+    "sources": [
+      "https://www.postgresql.org/docs/current/indexes.html"
+    ]
+  },
+  {
+    "id": "write-amplification",
+    "term": "Write Amplification",
+    "aliases": [
+      "index update multiplier"
+    ],
+    "domain": "database",
+    "category": "indexing",
+    "subcategory": "ops",
+    "short": "Each table write triggers N extra index and WAL writes",
+    "definition": "Ten indexes on a high-throughput event table force ~10x random page writes, draining SSD IOPS and buffer cache rapidly.",
+    "prompt_snippet": "Keep write-heavy append tables lean (1–3 targeted indexes or BRIN) rather than indexing every column.",
+    "avoid": "Avoid stacking unused speculative indexes on telemetry streams.",
+    "related": [
+      "over-indexing",
+      "brin-index",
+      "hot-update"
+    ],
+    "tags": [
+      "database",
+      "indexing",
+      "performance"
+    ],
+    "sources": [
+      "https://www.postgresql.org/docs/current/indexes.html"
+    ]
+  },
+  {
+    "id": "rtree-spatial",
+    "term": "R-Tree / PostGIS Spatial Index",
+    "aliases": [
+      "2D bounding box index"
+    ],
+    "domain": "database",
+    "category": "indexing",
+    "subcategory": "ops",
+    "short": "Organizes geographic polygons and coordinates for fast nearby/within queries",
+    "definition": "Implemented in PostgreSQL via GiST/PostGIS (`ST_DWithin`, `&&`), powering maps, store locators, and delivery geofences in milliseconds.",
+    "prompt_snippet": "Use PostGIS `geography` + GiST index for radius searches (\"drivers within 5km\").",
+    "avoid": "Avoid naive haversine math scanning every single lat/lng row sequentially.",
+    "related": [
+      "gist-index"
+    ],
+    "tags": [
+      "database",
+      "indexing",
+      "spatial"
+    ],
+    "sources": [
+      "https://www.postgresql.org/docs/current/indexes.html"
+    ]
+  }
+]

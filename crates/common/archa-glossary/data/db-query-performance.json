@@ -1,0 +1,980 @@
+[
+  {
+    "id": "n-plus-one",
+    "term": "N+1 Query Problem",
+    "aliases": [
+      "ORM lazy-load loop"
+    ],
+    "domain": "database",
+    "category": "query-performance",
+    "subcategory": "anti-patterns",
+    "short": "Fetching parent list then firing N extra queries inside loop",
+    "definition": "An application anti-pattern executing 1 query to load N parent records, then N separate round-trip queries to fetch each row's related children—turning 50 items into 51 slow network trips.",
+    "prompt_snippet": "Eliminate N+1 loops using SQL JOINs, batched `WHERE id = ANY($1)` IN-loads, eager loading (`include`), or GraphQL DataLoaders.",
+    "avoid": "Avoid lazy-loading relations lazily inside template loops or `.map()` callbacks.",
+    "related": [
+      "explain-analyze",
+      "join-types",
+      "cte"
+    ],
+    "tags": [
+      "database",
+      "performance",
+      "anti-pattern",
+      "orm"
+    ],
+    "sources": [
+      "https://use-the-index-luke.com/"
+    ]
+  },
+  {
+    "id": "explain-analyze",
+    "term": "EXPLAIN / EXPLAIN ANALYZE",
+    "aliases": [
+      "query execution plan"
+    ],
+    "domain": "database",
+    "category": "query-performance",
+    "subcategory": "diagnostics",
+    "short": "Reveals planner estimates versus real execution time, rows, and buffers",
+    "definition": "`EXPLAIN` prints the query planner's chosen algorithm and estimated costs; `EXPLAIN (ANALYZE, BUFFERS)` actually executes the statement to show true row counts, loops, timing, and shared-buffer hits vs disk reads.",
+    "prompt_snippet": "Run EXPLAIN (ANALYZE, BUFFERS) on slow queries; inspect huge estimated-vs-actual row mismatches, Seq Scans on big tables, and disk spills.",
+    "avoid": "Avoid running EXPLAIN ANALYZE on destructive DELETE/UPDATE statements without wrapping them inside BEGIN...ROLLBACK.",
+    "related": [
+      "seq-vs-index-scan",
+      "cost-based-optimizer",
+      "index-only-scan"
+    ],
+    "tags": [
+      "database",
+      "performance",
+      "postgresql",
+      "debugging"
+    ],
+    "sources": [
+      "https://www.postgresql.org/docs/current/using-explain.html"
+    ]
+  },
+  {
+    "id": "seq-vs-index-scan",
+    "term": "Sequential Scan vs Index Scan vs Bitmap Scan",
+    "aliases": [
+      "scan operators"
+    ],
+    "domain": "database",
+    "category": "query-performance",
+    "subcategory": "diagnostics",
+    "short": "Reading entire table vs jumping directly via B-tree vs batched pages",
+    "definition": "**Seq Scan** reads every page straight through (actually fastest on tiny tables or fetching >20% rows); **Index Scan** jumps to matching rows individually; **Bitmap Heap Scan** collects page pointers from one/multiple indexes first to read disk sequentially.",
+    "prompt_snippet": "Don't panic at Seq Scan on 100-row lookup tables; fix Seq Scans only when large tables filter down to <5–10% of rows.",
+    "avoid": "Avoid blindly forcing `enable_seqscan = off` in production instead of fixing stats or missing indexes.",
+    "related": [
+      "explain-analyze",
+      "btree-index",
+      "selectivity"
+    ],
+    "tags": [
+      "database",
+      "performance",
+      "planner"
+    ],
+    "sources": [
+      "https://www.postgresql.org/docs/current/using-explain.html"
+    ]
+  },
+  {
+    "id": "cost-based-optimizer",
+    "term": "Cost-Based Query Optimizer & ANALYZE",
+    "aliases": [
+      "planner statistics",
+      "histograms"
+    ],
+    "domain": "database",
+    "category": "query-performance",
+    "subcategory": "diagnostics",
+    "short": "Planner picks cheapest execution path using table row histograms",
+    "definition": "The SQL planner evaluates competing scan and join algorithms using column statistics (row count, null fraction, distinct values, histograms). Stale statistics after bulk loads cause disastrous plans until `ANALYZE` runs.",
+    "prompt_snippet": "Run ANALYZE immediately after large bulk imports or backfills so the cost-based optimizer has accurate histograms.",
+    "avoid": "Avoid assuming a query plan verified on 50 dev rows will match production behavior at 50M rows.",
+    "related": [
+      "explain-analyze",
+      "vacuum-autovacuum"
+    ],
+    "tags": [
+      "database",
+      "performance",
+      "internals"
+    ],
+    "sources": [
+      "https://www.postgresql.org/docs/current/planner-stats.html"
+    ]
+  },
+  {
+    "id": "join-types",
+    "term": "SQL Join Types (INNER/LEFT/FULL/SEMI/ANTI)",
+    "aliases": [
+      "logical joins"
+    ],
+    "domain": "database",
+    "category": "query-performance",
+    "subcategory": "sql",
+    "short": "Combining related tables while controlling unmatched row retention",
+    "definition": "`INNER` returns matched rows only; `LEFT` keeps all left rows + NULLs; `FULL OUTER` keeps both sides; `SEMI JOIN` (`EXISTS`) checks presence without duplicating parent rows; `ANTI JOIN` (`NOT EXISTS`) finds unmatched orphans cleanly.",
+    "prompt_snippet": "Use EXISTS / NOT EXISTS (semi/anti join) instead of DISTINCT-heavy JOINs or NULL-trapped `NOT IN (subquery)`.",
+    "avoid": "Avoid `WHERE col NOT IN (SELECT ...)` when the subquery can emit any NULL—SQL returns zero rows silently.",
+    "related": [
+      "join-algorithms",
+      "n-plus-one"
+    ],
+    "tags": [
+      "database",
+      "sql",
+      "joins"
+    ],
+    "sources": [
+      "https://www.postgresql.org/docs/current/queries-table-expressions.html"
+    ]
+  },
+  {
+    "id": "join-algorithms",
+    "term": "Join Algorithms (Nested Loop / Hash / Merge)",
+    "aliases": [
+      "physical join strategies"
+    ],
+    "domain": "database",
+    "category": "query-performance",
+    "subcategory": "internals",
+    "short": "Engine tactics executing joins for tiny, unsorted, or pre-sorted sets",
+    "definition": "**Nested Loop** shines for tiny outer sets + indexed inner lookups; **Hash Join** hashes the smaller unsorted input into RAM (`work_mem`) for fast O(N+M) large joins; **Merge Join** zips two pre-sorted streams cleanly with low memory.",
+    "prompt_snippet": "Spot runaway Nested Loop joins multiplying 50,000 loops in EXPLAIN ANALYZE and fix stale stats or missing inner join indexes.",
+    "avoid": "Avoid spilling huge Hash Joins to slow temp disk files by keeping filters tight before joining.",
+    "related": [
+      "join-types",
+      "explain-analyze",
+      "cost-based-optimizer"
+    ],
+    "tags": [
+      "database",
+      "internals",
+      "performance"
+    ],
+    "sources": [
+      "https://www.postgresql.org/docs/current/planner-optimizer.html"
+    ]
+  },
+  {
+    "id": "cte",
+    "term": "CTE (Common Table Expression)",
+    "aliases": [
+      "WITH clause"
+    ],
+    "domain": "database",
+    "category": "query-performance",
+    "subcategory": "sql",
+    "short": "Named readable temporary query block scoping complex SQL cleanly",
+    "definition": "A `WITH name AS (...)` block decomposing multi-step SQL into readable, testable stages. Modern PostgreSQL 12+ inlines non-recursive single-use CTEs automatically (or honors explicit `MATERIALIZED` / `NOT MATERIALIZED`).",
+    "prompt_snippet": "Use WITH CTEs to structure multi-stage aggregations clearly; add NOT MATERIALIZED if outer WHERE filters should push inside.",
+    "avoid": "Avoid scattering redundant nested 5-deep anonymous subqueries inside SELECT/FROM clauses.",
+    "related": [
+      "recursive-cte",
+      "window-function"
+    ],
+    "tags": [
+      "database",
+      "sql",
+      "readability"
+    ],
+    "sources": [
+      "https://www.postgresql.org/docs/current/queries-with.html"
+    ]
+  },
+  {
+    "id": "recursive-cte",
+    "term": "Recursive CTE (WITH RECURSIVE)",
+    "aliases": [
+      "hierarchical SQL query"
+    ],
+    "domain": "database",
+    "category": "query-performance",
+    "subcategory": "sql",
+    "short": "Self-referencing query traversing trees, graphs, or date series",
+    "definition": "Combines a base anchor query with a recursive `UNION ALL` member referencing itself to walk parent-child trees, org charts, or generate gapless series inside one SQL round-trip.",
+    "prompt_snippet": "Guard WITH RECURSIVE graph/tree walks with a depth cap (`WHERE depth < 20`) or PostgreSQL `CYCLE` clause to stop infinite loops.",
+    "avoid": "Avoid unguarded recursive walks over user-editable graphs where one circular link hangs the query forever.",
+    "related": [
+      "adjacency-list",
+      "cte",
+      "recursive-relationship"
+    ],
+    "tags": [
+      "database",
+      "sql",
+      "hierarchy"
+    ],
+    "sources": [
+      "https://www.postgresql.org/docs/current/queries-with.html#QUERIES-WITH-RECURSIVE"
+    ]
+  },
+  {
+    "id": "window-function",
+    "term": "Window Functions (OVER / PARTITION BY)",
+    "aliases": [
+      "analytic SQL functions"
+    ],
+    "domain": "database",
+    "category": "query-performance",
+    "subcategory": "sql",
+    "short": "Computes rankings, running totals, and deltas without collapsing rows",
+    "definition": "Evaluates calculations (`ROW_NUMBER`, `RANK`, `DENSE_RANK`, `LAG`, `LEAD`, `SUM() OVER`) across a sliding partition of rows while keeping every individual detail row intact—eliminating messy self-joins.",
+    "prompt_snippet": "Use ROW_NUMBER() OVER (PARTITION BY user_id ORDER BY created_at DESC) = 1 to fetch latest row per group, or LAG() for period-over-period delta.",
+    "avoid": "Avoid filtering window outputs directly in WHERE (wrap in a CTE or subquery first).",
+    "related": [
+      "cte",
+      "keyset-pagination"
+    ],
+    "tags": [
+      "database",
+      "sql",
+      "analytics"
+    ],
+    "sources": [
+      "https://www.postgresql.org/docs/current/tutorial-window.html"
+    ]
+  },
+  {
+    "id": "keyset-pagination",
+    "term": "Keyset (Cursor) Pagination",
+    "aliases": [
+      "seek method",
+      "cursor paging"
+    ],
+    "domain": "database",
+    "category": "query-performance",
+    "subcategory": "pagination",
+    "short": "O(log N) stable pagination using last seen unique sort tuple",
+    "definition": "Paginates using `WHERE (created_at, id) < ($last_ts, $last_id) ORDER BY created_at DESC, id DESC LIMIT 20` instead of `OFFSET`. Delivers flat blazing speed at page 10,000 and never duplicates or skips rows during live inserts.",
+    "prompt_snippet": "Use keyset pagination with unique tie-breaker `(created_at, id) < ($1, $2)` and matching composite index for feeds and infinite scroll.",
+    "avoid": "Avoid omitting the unique tie-breaker (`id`), which silently drops rows sharing identical timestamps.",
+    "related": [
+      "offset-pagination",
+      "composite-index",
+      "infinite-scroll"
+    ],
+    "tags": [
+      "database",
+      "performance",
+      "pagination",
+      "api"
+    ],
+    "sources": [
+      "https://use-the-index-luke.com/no-offset"
+    ]
+  },
+  {
+    "id": "offset-pagination",
+    "term": "OFFSET / LIMIT Pagination",
+    "aliases": [
+      "page-number pagination"
+    ],
+    "domain": "database",
+    "category": "query-performance",
+    "subcategory": "pagination",
+    "short": "Simple page jumping that scans and discards every earlier row",
+    "definition": "Skips N rows (`OFFSET 10000 LIMIT 20`) to reach arbitrary page numbers. Handy for tiny admin tables requiring page jumps, but degrades linearly O(N) at deep offsets and shifts rows under concurrent inserts.",
+    "prompt_snippet": "Cap OFFSET pagination to modest admin views (<5,000 rows); switch large feeds/APIs to keyset cursor pagination.",
+    "avoid": "Avoid exposing deep `OFFSET 500000` on public crawlers or infinite feeds.",
+    "related": [
+      "keyset-pagination",
+      "pagination-component"
+    ],
+    "tags": [
+      "database",
+      "pagination",
+      "performance"
+    ],
+    "sources": [
+      "https://use-the-index-luke.com/no-offset"
+    ]
+  },
+  {
+    "id": "sargable",
+    "term": "SARGable Predicate",
+    "aliases": [
+      "Search ARGument ABLE"
+    ],
+    "domain": "database",
+    "category": "query-performance",
+    "subcategory": "optimization",
+    "short": "Keeping indexed column unwrapped so B-tree indexes stay usable",
+    "definition": "Writing WHERE clauses with raw indexed columns on one side (`created_at >= '2026-01-01' AND created_at < '2026-02-01'`) instead of wrapping them in functions (`EXTRACT(YEAR FROM created_at) = 2026`), preserving fast index scans.",
+    "prompt_snippet": "Rewrite `DATE(created_at) = '2026-05-01'` to half-open range `created_at >= '2026-05-01' AND created_at < '2026-05-02'` to use B-tree index.",
+    "avoid": "Avoid arithmetic or casts (`WHERE id::text = ...`) around indexed columns in hot queries.",
+    "related": [
+      "expression-index",
+      "btree-index"
+    ],
+    "tags": [
+      "database",
+      "sql",
+      "optimization"
+    ],
+    "sources": [
+      "https://en.wikipedia.org/wiki/Sargable"
+    ]
+  },
+  {
+    "id": "connection-pooling",
+    "term": "Connection Pooling (PgBouncer)",
+    "aliases": [
+      "transaction pooling"
+    ],
+    "domain": "database",
+    "category": "query-performance",
+    "subcategory": "infrastructure",
+    "short": "Reuses small fixed DB backend pool across thousands of app clients",
+    "definition": "PostgreSQL spawns a heavyweight process per connection. A pooler (PgBouncer, Supavisor, RDS Proxy) multiplexes thousands of short-lived serverless/web requests onto dozens of warm persistent DB connections.",
+    "prompt_snippet": "Put PgBouncer in transaction-pooling mode in front of Postgres for serverless/high-concurrency APIs (disable session-level state assumptions).",
+    "avoid": "Avoid letting 200 serverless functions open direct unpooled connections straight to Postgres.",
+    "related": [
+      "read-replica",
+      "prepared-statement"
+    ],
+    "tags": [
+      "database",
+      "ops",
+      "postgresql",
+      "scale"
+    ],
+    "sources": [
+      "https://www.pgbouncer.org/"
+    ]
+  },
+  {
+    "id": "prepared-statement",
+    "term": "Prepared Statement / Parameterized Query",
+    "aliases": [
+      "bound parameters"
+    ],
+    "domain": "database",
+    "category": "query-performance",
+    "subcategory": "security",
+    "short": "Separates SQL structure from user values—blocks injection, cuts parsing",
+    "definition": "Binds user values via placeholders (`$1, $2` or `?`) rather than string interpolation, eliminating SQL injection entirely while letting the engine cache parsed query plans.",
+    "prompt_snippet": "Always pass user values via parameterized queries ($1, $2); never interpolate raw strings into SQL.",
+    "avoid": "Avoid concatenating user search text or dynamic sort keys into SQL without strict allowlisting.",
+    "related": [
+      "connection-pooling"
+    ],
+    "tags": [
+      "database",
+      "security",
+      "sql"
+    ],
+    "sources": [
+      "https://www.postgresql.org/docs/current/sql-prepare.html"
+    ]
+  },
+  {
+    "id": "vacuum-autovacuum",
+    "term": "VACUUM & Autovacuum",
+    "aliases": [
+      "dead tuple cleanup"
+    ],
+    "domain": "database",
+    "category": "query-performance",
+    "subcategory": "maintenance",
+    "short": "Reclaims obsolete MVCC row versions and prevents transaction ID wraparound",
+    "definition": "Because PostgreSQL MVCC leaves superseded rows behind on UPDATE/DELETE, background `autovacuum` marks dead tuple space reusable, refreshes visibility maps for index-only scans, and freezes old transaction IDs.",
+    "prompt_snippet": "Tune autovacuum scale factors tighter (e.g. 0.02–0.05) on huge high-churn tables instead of ever disabling autovacuum.",
+    "avoid": "Avoid turning autovacuum off in production—table bloat balloons and XID wraparound halts writes.",
+    "related": [
+      "mvcc",
+      "index-only-scan",
+      "cost-based-optimizer"
+    ],
+    "tags": [
+      "database",
+      "postgresql",
+      "internals",
+      "ops"
+    ],
+    "sources": [
+      "https://www.postgresql.org/docs/current/routine-vacuuming.html"
+    ]
+  },
+  {
+    "id": "upsert-on-conflict",
+    "term": "Atomic Upsert (ON CONFLICT)",
+    "aliases": [
+      "INSERT ON CONFLICT DO UPDATE"
+    ],
+    "domain": "database",
+    "category": "query-performance",
+    "subcategory": "sql",
+    "short": "Insert-or-update atomically in one statement without race conditions",
+    "definition": "PostgreSQL's `ON CONFLICT (...) DO UPDATE/DO NOTHING` (MySQL `ON DUPLICATE KEY UPDATE`) performs atomic deduplicated writes in a single round-trip backed by a unique constraint.",
+    "prompt_snippet": "Use INSERT ... ON CONFLICT (tenant_id, external_id) DO UPDATE SET ... WHERE ... IS DISTINCT FROM ... to stay idempotent and skip no-op writes.",
+    "avoid": "Avoid SELECT-then-INSERT/UPDATE loops in app code, which race and throw duplicate-key errors under load.",
+    "related": [
+      "idempotency",
+      "unique-constraint"
+    ],
+    "tags": [
+      "database",
+      "sql",
+      "concurrency"
+    ],
+    "sources": [
+      "https://www.postgresql.org/docs/current/sql-insert.html"
+    ]
+  },
+  {
+    "id": "deferred-join",
+    "term": "Deferred Join (Late Row Lookup)",
+    "aliases": [
+      "two-phase paging"
+    ],
+    "domain": "database",
+    "category": "query-performance",
+    "subcategory": "sql-tuning",
+    "short": "Fetches only winning PKs first, then joins wide row columns once",
+    "definition": "Drastically accelerates unavoidable `OFFSET` queries by scanning narrow covering index pages during the skip phase before touching fat heap rows.",
+    "prompt_snippet": "Use `JOIN (SELECT id FROM t ORDER BY ... OFFSET X LIMIT 20) s ON s.id = t.id` when deep OFFSET cannot be replaced yet.",
+    "avoid": "Avoid dragging 5KB JSONB rows through an OFFSET 50000 sort buffer.",
+    "related": [
+      "offset-pagination",
+      "covering-index"
+    ],
+    "tags": [
+      "database",
+      "performance",
+      "sql"
+    ],
+    "sources": [
+      "https://www.postgresql.org/docs/current/using-explain.html"
+    ]
+  },
+  {
+    "id": "predicate-pushdown",
+    "term": "Predicate Pushdown",
+    "aliases": [
+      "early filter"
+    ],
+    "domain": "database",
+    "category": "query-performance",
+    "subcategory": "sql-tuning",
+    "short": "Pushes WHERE filters as deep as possible to shrink intermediate rows early",
+    "definition": "Filtering early inside subqueries, CTEs, or remote storage reduces memory, network transfer, and join sizes dramatically.",
+    "prompt_snippet": "Verify EXPLAIN confirms selective filters apply *below* heavy aggregations and joins.",
+    "avoid": "Avoid slapping MATERIALIZED CTE barriers blindly above selective outer WHERE clauses.",
+    "related": [
+      "cte",
+      "explain-analyze",
+      "partition-pruning"
+    ],
+    "tags": [
+      "database",
+      "performance",
+      "internals"
+    ],
+    "sources": [
+      "https://www.postgresql.org/docs/current/using-explain.html"
+    ]
+  },
+  {
+    "id": "implicit-type-cast",
+    "term": "Implicit Type Cast Index Killer",
+    "aliases": [
+      "mismatch type scan"
+    ],
+    "domain": "database",
+    "category": "query-performance",
+    "subcategory": "sql-tuning",
+    "short": "Comparing VARCHAR to INT or UUID to TEXT silently disables B-tree index",
+    "definition": "Forces row-by-row type conversion across the entire table instead of seeking directly via B-tree.",
+    "prompt_snippet": "Match bound parameter types strictly to column types (`$1::uuid`, `$1::bigint`, exact text/enum).",
+    "avoid": "Avoid sending quoted numbers or wrong ORM parameter types into indexed columns.",
+    "related": [
+      "sargable",
+      "prepared-statement"
+    ],
+    "tags": [
+      "database",
+      "performance",
+      "pitfall"
+    ],
+    "sources": [
+      "https://www.postgresql.org/docs/current/using-explain.html"
+    ]
+  },
+  {
+    "id": "correlated-subquery",
+    "term": "Correlated Subquery",
+    "aliases": [
+      "per-row inner query"
+    ],
+    "domain": "database",
+    "category": "query-performance",
+    "subcategory": "sql-tuning",
+    "short": "Inner query references outer row—can loop quadratically unless flattened",
+    "definition": "Useful cleanly inside `EXISTS`/`NOT EXISTS` (often flattened to fast semi-joins), dangerous inside `SELECT` projection lists returning 50,000 rows.",
+    "prompt_snippet": "Rewrite scalar per-row SELECT subqueries into LEFT JOINs, CTEs, or window functions.",
+    "avoid": "Avoid stacking 4 scalar subqueries inside one SELECT list over huge result sets.",
+    "related": [
+      "join-types",
+      "window-function",
+      "cte"
+    ],
+    "tags": [
+      "database",
+      "sql",
+      "performance"
+    ],
+    "sources": [
+      "https://www.postgresql.org/docs/current/using-explain.html"
+    ]
+  },
+  {
+    "id": "hot-update",
+    "term": "HOT Update (Heap-Only Tuple)",
+    "aliases": [
+      "zero-index write"
+    ],
+    "domain": "database",
+    "category": "query-performance",
+    "subcategory": "sql-tuning",
+    "short": "PostgreSQL fast-path skipping index updates when key columns stay unchanged",
+    "definition": "Saves massive write I/O when updating status/counters on non-indexed columns inside a page with free headroom (`fillfactor`).",
+    "prompt_snippet": "Avoid indexing rapidly changing non-filter columns like `last_seen_at` to preserve fast HOT updates.",
+    "avoid": "Avoid blindly indexing every counter column.",
+    "related": [
+      "fillfactor",
+      "mvcc",
+      "vacuum-autovacuum"
+    ],
+    "tags": [
+      "database",
+      "postgresql",
+      "internals"
+    ],
+    "sources": [
+      "https://www.postgresql.org/docs/current/using-explain.html"
+    ]
+  },
+  {
+    "id": "work-mem-spill",
+    "term": "Temp Disk Spill (work_mem)",
+    "aliases": [
+      "external merge sort"
+    ],
+    "domain": "database",
+    "category": "query-performance",
+    "subcategory": "sql-tuning",
+    "short": "Sorts or hash joins exceeding RAM spill slowly onto temporary disk",
+    "definition": "Visible in `EXPLAIN (ANALYZE, BUFFERS)` as `temp read/written` or `Sort Method: external merge Disk`—causing 10–100x latency spikes.",
+    "prompt_snippet": "Tighten WHERE/LIMIT before sorting, add matching sort indexes, or carefully tune per-query `SET LOCAL work_mem`.",
+    "avoid": "Avoid cranking global work_mem to 2GB when 100 concurrent connections multiply RAM to OOM.",
+    "related": [
+      "explain-analyze",
+      "join-algorithms"
+    ],
+    "tags": [
+      "database",
+      "postgresql",
+      "performance"
+    ],
+    "sources": [
+      "https://www.postgresql.org/docs/current/using-explain.html"
+    ]
+  },
+  {
+    "id": "batch-insert-copy",
+    "term": "Batch Insert & COPY",
+    "aliases": [
+      "bulk ingestion"
+    ],
+    "domain": "database",
+    "category": "query-performance",
+    "subcategory": "sql-tuning",
+    "short": "Inserts thousands of rows per round-trip instead of single-row loops",
+    "definition": "Eliminates network RTT and transaction fsync overhead—`COPY` streams 100k+ rows/sec into PostgreSQL effortlessly.",
+    "prompt_snippet": "Batch bulk writes in 500–2,000 row chunks (multi-row INSERT or COPY) inside scoped transactions.",
+    "avoid": "Avoid executing 50,000 single-row auto-committed INSERTs sequentially.",
+    "related": [
+      "upsert-on-conflict",
+      "backfill-pattern"
+    ],
+    "tags": [
+      "database",
+      "performance",
+      "ingestion"
+    ],
+    "sources": [
+      "https://www.postgresql.org/docs/current/using-explain.html"
+    ]
+  },
+  {
+    "id": "parameter-sniffing",
+    "term": "Parameter Sniffing / Plan Cache Skew",
+    "aliases": [
+      "generic vs custom plan"
+    ],
+    "domain": "database",
+    "category": "query-performance",
+    "subcategory": "sql-tuning",
+    "short": "Cached plan for tiny tenant stalls when giant tenant executes it",
+    "definition": "Prepared statements can lock a Nested Loop plan fast for 10 rows that crawls terribly on a 1M-row enterprise tenant.",
+    "prompt_snippet": "Watch generic vs custom plan behavior on wildly skewed multi-tenant tables.",
+    "avoid": "Avoid blindly caching one rigid execution plan across skewed power-law tenants.",
+    "related": [
+      "prepared-statement",
+      "cost-based-optimizer"
+    ],
+    "tags": [
+      "database",
+      "performance",
+      "internals"
+    ],
+    "sources": [
+      "https://www.postgresql.org/docs/current/using-explain.html"
+    ]
+  },
+  {
+    "id": "select-star-antipattern",
+    "term": "SELECT * Anti-Pattern",
+    "aliases": [
+      "over-fetching columns"
+    ],
+    "domain": "database",
+    "category": "query-performance",
+    "subcategory": "sql-tuning",
+    "short": "Fetches unneeded giant blobs, blocks Index-Only Scans, breaks migrations",
+    "definition": "Pulls fat TOAST/JSONB columns over network needlessly and disables covering index optimizations.",
+    "prompt_snippet": "List required columns explicitly in production SQL and ORM projections.",
+    "avoid": "Avoid SELECT * on API endpoints serving wide tables.",
+    "related": [
+      "covering-index",
+      "index-only-scan"
+    ],
+    "tags": [
+      "database",
+      "sql",
+      "anti-pattern"
+    ],
+    "sources": [
+      "https://www.postgresql.org/docs/current/using-explain.html"
+    ]
+  },
+  {
+    "id": "materialized-view",
+    "term": "Materialized View",
+    "aliases": [
+      "persisted query snapshot"
+    ],
+    "domain": "database",
+    "category": "query-performance",
+    "subcategory": "sql-tuning",
+    "short": "Stores expensive aggregation output physically for sub-ms reads",
+    "definition": "Refreshed periodically (use `REFRESH MATERIALIZED VIEW CONCURRENTLY` with unique index so readers never block)—ideal for executive BI summaries.",
+    "prompt_snippet": "Use materialized views with unique index + CONCURRENT refresh for slow dashboard rollups tolerant of slight staleness.",
+    "avoid": "Avoid running unindexed materialized views on real-time bank balance checks.",
+    "related": [
+      "computed-pattern",
+      "cqrs-pattern"
+    ],
+    "tags": [
+      "database",
+      "postgresql",
+      "performance"
+    ],
+    "sources": [
+      "https://www.postgresql.org/docs/current/using-explain.html"
+    ]
+  },
+  {
+    "id": "toast-storage",
+    "term": "TOAST (Oversized Attribute Storage)",
+    "aliases": [
+      "out-of-line compression"
+    ],
+    "domain": "database",
+    "category": "query-performance",
+    "subcategory": "sql-tuning",
+    "short": "Automatically compresses and stores >2KB PostgreSQL values out-of-line",
+    "definition": "Keeps core heap pages tiny and fast during scans unless queries explicitly fetch the giant JSONB/TEXT column.",
+    "prompt_snippet": "Never pull toasted giant JSONB/TEXT blobs inside list endpoints that don't render them.",
+    "avoid": "Avoid inflating hot lookup tables with large raw base64 images.",
+    "related": [
+      "jsonb-column",
+      "select-star-antipattern"
+    ],
+    "tags": [
+      "database",
+      "postgresql",
+      "internals"
+    ],
+    "sources": [
+      "https://www.postgresql.org/docs/current/using-explain.html"
+    ]
+  },
+  {
+    "id": "slow-query-log",
+    "term": "Slow Query Log",
+    "aliases": [
+      "latency capture"
+    ],
+    "domain": "database",
+    "category": "query-performance",
+    "subcategory": "sql-tuning",
+    "short": "Automatically logs SQL statements exceeding a latency threshold (e.g. 250ms)",
+    "definition": "Low-overhead production radar catching regressions right after deploys before users complain.",
+    "prompt_snippet": "Enable `log_min_duration_statement = 250ms` alongside pg_stat_statements for full query text + bind context.",
+    "avoid": "Avoid logging every 1ms query in high-QPS production, filling disks fast.",
+    "related": [
+      "pg-stat-statements",
+      "explain-analyze"
+    ],
+    "tags": [
+      "database",
+      "ops",
+      "monitoring"
+    ],
+    "sources": [
+      "https://www.postgresql.org/docs/current/using-explain.html"
+    ]
+  },
+  {
+    "id": "cross-join-lateral",
+    "term": "LATERAL Join (Top-N per Group)",
+    "aliases": [
+      "correlated FROM join"
+    ],
+    "domain": "database",
+    "category": "query-performance",
+    "subcategory": "sql-tuning",
+    "short": "Runs right-hand subquery per left row—ultra clean for top-3 items per category",
+    "definition": "Solves \"latest 3 orders per customer\" crisply using an indexed `ORDER BY ... LIMIT 3` probe per parent row.",
+    "prompt_snippet": "Use CROSS/LEFT JOIN LATERAL with matching composite index for clean Top-N-per-group queries.",
+    "avoid": "Avoid fetching 100k rows and filtering top-3 in app memory.",
+    "related": [
+      "window-function",
+      "join-types"
+    ],
+    "tags": [
+      "database",
+      "sql",
+      "postgresql"
+    ],
+    "sources": [
+      "https://www.postgresql.org/docs/current/using-explain.html"
+    ]
+  },
+  {
+    "id": "count-estimate",
+    "term": "Approximate COUNT(*) Estimate",
+    "aliases": [
+      "fast row count"
+    ],
+    "domain": "database",
+    "category": "query-performance",
+    "subcategory": "sql-tuning",
+    "short": "Avoids expensive full scans on 100M-row tables just for pagination badges",
+    "definition": "Standard exact `SELECT COUNT(*)` must scan visibility across all MVCC rows in Postgres. `reltuples` or capped `LIMIT 1001` (\"1,000+\") stays instant.",
+    "prompt_snippet": "Show approximate counts (`~1.2M` from stats or `1000+` cap) on massive feeds instead of exact COUNT(*).",
+    "avoid": "Avoid firing exact `COUNT(*)` on every single page-1 feed request.",
+    "related": [
+      "mvcc",
+      "keyset-pagination"
+    ],
+    "tags": [
+      "database",
+      "performance",
+      "pagination"
+    ],
+    "sources": [
+      "https://www.postgresql.org/docs/current/using-explain.html"
+    ]
+  },
+  {
+    "id": "covering-query-limit",
+    "term": "Early Pagination Filtering",
+    "aliases": [
+      "limit pushdown"
+    ],
+    "domain": "database",
+    "category": "query-performance",
+    "subcategory": "sql-tuning",
+    "short": "Applies ORDER BY + LIMIT early before heavy enrichment joins",
+    "definition": "Joining 5 enrichment tables *before* applying `LIMIT 20` wastes 99% of CPU enriching discarded rows.",
+    "prompt_snippet": "Sort, filter, and LIMIT the core table first inside a CTE, then JOIN display labels onto just the 20 winners.",
+    "avoid": "Avoid joining large translation/count tables onto 100,000 rows right before slicing 20.",
+    "related": [
+      "deferred-join",
+      "cte"
+    ],
+    "tags": [
+      "database",
+      "performance",
+      "sql"
+    ],
+    "sources": [
+      "https://www.postgresql.org/docs/current/using-explain.html"
+    ]
+  },
+  {
+    "id": "semi-join-anti-join",
+    "term": "Semi-Join (EXISTS) & Anti-Join (NOT EXISTS)",
+    "aliases": [
+      "existence join"
+    ],
+    "domain": "database",
+    "category": "query-performance",
+    "subcategory": "sql",
+    "short": "Checks child match cleanly without multiplying parent row counts",
+    "definition": "Superior to `DISTINCT` join hacks and immune to `NOT IN` NULL traps—short-circuits immediately on the very first matching row.",
+    "prompt_snippet": "Prefer `WHERE EXISTS (SELECT 1 FROM ...)` and `WHERE NOT EXISTS (...)` for filtering parents by child presence.",
+    "avoid": "Avoid `NOT IN (SELECT nullable_col ...)` which silently returns 0 rows when any NULL appears.",
+    "related": [
+      "join-types",
+      "correlated-subquery"
+    ],
+    "tags": [
+      "database",
+      "sql",
+      "performance"
+    ],
+    "sources": [
+      "https://www.postgresql.org/docs/current/queries.html"
+    ]
+  },
+  {
+    "id": "nested-loop-join",
+    "term": "Nested Loop Join",
+    "aliases": [
+      "indexed inner probe"
+    ],
+    "domain": "database",
+    "category": "query-performance",
+    "subcategory": "sql",
+    "short": "Ideal when tiny outer set probes indexed inner key fast",
+    "definition": "Blazing for 10–100 outer rows hitting an indexed PK/FK—catastrophic when stale stats trigger it over 100k unindexed rows.",
+    "prompt_snippet": "Ensure join FK columns are indexed so Nested Loops finish in microseconds.",
+    "avoid": "Avoid missing stats tricking planner into quadratic Nested Loops.",
+    "related": [
+      "join-algorithms",
+      "hash-join",
+      "merge-join"
+    ],
+    "tags": [
+      "database",
+      "internals",
+      "performance"
+    ],
+    "sources": [
+      "https://www.postgresql.org/docs/current/queries.html"
+    ]
+  },
+  {
+    "id": "hash-join",
+    "term": "Hash Join",
+    "aliases": [
+      "in-memory hash probe"
+    ],
+    "domain": "database",
+    "category": "query-performance",
+    "subcategory": "sql",
+    "short": "Hashes smaller unsorted set into RAM for fast O(N+M) large joins",
+    "definition": "The workhorse algorithm for medium/large unsorted equality joins when indexes are absent or scanning large table fractions.",
+    "prompt_snippet": "Keep equality predicates sharp so the build side stays comfortably inside `work_mem` RAM.",
+    "avoid": "Avoid overflowing huge Hash Joins to multi-batch temp disk files.",
+    "related": [
+      "join-algorithms",
+      "work-mem-spill"
+    ],
+    "tags": [
+      "database",
+      "internals",
+      "performance"
+    ],
+    "sources": [
+      "https://www.postgresql.org/docs/current/queries.html"
+    ]
+  },
+  {
+    "id": "merge-join",
+    "term": "Merge Join",
+    "aliases": [
+      "sorted zip join"
+    ],
+    "domain": "database",
+    "category": "query-performance",
+    "subcategory": "sql",
+    "short": "Streams two pre-sorted inputs together sequentially with tiny memory",
+    "definition": "Shines for massive pre-sorted joins (e.g., two huge time-ordered tables or B-tree ordered keys) with zero hash-table RAM spikes.",
+    "prompt_snippet": "Leverage matching composite index sort orders when joining giant ordered datasets.",
+    "avoid": "Avoid triggering expensive redundant external sorts right before Merge Joins.",
+    "related": [
+      "join-algorithms",
+      "btree-index"
+    ],
+    "tags": [
+      "database",
+      "internals",
+      "performance"
+    ],
+    "sources": [
+      "https://www.postgresql.org/docs/current/queries.html"
+    ]
+  },
+  {
+    "id": "cross-join-risk",
+    "term": "Cross Join (Cartesian Product)",
+    "aliases": [
+      "accidental M*N"
+    ],
+    "domain": "database",
+    "category": "query-performance",
+    "subcategory": "sql",
+    "short": "Cartesian product pairing every row of A with every B",
+    "definition": "Intentional strictly for small matrices (all days × all regions); accidental missing `ON` clause explodes 10k × 10k into 100M rows.",
+    "prompt_snippet": "Always prefer explicit `INNER JOIN ... ON` syntax over legacy comma joins `FROM a, b WHERE`.",
+    "avoid": "Avoid comma-separated FROM lists that hide missing join predicates.",
+    "related": [
+      "join-types",
+      "statement-timeout"
+    ],
+    "tags": [
+      "database",
+      "sql",
+      "safety"
+    ],
+    "sources": [
+      "https://www.postgresql.org/docs/current/queries.html"
+    ]
+  },
+  {
+    "id": "self-join",
+    "term": "Self Join",
+    "aliases": [
+      "table alias self link"
+    ],
+    "domain": "database",
+    "category": "query-performance",
+    "subcategory": "sql",
+    "short": "Joins a table to itself using two distinct aliases",
+    "definition": "Cleanly resolves direct 1-hop comparisons (employee salary vs manager salary, consecutive events) without extra schema tables.",
+    "prompt_snippet": "Use crystal-clear aliases (`e` employee, `m` manager) on every self-join column reference.",
+    "avoid": "Avoid ambiguous 1-hop self-joins when walking arbitrary-depth trees (use recursive CTE).",
+    "related": [
+      "recursive-relationship",
+      "recursive-cte"
+    ],
+    "tags": [
+      "database",
+      "sql"
+    ],
+    "sources": [
+      "https://www.postgresql.org/docs/current/queries.html"
+    ]
+  }
+]

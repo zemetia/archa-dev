@@ -1,0 +1,631 @@
+[
+  {
+    "id": "snake-case-naming",
+    "term": "snake_case SQL Naming",
+    "aliases": [
+      "lowercase underscore convention"
+    ],
+    "domain": "database",
+    "category": "naming-conventions",
+    "subcategory": "identifiers",
+    "short": "Lowercase underscore identifiers avoiding painful quote-escaping bugs",
+    "definition": "Standard PostgreSQL/MySQL/SQLite convention naming all schemas, tables, columns, indexes, and constraints in lowercase `snake_case` (`user_accounts`, `created_at`) because unquoted SQL folds case unpredictably.",
+    "prompt_snippet": "Name every table, column, index, and constraint strictly in lowercase snake_case; never use camelCase or quoted mixed-case identifiers.",
+    "avoid": "Avoid `\"UserAccounts\"` requiring double-quotes forever in every hand-written SQL query.",
+    "related": [
+      "naming-consistency",
+      "reserved-keyword-avoidance"
+    ],
+    "tags": [
+      "database",
+      "naming",
+      "sql",
+      "conventions"
+    ],
+    "sources": [
+      "https://www.postgresql.org/docs/current/sql-syntax-lexical.html#SQL-SYNTAX-IDENTIFIERS"
+    ]
+  },
+  {
+    "id": "plural-table-names",
+    "term": "Consistent Table Pluralization",
+    "aliases": [
+      "singular vs plural tables"
+    ],
+    "domain": "database",
+    "category": "naming-conventions",
+    "subcategory": "tables",
+    "short": "Pick plural (users, orders) or singular consistently across entire schema",
+    "definition": "Most modern web stacks prefer plural nouns for collections (`users`, `invoices`, `order_items`) because each table holds many rows and naturally avoids SQL reserved words like `user` or `order`.",
+    "prompt_snippet": "Use plural snake_case table names (`users`, `projects`, `audit_logs`) uniformly; never mix `user` and `orders` in the same schema.",
+    "avoid": "Avoid switching randomly between singular and plural names across related tables.",
+    "related": [
+      "snake-case-naming",
+      "reserved-keyword-avoidance",
+      "junction-table-naming"
+    ],
+    "tags": [
+      "database",
+      "naming",
+      "conventions"
+    ],
+    "sources": [
+      "https://wiki.postgresql.org/wiki/Don%27t_Do_This"
+    ]
+  },
+  {
+    "id": "fk-column-naming",
+    "term": "Foreign Key Column Naming (<table>_id)",
+    "aliases": [
+      "role-based FK naming"
+    ],
+    "domain": "database",
+    "category": "naming-conventions",
+    "subcategory": "columns",
+    "short": "Name FKs singular_table_id, or descriptive_role_id when multiple point same",
+    "definition": "Use clear predictable `<entity>_id` (`organization_id`, `invoice_id`). When two FKs reference the same table (`users`), add semantic role prefixes (`created_by_user_id`, `assigned_to_user_id`, or `author_id`).",
+    "prompt_snippet": "Name single FKs `<singular_entity>_id` and multi-role self/user FKs semantically (`author_id`, `reviewer_id`, `approver_id`).",
+    "avoid": "Avoid generic ambiguous `ref_id`, `link_id`, or `user_id_1` / `user_id_2` columns.",
+    "related": [
+      "foreign-key",
+      "naming-consistency"
+    ],
+    "tags": [
+      "database",
+      "naming",
+      "keys"
+    ],
+    "sources": [
+      "https://wiki.postgresql.org/wiki/Don%27t_Do_This"
+    ]
+  },
+  {
+    "id": "junction-table-naming",
+    "term": "Junction Table Naming",
+    "aliases": [
+      "bridge table name"
+    ],
+    "domain": "database",
+    "category": "naming-conventions",
+    "subcategory": "tables",
+    "short": "Use domain noun if meaningful (memberships) or alphabetical table_a_table_b",
+    "definition": "Prefer authentic domain nouns whenever the relationship carries meaning (`enrollments`, `memberships`, `subscriptions`); otherwise join singular/plural names predictably alphabetically (`post_tags`).",
+    "prompt_snippet": "Name rich N:M links with domain nouns (`project_members`, `enrollments`) or consistent `<entity_a>_<entity_b>` order.",
+    "avoid": "Avoid arbitrary cryptic names like `link_tbl_3` or inconsistent `tag_posts` vs `post_categories`.",
+    "related": [
+      "junction-table",
+      "plural-table-names"
+    ],
+    "tags": [
+      "database",
+      "naming",
+      "relationships"
+    ],
+    "sources": [
+      "https://en.wikipedia.org/wiki/Associative_entity"
+    ]
+  },
+  {
+    "id": "constraint-index-naming",
+    "term": "Constraint & Index Prefixes (pk_/fk_/uq_/idx_/chk_)",
+    "aliases": [
+      "explicit constraint names"
+    ],
+    "domain": "database",
+    "category": "naming-conventions",
+    "subcategory": "constraints",
+    "short": "Readable prefixed names simplify debugging, errors, and migrations",
+    "definition": "Explicitly prefixing constraints/indexes (`pk_<table>`, `fk_<table>_<col>`, `uq_<table>_<cols>`, `idx_<table>_<cols>`, `chk_<table>_<rule>`) yields crystal-clear error messages and safe deterministic `DROP CONSTRAINT` migrations.",
+    "prompt_snippet": "Name indexes/constraints explicitly: idx_orders_customer_created, uq_users_lower_email, fk_invoices_customer_id, chk_items_qty_pos.",
+    "avoid": "Avoid anonymous auto-generated names like `orders_fk_928a1f` that differ across environments.",
+    "related": [
+      "unique-constraint",
+      "check-constraint",
+      "schema-drift"
+    ],
+    "tags": [
+      "database",
+      "naming",
+      "constraints"
+    ],
+    "sources": [
+      "https://www.postgresql.org/docs/current/ddl-constraints.html"
+    ]
+  },
+  {
+    "id": "boolean-naming",
+    "term": "Boolean Column Prefixes (is_/has_/can_)",
+    "aliases": [
+      "predicate column naming"
+    ],
+    "domain": "database",
+    "category": "naming-conventions",
+    "subcategory": "columns",
+    "short": "Prefix booleans with positive verbs so reads sound natural",
+    "definition": "Use positive declarative prefixes (`is_active`, `is_verified`, `has_trial`, `can_export`) defaulting `NOT NULL` whenever possible to dodge confusing triple-negatives and three-valued SQL `NULL` boolean logic.",
+    "prompt_snippet": "Name booleans positively (`is_published BOOLEAN NOT NULL DEFAULT false`); avoid ambiguous nouns (`status`, `active_flag`, `not_deleted`).",
+    "avoid": "Avoid nullable negative names like `is_not_disabled`, which create unreadable double-negation queries.",
+    "related": [
+      "naming-consistency"
+    ],
+    "tags": [
+      "database",
+      "naming",
+      "columns"
+    ],
+    "sources": [
+      "https://wiki.postgresql.org/wiki/Don%27t_Do_This"
+    ]
+  },
+  {
+    "id": "timestamp-naming",
+    "term": "Timestamp (_at) vs Date (_date / _on) Suffixes",
+    "aliases": [
+      "temporal naming convention"
+    ],
+    "domain": "database",
+    "category": "naming-conventions",
+    "subcategory": "columns",
+    "short": "Use _at for exact timestamptz instants; _date for calendar dates",
+    "definition": "Distinguish exact UTC timestamps (`created_at`, `paid_at`, `deleted_at` -> `TIMESTAMPTZ`) cleanly from timezone-free calendar dates (`birth_date`, `due_date`, `invoice_on` -> `DATE`).",
+    "prompt_snippet": "Suffix TIMESTAMPTZ instants with `_at` (`published_at`, `expires_at`) and DATE values with `_date` (`due_date`, `effective_date`).",
+    "avoid": "Avoid vague names like `time`, `date`, or `timestamp` without saying *which* event occurred.",
+    "related": [
+      "timestamptz",
+      "naming-consistency"
+    ],
+    "tags": [
+      "database",
+      "naming",
+      "timezones"
+    ],
+    "sources": [
+      "https://wiki.postgresql.org/wiki/Don%27t_Do_This"
+    ]
+  },
+  {
+    "id": "unit-suffix-naming",
+    "term": "Explicit Unit Suffixes (_cents / _ms / _bytes)",
+    "aliases": [
+      "dimension suffix"
+    ],
+    "domain": "database",
+    "category": "naming-conventions",
+    "subcategory": "columns",
+    "short": "Embed numeric measurement units in column names to stop costly bugs",
+    "definition": "Append units directly onto numeric columns (`amount_cents`, `duration_ms`, `timeout_seconds`, `size_bytes`, `weight_grams`, `discount_bps`) so engineers never confuse seconds with milliseconds or dollars with cents.",
+    "prompt_snippet": "Suffix numeric measures with explicit unit: price_cents, latency_ms, file_size_bytes, tax_rate_bps.",
+    "avoid": "Avoid naked ambiguous columns named `price`, `duration`, or `size` with no documented unit.",
+    "related": [
+      "currency-representation",
+      "data-dictionary"
+    ],
+    "tags": [
+      "database",
+      "naming",
+      "safety"
+    ],
+    "sources": [
+      "https://wiki.postgresql.org/wiki/Don%27t_Do_This"
+    ]
+  },
+  {
+    "id": "reserved-keyword-avoidance",
+    "term": "SQL Reserved Keyword Avoidance",
+    "aliases": [
+      "avoid user/order/group names"
+    ],
+    "domain": "database",
+    "category": "naming-conventions",
+    "subcategory": "safety",
+    "short": "Avoid collisions with SQL keywords like order, user, group, table, key",
+    "definition": "Choosing table/column names that collide with SQL reserved words (`user`, `order`, `group`, `select`, `values`, `check`, `type`) invites parser errors and ugly quoting across ORMs and raw queries.",
+    "prompt_snippet": "Use plural or descriptive alternatives (`users`, `orders`, `user_groups`, `event_type`, `sort_order`) instead of reserved SQL keywords.",
+    "avoid": "Avoid naming columns `key`, `value`, `desc`, `limit`, `offset`, or `user` unquoted.",
+    "related": [
+      "snake-case-naming",
+      "plural-table-names"
+    ],
+    "tags": [
+      "database",
+      "naming",
+      "sql",
+      "safety"
+    ],
+    "sources": [
+      "https://www.postgresql.org/docs/current/sql-keywords-appendix.html"
+    ]
+  },
+  {
+    "id": "naming-consistency",
+    "term": "Single Convention Discipline",
+    "aliases": [
+      "schema style guide"
+    ],
+    "domain": "database",
+    "category": "naming-conventions",
+    "subcategory": "governance",
+    "short": "Consistency across the whole schema beats any single debate preference",
+    "definition": "Whether a team chooses singular vs plural tables or `id` vs `<table>_id` PKs, enforcing *one* documented rule universally cuts onboarding time, ORM friction, and ad-hoc join mistakes.",
+    "prompt_snippet": "Enforce one written schema naming convention in lint/CI checks: snake_case, plural tables, `<entity>_id` FKs, `_at` timestamps, unit suffixes.",
+    "avoid": "Avoid mixing styles (`customerID`, `order_items`, `ProductTbl`, `createdDate`) inside the same database.",
+    "related": [
+      "snake-case-naming",
+      "data-dictionary",
+      "boolean-naming"
+    ],
+    "tags": [
+      "database",
+      "naming",
+      "governance"
+    ],
+    "sources": [
+      "https://wiki.postgresql.org/wiki/Don%27t_Do_This"
+    ]
+  },
+  {
+    "id": "avoid-column-prefix",
+    "term": "Avoid Redundant Table Prefixes on Columns",
+    "aliases": [
+      "no user_email on users"
+    ],
+    "domain": "database",
+    "category": "naming-conventions",
+    "subcategory": "conventions",
+    "short": "Use `email` inside `users`, never repetitive `user_email` everywhere",
+    "definition": "Redundant prefixes clutter SELECT queries (`users.user_email`, `orders.order_status`) without adding clarity—table names already scope columns.",
+    "prompt_snippet": "Write concise `id`, `name`, `email`, `status` inside their owning table; reserve prefixes for FK joins (`author_id`).",
+    "avoid": "Avoid prefixing every column inside `tbl_customer` with `cust_`.",
+    "related": [
+      "snake-case-naming",
+      "naming-consistency"
+    ],
+    "tags": [
+      "database",
+      "naming",
+      "clean-sql"
+    ],
+    "sources": [
+      "https://wiki.postgresql.org/wiki/Don%27t_Do_This"
+    ]
+  },
+  {
+    "id": "enum-naming",
+    "term": "Descriptive Enum Values",
+    "aliases": [
+      "clear string states"
+    ],
+    "domain": "database",
+    "category": "naming-conventions",
+    "subcategory": "conventions",
+    "short": "Use clear lowercase verbs/adjectives (`pending`, `paid`, `cancelled`)",
+    "definition": "Readable self-documenting states simplify debugging logs, BI filters, and API payloads compared to cryptic numeric codes `1, 2, 3`.",
+    "prompt_snippet": "Store readable lowercase snake_case status strings (`in_review`, `awaiting_payment`) guarded by CHECK or lookup table.",
+    "avoid": "Avoid magic undocumented integer status enums like `state = 4`.",
+    "related": [
+      "lookup-reference-table",
+      "data-dictionary"
+    ],
+    "tags": [
+      "database",
+      "naming",
+      "columns"
+    ],
+    "sources": [
+      "https://wiki.postgresql.org/wiki/Don%27t_Do_This"
+    ]
+  },
+  {
+    "id": "schema-namespace",
+    "term": "Schema Namespace Grouping",
+    "aliases": [
+      "logical SQL schemas"
+    ],
+    "domain": "database",
+    "category": "naming-conventions",
+    "subcategory": "conventions",
+    "short": "Organize large databases into clean domain schemas (`auth`, `billing`, `app`)",
+    "definition": "Reduces clutter across 50+ tables, sharpens least-privilege grants, and clarifies ownership cleanly inside one ACID Postgres database.",
+    "prompt_snippet": "Group related domain tables inside logical schemas instead of dumping 80 tables flat inside `public`.",
+    "avoid": "Avoid abusing schema prefixes as fake multi-tenancy at massive tenant counts.",
+    "related": [
+      "bounded-context-schema",
+      "schema-per-tenant"
+    ],
+    "tags": [
+      "database",
+      "naming",
+      "architecture"
+    ],
+    "sources": [
+      "https://wiki.postgresql.org/wiki/Don%27t_Do_This"
+    ]
+  },
+  {
+    "id": "view-naming",
+    "term": "View & Materialized View Naming",
+    "aliases": [
+      "v_ / mv_ prefix"
+    ],
+    "domain": "database",
+    "category": "naming-conventions",
+    "subcategory": "conventions",
+    "short": "Distinguishes virtual views and cached rollups from base source tables",
+    "definition": "Signals immediately to engineers whether querying `mv_daily_revenue` reads stale cached snapshots versus live transactional tables.",
+    "prompt_snippet": "Prefix standard views with `v_` (or semantic noun) and materialized views with `mv_` consistently.",
+    "avoid": "Avoid naming a slow cached materialized view identically to a real-time table.",
+    "related": [
+      "materialized-view",
+      "naming-consistency"
+    ],
+    "tags": [
+      "database",
+      "naming",
+      "views"
+    ],
+    "sources": [
+      "https://wiki.postgresql.org/wiki/Don%27t_Do_This"
+    ]
+  },
+  {
+    "id": "trigger-naming",
+    "term": "Trigger Naming Convention",
+    "aliases": [
+      "trg_<table>_<timing>_<event>"
+    ],
+    "domain": "database",
+    "category": "naming-conventions",
+    "subcategory": "conventions",
+    "short": "Encodes target table, timing (before/after), and event straight in name",
+    "definition": "Makes hidden side effects immediately discoverable during audits and `d+ table` inspections.",
+    "prompt_snippet": "Name triggers predictably: `trg_orders_after_insert_outbox`, `trg_users_before_update_timestamp`.",
+    "avoid": "Avoid opaque names like `my_trigger_2` hiding critical write mutations.",
+    "related": [
+      "constraint-index-naming",
+      "audit-log"
+    ],
+    "tags": [
+      "database",
+      "naming",
+      "triggers"
+    ],
+    "sources": [
+      "https://wiki.postgresql.org/wiki/Don%27t_Do_This"
+    ]
+  },
+  {
+    "id": "function-naming",
+    "term": "Stored Function / Procedure Naming",
+    "aliases": [
+      "verb_noun SQL funcs"
+    ],
+    "domain": "database",
+    "category": "naming-conventions",
+    "subcategory": "conventions",
+    "short": "Clear verb-first snake_case names signaling intent and side effects",
+    "definition": "Distinguishes pure read helpers (`compute_invoice_total`) from mutating procedures (`archive_expired_sessions`).",
+    "prompt_snippet": "Use descriptive verb_noun names for SQL functions and document volatility (IMMUTABLE/STABLE/VOLATILE).",
+    "avoid": "Avoid vague single-word helper names like `calc()` or `sync()`.",
+    "related": [
+      "naming-consistency",
+      "snake-case-naming"
+    ],
+    "tags": [
+      "database",
+      "naming",
+      "sql"
+    ],
+    "sources": [
+      "https://wiki.postgresql.org/wiki/Don%27t_Do_This"
+    ]
+  },
+  {
+    "id": "abbreviation-discipline",
+    "term": "Avoid Cryptic Abbreviations",
+    "aliases": [
+      "full English words"
+    ],
+    "domain": "database",
+    "category": "naming-conventions",
+    "subcategory": "conventions",
+    "short": "Prefer `organization_id` over `org_id` unless universally standard",
+    "definition": "Clear complete English nouns stop guesswork across teams and AI agents—only keep rock-solid universal acronyms (`id`, `url`, `utc`, `iso`, `sku`, `ip`).",
+    "prompt_snippet": "Spell words out clearly (`subscription_status`, `billing_address`) rather than saving 4 keystrokes.",
+    "avoid": "Avoid cryptic vowel-stripped relics like `cust_addr_ln_1_txt`.",
+    "related": [
+      "naming-consistency",
+      "data-dictionary"
+    ],
+    "tags": [
+      "database",
+      "naming",
+      "readability"
+    ],
+    "sources": [
+      "https://wiki.postgresql.org/wiki/Don%27t_Do_This"
+    ]
+  },
+  {
+    "id": "soft-delete-naming",
+    "term": "Standard Soft-Delete Column (`deleted_at`)",
+    "aliases": [
+      "consistent tombstone"
+    ],
+    "domain": "database",
+    "category": "naming-conventions",
+    "subcategory": "conventions",
+    "short": "Use nullable `deleted_at TIMESTAMPTZ` instead of `is_deleted` boolean",
+    "definition": "A single nullable timestamp answers *both* \"is it deleted?\" AND \"when was it deleted?\" cleanly without two conflicting columns drifting out of sync.",
+    "prompt_snippet": "Use `deleted_at TIMESTAMPTZ NULL` paired with `archived_at` if archive and delete differ.",
+    "avoid": "Avoid keeping both `is_deleted BOOLEAN` and `deleted_at TIMESTAMPTZ` redundantly.",
+    "related": [
+      "soft-delete",
+      "timestamp-naming"
+    ],
+    "tags": [
+      "database",
+      "naming",
+      "lifecycle"
+    ],
+    "sources": [
+      "https://wiki.postgresql.org/wiki/Don%27t_Do_This"
+    ]
+  },
+  {
+    "id": "migration-file-naming",
+    "term": "Sortable Migration File Naming",
+    "aliases": [
+      "UTC timestamp prefix"
+    ],
+    "domain": "database",
+    "category": "naming-conventions",
+    "subcategory": "conventions",
+    "short": "Prefix migrations with `YYYYMMDDHHMMSS_short_verb_summary.sql`",
+    "definition": "Timestamp prefixes prevent Git merge number collisions (`0042_...` clashing across parallel branches) and preserve exact creation order.",
+    "prompt_snippet": "Name migration files `20261228153000_add_invoices_due_date.sql` with concise clear intent.",
+    "avoid": "Avoid vague names like `update_db.sql` or `fix2.sql`.",
+    "related": [
+      "schema-drift",
+      "zero-downtime-migration"
+    ],
+    "tags": [
+      "database",
+      "naming",
+      "migrations"
+    ],
+    "sources": [
+      "https://wiki.postgresql.org/wiki/Don%27t_Do_This"
+    ]
+  },
+  {
+    "id": "audit-column-naming",
+    "term": "Consistent Audit Columns",
+    "aliases": [
+      "created_at / updated_at"
+    ],
+    "domain": "database",
+    "category": "naming-conventions",
+    "subcategory": "conventions",
+    "short": "Uniform timestamp and actor fields across every mutable entity table",
+    "definition": "Standardizing `created_at`, `updated_at`, optional `created_by_user_id` / `updated_by_user_id` streamlines debugging, analytics sync, and CDC pipelines.",
+    "prompt_snippet": "Include `created_at TIMESTAMPTZ NOT NULL DEFAULT now()` and `updated_at` consistently across mutable domain tables.",
+    "avoid": "Avoid mixing `createTime`, `inserted_on`, and `created_at` inside one database.",
+    "related": [
+      "timestamptz",
+      "timestamp-naming",
+      "audit-log"
+    ],
+    "tags": [
+      "database",
+      "naming",
+      "conventions"
+    ],
+    "sources": [
+      "https://wiki.postgresql.org/wiki/Don%27t_Do_This"
+    ]
+  },
+  {
+    "id": "primary-key-naming",
+    "term": "Primary Key Naming (`id` vs `<table>_id`)",
+    "aliases": [
+      "PK column style"
+    ],
+    "domain": "database",
+    "category": "naming-conventions",
+    "subcategory": "conventions",
+    "short": "Simple `id` on every table keeps ORMs clean; `<table>_id` clarifies USING joins",
+    "definition": "Pick *one* style globally: modern frameworks love `id` (`users.id`), while analytics warehouses often prefer `user_id` so joins never collide.",
+    "prompt_snippet": "Default OLTP app schemas to `id` PK + `<singular_entity>_id` FKs consistently.",
+    "avoid": "Avoid naming half the PKs `id` and the other half `tbl_pk_code`.",
+    "related": [
+      "fk-column-naming",
+      "naming-consistency"
+    ],
+    "tags": [
+      "database",
+      "naming",
+      "keys"
+    ],
+    "sources": [
+      "https://wiki.postgresql.org/wiki/Don%27t_Do_This"
+    ]
+  },
+  {
+    "id": "constraint-error-readability",
+    "term": "Semantic Constraint Names for UI Errors",
+    "aliases": [
+      "human-readable constraint"
+    ],
+    "domain": "database",
+    "category": "naming-conventions",
+    "subcategory": "conventions",
+    "short": "Clear constraint names let backend map DB errors cleanly to user messages",
+    "definition": "Mapping `uq_users_lower_email` or `chk_coupons_not_expired` in backend error handlers produces precise user feedback reliably.",
+    "prompt_snippet": "Match exact explicit `uq_`/`chk_`/`fk_` names in API error mappers rather than parsing raw English SQL text.",
+    "avoid": "Avoid matching fragile unnamed DB error strings.",
+    "related": [
+      "constraint-index-naming",
+      "error-state"
+    ],
+    "tags": [
+      "database",
+      "naming",
+      "api"
+    ],
+    "sources": [
+      "https://wiki.postgresql.org/wiki/Don%27t_Do_This"
+    ]
+  },
+  {
+    "id": "alias-clarity",
+    "term": "Readable SQL Table Aliases",
+    "aliases": [
+      "no a/b/c aliases"
+    ],
+    "domain": "database",
+    "category": "naming-conventions",
+    "subcategory": "conventions",
+    "short": "Use concise recognizable prefixes (`ord`, `cust`, `inv`) over cryptic `t1, t2`",
+    "definition": "Makes long multi-join queries effortless to audit during code reviews and incident debugging.",
+    "prompt_snippet": "Use meaningful 2–4 letter aliases (`usr`, `ord`, `itm`) consistently across joins and subqueries.",
+    "avoid": "Avoid opaque `t1`, `t2`, `a`, `b`, `x` aliases inside 8-table analytics queries.",
+    "related": [
+      "cte",
+      "naming-consistency"
+    ],
+    "tags": [
+      "database",
+      "naming",
+      "readability"
+    ],
+    "sources": [
+      "https://wiki.postgresql.org/wiki/Don%27t_Do_This"
+    ]
+  },
+  {
+    "id": "currency-suffix-convention",
+    "term": "ISO Suffixes (`_currency`, `_locale`, `_tz`)",
+    "aliases": [
+      "standard code columns"
+    ],
+    "domain": "database",
+    "category": "naming-conventions",
+    "subcategory": "conventions",
+    "short": "Signals standardized formats explicitly inside column names",
+    "definition": "Pairs numeric amounts cleanly (`total_cents` + `currency_code` ISO-4217), languages (`locale` BCP-47), and zones (`timezone` IANA).",
+    "prompt_snippet": "Name standardized code columns explicitly (`country_code` ISO-3166, `currency_code` ISO-4217, `timezone` IANA).",
+    "avoid": "Avoid ambiguous free-text `country` or `currency` columns storing \"US\", \"USA\", and \"United States\".",
+    "related": [
+      "unit-suffix-naming",
+      "currency-representation"
+    ],
+    "tags": [
+      "database",
+      "naming",
+      "i18n"
+    ],
+    "sources": [
+      "https://wiki.postgresql.org/wiki/Don%27t_Do_This"
+    ]
+  }
+]

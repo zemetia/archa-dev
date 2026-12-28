@@ -1,0 +1,932 @@
+[
+  {
+    "id": "er-diagram",
+    "term": "Entity-Relationship Diagram (ERD)",
+    "aliases": [
+      "ERD",
+      "data model diagram"
+    ],
+    "domain": "database",
+    "category": "modeling",
+    "subcategory": "diagrams",
+    "short": "Visual blueprint mapping tables, columns, keys, and relationships",
+    "definition": "A conceptual, logical, or physical diagram depicting entities (tables), attributes (columns), primary/foreign keys, and cardinalities so teams align on domain boundaries before writing migrations.",
+    "prompt_snippet": "Draft a Mermaid erDiagram covering entities, PK/FK/UK markers, explicit cardinalities (||--o{), and core typed attributes.",
+    "avoid": "Avoid omitting relationship cardinalities or dumping 60 unrelated tables into one unreadable poster.",
+    "related": [
+      "entity",
+      "cardinality",
+      "crows-foot-notation",
+      "weak-entity"
+    ],
+    "tags": [
+      "database",
+      "modeling",
+      "erd",
+      "architecture"
+    ],
+    "sources": [
+      "https://en.wikipedia.org/wiki/Entity%E2%80%93relationship_model"
+    ]
+  },
+  {
+    "id": "entity",
+    "term": "Entity",
+    "aliases": [
+      "table entity",
+      "strong entity"
+    ],
+    "domain": "database",
+    "category": "modeling",
+    "subcategory": "er-basics",
+    "short": "Distinct domain object or concept uniquely identifiable in storage",
+    "definition": "A real-world noun (User, Invoice, Project, Product) represented as a relation/table whose rows represent individual instances distinguishable by a primary key.",
+    "prompt_snippet": "Model each core business noun as a distinct entity with a clear singular/plural convention, immutable PK, and focused responsibility.",
+    "avoid": "Avoid modeling verbs or ephemeral UI states (like 'ClickButton') as core domain entities unless tracking events.",
+    "related": [
+      "weak-entity",
+      "attribute",
+      "primary-key"
+    ],
+    "tags": [
+      "database",
+      "modeling",
+      "erd"
+    ],
+    "sources": [
+      "https://en.wikipedia.org/wiki/Entity%E2%80%93relationship_model"
+    ]
+  },
+  {
+    "id": "weak-entity",
+    "term": "Weak Entity",
+    "aliases": [
+      "dependent entity"
+    ],
+    "domain": "database",
+    "category": "modeling",
+    "subcategory": "er-basics",
+    "short": "Entity lacking independent identity—depends entirely on an owner entity",
+    "definition": "An entity (e.g., `order_items`, `invoice_lines`) whose existence and often composite primary key depend completely on a parent strong entity (`orders`, `invoices`). Deleted or archived alongside its owner.",
+    "prompt_snippet": "Model order_items as a weak entity referencing order_id NOT NULL ON DELETE CASCADE with unique (order_id, line_number).",
+    "avoid": "Avoid allowing orphaned weak entity rows to survive after deleting their owning parent.",
+    "related": [
+      "entity",
+      "composite-key",
+      "on-delete-cascade"
+    ],
+    "tags": [
+      "database",
+      "modeling",
+      "erd"
+    ],
+    "sources": [
+      "https://en.wikipedia.org/wiki/Weak_entity"
+    ]
+  },
+  {
+    "id": "attribute",
+    "term": "Attribute (Simple / Composite / Derived)",
+    "aliases": [
+      "column property"
+    ],
+    "domain": "database",
+    "category": "modeling",
+    "subcategory": "er-basics",
+    "short": "Typed data property belonging to an entity or relationship",
+    "definition": "A characteristic describing an entity: Simple/atomic (email), Composite (address split into street/city/postal), Multivalued (phone numbers -> separate table), or Derived (total computed from line items).",
+    "prompt_snippet": "Decompose composite attributes when queried independently (city, country) and avoid storing stale derived totals unless cached intentionally.",
+    "avoid": "Avoid stuffing comma-separated multivalued attributes inside one VARCHAR column.",
+    "related": [
+      "first-normal-form",
+      "entity",
+      "jsonb-column"
+    ],
+    "tags": [
+      "database",
+      "modeling",
+      "schema"
+    ],
+    "sources": [
+      "https://en.wikipedia.org/wiki/Entity%E2%80%93relationship_model"
+    ]
+  },
+  {
+    "id": "cardinality",
+    "term": "Cardinality (1:1, 1:N, N:M)",
+    "aliases": [
+      "relationship multiplicity"
+    ],
+    "domain": "database",
+    "category": "modeling",
+    "subcategory": "relationships",
+    "short": "Numeric count defining how many rows can link across tables",
+    "definition": "Defines maximum and minimum row associations between two entities: One-to-One (`1:1`, unique FK), One-to-Many (`1:N`, FK on the 'many' side), and Many-to-Many (`N:M`, requires a junction table).",
+    "prompt_snippet": "Verify every relationship cardinality explicitly: enforce 1:1 with UNIQUE(fk), 1:N with child FK, and N:M via junction table.",
+    "avoid": "Avoid placing an array of IDs on a parent row to dodge modeling a proper 1:N or N:M foreign key.",
+    "related": [
+      "junction-table",
+      "crows-foot-notation",
+      "foreign-key"
+    ],
+    "tags": [
+      "database",
+      "modeling",
+      "relationships"
+    ],
+    "sources": [
+      "https://en.wikipedia.org/wiki/Cardinality_(data_modeling)"
+    ]
+  },
+  {
+    "id": "crows-foot-notation",
+    "term": "Crow's Foot Notation",
+    "aliases": [
+      "IE notation"
+    ],
+    "domain": "database",
+    "category": "modeling",
+    "subcategory": "diagrams",
+    "short": "Standard ERD line symbols showing one, many, optional, and mandatory",
+    "definition": "The most widely used ERD visual grammar using bars (`|` = one), circles (`o` = zero/optional), and three-pronged crow's feet (`{` = many) at line ends (e.g., `||--o{` means exactly one to zero-or-many).",
+    "prompt_snippet": "Use Crow's Foot notation (|| one-mandatory, o| zero-or-one, |{ one-or-many, o{ zero-or-many) consistently across diagrams.",
+    "avoid": "Avoid unlabeled plain straight lines that hide whether foreign keys are nullable or many-to-many.",
+    "related": [
+      "er-diagram",
+      "cardinality"
+    ],
+    "tags": [
+      "database",
+      "modeling",
+      "erd"
+    ],
+    "sources": [
+      "https://en.wikipedia.org/wiki/Entity%E2%80%93relationship_model"
+    ]
+  },
+  {
+    "id": "supertype-subtype",
+    "term": "Supertype / Subtype Modeling",
+    "aliases": [
+      "generalization",
+      "specialization"
+    ],
+    "domain": "database",
+    "category": "modeling",
+    "subcategory": "inheritance",
+    "short": "Shared base attributes in supertype; specialized fields in subtypes",
+    "definition": "Modeling an 'is-a' hierarchy (e.g. `payments` supertype -> `card_payments`, `bank_transfers` subtypes) either as Single Table (STI), Class Table (CTI), or Concrete Table (CTC) inheritance.",
+    "prompt_snippet": "Choose Class Table Inheritance (shared supertype PK/FK to subtypes) when subtypes carry many distinct NOT NULL columns.",
+    "avoid": "Avoid dumping 40 mostly-NULL subtype columns into one bloated table without CHECK constraints.",
+    "related": [
+      "single-table-inheritance",
+      "class-table-inheritance",
+      "exclusive-arc"
+    ],
+    "tags": [
+      "database",
+      "modeling",
+      "inheritance"
+    ],
+    "sources": [
+      "https://en.wikipedia.org/wiki/Enhanced_entity%E2%80%93relationship_model"
+    ]
+  },
+  {
+    "id": "conceptual-logical-physical",
+    "term": "Conceptual / Logical / Physical Models",
+    "aliases": [
+      "three-level schema"
+    ],
+    "domain": "database",
+    "category": "modeling",
+    "subcategory": "process",
+    "short": "Progressive refinement from business nouns to engine-specific DDL",
+    "definition": "Three modeling stages: **Conceptual** (high-level entities for stakeholders), **Logical** (normalized attributes, keys, cardinalities independent of DBMS), and **Physical** (Postgres/MySQL types, indexes, partitions, constraints).",
+    "prompt_snippet": "Confirm the logical model (keys, cardinalities, invariants) before debating physical optimizations like GIN indexes or partitioning.",
+    "avoid": "Avoid locking premature partitioning choices before understanding actual query access patterns.",
+    "related": [
+      "er-diagram",
+      "normalization-overview"
+    ],
+    "tags": [
+      "database",
+      "modeling",
+      "process"
+    ],
+    "sources": [
+      "https://en.wikipedia.org/wiki/Data_model"
+    ]
+  },
+  {
+    "id": "star-schema",
+    "term": "Star Schema",
+    "aliases": [
+      "dimensional model"
+    ],
+    "domain": "database",
+    "category": "modeling",
+    "subcategory": "analytics",
+    "short": "Central numeric fact table ringed by wide descriptive dimension tables",
+    "definition": "The classic OLAP data warehouse layout placing granular event metrics (sales, quantity, amount) in one large central **fact table** linked via integer surrogate keys to denormalized **dimension tables** (date, customer, product, store).",
+    "prompt_snippet": "Use a star schema for BI analytics: fact_orders linking integer FKs to dim_date, dim_customer, dim_product, and dim_channel.",
+    "avoid": "Avoid running normalized 12-join OLTP schemas directly as BI dashboard reporting sources.",
+    "related": [
+      "snowflake-schema",
+      "fact-dimension-tables",
+      "scd-type-2"
+    ],
+    "tags": [
+      "database",
+      "analytics",
+      "warehouse",
+      "olap"
+    ],
+    "sources": [
+      "https://en.wikipedia.org/wiki/Star_schema"
+    ]
+  },
+  {
+    "id": "snowflake-schema",
+    "term": "Snowflake Schema",
+    "aliases": [
+      "normalized star schema"
+    ],
+    "domain": "database",
+    "category": "modeling",
+    "subcategory": "analytics",
+    "short": "Star schema variant normalizing dimension tables into sub-dimensions",
+    "definition": "An OLAP model extending star schemas by normalizing repeated dimension hierarchies (e.g., `dim_product -> dim_subcategory -> dim_category`). Saves storage slightly at the cost of extra joins during BI queries.",
+    "prompt_snippet": "Prefer flat star dimensions unless shared dimension hierarchies require independent SCD tracking or huge storage savings.",
+    "avoid": "Avoid over-snowflaking small dimensions that slow columnar BI queries unnecessarily.",
+    "related": [
+      "star-schema",
+      "fact-dimension-tables"
+    ],
+    "tags": [
+      "database",
+      "analytics",
+      "warehouse"
+    ],
+    "sources": [
+      "https://en.wikipedia.org/wiki/Snowflake_schema"
+    ]
+  },
+  {
+    "id": "fact-dimension-tables",
+    "term": "Fact vs Dimension Tables",
+    "aliases": [
+      "Kimball tables"
+    ],
+    "domain": "database",
+    "category": "modeling",
+    "subcategory": "analytics",
+    "short": "Facts hold measurable numeric events; dimensions hold filter context",
+    "definition": "In dimensional modeling, Fact tables record immutable timestamped business measurements (revenue, clicks, duration) while Dimension tables provide descriptive attributes used in GROUP BY and WHERE filters (region, tier, category).",
+    "prompt_snippet": "Declare the exact grain of every fact table first (e.g., 'one row per order line item') before adding foreign keys or metrics.",
+    "avoid": "Avoid mixing two different grains (daily totals and individual order lines) inside one fact table.",
+    "related": [
+      "star-schema",
+      "scd-type-2"
+    ],
+    "tags": [
+      "database",
+      "analytics",
+      "modeling"
+    ],
+    "sources": [
+      "https://en.wikipedia.org/wiki/Fact_table"
+    ]
+  },
+  {
+    "id": "oltp-vs-olap",
+    "term": "OLTP vs OLAP",
+    "aliases": [
+      "transactional vs analytical"
+    ],
+    "domain": "database",
+    "category": "modeling",
+    "subcategory": "architecture",
+    "short": "Fast row-level app writes versus heavy columnar analytical aggregations",
+    "definition": "OLTP (Online Transaction Processing) handles thousands of small, low-latency row reads/writes with strict normalization and ACID. OLAP (Online Analytical Processing) scans millions of historical rows for BI summaries using star/columnar stores.",
+    "prompt_snippet": "Keep app workloads in normalized PostgreSQL OLTP and offload heavy multi-million-row BI aggregations to read replicas or OLAP warehouses.",
+    "avoid": "Avoid executing massive ad-hoc annual GROUP BY exports directly against the primary OLTP checkout database.",
+    "related": [
+      "star-schema",
+      "read-replica",
+      "normalization-overview"
+    ],
+    "tags": [
+      "database",
+      "architecture",
+      "performance"
+    ],
+    "sources": [
+      "https://en.wikipedia.org/wiki/Online_transaction_processing"
+    ]
+  },
+  {
+    "id": "data-dictionary",
+    "term": "Data Dictionary",
+    "aliases": [
+      "schema catalog",
+      "column glossary"
+    ],
+    "domain": "database",
+    "category": "modeling",
+    "subcategory": "documentation",
+    "short": "Central reference documenting table grain, columns, units, PII, owners",
+    "definition": "Living metadata describing every table's meaning, grain, column data types, valid enum values, units (`_cents`, `_ms`), nullability semantics, PII classification, and owning team.",
+    "prompt_snippet": "Attach SQL COMMENT ON TABLE/COLUMN documenting grain, unit (USD cents, UTC), PII status, and enum transitions.",
+    "avoid": "Avoid cryptic undocumented status integers like `status = 3` whose meaning lives only in Slack history.",
+    "related": [
+      "naming-consistency",
+      "currency-representation"
+    ],
+    "tags": [
+      "database",
+      "documentation",
+      "governance"
+    ],
+    "sources": [
+      "https://en.wikipedia.org/wiki/Data_dictionary"
+    ]
+  },
+  {
+    "id": "recursive-relationship",
+    "term": "Recursive (Self-Referencing) Relationship",
+    "aliases": [
+      "unary relationship"
+    ],
+    "domain": "database",
+    "category": "modeling",
+    "subcategory": "relationships",
+    "short": "Table referencing its own primary key for trees or org charts",
+    "definition": "An entity whose foreign key points back to another row in the same table—for example, `employees.manager_id -> employees.id` or `categories.parent_id -> categories.id`.",
+    "prompt_snippet": "Add nullable parent_id referencing the same table's PK, index it, and guard against circular ancestor cycles.",
+    "avoid": "Avoid unindexed self-joins or uncapped recursive CTEs lacking cycle protection.",
+    "related": [
+      "adjacency-list",
+      "closure-table",
+      "recursive-cte"
+    ],
+    "tags": [
+      "database",
+      "modeling",
+      "hierarchy"
+    ],
+    "sources": [
+      "https://en.wikipedia.org/wiki/Entity%E2%80%93relationship_model"
+    ]
+  },
+  {
+    "id": "chen-notation",
+    "term": "Chen ERD Notation",
+    "aliases": [
+      "classical ERD"
+    ],
+    "domain": "database",
+    "category": "modeling",
+    "subcategory": "er-modeling",
+    "short": "Academic diagram style: rectangles (entities), diamonds (relations), ovals (attributes)",
+    "definition": "Peter Chen original 1976 ERD notation ideal for teaching conceptual models and thesis papers before translating to physical crow-foot schemas.",
+    "prompt_snippet": "Use Chen notation only for conceptual brainstorming; switch to Crow's Foot for physical implementation specs.",
+    "avoid": "Avoid drawing huge 40-table engineering schemas with cluttered ovals everywhere.",
+    "related": [
+      "er-diagram",
+      "crows-foot-notation"
+    ],
+    "tags": [
+      "database",
+      "modeling",
+      "erd"
+    ],
+    "sources": [
+      "https://en.wikipedia.org/wiki/Entity%E2%80%93relationship_model"
+    ]
+  },
+  {
+    "id": "associative-entity",
+    "term": "Associative Entity",
+    "aliases": [
+      "gerund entity"
+    ],
+    "domain": "database",
+    "category": "modeling",
+    "subcategory": "er-modeling",
+    "short": "Relationship promoted into full table carrying its own attributes",
+    "definition": "Elevates an N:M link (`students` <-> `courses`) into a first-class entity (`enrollments`) carrying `grade`, `enrolled_at`, and `status`.",
+    "prompt_snippet": "Promote N:M relationships to named associative entities whenever the link carries timestamps, roles, or status.",
+    "avoid": "Avoid hiding relationship metadata inside awkward arrays on either parent.",
+    "related": [
+      "junction-table",
+      "cardinality"
+    ],
+    "tags": [
+      "database",
+      "modeling",
+      "erd"
+    ],
+    "sources": [
+      "https://en.wikipedia.org/wiki/Entity%E2%80%93relationship_model"
+    ]
+  },
+  {
+    "id": "ternary-relationship",
+    "term": "Ternary Relationship",
+    "aliases": [
+      "three-way relationship"
+    ],
+    "domain": "database",
+    "category": "modeling",
+    "subcategory": "er-modeling",
+    "short": "Single business fact connecting three distinct entities simultaneously",
+    "definition": "Represents associations indivisible into binary pairs (e.g., `doctor`, `patient`, and `drug` prescribed in one `prescription`).",
+    "prompt_snippet": "Model genuine 3-way facts as a dedicated event/associative table with three FKs.",
+    "avoid": "Avoid flattening real 3-way facts into separate binary tables that lose which trio occurred together.",
+    "related": [
+      "fifth-normal-form",
+      "associative-entity"
+    ],
+    "tags": [
+      "database",
+      "modeling",
+      "relationships"
+    ],
+    "sources": [
+      "https://en.wikipedia.org/wiki/Entity%E2%80%93relationship_model"
+    ]
+  },
+  {
+    "id": "optionality-participation",
+    "term": "Optionality & Participation",
+    "aliases": [
+      "total vs partial"
+    ],
+    "domain": "database",
+    "category": "modeling",
+    "subcategory": "er-modeling",
+    "short": "Specifies whether a related row is mandatory (NOT NULL) or optional",
+    "definition": "Defines minimum cardinality (0 = partial/optional, 1 = total/mandatory), translating directly into `NOT NULL` vs nullable foreign keys.",
+    "prompt_snippet": "Explicitly mark every FK relationship mandatory (1) or optional (0) on ERDs and DDL.",
+    "avoid": "Avoid leaving every foreign key blindly nullable \"just in case\".",
+    "related": [
+      "cardinality",
+      "crows-foot-notation",
+      "foreign-key"
+    ],
+    "tags": [
+      "database",
+      "modeling",
+      "constraints"
+    ],
+    "sources": [
+      "https://en.wikipedia.org/wiki/Entity%E2%80%93relationship_model"
+    ]
+  },
+  {
+    "id": "disjoint-overlapping",
+    "term": "Disjoint vs Overlapping Subtypes",
+    "aliases": [
+      "exclusive vs inclusive"
+    ],
+    "domain": "database",
+    "category": "modeling",
+    "subcategory": "er-modeling",
+    "short": "Whether a supertype row belongs to one subtype or several",
+    "definition": "Disjoint specialization allows at most one subtype (e.g., payment is card OR bank); overlapping allows multiple simultaneously (person is both customer AND employee).",
+    "prompt_snippet": "Enforce disjoint subtypes via discriminator column + CHECK; model overlapping roles as separate linked role tables.",
+    "avoid": "Avoid squeezing multi-role users into one single `role` string column.",
+    "related": [
+      "supertype-subtype",
+      "exclusive-arc"
+    ],
+    "tags": [
+      "database",
+      "modeling",
+      "inheritance"
+    ],
+    "sources": [
+      "https://en.wikipedia.org/wiki/Entity%E2%80%93relationship_model"
+    ]
+  },
+  {
+    "id": "completeness-constraint",
+    "term": "Completeness Constraint (Total/Partial)",
+    "aliases": [
+      "subtype coverage"
+    ],
+    "domain": "database",
+    "category": "modeling",
+    "subcategory": "er-modeling",
+    "short": "Declares whether every supertype row must match a subtype",
+    "definition": "Total specialization means every parent row *must* belong to a subtype; partial allows generic parent rows with no specialized child.",
+    "prompt_snippet": "Document total vs partial coverage explicitly when modeling payment or account hierarchies.",
+    "avoid": "Avoid leaving ambiguous uncategorized orphan supertype rows in strict workflows.",
+    "related": [
+      "supertype-subtype",
+      "disjoint-overlapping"
+    ],
+    "tags": [
+      "database",
+      "modeling",
+      "inheritance"
+    ],
+    "sources": [
+      "https://en.wikipedia.org/wiki/Entity%E2%80%93relationship_model"
+    ]
+  },
+  {
+    "id": "tuple-relation-degree",
+    "term": "Relation, Tuple & Degree",
+    "aliases": [
+      "relational math terms"
+    ],
+    "domain": "database",
+    "category": "modeling",
+    "subcategory": "er-modeling",
+    "short": "Formal terms: table (relation), row (tuple), column count (degree)",
+    "definition": "Edgar Codd relational vocabulary clarifying theoretical database discussions: **relation** = table, **tuple** = unordered row, **attribute** = column, **degree** = number of columns, **cardinality** = row count.",
+    "prompt_snippet": "Use precise relational terminology when discussing normalization proofs and schema integrity.",
+    "avoid": "Avoid assuming row order is preserved without an explicit ORDER BY clause.",
+    "related": [
+      "entity",
+      "attribute"
+    ],
+    "tags": [
+      "database",
+      "modeling",
+      "theory"
+    ],
+    "sources": [
+      "https://en.wikipedia.org/wiki/Entity%E2%80%93relationship_model"
+    ]
+  },
+  {
+    "id": "domain-data-type",
+    "term": "Attribute Domain",
+    "aliases": [
+      "valid value set"
+    ],
+    "domain": "database",
+    "category": "modeling",
+    "subcategory": "er-modeling",
+    "short": "Permitted atomic type, length, range, and format for a column",
+    "definition": "Specifies exact allowed values (e.g., ISO-4217 currency code `CHAR(3)`, positive integer cents, enumerated status) enforced via DB types and CHECK constraints.",
+    "prompt_snippet": "Define narrow accurate domains (TIMESTAMPTZ, BIGINT, NUMERIC, UUID, CHECK) instead of lazy unconstrained TEXT everywhere.",
+    "avoid": "Avoid storing dates, booleans, and numbers as loose VARCHAR strings.",
+    "related": [
+      "check-constraint",
+      "timestamptz",
+      "currency-representation"
+    ],
+    "tags": [
+      "database",
+      "modeling",
+      "data-types"
+    ],
+    "sources": [
+      "https://en.wikipedia.org/wiki/Entity%E2%80%93relationship_model"
+    ]
+  },
+  {
+    "id": "galaxy-schema",
+    "term": "Galaxy (Constellation) Schema",
+    "aliases": [
+      "fact constellation"
+    ],
+    "domain": "database",
+    "category": "modeling",
+    "subcategory": "er-modeling",
+    "short": "Enterprise warehouse sharing conformed dimensions across multiple fact tables",
+    "definition": "Links several distinct fact tables (`fact_sales`, `fact_shipments`, `fact_returns`) via shared **conformed dimensions** (`dim_date`, `dim_product`, `dim_customer`).",
+    "prompt_snippet": "Reuse conformed dimensions consistently across multiple BI fact tables so metrics reconcile cleanly.",
+    "avoid": "Avoid building siloed duplicate `dim_date` tables with mismatched fiscal definitions.",
+    "related": [
+      "star-schema",
+      "snowflake-schema",
+      "fact-dimension-tables"
+    ],
+    "tags": [
+      "database",
+      "analytics",
+      "warehouse"
+    ],
+    "sources": [
+      "https://en.wikipedia.org/wiki/Entity%E2%80%93relationship_model"
+    ]
+  },
+  {
+    "id": "degenerate-dimension",
+    "term": "Degenerate Dimension",
+    "aliases": [
+      "transaction ref in fact"
+    ],
+    "domain": "database",
+    "category": "modeling",
+    "subcategory": "er-modeling",
+    "short": "Identifier stored straight inside fact table with no separate dim",
+    "definition": "Retains natural grouping numbers (`invoice_number`, `order_id`) directly on the fact table without wasting a 1-column dimension join.",
+    "prompt_snippet": "Keep grouping IDs like order_number inline as degenerate dimensions on line-item fact tables.",
+    "avoid": "Avoid creating bloated 1-column dimension tables matching fact cardinality 1:1.",
+    "related": [
+      "fact-dimension-tables",
+      "star-schema"
+    ],
+    "tags": [
+      "database",
+      "analytics",
+      "warehouse"
+    ],
+    "sources": [
+      "https://en.wikipedia.org/wiki/Entity%E2%80%93relationship_model"
+    ]
+  },
+  {
+    "id": "event-table",
+    "term": "Append-Only Event / Ledger Table",
+    "aliases": [
+      "immutable journal"
+    ],
+    "domain": "database",
+    "category": "modeling",
+    "subcategory": "er-modeling",
+    "short": "Records immutable timestamped domain facts rather than overwriting state",
+    "definition": "Stores every credit/debit or lifecycle transition as a permanent append-only row (`ledger_entries`), deriving current balance safely via verified rollups/snapshots.",
+    "prompt_snippet": "Model financial balances and inventory movements as immutable double-entry ledger entries rather than bare mutable integers.",
+    "avoid": "Avoid overwriting wallet balances directly with zero audit trail of why totals changed.",
+    "related": [
+      "audit-log",
+      "currency-representation",
+      "event-sourcing"
+    ],
+    "tags": [
+      "database",
+      "modeling",
+      "finance"
+    ],
+    "sources": [
+      "https://en.wikipedia.org/wiki/Entity%E2%80%93relationship_model"
+    ]
+  },
+  {
+    "id": "bounded-context-schema",
+    "term": "Bounded Context Data Ownership",
+    "aliases": [
+      "domain boundary"
+    ],
+    "domain": "database",
+    "category": "modeling",
+    "subcategory": "er-modeling",
+    "short": "Separating distinct business subdomains clearly via schemas or services",
+    "definition": "Domain-Driven Design principle keeping one clear owning boundary per table so Billing, Identity, and Inventory evolve without tangled cross-writes.",
+    "prompt_snippet": "Group tables logically into PostgreSQL schemas (`auth.*`, `billing.*`, `core.*`) before splitting physical microservices.",
+    "avoid": "Avoid letting five unrelated teams mutate the same `users` status column directly.",
+    "related": [
+      "conceptual-logical-physical",
+      "polyglot-persistence"
+    ],
+    "tags": [
+      "database",
+      "architecture",
+      "modeling"
+    ],
+    "sources": [
+      "https://en.wikipedia.org/wiki/Entity%E2%80%93relationship_model"
+    ]
+  },
+  {
+    "id": "grain-declaration",
+    "term": "Table Grain Statement",
+    "aliases": [
+      "row uniqueness contract"
+    ],
+    "domain": "database",
+    "category": "modeling",
+    "subcategory": "er-modeling",
+    "short": "One exact sentence defining what a single row represents",
+    "definition": "The single most important sentence in schema design: e.g. `\"One row = one line item on one finalized invoice\"`. Prevents silent duplicate sums and muddled keys.",
+    "prompt_snippet": "Write the exact 1-line grain statement at the top of every table definition and data dictionary entry.",
+    "avoid": "Avoid ambiguously named tables like `sales_data` mixing daily summaries with individual receipts.",
+    "related": [
+      "data-dictionary",
+      "fact-dimension-tables"
+    ],
+    "tags": [
+      "database",
+      "modeling",
+      "governance"
+    ],
+    "sources": [
+      "https://en.wikipedia.org/wiki/Entity%E2%80%93relationship_model"
+    ]
+  },
+  {
+    "id": "lookup-reference-table",
+    "term": "Lookup / Reference Table",
+    "aliases": [
+      "code table"
+    ],
+    "domain": "database",
+    "category": "modeling",
+    "subcategory": "er-modeling",
+    "short": "Small slow-moving table validating allowed categorical values via FK",
+    "definition": "Replaces rigid hardcoded SQL `ENUM` types (painful to rename/remove in migrations) with a clean editable `statuses(code PK, label, is_active)` table.",
+    "prompt_snippet": "Prefer small reference tables + FK (or TEXT + CHECK) over native PostgreSQL ENUM when statuses evolve frequently.",
+    "avoid": "Avoid native SQL ENUM types when values get renamed, reordered, or removed regularly.",
+    "related": [
+      "foreign-key",
+      "check-constraint"
+    ],
+    "tags": [
+      "database",
+      "modeling",
+      "postgresql"
+    ],
+    "sources": [
+      "https://en.wikipedia.org/wiki/Entity%E2%80%93relationship_model"
+    ]
+  },
+  {
+    "id": "bridge-many-to-many-fact",
+    "term": "Bridge Table (Dimensional M:N)",
+    "aliases": [
+      "weighted junction"
+    ],
+    "domain": "database",
+    "category": "modeling",
+    "subcategory": "er-modeling",
+    "short": "Resolves multi-valued dimensions cleanly in analytics star schemas",
+    "definition": "Connects a fact row to multiple dimension members (e.g., multiple sales reps sharing commission on one deal) using explicit weighting factors summing to 1.0.",
+    "prompt_snippet": "Include a `weight_factor` column summing to 1.0 in dimensional bridge tables to avoid double-counting revenue.",
+    "avoid": "Avoid naive M:N joins inside BI dashboards that silently double or triple revenue sums.",
+    "related": [
+      "star-schema",
+      "junction-table"
+    ],
+    "tags": [
+      "database",
+      "analytics",
+      "warehouse"
+    ],
+    "sources": [
+      "https://en.wikipedia.org/wiki/Entity%E2%80%93relationship_model"
+    ]
+  },
+  {
+    "id": "business-key",
+    "term": "Business Key",
+    "aliases": [
+      "domain identifier"
+    ],
+    "domain": "database",
+    "category": "modeling",
+    "subcategory": "architecture",
+    "short": "Meaningful identifier recognized by humans like SKU, ISBN, or invoice code",
+    "definition": "Exists independently of database internals—essential for external APIs, CSV imports, and warehouse cross-system matching.",
+    "prompt_snippet": "Keep business keys UNIQUE NOT NULL alongside immutable surrogate PKs for safe deduplication and human reference.",
+    "avoid": "Avoid letting mutable business keys replace internal FK PKs across 10 child tables.",
+    "related": [
+      "natural-key",
+      "surrogate-key"
+    ],
+    "tags": [
+      "database",
+      "modeling",
+      "keys"
+    ],
+    "sources": [
+      "https://en.wikipedia.org/wiki/Data_model"
+    ]
+  },
+  {
+    "id": "conformed-dimension",
+    "term": "Conformed Dimension",
+    "aliases": [
+      "shared BI dimension"
+    ],
+    "domain": "database",
+    "category": "modeling",
+    "subcategory": "architecture",
+    "short": "Identical standardized dimension reused across multiple warehouse facts",
+    "definition": "Guarantees \"Customer Region\" and \"Fiscal Quarter\" mean the exact same thing across Sales, Support, and Marketing dashboards.",
+    "prompt_snippet": "Maintain one canonical `dim_date` and `dim_customer` shared across all analytical star schemas.",
+    "avoid": "Avoid teams inventing conflicting local definitions of active customer.",
+    "related": [
+      "star-schema",
+      "galaxy-schema"
+    ],
+    "tags": [
+      "database",
+      "analytics",
+      "warehouse"
+    ],
+    "sources": [
+      "https://en.wikipedia.org/wiki/Data_model"
+    ]
+  },
+  {
+    "id": "role-playing-dimension",
+    "term": "Role-Playing Dimension",
+    "aliases": [
+      "multi-FK date dim"
+    ],
+    "domain": "database",
+    "category": "modeling",
+    "subcategory": "architecture",
+    "short": "Single dimension table joined multiple times under different roles",
+    "definition": "Example: `fact_orders` links `order_date_id`, `ship_date_id`, and `paid_date_id` all back to the single canonical `dim_date` table.",
+    "prompt_snippet": "Reuse one `dim_date` via clear aliased views (`v_order_date`, `v_ship_date`) instead of duplicating date tables.",
+    "avoid": "Avoid cloning identical date tables 4 times.",
+    "related": [
+      "star-schema",
+      "fact-dimension-tables"
+    ],
+    "tags": [
+      "database",
+      "analytics",
+      "warehouse"
+    ],
+    "sources": [
+      "https://en.wikipedia.org/wiki/Data_model"
+    ]
+  },
+  {
+    "id": "data-vault-hub-link-sat",
+    "term": "Data Vault (Hub / Link / Satellite)",
+    "aliases": [
+      "enterprise DW pattern"
+    ],
+    "domain": "database",
+    "category": "modeling",
+    "subcategory": "architecture",
+    "short": "Scalable audit-ready warehouse separating keys, relations, and changing history",
+    "definition": "Organizes enterprise ingestion into **Hubs** (business keys), **Links** (relationships), and **Satellites** (time-tracked descriptive history)—handles parallel agile source onboarding cleanly.",
+    "prompt_snippet": "Reserve Data Vault strictly for large multi-source regulated enterprise warehouses.",
+    "avoid": "Avoid Data Vault complexity on small startup analytics stacks.",
+    "related": [
+      "star-schema",
+      "scd-type-2"
+    ],
+    "tags": [
+      "database",
+      "warehouse",
+      "architecture"
+    ],
+    "sources": [
+      "https://en.wikipedia.org/wiki/Data_model"
+    ]
+  },
+  {
+    "id": "canonical-data-model",
+    "term": "Canonical Data Model (CDM)",
+    "aliases": [
+      "shared exchange schema"
+    ],
+    "domain": "database",
+    "category": "modeling",
+    "subcategory": "architecture",
+    "short": "Standard internal contract insulating integrations from external formats",
+    "definition": "Translates messy Stripe, Shopify, and ERP webhook schemas cleanly into one unified internal domain shape.",
+    "prompt_snippet": "Map external vendor payloads into canonical internal entities right at the ingestion boundary.",
+    "avoid": "Avoid leaking raw third-party vendor column names across core database tables.",
+    "related": [
+      "bounded-context-schema",
+      "jsonb-column"
+    ],
+    "tags": [
+      "database",
+      "modeling",
+      "integration"
+    ],
+    "sources": [
+      "https://en.wikipedia.org/wiki/Data_model"
+    ]
+  },
+  {
+    "id": "entity-lifecycle-states",
+    "term": "Entity Lifecycle Modeling",
+    "aliases": [
+      "state lifecycle"
+    ],
+    "domain": "database",
+    "category": "modeling",
+    "subcategory": "architecture",
+    "short": "Explicitly maps draft, active, archived, expired, and deleted states",
+    "definition": "Prevents contradictory nullable timestamps (`is_active=false` alongside `published_at NOT NULL`) by designing clean valid state lifecycles upfront.",
+    "prompt_snippet": "Enumerate legal entity states and terminal rules before writing DDL columns.",
+    "avoid": "Avoid accumulating 5 overlapping boolean status flags permitting impossible combinations.",
+    "related": [
+      "state-machine-table",
+      "soft-delete"
+    ],
+    "tags": [
+      "database",
+      "modeling",
+      "workflow"
+    ],
+    "sources": [
+      "https://en.wikipedia.org/wiki/Data_model"
+    ]
+  }
+]

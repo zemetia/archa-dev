@@ -1,0 +1,1438 @@
+[
+  {
+    "id": "bento-grid",
+    "term": "Bento Grid",
+    "aliases": [
+      "bento layout",
+      "bento box UI"
+    ],
+    "domain": "design",
+    "category": "layout-grid",
+    "subcategory": "grid-patterns",
+    "short": "Modular asymmetric card grid with varied tile spans",
+    "definition": "A CSS grid layout inspired by Japanese bento compartments, arranging self-contained cards of varying column and row spans inside a tight, cohesive rectangle. It works well for feature overviews, dashboards, and landing page showcases where each module carries one clear message.",
+    "prompt_snippet": "Arrange features in a 4-column bento grid with gap 16px, rounded-2xl (16px) cards, 2x2 hero tile, two 1x1 stat tiles, and one 2x1 wide summary tile.",
+    "avoid": "Avoid putting equal-importance long-form text in mismatched spans or stacking too many dense charts in 1x1 tiles.",
+    "related": [
+      "css-grid",
+      "masonry-layout",
+      "modular-grid",
+      "card-component"
+    ],
+    "tags": [
+      "layout",
+      "grid",
+      "dashboard",
+      "marketing"
+    ],
+    "sources": [
+      "https://developer.mozilla.org/en-US/docs/Web/CSS/CSS_grid_layout",
+      "https://m3.material.io/foundations/layout/understanding-layout/overview"
+    ]
+  },
+  {
+    "id": "masonry-layout",
+    "term": "Masonry Layout",
+    "aliases": [
+      "Pinterest grid",
+      "waterfall layout"
+    ],
+    "domain": "design",
+    "category": "layout-grid",
+    "subcategory": "grid-patterns",
+    "short": "Multi-column grid packing variable-height items tightly",
+    "definition": "A vertical column layout where items of unequal height stack tightly into the shortest available column without leaving horizontal row gaps. Ideal for visual discovery feeds, photo galleries, and moodboards where aspect ratios vary.",
+    "prompt_snippet": "Use a responsive masonry layout: 4 columns on desktop (>=1280px), 3 on tablet, 2 on mobile, 16px gutters, preserving each media item's native aspect ratio.",
+    "avoid": "Avoid for content that requires strict left-to-right chronological or tabular scanning because visual order can diverge from DOM reading order.",
+    "related": [
+      "bento-grid",
+      "gutter",
+      "css-grid"
+    ],
+    "tags": [
+      "layout",
+      "gallery",
+      "feed",
+      "responsive"
+    ],
+    "sources": [
+      "https://developer.mozilla.org/en-US/docs/Web/CSS/CSS_grid_layout/Masonry_layout"
+    ]
+  },
+  {
+    "id": "twelve-column-grid",
+    "term": "12-Column Grid",
+    "aliases": [
+      "12-col grid",
+      "twelve-col layout"
+    ],
+    "domain": "design",
+    "category": "layout-grid",
+    "subcategory": "grid-systems",
+    "short": "Responsive layout grid divisible by 2, 3, 4, and 6",
+    "definition": "A standard desktop layout grid divided into twelve equal flexible columns because 12 is divisible by 1, 2, 3, 4, and 6. It simplifies symmetrical and asymmetrical compositions such as halves, thirds, quarters, and sidebar-main splits.",
+    "prompt_snippet": "Build on a 12-column responsive grid (max-width 1280px, 24px gutters, 32px outer margins), scaling to 8 columns on tablet and 4 columns on mobile.",
+    "avoid": "Avoid forcing 12 narrow columns onto compact mobile viewports where 4 columns are far cleaner.",
+    "related": [
+      "gutter",
+      "grid-margin",
+      "fluid-grid",
+      "breakpoint"
+    ],
+    "tags": [
+      "grid",
+      "responsive",
+      "desktop",
+      "layout"
+    ],
+    "sources": [
+      "https://m3.material.io/foundations/layout/understanding-layout/overview"
+    ]
+  },
+  {
+    "id": "four-column-mobile-grid",
+    "term": "4-Column Mobile Grid",
+    "aliases": [
+      "mobile grid"
+    ],
+    "domain": "design",
+    "category": "layout-grid",
+    "subcategory": "grid-systems",
+    "short": "Compact four-column grid for narrow phone viewports",
+    "definition": "A layout grid designed for small handheld screens (typically under 600px wide) that divides available width into four flexible columns with modest outer margins and gutters. It cleanly supports full-width blocks and 2-up pairs.",
+    "prompt_snippet": "Use a 4-column mobile grid below 600px width with 16px outer margins and 12px or 16px gutters.",
+    "avoid": "Avoid squeezing 3 or 4 text-heavy cards side by side inside a 4-column mobile frame.",
+    "related": [
+      "twelve-column-grid",
+      "breakpoint",
+      "safe-area"
+    ],
+    "tags": [
+      "grid",
+      "mobile",
+      "responsive"
+    ],
+    "sources": [
+      "https://m3.material.io/foundations/layout/understanding-layout/overview"
+    ]
+  },
+  {
+    "id": "eight-column-tablet-grid",
+    "term": "8-Column Tablet Grid",
+    "aliases": [
+      "tablet grid"
+    ],
+    "domain": "design",
+    "category": "layout-grid",
+    "subcategory": "grid-systems",
+    "short": "Intermediate eight-column grid for medium tablet viewports",
+    "definition": "An adaptive grid for medium window sizes (roughly 600px to 1024px) offering eight columns so content balances nicely between single-column mobile stacks and wide desktop layouts.",
+    "prompt_snippet": "Switch to an 8-column grid between 600px and 1023px with 24px outer margins and 16px gutters, allowing 2-column or 4-column spans.",
+    "avoid": "Avoid simply stretching the mobile 4-column cards across a tablet screen without adjusting column spans or line length.",
+    "related": [
+      "twelve-column-grid",
+      "four-column-mobile-grid",
+      "breakpoint"
+    ],
+    "tags": [
+      "grid",
+      "tablet",
+      "responsive"
+    ],
+    "sources": [
+      "https://m3.material.io/foundations/layout/understanding-layout/overview"
+    ]
+  },
+  {
+    "id": "baseline-grid",
+    "term": "Baseline Grid",
+    "aliases": [
+      "horizontal baseline grid"
+    ],
+    "domain": "design",
+    "category": "layout-grid",
+    "subcategory": "grid-systems",
+    "short": "Even horizontal lines aligning text baselines across columns",
+    "definition": "A repeating series of horizontal guide lines spaced at a consistent increment (commonly 4px or 8px) so text baselines across adjacent columns lock into visual alignment. It creates vertical harmony in multi-column layouts and editorial pages.",
+    "prompt_snippet": "Align all typography and spacing to a 4px baseline grid, with body text 16px/24px (6 baseline units) and heading line-heights as multiples of 4px.",
+    "avoid": "Avoid mixing arbitrary odd line-heights like 23px or 27px that drift out of alignment down long pages.",
+    "related": [
+      "vertical-rhythm",
+      "eight-point-grid",
+      "leading"
+    ],
+    "tags": [
+      "grid",
+      "typography",
+      "alignment",
+      "rhythm"
+    ],
+    "sources": [
+      "https://fonts.google.com/knowledge/glossary",
+      "https://m3.material.io/foundations/layout/spacing/overview"
+    ]
+  },
+  {
+    "id": "eight-point-grid",
+    "term": "8pt Grid System",
+    "aliases": [
+      "8px grid",
+      "8dp grid"
+    ],
+    "domain": "design",
+    "category": "layout-grid",
+    "subcategory": "grid-systems",
+    "short": "Spatial system scaling sizes and gaps in 8px steps",
+    "definition": "A spacing and sizing convention where dimensions, padding, margins, and gutters are multiples of 8px (with 4px half-steps for micro spacing). Because 8 divides cleanly across most screen pixel densities (1x, 1.5x, 2x, 3x), it prevents blurry half-pixel rendering.",
+    "prompt_snippet": "Snap all padding, gaps, heights, and margins to an 8px grid (8, 16, 24, 32, 48, 64px), allowing 4px only for tight icon-to-label gaps.",
+    "avoid": "Avoid peppering arbitrary values like 13px, 19px, or 22px across components.",
+    "related": [
+      "spacing-scale",
+      "baseline-grid",
+      "four-point-grid"
+    ],
+    "tags": [
+      "grid",
+      "spacing",
+      "system",
+      "tokens"
+    ],
+    "sources": [
+      "https://m3.material.io/foundations/layout/spacing/overview"
+    ]
+  },
+  {
+    "id": "four-point-grid",
+    "term": "4pt Grid System",
+    "aliases": [
+      "4px base unit",
+      "4px spacing"
+    ],
+    "domain": "design",
+    "category": "layout-grid",
+    "subcategory": "grid-systems",
+    "short": "Fine-grained spatial system built on 4px increments",
+    "definition": "A tighter alternative or companion to the 8pt grid used in dense productivity software, data tables, and compact UI components. It preserves geometric consistency while accommodating small badges, inline tags, and compact controls.",
+    "prompt_snippet": "Use a 4px base unit (4, 8, 12, 16, 20, 24, 32px) for dense dashboard controls and table cells.",
+    "avoid": "Avoid turning a 4px unit into an excuse for overly cramped spacing around major page sections.",
+    "related": [
+      "eight-point-grid",
+      "density-compact",
+      "spacing-scale"
+    ],
+    "tags": [
+      "grid",
+      "spacing",
+      "dense-ui"
+    ],
+    "sources": [
+      "https://m3.material.io/foundations/layout/spacing/overview"
+    ]
+  },
+  {
+    "id": "gutter",
+    "term": "Gutter",
+    "aliases": [
+      "column gap",
+      "alley"
+    ],
+    "domain": "design",
+    "category": "layout-grid",
+    "subcategory": "grid-anatomy",
+    "short": "Consistent space separating adjacent grid columns or rows",
+    "definition": "The negative space placed between columns or rows inside a layout grid to keep content blocks visually distinct. Consistent gutters establish structure without requiring visible divider lines.",
+    "prompt_snippet": "Set grid column gutters to 24px on desktop, 16px on tablet, and 12px on mobile; keep gutters uniform within a single container.",
+    "avoid": "Avoid making gutters narrower than inner card padding, which causes neighboring cards to visually merge.",
+    "related": [
+      "grid-margin",
+      "twelve-column-grid",
+      "proximity"
+    ],
+    "tags": [
+      "grid",
+      "spacing",
+      "anatomy"
+    ],
+    "sources": [
+      "https://m3.material.io/foundations/layout/understanding-layout/overview"
+    ]
+  },
+  {
+    "id": "grid-margin",
+    "term": "Grid Margin",
+    "aliases": [
+      "outer margin",
+      "page margin"
+    ],
+    "domain": "design",
+    "category": "layout-grid",
+    "subcategory": "grid-anatomy",
+    "short": "Outer buffer space between layout grid and viewport edge",
+    "definition": "The empty space flanking the left and right edges of a layout grid between content columns and the screen frame. It provides breathing room and prevents text from colliding with device bezels.",
+    "prompt_snippet": "Use outer grid margins of 16px on mobile (<600px), 24px–32px on tablet, and auto-centered max-width 1280px with 32px minimum side padding on desktop.",
+    "avoid": "Avoid letting body copy run flush to the viewport edge on any device size.",
+    "related": [
+      "gutter",
+      "safe-area",
+      "container-max-width"
+    ],
+    "tags": [
+      "grid",
+      "margin",
+      "layout",
+      "anatomy"
+    ],
+    "sources": [
+      "https://m3.material.io/foundations/layout/understanding-layout/overview",
+      "https://developer.apple.com/design/human-interface-guidelines/layout"
+    ]
+  },
+  {
+    "id": "safe-area",
+    "term": "Safe Area",
+    "aliases": [
+      "safe area inset",
+      "viewport safe zone"
+    ],
+    "domain": "design",
+    "category": "layout-grid",
+    "subcategory": "viewport-constraints",
+    "short": "Viewport region clear of notches, home bars, and chrome",
+    "definition": "The unobstructed rectangle inside a device screen that stays clear of hardware cutouts, rounded corners, status bars, and gesture navigation bars. Interactive controls and critical text must stay inside the safe area.",
+    "prompt_snippet": "Apply env(safe-area-inset-top/bottom/left/right) padding on fixed headers, bottom navigation bars, and full-bleed mobile screens.",
+    "avoid": "Avoid anchoring primary CTA buttons right on y=0 at the bottom of edge-to-edge phones where the home indicator overlaps them.",
+    "related": [
+      "grid-margin",
+      "social-safe-zone",
+      "sticky-footer"
+    ],
+    "tags": [
+      "mobile",
+      "ios",
+      "android",
+      "layout"
+    ],
+    "sources": [
+      "https://developer.apple.com/design/human-interface-guidelines/layout"
+    ]
+  },
+  {
+    "id": "fluid-grid",
+    "term": "Fluid Grid",
+    "aliases": [
+      "liquid layout",
+      "percentage grid"
+    ],
+    "domain": "design",
+    "category": "layout-grid",
+    "subcategory": "grid-behavior",
+    "short": "Grid whose columns scale proportionally with viewport width",
+    "definition": "A layout grid defined with flexible units such as percentages or CSS fr tracks so columns expand and contract smoothly across any screen width rather than jumping only at fixed pixel stops.",
+    "prompt_snippet": "Define columns with repeat(12, minmax(0, 1fr)) and fluid outer padding using clamp(16px, 4vw, 48px).",
+    "avoid": "Avoid leaving text columns unbounded on ultrawide monitors where line length exceeds 75 characters.",
+    "related": [
+      "fixed-grid",
+      "hybrid-grid",
+      "container-max-width",
+      "measure"
+    ],
+    "tags": [
+      "grid",
+      "responsive",
+      "css"
+    ],
+    "sources": [
+      "https://developer.mozilla.org/en-US/docs/Web/CSS/CSS_grid_layout"
+    ]
+  },
+  {
+    "id": "fixed-grid",
+    "term": "Fixed Grid",
+    "aliases": [
+      "static grid",
+      "fixed-width layout"
+    ],
+    "domain": "design",
+    "category": "layout-grid",
+    "subcategory": "grid-behavior",
+    "short": "Grid with rigid pixel column widths centered on screen",
+    "definition": "A layout structure whose container and column widths use explicit pixel values that remain constant across wide screens, growing only the outer margins on larger monitors.",
+    "prompt_snippet": "Center a fixed 1140px desktop container (12 columns at ~75px with 24px gutters) with auto horizontal margins.",
+    "avoid": "Avoid fixed grids without responsive breakpoints on mobile devices where they cause horizontal overflow.",
+    "related": [
+      "fluid-grid",
+      "hybrid-grid",
+      "container-max-width"
+    ],
+    "tags": [
+      "grid",
+      "desktop",
+      "layout"
+    ],
+    "sources": [
+      "https://m3.material.io/foundations/layout/understanding-layout/overview"
+    ]
+  },
+  {
+    "id": "hybrid-grid",
+    "term": "Hybrid Grid",
+    "aliases": [
+      "adaptive-fluid grid"
+    ],
+    "domain": "design",
+    "category": "layout-grid",
+    "subcategory": "grid-behavior",
+    "short": "Combines fluid inner tracks with fixed maximum container width",
+    "definition": "The most practical web layout strategy: columns scale fluidly inside smaller viewports and lock at a comfortable max-width on wide screens, while sidebars or media rails may remain fixed pixel widths.",
+    "prompt_snippet": "Use a hybrid layout: fixed 240px left sidebar plus a fluid main region capped at max-width 1200px with minmax(0, 1fr) columns.",
+    "avoid": "Avoid letting both sidebar and main column shrink proportionally on tablet until navigation labels truncate unreadably.",
+    "related": [
+      "fluid-grid",
+      "fixed-grid",
+      "sidebar-layout"
+    ],
+    "tags": [
+      "grid",
+      "responsive",
+      "web-app"
+    ],
+    "sources": [
+      "https://m3.material.io/foundations/layout/understanding-layout/overview"
+    ]
+  },
+  {
+    "id": "modular-grid",
+    "term": "Modular Grid",
+    "aliases": [
+      "matrix grid"
+    ],
+    "domain": "design",
+    "category": "layout-grid",
+    "subcategory": "grid-systems",
+    "short": "Grid dividing space into both equal columns and rows",
+    "definition": "A grid formed by intersecting vertical columns and horizontal rows to produce a uniform matrix of rectangular modules. It shines in catalogs, dashboards, schedules, and structured editorial spreads.",
+    "prompt_snippet": "Create a modular grid of 4 columns by 3 rows with uniform 16px gaps and 1:1 or 4:3 module cells.",
+    "avoid": "Avoid ignoring the horizontal row lines; if heights are arbitrary it collapses back into a simple column grid.",
+    "related": [
+      "bento-grid",
+      "baseline-grid",
+      "column-grid"
+    ],
+    "tags": [
+      "grid",
+      "editorial",
+      "matrix"
+    ],
+    "sources": [
+      "https://www.nngroup.com/articles/"
+    ]
+  },
+  {
+    "id": "column-grid",
+    "term": "Column Grid",
+    "aliases": [
+      "vertical column grid"
+    ],
+    "domain": "design",
+    "category": "layout-grid",
+    "subcategory": "grid-systems",
+    "short": "Grid organizing page elements solely along vertical columns",
+    "definition": "The foundational grid type that partitions horizontal space into vertical strips separated by gutters without enforcing fixed row heights. Most responsive websites use a column grid for primary content flow.",
+    "prompt_snippet": "Lay out the article on a 12-column vertical grid, centering the reading column across 8 columns (span 8, start 3).",
+    "avoid": "Avoid placing unrelated content types at the exact same width without typographic hierarchy to separate them.",
+    "related": [
+      "twelve-column-grid",
+      "modular-grid",
+      "gutter"
+    ],
+    "tags": [
+      "grid",
+      "layout",
+      "editorial"
+    ],
+    "sources": [
+      "https://m3.material.io/foundations/layout/understanding-layout/overview"
+    ]
+  },
+  {
+    "id": "manuscript-grid",
+    "term": "Manuscript Grid",
+    "aliases": [
+      "single-column grid"
+    ],
+    "domain": "design",
+    "category": "layout-grid",
+    "subcategory": "grid-systems",
+    "short": "Single large content block bordered by balanced outer margins",
+    "definition": "The simplest grid structure consisting of one primary rectangular column centered within generous margins. Best suited for continuous long-form reading, essays, books, and focused documentation.",
+    "prompt_snippet": "Use a centered single-column manuscript layout with max-width 68ch (~680px), generous 64px vertical section spacing, and balanced side margins.",
+    "avoid": "Avoid stretching a single reading column wider than ~75 characters, which causes eye fatigue during line returns.",
+    "related": [
+      "measure",
+      "whitespace",
+      "editorial-style"
+    ],
+    "tags": [
+      "grid",
+      "reading",
+      "editorial",
+      "long-form"
+    ],
+    "sources": [
+      "https://fonts.google.com/knowledge/glossary"
+    ]
+  },
+  {
+    "id": "hierarchical-grid",
+    "term": "Hierarchical Grid",
+    "aliases": [
+      "freeform grid"
+    ],
+    "domain": "design",
+    "category": "layout-grid",
+    "subcategory": "grid-systems",
+    "short": "Content-driven custom proportions rather than uniform column widths",
+    "definition": "An intuitive grid constructed around the relative importance of each content block instead of repeating equal-width columns. Frequently used on bespoke marketing pages, news portals, and portfolios.",
+    "prompt_snippet": "Build a hierarchical grid with a 70/30 primary-to-secondary split above the fold, followed by an asymmetric 45/55 narrative band.",
+    "avoid": "Avoid random alignments; even custom proportions should snap to shared horizontal or vertical edge anchors.",
+    "related": [
+      "visual-hierarchy",
+      "asymmetric-balance",
+      "split-screen-layout"
+    ],
+    "tags": [
+      "grid",
+      "editorial",
+      "marketing"
+    ],
+    "sources": [
+      "https://www.nngroup.com/articles/"
+    ]
+  },
+  {
+    "id": "css-grid",
+    "term": "CSS Grid",
+    "aliases": [
+      "grid layout module"
+    ],
+    "domain": "design",
+    "category": "layout-grid",
+    "subcategory": "web-layout",
+    "short": "Two-dimensional CSS layout system for rows and columns",
+    "definition": "A native browser layout model that explicitly positions items across both horizontal rows and vertical columns using track sizing, areas, and gaps. It replaces brittle float and positioning hacks.",
+    "prompt_snippet": "Use CSS Grid with grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)) and gap: 24px for responsive wrapping cards.",
+    "avoid": "Avoid using CSS Grid for simple one-dimensional button rows where Flexbox is lighter and clearer.",
+    "related": [
+      "flexbox",
+      "subgrid",
+      "bento-grid"
+    ],
+    "tags": [
+      "css",
+      "layout",
+      "web"
+    ],
+    "sources": [
+      "https://developer.mozilla.org/en-US/docs/Web/CSS/CSS_grid_layout"
+    ]
+  },
+  {
+    "id": "flexbox",
+    "term": "Flexbox",
+    "aliases": [
+      "CSS Flexible Box Layout"
+    ],
+    "domain": "design",
+    "category": "layout-grid",
+    "subcategory": "web-layout",
+    "short": "One-dimensional CSS layout distributing items along an axis",
+    "definition": "A layout module engineered to align, distribute, and reorder items along a single horizontal or vertical axis while handling dynamic sizes gracefully. Ideal for navbars, toolbars, form rows, and card footers.",
+    "prompt_snippet": "Use display: flex, align-items: center, justify-content: space-between, and gap: 12px for header controls.",
+    "avoid": "Avoid nesting rigid multi-row Flexbox hacks to simulate a 2D table or page skeleton better expressed in CSS Grid.",
+    "related": [
+      "css-grid",
+      "auto-layout",
+      "gap-property"
+    ],
+    "tags": [
+      "css",
+      "layout",
+      "alignment"
+    ],
+    "sources": [
+      "https://developer.mozilla.org/en-US/docs/Web/CSS/CSS_flexible_box_layout"
+    ]
+  },
+  {
+    "id": "subgrid",
+    "term": "Subgrid",
+    "aliases": [
+      "CSS subgrid"
+    ],
+    "domain": "design",
+    "category": "layout-grid",
+    "subcategory": "web-layout",
+    "short": "Nested grid inheriting track definitions from parent grid",
+    "definition": "A CSS Grid capability allowing child grid containers to adopt their parent's exact column or row tracks. This guarantees nested card headers, descriptions, and action buttons align horizontally across sibling cards.",
+    "prompt_snippet": "Set grid-template-rows: subgrid and grid-row: span 3 on sibling cards so every card title, body, and CTA align on the same horizontal rails.",
+    "avoid": "Avoid forgetting to declare an explicit span count on the subgrid child or it collapses to a single track.",
+    "related": [
+      "css-grid",
+      "card-component",
+      "baseline-grid"
+    ],
+    "tags": [
+      "css",
+      "grid",
+      "alignment"
+    ],
+    "sources": [
+      "https://developer.mozilla.org/en-US/docs/Web/CSS/CSS_grid_layout/Subgrid"
+    ]
+  },
+  {
+    "id": "breakpoint",
+    "term": "Breakpoint",
+    "aliases": [
+      "responsive breakpoint",
+      "media query stop"
+    ],
+    "domain": "design",
+    "category": "layout-grid",
+    "subcategory": "responsive",
+    "short": "Viewport width threshold where layout structure adapts",
+    "definition": "A defined screen-width boundary at which a responsive layout shifts its grid columns, navigation pattern, spacing, or typography scale to preserve usability across device classes.",
+    "prompt_snippet": "Define mobile-first breakpoints at 640px (sm), 768px (md), 1024px (lg), 1280px (xl), and 1536px (2xl).",
+    "avoid": "Avoid targeting specific legacy device model widths; choose breakpoints where your actual content starts to look awkward.",
+    "related": [
+      "container-query",
+      "mobile-first",
+      "twelve-column-grid"
+    ],
+    "tags": [
+      "responsive",
+      "viewport",
+      "layout"
+    ],
+    "sources": [
+      "https://m3.material.io/foundations/layout/understanding-layout/overview",
+      "https://developer.mozilla.org/en-US/docs/Web/CSS/CSS_media_queries"
+    ]
+  },
+  {
+    "id": "container-query",
+    "term": "Container Query",
+    "aliases": [
+      "element query",
+      "@container"
+    ],
+    "domain": "design",
+    "category": "layout-grid",
+    "subcategory": "responsive",
+    "short": "Component styling triggered by parent container size",
+    "definition": "A CSS feature that lets reusable components adapt their internal layout based on the width or height of their immediate container rather than the entire browser viewport. It makes cards and widgets truly portable across sidebars and main regions.",
+    "prompt_snippet": "Mark the wrapper container-type: inline-size and switch a card from stacked to horizontal layout at @container (min-width: 420px).",
+    "avoid": "Avoid applying container queries without specifying containment, which prevents rules from matching.",
+    "related": [
+      "breakpoint",
+      "fluid-grid",
+      "component-api"
+    ],
+    "tags": [
+      "css",
+      "responsive",
+      "component",
+      "modern"
+    ],
+    "sources": [
+      "https://developer.mozilla.org/en-US/docs/Web/CSS/CSS_containment/Container_queries"
+    ]
+  },
+  {
+    "id": "mobile-first",
+    "term": "Mobile-First Design",
+    "aliases": [
+      "progressive enhancement layout"
+    ],
+    "domain": "design",
+    "category": "layout-grid",
+    "subcategory": "responsive",
+    "short": "Designing compact mobile layout first, expanding upward",
+    "definition": "A responsive methodology that authors core content, hierarchy, and base styles for the smallest viewport first, then layers multi-column layouts and richer density via min-width breakpoints.",
+    "prompt_snippet": "Design single-column stacked layout for 390px first with 16px side padding, then progressively reveal sidebar and multi-column grids at >=768px and >=1024px.",
+    "avoid": "Avoid hiding essential mobile actions simply to fit a desktop-first design onto a phone.",
+    "related": [
+      "breakpoint",
+      "four-column-mobile-grid",
+      "progressive-disclosure"
+    ],
+    "tags": [
+      "responsive",
+      "mobile",
+      "strategy"
+    ],
+    "sources": [
+      "https://developer.mozilla.org/en-US/docs/Web/Progressive_web_apps"
+    ]
+  },
+  {
+    "id": "container-max-width",
+    "term": "Container Max-Width",
+    "aliases": [
+      "content max width",
+      "page shell width"
+    ],
+    "domain": "design",
+    "category": "layout-grid",
+    "subcategory": "viewport-constraints",
+    "short": "Upper width limit keeping page layouts comfortably readable",
+    "definition": "A cap applied to the main layout wrapper so content stops expanding on large widescreen displays, preventing awkward line lengths and distant UI controls.",
+    "prompt_snippet": "Cap marketing shells at max-width 1280px, app workspaces at 1440px, and prose reading blocks at 65ch–72ch.",
+    "avoid": "Avoid applying the same narrow 680px prose cap to full-width analytics tables that genuinely benefit from horizontal space.",
+    "related": [
+      "fluid-grid",
+      "measure",
+      "grid-margin"
+    ],
+    "tags": [
+      "layout",
+      "responsive",
+      "readability"
+    ],
+    "sources": [
+      "https://m3.material.io/foundations/layout/understanding-layout/overview"
+    ]
+  },
+  {
+    "id": "holy-grail-layout",
+    "term": "Holy Grail Layout",
+    "aliases": [
+      "three-column app shell"
+    ],
+    "domain": "design",
+    "category": "layout-grid",
+    "subcategory": "page-archetypes",
+    "short": "Header, footer, main content, and two flanking sidebars",
+    "definition": "A classic web application shell consisting of a full-width top header, a three-column middle band (navigation rail, flexible main canvas, contextual inspector), and an optional footer.",
+    "prompt_snippet": "Use a full-viewport 3-column shell: 48px top header, 240px left nav, 1fr main canvas, 280px right inspector panel, and 28px bottom status bar.",
+    "avoid": "Avoid keeping both sidebars expanded simultaneously on tablets or laptops narrower than 1200px.",
+    "related": [
+      "sidebar-layout",
+      "inspector-panel",
+      "css-grid"
+    ],
+    "tags": [
+      "layout",
+      "app-shell",
+      "desktop"
+    ],
+    "sources": [
+      "https://developer.mozilla.org/en-US/docs/Web/CSS/CSS_grid_layout"
+    ]
+  },
+  {
+    "id": "sidebar-layout",
+    "term": "Sidebar Layout",
+    "aliases": [
+      "persistent rail layout",
+      "master-detail"
+    ],
+    "domain": "design",
+    "category": "layout-grid",
+    "subcategory": "page-archetypes",
+    "short": "Fixed navigation panel paired with scrollable main workspace",
+    "definition": "An application layout pairing a persistent vertical sidebar (navigation, filters, or file tree) with a flexible main content area. On compact screens the sidebar collapses into a slide-over drawer.",
+    "prompt_snippet": "Render a fixed 240px–260px left sidebar (collapsible to 64px icon rail) beside a flexible scrollable main area with 24px–32px padding.",
+    "avoid": "Avoid placing nested scrolling regions without clear visual borders, which traps wheel scrolling unexpectedly.",
+    "related": [
+      "holy-grail-layout",
+      "drawer-component",
+      "hybrid-grid"
+    ],
+    "tags": [
+      "layout",
+      "navigation",
+      "saas"
+    ],
+    "sources": [
+      "https://m3.material.io/foundations/layout/understanding-layout/overview",
+      "https://fluent2.microsoft.design/"
+    ]
+  },
+  {
+    "id": "split-screen-layout",
+    "term": "Split-Screen Layout",
+    "aliases": [
+      "two-pane split",
+      "50/50 layout"
+    ],
+    "domain": "design",
+    "category": "layout-grid",
+    "subcategory": "page-archetypes",
+    "short": "Viewport divided into two balanced side-by-side panels",
+    "definition": "A composition dividing the screen vertically into two prominent panes—commonly 50/50 or 40/60—to contrast two ideas, pair auth forms with brand artwork, or compare live previews.",
+    "prompt_snippet": "Create a 50/50 split-screen hero (min-height 100svh): left pane centered headline + CTA on solid surface, right pane full-bleed product visual; stack vertically below 900px.",
+    "avoid": "Avoid putting two competing primary CTAs of identical weight in each half unless the user must explicitly choose between them.",
+    "related": [
+      "hero-section",
+      "hierarchical-grid",
+      "full-bleed"
+    ],
+    "tags": [
+      "layout",
+      "hero",
+      "auth",
+      "comparison"
+    ],
+    "sources": [
+      "https://www.nngroup.com/articles/"
+    ]
+  },
+  {
+    "id": "full-bleed",
+    "term": "Full-Bleed Layout",
+    "aliases": [
+      "edge-to-edge layout"
+    ],
+    "domain": "design",
+    "category": "layout-grid",
+    "subcategory": "page-archetypes",
+    "short": "Visual media extending flush to viewport outer edges",
+    "definition": "A web or editorial treatment where background colors, photography, or canvas strips span 100% of the viewport width with zero outer margin, creating drama and visual pacing between contained sections.",
+    "prompt_snippet": "Use a full-bleed 100vw banner image with inner text constrained to max-width 1280px and 24px horizontal padding.",
+    "avoid": "Avoid letting readable paragraphs stretch edge-to-edge without an inner max-width container.",
+    "related": [
+      "print-bleed",
+      "container-max-width",
+      "hero-section"
+    ],
+    "tags": [
+      "layout",
+      "media",
+      "editorial"
+    ],
+    "sources": [
+      "https://developer.mozilla.org/en-US/docs/Web/CSS/CSS_grid_layout"
+    ]
+  },
+  {
+    "id": "above-the-fold",
+    "term": "Above the Fold",
+    "aliases": [
+      "initial viewport"
+    ],
+    "domain": "design",
+    "category": "layout-grid",
+    "subcategory": "viewport-constraints",
+    "short": "Content visible immediately before the user scrolls",
+    "definition": "Originating from folded print newspapers, this refers to the portion of a webpage immediately visible upon load within typical desktop (e.g. 1440x900) or mobile (390x844) viewports. It must communicate value proposition and primary action fast.",
+    "prompt_snippet": "Fit headline, subheadline, primary CTA, and key product preview cleanly inside the initial 1440x900 viewport without awkward clipping.",
+    "avoid": "Avoid cramming every feature badge, FAQ, and trust logo above the fold; leave visual cues that scrolling reveals more.",
+    "related": [
+      "hero-section",
+      "viewport-units",
+      "visual-hierarchy"
+    ],
+    "tags": [
+      "layout",
+      "landing-page",
+      "conversion"
+    ],
+    "sources": [
+      "https://www.nngroup.com/articles/scrolling-and-attention/"
+    ]
+  },
+  {
+    "id": "viewport-units",
+    "term": "Viewport Units (svh/dvh/vw)",
+    "aliases": [
+      "dynamic viewport height"
+    ],
+    "domain": "design",
+    "category": "layout-grid",
+    "subcategory": "viewport-constraints",
+    "short": "CSS units sizing elements relative to browser window",
+    "definition": "Length units tied to the browser viewport dimensions. Modern small (`svh`), large (`lvh`), and dynamic (`dvh`) viewport heights solve mobile browser address-bar jump issues caused by legacy `100vh`.",
+    "prompt_snippet": "Use min-height: 100svh (or 100dvh for active app panes) instead of 100vh so mobile URL bars do not clip bottom CTAs.",
+    "avoid": "Avoid width: 100vw on pages with vertical scrollbars, which creates unintended horizontal scrollbars on Windows.",
+    "related": [
+      "safe-area",
+      "above-the-fold",
+      "fluid-grid"
+    ],
+    "tags": [
+      "css",
+      "mobile",
+      "viewport"
+    ],
+    "sources": [
+      "https://developer.mozilla.org/en-US/docs/Web/CSS/length"
+    ]
+  },
+  {
+    "id": "sticky-positioning",
+    "term": "Sticky Positioning",
+    "aliases": [
+      "position sticky",
+      "sticky header"
+    ],
+    "domain": "design",
+    "category": "layout-grid",
+    "subcategory": "layering",
+    "short": "Element scrolls normally until pinning at a threshold",
+    "definition": "A positioning mode where an element flows inside its document container until reaching a specified offset (such as `top: 0`), at which point it stays pinned while its parent remains in view.",
+    "prompt_snippet": "Pin the table header with position: sticky; top: 0; z-index: 10 and an opaque or frosted background so scrolled rows do not bleed through.",
+    "avoid": "Avoid placing sticky elements inside an ancestor with overflow: hidden, which silently disables sticky behavior.",
+    "related": [
+      "fixed-positioning",
+      "z-index",
+      "focus-not-obscured"
+    ],
+    "tags": [
+      "css",
+      "navigation",
+      "scroll"
+    ],
+    "sources": [
+      "https://developer.mozilla.org/en-US/docs/Web/CSS/position"
+    ]
+  },
+  {
+    "id": "fixed-positioning",
+    "term": "Fixed Positioning",
+    "aliases": [
+      "position fixed"
+    ],
+    "domain": "design",
+    "category": "layout-grid",
+    "subcategory": "layering",
+    "short": "Element anchored permanently to viewport coordinates during scroll",
+    "definition": "A layout behavior that removes an element from normal document flow and anchors it relative to the viewport window, used for persistent navbars, floating action buttons, and bottom docks.",
+    "prompt_snippet": "Reserve explicit bottom padding equal to the fixed bar height (e.g., padding-bottom: 80px) so the last content item is never hidden.",
+    "avoid": "Avoid stacking thick fixed headers and footers that consume more than ~20% of a mobile screen's vertical height.",
+    "related": [
+      "sticky-positioning",
+      "safe-area",
+      "z-index"
+    ],
+    "tags": [
+      "css",
+      "layout",
+      "viewport"
+    ],
+    "sources": [
+      "https://developer.mozilla.org/en-US/docs/Web/CSS/position"
+    ]
+  },
+  {
+    "id": "z-index",
+    "term": "Z-Index & Stacking Scale",
+    "aliases": [
+      "layering scale",
+      "stacking context"
+    ],
+    "domain": "design",
+    "category": "layout-grid",
+    "subcategory": "layering",
+    "short": "Controlled vertical depth ordering for overlapping UI layers",
+    "definition": "The CSS property defining front-to-back stacking order among positioned elements within the same stacking context. Design systems map semantic layers (base, sticky, dropdown, modal, popover, toast) to a predictable numeric scale.",
+    "prompt_snippet": "Use semantic z-index tokens: base=0, sticky=100, dropdown=200, modal-backdrop=400, modal=500, toast=600, tooltip=700.",
+    "avoid": "Avoid escalating ad-hoc values like z-index: 99999 that create brittle layering wars.",
+    "related": [
+      "elevation-scale",
+      "modal-dialog",
+      "toast-notification"
+    ],
+    "tags": [
+      "css",
+      "layering",
+      "tokens"
+    ],
+    "sources": [
+      "https://developer.mozilla.org/en-US/docs/Web/CSS/z-index"
+    ]
+  },
+  {
+    "id": "aspect-ratio-box",
+    "term": "Aspect Ratio Reservation",
+    "aliases": [
+      "CSS aspect-ratio",
+      "intrinsic ratio"
+    ],
+    "domain": "design",
+    "category": "layout-grid",
+    "subcategory": "web-layout",
+    "short": "Locks container proportions to prevent layout shift",
+    "definition": "Declaring an explicit width-to-height ratio (such as 16:9 or 4:5) on media containers so the browser reserves exact space before images or videos load, preventing jarring Cumulative Layout Shift (CLS).",
+    "prompt_snippet": "Set aspect-ratio: 16 / 9 with object-fit: cover on video thumbnails so images never jump or distort during load.",
+    "avoid": "Avoid hardcoding both fixed width and fixed height when responsive scaling is needed; use aspect-ratio instead.",
+    "related": [
+      "cumulative-layout-shift",
+      "aspect-ratio",
+      "skeleton-loader"
+    ],
+    "tags": [
+      "css",
+      "media",
+      "performance"
+    ],
+    "sources": [
+      "https://developer.mozilla.org/en-US/docs/Web/CSS/aspect-ratio"
+    ]
+  },
+  {
+    "id": "cumulative-layout-shift",
+    "term": "Cumulative Layout Shift (CLS)",
+    "aliases": [
+      "layout jump",
+      "content shift"
+    ],
+    "domain": "design",
+    "category": "layout-grid",
+    "subcategory": "viewport-constraints",
+    "short": "Metric measuring unexpected visual movement during page load",
+    "definition": "A Core Web Vital quantifying how much visible content shifts unexpectedly as assets, ads, or fonts finish loading. Keeping CLS under 0.1 ensures stable, trustworthy interfaces.",
+    "prompt_snippet": "Target CLS < 0.1 by setting explicit width/height or aspect-ratio on images, reserving banner slots, and matching webfont fallback metrics.",
+    "avoid": "Avoid injecting promo banners above already-rendered interactive controls after initial paint.",
+    "related": [
+      "aspect-ratio-box",
+      "fout-foit",
+      "skeleton-loader"
+    ],
+    "tags": [
+      "performance",
+      "ux",
+      "layout"
+    ],
+    "sources": [
+      "https://developer.mozilla.org/en-US/docs/Glossary/CLS"
+    ]
+  },
+  {
+    "id": "f-shape-content-zone",
+    "term": "Master-Detail Layout",
+    "aliases": [
+      "list-detail view",
+      "split pane workspace"
+    ],
+    "domain": "design",
+    "category": "layout-grid",
+    "subcategory": "page-archetypes",
+    "short": "Selectable list beside synchronized contextual detail pane",
+    "definition": "A productivity layout placing a scannable item list in a narrow left pane while displaying the active item's full content or editor in a wider right pane, common in email, chat, and issue trackers.",
+    "prompt_snippet": "Pair a 320px scrollable list pane on the left with a flexible 1fr detail pane on the right; collapse to single-view drill-down navigation below 768px.",
+    "avoid": "Avoid omitting a clear active highlight in the list pane, leaving users unsure which item is open.",
+    "related": [
+      "sidebar-layout",
+      "inspector-panel",
+      "kanban-board"
+    ],
+    "tags": [
+      "layout",
+      "productivity",
+      "app-shell"
+    ],
+    "sources": [
+      "https://m3.material.io/foundations/layout/understanding-layout/overview"
+    ]
+  },
+  {
+    "id": "inspector-panel",
+    "term": "Inspector Panel",
+    "aliases": [
+      "properties panel",
+      "right rail"
+    ],
+    "domain": "design",
+    "category": "layout-grid",
+    "subcategory": "page-archetypes",
+    "short": "Contextual right sidebar displaying editable item properties",
+    "definition": "A secondary vertical pane, usually on the right edge of creative or productivity tools, showing metadata, styling controls, and settings for whatever element is currently selected on the canvas.",
+    "prompt_snippet": "Create a 280px right inspector panel with collapsible property groups, compact 28px–32px control rows, and 12px horizontal padding.",
+    "avoid": "Avoid duplicating primary navigation inside the inspector panel; keep it strictly contextual to the active selection.",
+    "related": [
+      "holy-grail-layout",
+      "sidebar-layout",
+      "density-compact"
+    ],
+    "tags": [
+      "layout",
+      "editor",
+      "design-tool"
+    ],
+    "sources": [
+      "https://developer.apple.com/design/human-interface-guidelines/sidebars"
+    ]
+  },
+  {
+    "id": "grid-area",
+    "term": "Named Grid Areas",
+    "aliases": [
+      "grid-template-areas"
+    ],
+    "domain": "design",
+    "category": "layout-grid",
+    "subcategory": "web-layout",
+    "short": "Readable ASCII-style mapping of page regions in CSS",
+    "definition": "A CSS Grid syntax assigning semantic names like header, nav, main, and footer to rectangular zones, making responsive structural rearrangements effortless to read and maintain.",
+    "prompt_snippet": "Map layout with grid-template-areas: 'header header' 'nav main' 'nav footer', rearranging to a single column below 768px.",
+    "avoid": "Avoid defining non-rectangular L-shaped named areas, which are invalid in CSS Grid.",
+    "related": [
+      "css-grid",
+      "holy-grail-layout",
+      "breakpoint"
+    ],
+    "tags": [
+      "css",
+      "grid",
+      "architecture"
+    ],
+    "sources": [
+      "https://developer.mozilla.org/en-US/docs/Web/CSS/grid-template-areas"
+    ]
+  },
+  {
+    "id": "overflow-handling",
+    "term": "Overflow Handling",
+    "aliases": [
+      "scroll containment",
+      "clipping"
+    ],
+    "domain": "design",
+    "category": "layout-grid",
+    "subcategory": "viewport-constraints",
+    "short": "Rules governing content exceeding its container bounds",
+    "definition": "Intentional strategies—scroll, auto, clip, ellipsis truncation, or wrap—defining how boxes respond when dynamic text or media grows larger than allotted space.",
+    "prompt_snippet": "Use overflow-x: auto for wide data tables, min-width: 0 on flex children to permit truncation, and text-overflow: ellipsis with title tooltips only when needed.",
+    "avoid": "Avoid applying overflow: hidden blindly to text containers where translated strings get silently cut off.",
+    "related": [
+      "flexbox",
+      "sticky-positioning",
+      "reflow"
+    ],
+    "tags": [
+      "css",
+      "edge-cases",
+      "i18n"
+    ],
+    "sources": [
+      "https://developer.mozilla.org/en-US/docs/Web/CSS/overflow"
+    ]
+  },
+  {
+    "id": "horizontal-scroll-rail",
+    "term": "Horizontal Scroll Rail",
+    "aliases": [
+      "scroll snap carousel",
+      "peek rail"
+    ],
+    "domain": "design",
+    "category": "layout-grid",
+    "subcategory": "grid-patterns",
+    "short": "Swipeable horizontal card strip with visible next-item peek",
+    "definition": "A mobile-friendly row of cards allowing horizontal swiping with CSS scroll-snap alignment. Leaving 15–25% of the next card visible at the right edge signals that more content exists.",
+    "prompt_snippet": "Use display: flex; overflow-x: auto; scroll-snap-type: x mandatory; gap: 12px with cards at calc(80% - 12px) so the next card peeks in.",
+    "avoid": "Avoid hiding horizontal desktop overflow without arrow controls or scrollbar affordance for mouse users.",
+    "related": [
+      "carousel-component",
+      "signifier",
+      "overflow-handling"
+    ],
+    "tags": [
+      "layout",
+      "mobile",
+      "carousel"
+    ],
+    "sources": [
+      "https://developer.mozilla.org/en-US/docs/Web/CSS/scroll-snap-type"
+    ]
+  },
+  {
+    "id": "optical-grid-alignment",
+    "term": "Edge & Optical Grid Alignment",
+    "aliases": [
+      "hanging punctuation",
+      "optical margin"
+    ],
+    "domain": "design",
+    "category": "layout-grid",
+    "subcategory": "grid-anatomy",
+    "short": "Subtle nudges making curved or pointed shapes look aligned",
+    "definition": "Adjusting icons, rounded shapes, large display headlines, or quotation marks by 1–3px past mathematical grid lines so they appear perceptually flush to the human eye.",
+    "prompt_snippet": "Hang opening quotation marks outside the text edge and nudge triangular play icons ~1px right inside circular buttons for optical centering.",
+    "avoid": "Avoid applying random pixel nudges to ordinary rectangular boxes that already align cleanly.",
+    "related": [
+      "optical-spacing",
+      "baseline-grid",
+      "alignment"
+    ],
+    "tags": [
+      "alignment",
+      "craft",
+      "precision"
+    ],
+    "sources": [
+      "https://fonts.google.com/knowledge/glossary"
+    ]
+  },
+  {
+    "id": "intrinsic-layout",
+    "term": "Intrinsic Web Design",
+    "aliases": [
+      "content-out layout"
+    ],
+    "domain": "design",
+    "category": "layout-grid",
+    "subcategory": "responsive",
+    "short": "Flexible layouts driven by content size, minmax, and clamp",
+    "definition": "A layout approach combining CSS Grid, Flexbox, `minmax()`, `clamp()`, and aspect ratios so interfaces adapt fluidly to content size and available space with minimal brittle media queries.",
+    "prompt_snippet": "Use grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr)) to auto-wrap safely down to narrow phones with zero media queries.",
+    "avoid": "Avoid omitting min(100%, ...) on minmax minimums, which overflows screens narrower than the minimum track width.",
+    "related": [
+      "css-grid",
+      "fluid-grid",
+      "container-query"
+    ],
+    "tags": [
+      "css",
+      "responsive",
+      "modern"
+    ],
+    "sources": [
+      "https://developer.mozilla.org/en-US/docs/Web/CSS/CSS_grid_layout"
+    ]
+  },
+  {
+    "id": "canvas-zoom-shell",
+    "term": "Infinite Canvas Layout",
+    "aliases": [
+      "pan-and-zoom workspace"
+    ],
+    "domain": "design",
+    "category": "layout-grid",
+    "subcategory": "page-archetypes",
+    "short": "Unbounded 2D workspace with floating toolbars and HUD",
+    "definition": "A creative-tool layout placing a pannable, zoomable infinite plane behind minimal floating chrome (top bar, tool rail, inspector, zoom readout) so the user's work occupies maximum screen area.",
+    "prompt_snippet": "Render an edge-to-edge dot-grid canvas behind floating translucent panels (12px inset from edges, 1px hairline border, 12px radius) and a bottom-center tool dock.",
+    "avoid": "Avoid crowding the canvas with heavy opaque sidebars that trap the user's artboard in a tiny central box.",
+    "related": [
+      "inspector-panel",
+      "glassmorphism",
+      "dock-component"
+    ],
+    "tags": [
+      "layout",
+      "design-tool",
+      "canvas"
+    ],
+    "sources": [
+      "https://developer.apple.com/design/human-interface-guidelines/layout"
+    ]
+  },
+  {
+    "id": "pan-and-split-pane",
+    "term": "Resizable Split Pane",
+    "aliases": [
+      "draggable divider pane"
+    ],
+    "domain": "design",
+    "category": "layout-grid",
+    "subcategory": "patterns",
+    "short": "Adjustable vertical or horizontal splitter resizing adjacent tool panels",
+    "definition": "Productivity layout separating editor, preview, or console with a draggable 4px–6px resize sash remembering user widths.",
+    "prompt_snippet": "Include min/max pane constraints (e.g. min 220px, max 480px) plus subtle hover highlight on the 1px resize handle.",
+    "avoid": "Avoid letting panes collapse permanently to 0px with no restore button.",
+    "related": [
+      "inspector-panel",
+      "sidebar-layout"
+    ],
+    "tags": [
+      "layout",
+      "editor",
+      "desktop"
+    ],
+    "sources": [
+      "https://m3.material.io/foundations/layout/understanding-layout/overview"
+    ]
+  },
+  {
+    "id": "sticky-table-column",
+    "term": "Pinned / Frozen Table Column",
+    "aliases": [
+      "sticky first column"
+    ],
+    "domain": "design",
+    "category": "layout-grid",
+    "subcategory": "patterns",
+    "short": "Keeps row identifier column fixed while wide data columns scroll",
+    "definition": "Prevents users from losing track of which row they are inspecting across wide financial or CRM comparison tables.",
+    "prompt_snippet": "Pin the primary name column with position: sticky; left: 0 plus subtle right shadow only while scrolled horizontally.",
+    "avoid": "Avoid freezing 4 wide columns leaving barely 100px for scrolling data on mobile.",
+    "related": [
+      "data-grid",
+      "sticky-positioning"
+    ],
+    "tags": [
+      "layout",
+      "data-table"
+    ],
+    "sources": [
+      "https://m3.material.io/foundations/layout/understanding-layout/overview"
+    ]
+  },
+  {
+    "id": "alternating-zigzag-band",
+    "term": "Alternating Zigzag Feature Bands",
+    "aliases": [
+      "checkerboard layout"
+    ],
+    "domain": "design",
+    "category": "layout-grid",
+    "subcategory": "patterns",
+    "short": "Swaps image-left/text-right rows cleanly down landing pages",
+    "definition": "Classic marketing rhythm alternating visual/copy sides between consecutive rows to maintain fresh eye momentum without monotony.",
+    "prompt_snippet": "Alternate 50/50 split feature rows desktop-side, stacking image above copy consistently on mobile.",
+    "avoid": "Avoid keeping zigzag alternation on mobile where text/image order scrambles weirdly.",
+    "related": [
+      "reading-measure-spacing",
+      "split-screen-layout"
+    ],
+    "tags": [
+      "layout",
+      "landing-page"
+    ],
+    "sources": [
+      "https://m3.material.io/foundations/layout/understanding-layout/overview"
+    ]
+  },
+  {
+    "id": "centred-single-focus",
+    "term": "Centered Focus Shell (Auth/Onboarding)",
+    "aliases": [
+      "narrow modal page"
+    ],
+    "domain": "design",
+    "category": "layout-grid",
+    "subcategory": "patterns",
+    "short": "Calm centered 400px–480px card isolating login or checkout steps",
+    "definition": "Strips distracting header menus and sidebars so users finish sign-in, password reset, or payment swiftly with minimal abandonment.",
+    "prompt_snippet": "Center a 420px card over subtle tinted canvas with brand mark above, crisp form inputs, and minimal footer link.",
+    "avoid": "Avoid full marketing mega-menus distracting users halfway through checkout.",
+    "related": [
+      "onboarding",
+      "cognitive-load"
+    ],
+    "tags": [
+      "layout",
+      "auth",
+      "conversion"
+    ],
+    "sources": [
+      "https://m3.material.io/foundations/layout/understanding-layout/overview"
+    ]
+  },
+  {
+    "id": "golden-section-nav",
+    "term": "Top-Rail + Sub-Rail Navigation",
+    "aliases": [
+      "dual-tier header"
+    ],
+    "domain": "design",
+    "category": "layout-grid",
+    "subcategory": "patterns",
+    "short": "Global workspace switcher above secondary contextual page tabs",
+    "definition": "Separates high-level project/account context cleanly in the slim top bar from per-project tabs directly below.",
+    "prompt_snippet": "Keep combined height of both rails <=104px (56px primary + 48px tabs) so canvas keeps maximum vertical room.",
+    "avoid": "Avoid stacking 4 horizontal navigation bars eating half a laptop viewport.",
+    "related": [
+      "navbar",
+      "tabs-component"
+    ],
+    "tags": [
+      "layout",
+      "navigation",
+      "saas"
+    ],
+    "sources": [
+      "https://m3.material.io/foundations/layout/understanding-layout/overview"
+    ]
+  },
+  {
+    "id": "aspect-ratio-grid-uniform",
+    "term": "Uniform Card Media Frame",
+    "aliases": [
+      "locked thumbnail grid"
+    ],
+    "domain": "design",
+    "category": "layout-grid",
+    "subcategory": "patterns",
+    "short": "Gives mixed user photos identical cropped slots for crisp rows",
+    "definition": "Wraps heterogeneous uploaded photos inside `aspect-[4/3]` or `aspect-square` frames using `object-cover` so rows align cleanly.",
+    "prompt_snippet": "Wrap gallery thumbnails in aspect-[16/10] with object-cover and object-top for portraits.",
+    "avoid": "Avoid distorting aspect ratios without object-cover.",
+    "related": [
+      "aspect-ratio-box",
+      "card-component"
+    ],
+    "tags": [
+      "layout",
+      "media"
+    ],
+    "sources": [
+      "https://m3.material.io/foundations/layout/understanding-layout/overview"
+    ]
+  },
+  {
+    "id": "logical-properties-rtl",
+    "term": "CSS Logical Properties (RTL-Ready)",
+    "aliases": [
+      "inline-start/end"
+    ],
+    "domain": "design",
+    "category": "layout-grid",
+    "subcategory": "patterns",
+    "short": "Uses start/end instead of left/right for effortless Arabic/Hebrew mirroring",
+    "definition": "Properties like `margin-inline-start` and `padding-block` automatically flip layouts seamlessly when `dir=\"rtl\"` is active.",
+    "prompt_snippet": "Author padding-inline, margin-inline-start, and inset-inline-end instead of hardcoded left/right.",
+    "avoid": "Avoid hardcoded float/position left assumptions in internationalized apps.",
+    "related": [
+      "grid-margin",
+      "padding-vs-margin"
+    ],
+    "tags": [
+      "layout",
+      "css",
+      "i18n"
+    ],
+    "sources": [
+      "https://m3.material.io/foundations/layout/understanding-layout/overview"
+    ]
+  },
+  {
+    "id": "print-page-grid",
+    "term": "Paged Print / PDF Layout (@page)",
+    "aliases": [
+      "CSS print margins"
+    ],
+    "domain": "design",
+    "category": "layout-grid",
+    "subcategory": "patterns",
+    "short": "Structured A4/Letter margins, headers, footers, and break rules for PDFs",
+    "definition": "Controls physical document layout (`@page { size: A4; margin: 18mm }`) keeping headings glued to following paragraphs cleanly.",
+    "prompt_snippet": "Add break-after: avoid on headings and break-inside: avoid on small cards/figures/code blocks.",
+    "avoid": "Avoid printing raw interactive sidebars and dark backgrounds onto white paper.",
+    "related": [
+      "orphan",
+      "widow",
+      "editorial-style"
+    ],
+    "tags": [
+      "layout",
+      "print",
+      "css"
+    ],
+    "sources": [
+      "https://m3.material.io/foundations/layout/understanding-layout/overview"
+    ]
+  }
+]

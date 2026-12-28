@@ -50,6 +50,11 @@ export function unsupportedAdapter(kind: PlatformKind): PlatformAdapter {
       chromaKey: fail('imaging.chromaKey'),
       process: fail('imaging.process'),
     },
+    glossary: {
+      search: fail('glossary.search'),
+      get: fail('glossary.get'),
+      list: fail('glossary.list'),
+    },
     plugins: {
       list: fail('plugins.list'),
       install: fail('plugins.install'),

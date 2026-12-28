@@ -1,0 +1,1534 @@
+[
+  {
+    "id": "extreme-wide-shot",
+    "term": "Extreme Wide Shot (EWS / Establishing)",
+    "aliases": [
+      "establishing shot",
+      "ELS"
+    ],
+    "domain": "design",
+    "category": "image-gen",
+    "subcategory": "shot-sizes",
+    "short": "Vast sweeping framing establishing environment, scale, and mood",
+    "definition": "A distant camera framing where subjects appear tiny or absent against sprawling architecture, landscapes, or cityscapes—anchoring geographic context and cinematic grandeur.",
+    "prompt_snippet": "extreme wide establishing shot, lone tiny figure standing on cliff ridge overlooking misty fjord at dawn, sweeping scale, 16mm lens, --ar 21:9",
+    "avoid": "Avoid asking for tiny facial micro-expressions inside an extreme wide shot.",
+    "related": [
+      "wide-shot",
+      "medium-shot",
+      "bird-eye-angle"
+    ],
+    "tags": [
+      "image-gen",
+      "cinematography",
+      "composition"
+    ],
+    "sources": [
+      "https://www.studiobinder.com/blog/ultimate-guide-to-camera-shots/"
+    ]
+  },
+  {
+    "id": "wide-shot",
+    "term": "Wide Shot (WS / Full Shot)",
+    "aliases": [
+      "long shot",
+      "full body shot"
+    ],
+    "domain": "design",
+    "category": "image-gen",
+    "subcategory": "shot-sizes",
+    "short": "Full head-to-toe subject visible within immediate surroundings",
+    "definition": "A framing showing the subject completely from head to feet alongside surrounding props and environment, ideal for fashion lookbooks, action staging, and spatial storytelling.",
+    "prompt_snippet": "full-body wide shot, architect walking across minimalist concrete courtyard, natural daylight, clean geometric shadows, 24mm lens",
+    "avoid": "Avoid slicing off feet right at the ankles in awkward near-wide crops.",
+    "related": [
+      "extreme-wide-shot",
+      "medium-shot",
+      "headroom-look-room"
+    ],
+    "tags": [
+      "image-gen",
+      "cinematography",
+      "photography"
+    ],
+    "sources": [
+      "https://www.studiobinder.com/blog/ultimate-guide-to-camera-shots/"
+    ]
+  },
+  {
+    "id": "medium-shot",
+    "term": "Medium Shot (MS)",
+    "aliases": [
+      "waist-up shot"
+    ],
+    "domain": "design",
+    "category": "image-gen",
+    "subcategory": "shot-sizes",
+    "short": "Waist-up framing balancing posture, gesture, and context",
+    "definition": "The versatile storytelling workhorse framing a person from roughly the waist up—capturing body language and hand gestures alongside clear background context.",
+    "prompt_snippet": "medium waist-up editorial shot, ceramicist shaping clay at wooden wheel, warm sunlit studio, 50mm f/2.8, soft natural depth",
+    "avoid": "Avoid dead-static stiff front-facing poses with empty blank backgrounds.",
+    "related": [
+      "wide-shot",
+      "close-up-shot",
+      "lens-50mm"
+    ],
+    "tags": [
+      "image-gen",
+      "cinematography",
+      "portrait"
+    ],
+    "sources": [
+      "https://www.studiobinder.com/blog/ultimate-guide-to-camera-shots/"
+    ]
+  },
+  {
+    "id": "close-up-shot",
+    "term": "Close-Up (CU)",
+    "aliases": [
+      "tight portrait"
+    ],
+    "domain": "design",
+    "category": "image-gen",
+    "subcategory": "shot-sizes",
+    "short": "Tight head-and-shoulders framing amplifying emotion and texture",
+    "definition": "Fills the frame primarily with the subject's face or hero object so micro-expressions, skin texture, fabric weave, or product craftsmanship carry maximum emotional punch.",
+    "prompt_snippet": "intimate close-up portrait, sharp focus on eyes, soft Rembrandt side lighting, creamy shallow bokeh background, 85mm f/1.4",
+    "avoid": "Avoid ultra-wide 14mm lenses up close unless intentionally caricaturing facial proportions.",
+    "related": [
+      "extreme-close-up",
+      "medium-shot",
+      "lens-85mm",
+      "bokeh"
+    ],
+    "tags": [
+      "image-gen",
+      "cinematography",
+      "portrait"
+    ],
+    "sources": [
+      "https://www.studiobinder.com/blog/ultimate-guide-to-camera-shots/"
+    ]
+  },
+  {
+    "id": "extreme-close-up",
+    "term": "Extreme Close-Up (ECU / Macro Detail)",
+    "aliases": [
+      "insert shot",
+      "macro shot"
+    ],
+    "domain": "design",
+    "category": "image-gen",
+    "subcategory": "shot-sizes",
+    "short": "Razor-tight frame isolating eyes, droplets, gears, or material grain",
+    "definition": "Dramatically zooms onto a tiny focal detail—water beads on glass, watch escapement, brushstroke texture, or expressive eyes—to build tension or luxury product craft.",
+    "prompt_snippet": "extreme macro close-up of mechanical watch gears, brushed titanium texture, crisp studio rim light, razor-thin depth of field, 100mm macro f/2.8",
+    "avoid": "Avoid leaving the entire frame soft/blurry with no unmistakable crisp focal anchor.",
+    "related": [
+      "close-up-shot",
+      "depth-of-field"
+    ],
+    "tags": [
+      "image-gen",
+      "macro",
+      "product"
+    ],
+    "sources": [
+      "https://www.studiobinder.com/blog/ultimate-guide-to-camera-shots/"
+    ]
+  },
+  {
+    "id": "eye-level-angle",
+    "term": "Eye-Level Angle",
+    "aliases": [
+      "neutral camera angle"
+    ],
+    "domain": "design",
+    "category": "image-gen",
+    "subcategory": "camera-angles",
+    "short": "Neutral horizontal viewpoint at subject eye height feeling honest",
+    "definition": "Places the lens directly level with the subject's eyes, conveying objectivity, empathy, and natural documentary realism without exaggerating power dynamics.",
+    "prompt_snippet": "eye-level candid documentary portrait, natural window light, neutral objective perspective, 50mm lens, authentic expression",
+    "avoid": "Avoid defaulting to flat eye-level on every shot when heroic or dramatic storytelling needs tilt.",
+    "related": [
+      "low-angle",
+      "high-angle",
+      "headroom-look-room"
+    ],
+    "tags": [
+      "image-gen",
+      "camera-angle",
+      "portrait"
+    ],
+    "sources": [
+      "https://www.studiobinder.com/blog/types-of-camera-shot-angles-in-film/"
+    ]
+  },
+  {
+    "id": "low-angle",
+    "term": "Low Angle / Worm's-Eye View",
+    "aliases": [
+      "hero angle",
+      "upward tilt"
+    ],
+    "domain": "design",
+    "category": "image-gen",
+    "subcategory": "camera-angles",
+    "short": "Looking upward at subject to convey power, scale, and heroism",
+    "definition": "Positioning the camera below subject eye level tilting upward—magnifying skyscrapers, athletes, products, or protagonists into towering, authoritative silhouettes.",
+    "prompt_snippet": "dramatic low-angle hero shot looking up at sleek electric concept car against twilight sky, 24mm lens, crisp specular reflections",
+    "avoid": "Avoid extreme unflattering upward nose angles on soft corporate headshots.",
+    "related": [
+      "high-angle",
+      "eye-level-angle",
+      "dutch-angle"
+    ],
+    "tags": [
+      "image-gen",
+      "camera-angle",
+      "hero"
+    ],
+    "sources": [
+      "https://www.studiobinder.com/blog/types-of-camera-shot-angles-in-film/"
+    ]
+  },
+  {
+    "id": "high-angle",
+    "term": "High Angle",
+    "aliases": [
+      "elevated shot"
+    ],
+    "domain": "design",
+    "category": "image-gen",
+    "subcategory": "camera-angles",
+    "short": "Looking downward at subject for overview, elegance, or vulnerability",
+    "definition": "Placing the camera above the subject angling downward—making characters appear smaller/vulnerable or showcasing tabletop spreads and architectural footprints cleanly.",
+    "prompt_snippet": "elevated high-angle shot looking down at cozy cafe table with latte art and open notebook, warm morning shafts, 35mm lens",
+    "avoid": "Avoid high-angle headshots for executive authority portraits.",
+    "related": [
+      "low-angle",
+      "bird-eye-angle",
+      "flat-lay"
+    ],
+    "tags": [
+      "image-gen",
+      "camera-angle",
+      "editorial"
+    ],
+    "sources": [
+      "https://www.studiobinder.com/blog/types-of-camera-shot-angles-in-film/"
+    ]
+  },
+  {
+    "id": "bird-eye-angle",
+    "term": "Bird's-Eye / Top-Down (Flat Lay)",
+    "aliases": [
+      "overhead 90°",
+      "nadir shot"
+    ],
+    "domain": "design",
+    "category": "image-gen",
+    "subcategory": "camera-angles",
+    "short": "Direct 90-degree vertical overhead view revealing pure geometric order",
+    "definition": "Shooting straight down perpendicular to the ground or tabletop—turning streets, desks, plated food, or product kits into crisp graphic flat-lay compositions.",
+    "prompt_snippet": "overhead 90-degree flat-lay composition, curated minimal desk tools arranged on warm matte stone, soft diffused side shadows, clean symmetry",
+    "avoid": "Avoid accidental tilted crooked horizon lines when aiming for strict 90° symmetry.",
+    "related": [
+      "flat-lay",
+      "high-angle",
+      "extreme-wide-shot"
+    ],
+    "tags": [
+      "image-gen",
+      "camera-angle",
+      "product"
+    ],
+    "sources": [
+      "https://www.studiobinder.com/blog/types-of-camera-shot-angles-in-film/"
+    ]
+  },
+  {
+    "id": "dutch-angle",
+    "term": "Dutch Angle (Canted Angle)",
+    "aliases": [
+      "tilted horizon"
+    ],
+    "domain": "design",
+    "category": "image-gen",
+    "subcategory": "camera-angles",
+    "short": "Deliberately tilted camera roll injecting tension, chaos, or energy",
+    "definition": "Rotating the camera 10–30° off horizontal to destabilize the viewer—classic in action cinema, streetwear lookbooks, thriller posters, and dynamic editorial covers.",
+    "prompt_snippet": "dynamic 15-degree Dutch angle shot, skateboarder carving neon wet alley at night, rain reflections, 28mm lens, slight motion blur",
+    "avoid": "Avoid tiny accidental 2–3° tilts that look like sloppy photography rather than intent.",
+    "related": [
+      "low-angle",
+      "visual-tension"
+    ],
+    "tags": [
+      "image-gen",
+      "camera-angle",
+      "cinema"
+    ],
+    "sources": [
+      "https://www.studiobinder.com/blog/types-of-camera-shot-angles-in-film/"
+    ]
+  },
+  {
+    "id": "flat-lay",
+    "term": "Flat Lay Photography",
+    "aliases": [
+      "knolling",
+      "overhead product grid"
+    ],
+    "domain": "design",
+    "category": "image-gen",
+    "subcategory": "styles",
+    "short": "Neatly arranged objects photographed straight down from directly overhead",
+    "definition": "A popular e-commerce and social graphic staging style laying cosmetics, tech gear, ingredients, or stationery cleanly across a cohesive surface shot perpendicularly.",
+    "prompt_snippet": "knolling flat-lay of minimalist matte-black camera gear aligned at 90-degree spacing on pale concrete backdrop, crisp diffused softbox light",
+    "avoid": "Avoid harsh conflicting multi-directional shadows muddying tidy grid alignment.",
+    "related": [
+      "bird-eye-angle",
+      "softbox-lighting"
+    ],
+    "tags": [
+      "image-gen",
+      "product",
+      "social"
+    ],
+    "sources": [
+      "https://www.adobe.com/creativecloud/photography/discover/flat-lay-photography.html"
+    ]
+  },
+  {
+    "id": "lens-24mm",
+    "term": "Wide-Angle Lens (14mm–24mm)",
+    "aliases": [
+      "ultra-wide lens"
+    ],
+    "domain": "design",
+    "category": "image-gen",
+    "subcategory": "optics",
+    "short": "Expansive field of view exaggerating foreground depth and architecture",
+    "definition": "Short focal lengths capturing sweeping interiors, landscapes, and dynamic close foregrounds while pushing backgrounds dramatically farther away.",
+    "prompt_snippet": "shot on 24mm wide-angle lens, architectural interior symmetry, deep crisp focus f/8, vertical lines corrected",
+    "avoid": "Avoid extreme 14mm close-ups on human faces where noses distort disproportionately.",
+    "related": [
+      "lens-50mm",
+      "lens-85mm",
+      "extreme-wide-shot"
+    ],
+    "tags": [
+      "image-gen",
+      "optics",
+      "architecture"
+    ],
+    "sources": [
+      "https://www.adobe.com/creativecloud/photography/discover/focal-length.html"
+    ]
+  },
+  {
+    "id": "lens-50mm",
+    "term": "Standard Lens (35mm–50mm)",
+    "aliases": [
+      "nifty fifty",
+      "normal lens"
+    ],
+    "domain": "design",
+    "category": "image-gen",
+    "subcategory": "optics",
+    "short": "Natural perspective closely resembling human eyesight without distortion",
+    "definition": "The documentary and lifestyle standard (`35mm` environmental storytelling, `50mm` authentic natural eye perspective) delivering honest proportions and versatile framing.",
+    "prompt_snippet": "shot on 50mm f/1.8 lens, natural perspective, crisp micro-contrast, subtle gentle background falloff, candid editorial film look",
+    "avoid": "Avoid expecting dramatic telephoto compression from a 35mm lens.",
+    "related": [
+      "lens-24mm",
+      "lens-85mm",
+      "medium-shot"
+    ],
+    "tags": [
+      "image-gen",
+      "optics",
+      "editorial"
+    ],
+    "sources": [
+      "https://www.adobe.com/creativecloud/photography/discover/focal-length.html"
+    ]
+  },
+  {
+    "id": "lens-85mm",
+    "term": "Portrait Telephoto (85mm–135mm)",
+    "aliases": [
+      "telephoto compression"
+    ],
+    "domain": "design",
+    "category": "image-gen",
+    "subcategory": "optics",
+    "short": "Flattering compression isolating subjects with dreamy blurred backgrounds",
+    "definition": "Medium telephoto focal lengths universally favored for portraits, beauty, and hero product shots because they flatten distortion naturally and compress backgrounds into creamy bokeh.",
+    "prompt_snippet": "shot on 85mm f/1.4 portrait lens, flattering facial proportions, compressed city lights dissolving into creamy bokeh, natural skin texture",
+    "avoid": "Avoid telephoto compression when you specifically need spacious wide environmental storytelling.",
+    "related": [
+      "close-up-shot",
+      "bokeh",
+      "depth-of-field"
+    ],
+    "tags": [
+      "image-gen",
+      "optics",
+      "portrait"
+    ],
+    "sources": [
+      "https://www.adobe.com/creativecloud/photography/discover/focal-length.html"
+    ]
+  },
+  {
+    "id": "tilt-shift",
+    "term": "Tilt-Shift / Miniature Effect",
+    "aliases": [
+      "selective focus plane"
+    ],
+    "domain": "design",
+    "category": "image-gen",
+    "subcategory": "optics",
+    "short": "Extreme angled blur band transforming real scenes into toy miniatures",
+    "definition": "A specialized optical plane tilt keeping one narrow horizontal slice razor-sharp while heavily blurring top and bottom zones—or straightening towering vertical architecture.",
+    "prompt_snippet": "tilt-shift miniature perspective of bustling Tokyo crossing from high rooftop, crisp center focus band, heavily blurred foreground/background",
+    "avoid": "Avoid tilt-shift blur on standard straight-on portrait photography.",
+    "related": [
+      "depth-of-field",
+      "bird-eye-angle"
+    ],
+    "tags": [
+      "image-gen",
+      "optics",
+      "creative"
+    ],
+    "sources": [
+      "https://www.adobe.com/creativecloud/photography/discover/"
+    ]
+  },
+  {
+    "id": "depth-of-field",
+    "term": "Depth of Field (f/1.4–f/16)",
+    "aliases": [
+      "aperture",
+      "shallow DOF",
+      "deep DOF"
+    ],
+    "domain": "design",
+    "category": "image-gen",
+    "subcategory": "optics",
+    "short": "Front-to-back sharp focus zone controlled by lens aperture f-stop",
+    "definition": "Wide apertures (`f/1.4–f/2.8`) create shallow focus isolating one subject sharply against blur; narrow apertures (`f/8–f/16`) hold foreground and distant horizon crisp simultaneously.",
+    "prompt_snippet": "shallow depth of field at f/1.8 keeping espresso cup crisp while cafe background melts softly (or f/11 for tack-sharp landscape).",
+    "avoid": "Avoid pairing f/1.2 macro wording with requests for crystal-clear readable background signage.",
+    "related": [
+      "bokeh",
+      "lens-85mm",
+      "depth-layering"
+    ],
+    "tags": [
+      "image-gen",
+      "optics",
+      "photography"
+    ],
+    "sources": [
+      "https://www.adobe.com/creativecloud/photography/discover/depth-of-field.html"
+    ]
+  },
+  {
+    "id": "bokeh",
+    "term": "Bokeh",
+    "aliases": [
+      "out-of-focus highlights"
+    ],
+    "domain": "design",
+    "category": "image-gen",
+    "subcategory": "optics",
+    "short": "Aesthetic soft circular orbs formed by blurred background lights",
+    "definition": "The smooth artistic quality of out-of-focus specular points (city lamps, sunlit leaves, fairy lights) rendered by wide-aperture lenses.",
+    "prompt_snippet": "warm golden city-light bokeh orbs shimmering behind crisp foreground silhouette, 85mm f/1.4, cinematic anamorphic oval bokeh",
+    "avoid": "Avoid busy cluttered high-contrast bokeh competing directly with bright headline text.",
+    "related": [
+      "depth-of-field",
+      "lens-85mm",
+      "close-up-shot"
+    ],
+    "tags": [
+      "image-gen",
+      "optics",
+      "mood"
+    ],
+    "sources": [
+      "https://www.adobe.com/creativecloud/photography/discover/bokeh.html"
+    ]
+  },
+  {
+    "id": "three-point-lighting",
+    "term": "Three-Point Lighting",
+    "aliases": [
+      "key fill back light"
+    ],
+    "domain": "design",
+    "category": "image-gen",
+    "subcategory": "lighting",
+    "short": "Classic key, fill, and rim backlight sculpting subject dimensionality",
+    "definition": "The foundational studio lighting triad: strong **Key light** models shape, softer **Fill light** lifts harsh shadows, and **Back/Rim light** traces a crisp glowing edge separating subject from background.",
+    "prompt_snippet": "classic studio three-point lighting: diffused key light 45° left, gentle cool fill right, crisp warm rim backlight separating shoulders from dark backdrop",
+    "avoid": "Avoid identical equal brightness key and fill lights, which flatten sculptural depth.",
+    "related": [
+      "rembrandt-lighting",
+      "rim-lighting",
+      "softbox-lighting"
+    ],
+    "tags": [
+      "image-gen",
+      "lighting",
+      "studio"
+    ],
+    "sources": [
+      "https://www.studiobinder.com/blog/three-point-lighting-setup/"
+    ]
+  },
+  {
+    "id": "rembrandt-lighting",
+    "term": "Rembrandt Lighting",
+    "aliases": [
+      "triangle cheek light"
+    ],
+    "domain": "design",
+    "category": "image-gen",
+    "subcategory": "lighting",
+    "short": "Moody 45° side light leaving a classic luminous triangle on cheek",
+    "definition": "A timeless dramatic portrait lighting setup angled ~45° sideways and slightly elevated so the shadowed cheek displays one small inverted triangle of light beneath the eye.",
+    "prompt_snippet": "dramatic Rembrandt lighting, single soft directional source 45° side, luminous triangle highlight on shadowed cheek, rich deep shadows",
+    "avoid": "Avoid harsh flat front flash when aiming for moody editorial depth.",
+    "related": [
+      "three-point-lighting",
+      "chiaroscuro",
+      "rim-lighting"
+    ],
+    "tags": [
+      "image-gen",
+      "lighting",
+      "portrait"
+    ],
+    "sources": [
+      "https://www.studiobinder.com/blog/rembrandt-lighting/"
+    ]
+  },
+  {
+    "id": "rim-lighting",
+    "term": "Rim / Backlight (Halo Edge)",
+    "aliases": [
+      "hair light",
+      "edge light"
+    ],
+    "domain": "design",
+    "category": "image-gen",
+    "subcategory": "lighting",
+    "short": "Crisp bright light behind subject carving glowing silhouette outline",
+    "definition": "Positioning a light behind and slightly above the subject to trace hair, shoulders, or glass bottle edges cleanly—making dark subjects pop unmistakably off dark backdrops.",
+    "prompt_snippet": "crisp silver rim backlight outlining matte-black perfume bottle silhouette against deep charcoal seamless backdrop",
+    "avoid": "Avoid overwhelming rim light without subtle front fill if key details must stay legible.",
+    "related": [
+      "three-point-lighting",
+      "volumetric-lighting"
+    ],
+    "tags": [
+      "image-gen",
+      "lighting",
+      "product"
+    ],
+    "sources": [
+      "https://www.studiobinder.com/blog/three-point-lighting-setup/"
+    ]
+  },
+  {
+    "id": "chiaroscuro",
+    "term": "Chiaroscuro / Low-Key Lighting",
+    "aliases": [
+      "high-contrast dramatic shadows"
+    ],
+    "domain": "design",
+    "category": "image-gen",
+    "subcategory": "lighting",
+    "short": "Bold interplay of deep velvety darkness against focused light pools",
+    "definition": "Named after Renaissance painting technique, low-key chiaroscuro lighting plunges most of the frame into rich shadows so a narrow beam spotlights pure texture, drama, and luxury.",
+    "prompt_snippet": "low-key chiaroscuro lighting, dark moody studio, single narrow beam grazing sculpted ceramic vase, deep velvety blacks, film noir elegance",
+    "avoid": "Avoid low-key lighting for bright cheerful wellness or kids-product banners.",
+    "related": [
+      "rembrandt-lighting",
+      "high-key-lighting"
+    ],
+    "tags": [
+      "image-gen",
+      "lighting",
+      "cinema"
+    ],
+    "sources": [
+      "https://www.studiobinder.com/blog/what-is-chiaroscuro-lighting/"
+    ]
+  },
+  {
+    "id": "high-key-lighting",
+    "term": "High-Key Lighting",
+    "aliases": [
+      "bright airy studio"
+    ],
+    "domain": "design",
+    "category": "image-gen",
+    "subcategory": "lighting",
+    "short": "Bright, even, low-shadow illumination radiating optimism and purity",
+    "definition": "Flooding a scene with soft wrap-around diffused light against clean pale backgrounds so shadows nearly disappear—signature look of Apple product shots, skincare ads, and bright SaaS shoots.",
+    "prompt_snippet": "high-key crisp commercial studio lighting, seamless soft off-white cyclorama, gentle minimal contact shadow beneath product, airy clean highlights",
+    "avoid": "Avoid blowing out white product surfaces to pure flat #FFFFFF losing all edge contour.",
+    "related": [
+      "softbox-lighting",
+      "chiaroscuro"
+    ],
+    "tags": [
+      "image-gen",
+      "lighting",
+      "commercial"
+    ],
+    "sources": [
+      "https://www.studiobinder.com/blog/what-is-high-key-lighting/"
+    ]
+  },
+  {
+    "id": "softbox-lighting",
+    "term": "Softbox / Diffused Light",
+    "aliases": [
+      "wrap-around soft light"
+    ],
+    "domain": "design",
+    "category": "image-gen",
+    "subcategory": "lighting",
+    "short": "Large diffused light source producing creamy gradual shadow edges",
+    "definition": "Bouncing or diffusing light through wide softboxes or cloudy skies so shadows transition smoothly without jagged hard edges—flattering for skin, glass, and matte packaging.",
+    "prompt_snippet": "large overhead diffused softbox lighting, smooth gradient reflections on brushed aluminum body, velvety shadow feathering",
+    "avoid": "Avoid confusing diffused soft light with razor-sharp midday sunlight shadows.",
+    "related": [
+      "high-key-lighting",
+      "three-point-lighting"
+    ],
+    "tags": [
+      "image-gen",
+      "lighting",
+      "product"
+    ],
+    "sources": [
+      "https://www.adobe.com/creativecloud/photography/discover/"
+    ]
+  },
+  {
+    "id": "volumetric-lighting",
+    "term": "Volumetric Lighting (God Rays)",
+    "aliases": [
+      "crepuscular rays",
+      "atmospheric haze"
+    ],
+    "domain": "design",
+    "category": "image-gen",
+    "subcategory": "lighting",
+    "short": "Visible light beams slicing through mist, dust, or forest haze",
+    "definition": "Light scattering visibly through subtle atmospheric fog, incense, or morning mist creating tangible diagonal shafts of illumination adding immense cinematic atmosphere.",
+    "prompt_snippet": "warm volumetric god rays slicing diagonally through sunlit cathedral dust motes, atmospheric subtle haze, cinematic still",
+    "avoid": "Avoid over-smoking indoor product packshots where clarity should dominate.",
+    "related": [
+      "golden-hour",
+      "rim-lighting"
+    ],
+    "tags": [
+      "image-gen",
+      "lighting",
+      "cinematic"
+    ],
+    "sources": [
+      "https://www.studiobinder.com/blog/"
+    ]
+  },
+  {
+    "id": "golden-hour",
+    "term": "Golden Hour",
+    "aliases": [
+      "magic hour"
+    ],
+    "domain": "design",
+    "category": "image-gen",
+    "subcategory": "lighting",
+    "short": "Low warm amber sunlight shortly after sunrise or before sunset",
+    "definition": "Natural outdoor window yielding soft, long shadows and glowing amber-gold directional light (~3000K–3500K) universally evoking nostalgia, warmth, and editorial beauty.",
+    "prompt_snippet": "warm golden-hour sunlight grazing rooftop terrace, long soft diagonal shadows, glowing honey highlights, Kodak Portra 400 warmth",
+    "avoid": "Avoid harsh overhead noon sun wording when you want warm flattering skin tones.",
+    "related": [
+      "blue-hour",
+      "color-temperature",
+      "volumetric-lighting"
+    ],
+    "tags": [
+      "image-gen",
+      "lighting",
+      "outdoor"
+    ],
+    "sources": [
+      "https://www.adobe.com/creativecloud/photography/discover/golden-hour.html"
+    ]
+  },
+  {
+    "id": "blue-hour",
+    "term": "Blue Hour",
+    "aliases": [
+      "twilight cool light"
+    ],
+    "domain": "design",
+    "category": "image-gen",
+    "subcategory": "lighting",
+    "short": "Deep serene cobalt twilight just after sunset balancing warm lamps",
+    "definition": "Brief atmospheric twilight period casting luminous cool blue sky light (~9000K+) that contrasts exquisitely with glowing warm golden streetlights and building windows.",
+    "prompt_snippet": "serene blue-hour twilight over modern glass cabin, glowing warm tungsten interior windows contrasting deep cobalt sky, crisp reflections",
+    "avoid": "Avoid confusing blue hour with pitch-black midnight lacking sky gradient.",
+    "related": [
+      "golden-hour",
+      "color-temperature"
+    ],
+    "tags": [
+      "image-gen",
+      "lighting",
+      "mood"
+    ],
+    "sources": [
+      "https://www.adobe.com/creativecloud/photography/discover/"
+    ]
+  },
+  {
+    "id": "isometric-3d",
+    "term": "Isometric 3D Render",
+    "aliases": [
+      "orthographic 3D"
+    ],
+    "domain": "design",
+    "category": "image-gen",
+    "subcategory": "styles",
+    "short": "Parallel angled 3D view with zero vanishing-point distortion",
+    "definition": "An orthographic projection tilted cleanly (~35.264° / 30° grid) keeping all parallel edges parallel—hugely popular for SaaS feature diagrams, miniature tech worlds, and crisp UI icons.",
+    "prompt_snippet": "clean isometric 3D diorama of modular cloud server hub, matte clay and frosted glass textures, soft pastel studio lighting, crisp white background",
+    "avoid": "Avoid mixing wide-angle perspective foreshortening inside a strict isometric icon set.",
+    "related": [
+      "claymorphism",
+      "vector-vs-raster"
+    ],
+    "tags": [
+      "image-gen",
+      "3d",
+      "saas",
+      "illustration"
+    ],
+    "sources": [
+      "https://www.adobe.com/creativecloud/design/discover/"
+    ]
+  },
+  {
+    "id": "negative-prompt",
+    "term": "Negative Prompt (--no)",
+    "aliases": [
+      "exclusion prompt"
+    ],
+    "domain": "design",
+    "category": "image-gen",
+    "subcategory": "parameters",
+    "short": "Explicitly listing unwanted artifacts, styles, or clutter to exclude",
+    "definition": "A prompt channel (`--no ...` in Midjourney or negative field in Stable Diffusion/ComfyUI) instructing the model what *not* to generate—keeping hands, text, backgrounds, and lighting free of typical flaws.",
+    "prompt_snippet": "Append negative prompt: --no blurry, watermark, distorted hands, extra fingers, oversaturated neon, cluttered text, plastic skin",
+    "avoid": "Avoid stuffing 100 contradictory buzzwords into negative prompts, which shifts aesthetics strangely.",
+    "related": [
+      "seed-parameter",
+      "cfg-scale"
+    ],
+    "tags": [
+      "image-gen",
+      "prompting",
+      "parameters"
+    ],
+    "sources": [
+      "https://docs.midjourney.com/"
+    ]
+  },
+  {
+    "id": "seed-parameter",
+    "term": "Seed (--seed)",
+    "aliases": [
+      "noise seed"
+    ],
+    "domain": "design",
+    "category": "image-gen",
+    "subcategory": "parameters",
+    "short": "Integer locking initial noise pattern for reproducible iterative tweaks",
+    "definition": "An integer initializing the diffusion model's starting random noise matrix. Keeping the seed constant lets designers tweak lighting, color, or wardrobe wording systematically without losing composition.",
+    "prompt_snippet": "Lock --seed 482910 when A/B testing lighting or lens wording while keeping core subject silhouette stable.",
+    "avoid": "Avoid expecting identical outputs across completely different base models even with the same seed.",
+    "related": [
+      "cfg-scale",
+      "negative-prompt",
+      "img2img"
+    ],
+    "tags": [
+      "image-gen",
+      "parameters",
+      "workflow"
+    ],
+    "sources": [
+      "https://docs.midjourney.com/"
+    ]
+  },
+  {
+    "id": "cfg-scale",
+    "term": "CFG / Guidance Scale",
+    "aliases": [
+      "classifier-free guidance",
+      "--stylize"
+    ],
+    "domain": "design",
+    "category": "image-gen",
+    "subcategory": "parameters",
+    "short": "Dial balancing strict prompt adherence against creative artistic freedom",
+    "definition": "Controls how tightly diffusion sampling hugs text conditioning: low values (3–5) stay painterly and loose; sweet spot (6–8) balances faithfulness and realism; excessive values (12+) cause crunchy oversaturated burn.",
+    "prompt_snippet": "Set CFG 6.5–7.5 for photorealistic editorial outputs; lower to 4–5 for looser expressive concept art (or Flux guidance 2.5–3.5).",
+    "avoid": "Avoid cranking CFG to 18+ hoping to force stubborn details—it ruins tonal smoothness.",
+    "related": [
+      "seed-parameter",
+      "denoising-strength",
+      "negative-prompt"
+    ],
+    "tags": [
+      "image-gen",
+      "parameters",
+      "diffusion"
+    ],
+    "sources": [
+      "https://github.com/AUTOMATIC1111/stable-diffusion-webui/wiki"
+    ]
+  },
+  {
+    "id": "img2img",
+    "term": "Image-to-Image (img2img)",
+    "aliases": [
+      "style transfer",
+      "reference repaint"
+    ],
+    "domain": "design",
+    "category": "image-gen",
+    "subcategory": "workflows",
+    "short": "Generating refined imagery guided directly by an input base image",
+    "definition": "Conditioning a diffusion pass on a sketch, wireframe, or rough photo plus a text prompt so overall composition and shapes stay anchored while style, lighting, and detail transform.",
+    "prompt_snippet": "Feed rough wireframe/sketch into img2img with denoising strength 0.45–0.65 and prompt exact material, lighting, and camera specs.",
+    "avoid": "Avoid setting denoising to 0.95 when you actually want to preserve the original sketch geometry.",
+    "related": [
+      "denoising-strength",
+      "inpainting-outpainting",
+      "controlnet"
+    ],
+    "tags": [
+      "image-gen",
+      "workflow",
+      "diffusion"
+    ],
+    "sources": [
+      "https://github.com/AUTOMATIC1111/stable-diffusion-webui/wiki"
+    ]
+  },
+  {
+    "id": "denoising-strength",
+    "term": "Denoising Strength",
+    "aliases": [
+      "transform strength"
+    ],
+    "domain": "design",
+    "category": "image-gen",
+    "subcategory": "parameters",
+    "short": "0–1 dial governing how heavily img2img alters original pixels",
+    "definition": "In img2img and inpainting, controls how much fresh noise replaces the source image: `0.2–0.35` polishes subtle texture, `0.45–0.65` restyles while keeping shapes, `0.8+` invents near-new compositions.",
+    "prompt_snippet": "Use denoising strength 0.25–0.35 for high-res skin/fabric polish; 0.55 for turning flat sketches into 3D renders.",
+    "avoid": "Avoid high 0.85 denoising during face-fix upscaling, which morphs identity completely.",
+    "related": [
+      "img2img",
+      "upscaling"
+    ],
+    "tags": [
+      "image-gen",
+      "parameters",
+      "diffusion"
+    ],
+    "sources": [
+      "https://github.com/AUTOMATIC1111/stable-diffusion-webui/wiki"
+    ]
+  },
+  {
+    "id": "inpainting-outpainting",
+    "term": "Inpainting & Outpainting",
+    "aliases": [
+      "masked edit",
+      "generative expand"
+    ],
+    "domain": "design",
+    "category": "image-gen",
+    "subcategory": "workflows",
+    "short": "Regenerating masked interior regions or expanding canvas beyond edges",
+    "definition": "Inpainting repaints only a painted mask inside an image (fixing hands, swapping props); Outpainting extends the scene beyond original borders to adapt 1:1 assets cleanly into 16:9 or 9:16 layouts.",
+    "prompt_snippet": "Inpaint masked jacket seam with feathered edge padding; outpaint left/right edges to adapt 1:1 hero cleanly to 16:9 banner.",
+    "avoid": "Avoid hard crisp unfeathered masks that produce visible paste-in halo lines.",
+    "related": [
+      "img2img",
+      "aspect-ratio",
+      "denoising-strength"
+    ],
+    "tags": [
+      "image-gen",
+      "editing",
+      "workflow"
+    ],
+    "sources": [
+      "https://docs.midjourney.com/"
+    ]
+  },
+  {
+    "id": "controlnet",
+    "term": "ControlNet",
+    "aliases": [
+      "pose/depth conditioning"
+    ],
+    "domain": "design",
+    "category": "image-gen",
+    "subcategory": "workflows",
+    "short": "Guiding composition strictly via depth maps, Canny edges, or poses",
+    "definition": "An auxiliary conditioning network locking exact human anatomy (OpenPose), architectural lines (Canny/Lineart), or spatial planes (Depth) while allowing completely custom lighting and rendering styles.",
+    "prompt_snippet": "Pair ControlNet Depth (weight 0.65–0.8) or OpenPose skeleton to lock exact hand/body pose across multiple campaign variations.",
+    "avoid": "Avoid chaining weight 1.0 rigid Canny edges with conflicting wide/close prompt framing.",
+    "related": [
+      "img2img",
+      "lora"
+    ],
+    "tags": [
+      "image-gen",
+      "workflow",
+      "precision"
+    ],
+    "sources": [
+      "https://github.com/AUTOMATIC1111/stable-diffusion-webui/wiki"
+    ]
+  },
+  {
+    "id": "lora",
+    "term": "LoRA (Low-Rank Adaptation)",
+    "aliases": [
+      "style adapter",
+      "character adapter"
+    ],
+    "domain": "design",
+    "category": "image-gen",
+    "subcategory": "workflows",
+    "short": "Lightweight fine-tuned adapter injecting consistent style or character",
+    "definition": "A compact plugin weight file (typically 20–200MB) trained on a specific brand illustration style, product, or character so generation stays visually consistent without retraining massive base checkpoints.",
+    "prompt_snippet": "Attach brand-style LoRA at weight 0.65–0.85 with its trigger token to maintain uniform linework across carousel slides.",
+    "avoid": "Avoid stacking 4 LoRAs simultaneously at weight 1.0, which fries colors and anatomy.",
+    "related": [
+      "controlnet",
+      "img2img",
+      "unity"
+    ],
+    "tags": [
+      "image-gen",
+      "consistency",
+      "branding"
+    ],
+    "sources": [
+      "https://comfy.org/"
+    ]
+  },
+  {
+    "id": "upscaling",
+    "term": "Upscaling / High-Res Fix",
+    "aliases": [
+      "super-resolution"
+    ],
+    "domain": "design",
+    "category": "image-gen",
+    "subcategory": "workflows",
+    "short": "Enhancing base outputs cleanly to crisp 2K–4K print/hero resolution",
+    "definition": "A second-pass refinement enlarging generated drafts (e.g. 1024px) to crisp 2048px–4096px while restoring authentic micro-texture rather than smeared bilinear pixel stretching.",
+    "prompt_snippet": "Generate draft composition at 1024px, then run 2x tiled upscaler (denoising 0.25–0.35) for crisp hero banners and print posters.",
+    "avoid": "Avoid delivering raw blurry 512px outputs straight onto retina 4K hero banners.",
+    "related": [
+      "denoising-strength",
+      "dpi-ppi"
+    ],
+    "tags": [
+      "image-gen",
+      "quality",
+      "export"
+    ],
+    "sources": [
+      "https://docs.midjourney.com/"
+    ]
+  },
+  {
+    "id": "medium-close-up",
+    "term": "Medium Close-Up (MCU)",
+    "aliases": [
+      "bust shot"
+    ],
+    "domain": "design",
+    "category": "image-gen",
+    "subcategory": "photography",
+    "short": "Chest-and-shoulders frame balancing expression and clean background",
+    "definition": "Tighter than a medium shot but airier than a full close-up—the classic interview, editorial portrait, and creator-thumbnail framing.",
+    "prompt_snippet": "medium close-up editorial portrait from chest up, warm natural window light, slight head tilt, 85mm f/2.0",
+    "avoid": "Avoid chopping directly at the collarbone awkwardly.",
+    "related": [
+      "close-up-shot",
+      "medium-shot",
+      "lens-85mm"
+    ],
+    "tags": [
+      "image-gen",
+      "cinematography"
+    ],
+    "sources": [
+      "https://www.studiobinder.com/blog/"
+    ]
+  },
+  {
+    "id": "medium-wide-shot",
+    "term": "Medium Wide / Cowboy Shot",
+    "aliases": [
+      "three-quarter shot"
+    ],
+    "domain": "design",
+    "category": "image-gen",
+    "subcategory": "photography",
+    "short": "Knees- or mid-thigh-up framing blending posture, outfit, and scene",
+    "definition": "Captures wardrobe silhouette and confident stance alongside spatial context—popular in fashion lookbooks and character concept sheets.",
+    "prompt_snippet": "medium wide three-quarter shot, minimalist streetwear editorial, architectural concrete shadows, 35mm f/2.8",
+    "avoid": "Avoid slicing straight across the kneecap joint.",
+    "related": [
+      "wide-shot",
+      "medium-shot"
+    ],
+    "tags": [
+      "image-gen",
+      "cinematography"
+    ],
+    "sources": [
+      "https://www.studiobinder.com/blog/"
+    ]
+  },
+  {
+    "id": "over-the-shoulder",
+    "term": "Over-the-Shoulder (OTS)",
+    "aliases": [
+      "OTS framing"
+    ],
+    "domain": "design",
+    "category": "image-gen",
+    "subcategory": "photography",
+    "short": "Shot placed behind one subject looking toward partner or screen",
+    "definition": "Anchors depth and intimate viewer participation—great for showing hands interacting with laptops, apps, dashboards, or conversations.",
+    "prompt_snippet": "over-the-shoulder shot looking past designer shoulder toward glowing tablet UI, soft foreground blur, 50mm f/2.0",
+    "avoid": "Avoid letting the foreground shoulder block >45% of the focal screen.",
+    "related": [
+      "depth-layering",
+      "medium-shot"
+    ],
+    "tags": [
+      "image-gen",
+      "cinematography"
+    ],
+    "sources": [
+      "https://www.studiobinder.com/blog/"
+    ]
+  },
+  {
+    "id": "pov-shot",
+    "term": "Point-of-View (POV) Shot",
+    "aliases": [
+      "first-person angle"
+    ],
+    "domain": "design",
+    "category": "image-gen",
+    "subcategory": "photography",
+    "short": "Camera acts directly as the viewer eyes for maximum immersion",
+    "definition": "Places audience directly inside the scene—holding coffee, typing at a clean desk, steering down a twilight road.",
+    "prompt_snippet": "first-person POV shot looking down at minimalist notebook and ceramic mug beside sunlit window, 28mm lens",
+    "avoid": "Avoid unnatural floating disembodied hands.",
+    "related": [
+      "eye-level-angle",
+      "over-the-shoulder"
+    ],
+    "tags": [
+      "image-gen",
+      "cinematography"
+    ],
+    "sources": [
+      "https://www.studiobinder.com/blog/"
+    ]
+  },
+  {
+    "id": "lens-35mm",
+    "term": "35mm Documentary Lens",
+    "aliases": [
+      "street photography lens"
+    ],
+    "domain": "design",
+    "category": "image-gen",
+    "subcategory": "photography",
+    "short": "Classic storytelling wide-normal balance keeping subject and place equal",
+    "definition": "The iconic photojournalism focal length giving natural immersion without wide-angle distortion—ideal for cafes, workspaces, and candid lifestyle scenes.",
+    "prompt_snippet": "shot on 35mm f/2.0 lens, candid environmental portrait in sunlit studio, organic film grain, authentic natural color",
+    "avoid": "Avoid extreme close-ups 12 inches from a face.",
+    "related": [
+      "lens-24mm",
+      "lens-50mm"
+    ],
+    "tags": [
+      "image-gen",
+      "optics"
+    ],
+    "sources": [
+      "https://www.studiobinder.com/blog/"
+    ]
+  },
+  {
+    "id": "lens-135mm-200mm",
+    "term": "Telephoto Lens (135mm–200mm)",
+    "aliases": [
+      "super-compression lens"
+    ],
+    "domain": "design",
+    "category": "image-gen",
+    "subcategory": "photography",
+    "short": "Strong background compression bringing distant peaks/lights dramatically close",
+    "definition": "Magnifies distant backdrops cleanly while slicing subjects razor-sharp out of heavily blurred silky backgrounds.",
+    "prompt_snippet": "shot on 135mm f/2.0 telephoto lens, compressed distant mountain layers behind crisp silhouette, silky foreground/background falloff",
+    "avoid": "Avoid requesting tight cramped indoor rooms with a 200mm lens.",
+    "related": [
+      "lens-85mm",
+      "bokeh"
+    ],
+    "tags": [
+      "image-gen",
+      "optics"
+    ],
+    "sources": [
+      "https://www.studiobinder.com/blog/"
+    ]
+  },
+  {
+    "id": "shutter-motion-blur",
+    "term": "Slow Shutter / Motion Blur",
+    "aliases": [
+      "long exposure"
+    ],
+    "domain": "design",
+    "category": "image-gen",
+    "subcategory": "photography",
+    "short": "Intentional streaking blur conveying kinetic speed, wind, or time passing",
+    "definition": "Slightly slower shutter captures passing crowds, headlights, or rain streaks while anchoring one static subject razor-sharp.",
+    "prompt_snippet": "long-exposure panning shot, cyclist razor-sharp against horizontally streaked neon Tokyo night blur, 1/30s feel",
+    "avoid": "Avoid accidental muddy blur over the entire focal subject.",
+    "related": [
+      "depth-of-field",
+      "dutch-angle"
+    ],
+    "tags": [
+      "image-gen",
+      "optics",
+      "cinema"
+    ],
+    "sources": [
+      "https://www.studiobinder.com/blog/"
+    ]
+  },
+  {
+    "id": "butterfly-lighting",
+    "term": "Butterfly / Paramount Lighting",
+    "aliases": [
+      "beauty dish light"
+    ],
+    "domain": "design",
+    "category": "image-gen",
+    "subcategory": "photography",
+    "short": "High front-center light creating soft glamorous nose shadow",
+    "definition": "Classic Hollywood glamour setup illuminating cheekbones symmetrically with a delicate butterfly-shaped shadow right beneath the nose.",
+    "prompt_snippet": "glamour Paramount butterfly lighting, crisp catchlights in eyes, sculpted cheekbones, clean seamless studio backdrop",
+    "avoid": "Avoid flat washed-out flash losing facial bone contour.",
+    "related": [
+      "rembrandt-lighting",
+      "three-point-lighting"
+    ],
+    "tags": [
+      "image-gen",
+      "lighting"
+    ],
+    "sources": [
+      "https://www.studiobinder.com/blog/"
+    ]
+  },
+  {
+    "id": "split-lighting",
+    "term": "Split Lighting",
+    "aliases": [
+      "half-shadow portrait"
+    ],
+    "domain": "design",
+    "category": "image-gen",
+    "subcategory": "photography",
+    "short": "Dramatic 90° side light slicing face cleanly into light and dark halves",
+    "definition": "Pure side illumination casting one entire half of the subject into dramatic shadow—ideal for bold editorial covers, musicians, and noir portraits.",
+    "prompt_snippet": "bold 90-degree split lighting dividing face evenly between warm light and deep charcoal shadow, stark dramatic mood",
+    "avoid": "Avoid split lighting for approachable friendly SaaS support avatars.",
+    "related": [
+      "chiaroscuro",
+      "rembrandt-lighting"
+    ],
+    "tags": [
+      "image-gen",
+      "lighting"
+    ],
+    "sources": [
+      "https://www.studiobinder.com/blog/"
+    ]
+  },
+  {
+    "id": "loop-lighting",
+    "term": "Loop Lighting",
+    "aliases": [
+      "natural studio key"
+    ],
+    "domain": "design",
+    "category": "image-gen",
+    "subcategory": "photography",
+    "short": "Flattering slight-side key casting tiny shadow loop beside nose",
+    "definition": "Universally flattering portrait lighting positioned ~30–40° off-axis, softer and brighter than Rembrandt while preserving gentle sculpted depth.",
+    "prompt_snippet": "flattering soft loop lighting, gentle natural shadow modeling, bright clean commercial portrait look, 85mm f/2.8",
+    "avoid": "Avoid harsh overhead raccoon eye shadows.",
+    "related": [
+      "three-point-lighting",
+      "rembrandt-lighting"
+    ],
+    "tags": [
+      "image-gen",
+      "lighting"
+    ],
+    "sources": [
+      "https://www.studiobinder.com/blog/"
+    ]
+  },
+  {
+    "id": "teal-and-orange",
+    "term": "Teal & Orange Color Grading",
+    "aliases": [
+      "cinema complementary grade"
+    ],
+    "domain": "design",
+    "category": "image-gen",
+    "subcategory": "photography",
+    "short": "Classic film grade pairing cool cyan shadows with warm skin/amber highlights",
+    "definition": "Exploits complementary color separation so warm human skin tones pop naturally off deep cool teal shadows and night skies.",
+    "prompt_snippet": "cinematic teal and orange color grading, cool deep cyan shadows, warm amber tungsten highlights, subtle anamorphic film grain",
+    "avoid": "Avoid garish oversaturated orange skin tones turning radioactive.",
+    "related": [
+      "complementary-colors",
+      "color-temperature"
+    ],
+    "tags": [
+      "image-gen",
+      "color-grading"
+    ],
+    "sources": [
+      "https://www.studiobinder.com/blog/"
+    ]
+  },
+  {
+    "id": "film-emulation",
+    "term": "Film Stock Emulation (Portra / Cinestill)",
+    "aliases": [
+      "analog film look"
+    ],
+    "domain": "design",
+    "category": "image-gen",
+    "subcategory": "photography",
+    "short": "Evoking organic grain, gentle highlight rolloff, and classic analog color",
+    "definition": "Names recognizable photographic palettes: `Kodak Portra 400` (warm natural skin, soft pastels), `Cinestill 800T` (cool night tungsten halation), `Ilford HP5` (rich silver B&W).",
+    "prompt_snippet": "shot on Kodak Portra 400, organic fine film grain, creamy gentle highlight rolloff, subtle warm shadow undertone",
+    "avoid": "Avoid over-processed crunchy HDR digital sharpening alongside film cues.",
+    "related": [
+      "grain-texture",
+      "golden-hour"
+    ],
+    "tags": [
+      "image-gen",
+      "color-grading"
+    ],
+    "sources": [
+      "https://www.studiobinder.com/blog/"
+    ]
+  },
+  {
+    "id": "ip-adapter",
+    "term": "IP-Adapter / Style Reference (--sref)",
+    "aliases": [
+      "image style lock"
+    ],
+    "domain": "design",
+    "category": "image-gen",
+    "subcategory": "photography",
+    "short": "Transferring mood, palette, and brushwork from reference image consistently",
+    "definition": "Conditions generation directly on a curated reference image (`--sref` in Midjourney, IP-Adapter in ComfyUI) to lock cohesive brand art direction across dozens of assets.",
+    "prompt_snippet": "attach brand reference image via --sref (weight 0.5–0.8) so color palette, lighting, and illustration style stay consistent",
+    "avoid": "Avoid clashing text prompts that fight the visual reference directly.",
+    "related": [
+      "lora",
+      "controlnet",
+      "unity"
+    ],
+    "tags": [
+      "image-gen",
+      "workflow",
+      "consistency"
+    ],
+    "sources": [
+      "https://www.studiobinder.com/blog/"
+    ]
+  },
+  {
+    "id": "character-consistency",
+    "term": "Character Reference (--cref)",
+    "aliases": [
+      "consistent subject"
+    ],
+    "domain": "design",
+    "category": "image-gen",
+    "subcategory": "photography",
+    "short": "Preserving identical face, hair, and outfit across multi-scene storyboards",
+    "definition": "Locks one persona seamlessly across hero banners, onboarding sequences, or social carousel comics without morphing identity each prompt.",
+    "prompt_snippet": "pair --cref reference URL with concise action/environment changes across sequential story slides",
+    "avoid": "Avoid radically switching age/era wording while demanding identical reference lock.",
+    "related": [
+      "lora",
+      "seed-parameter",
+      "ip-adapter"
+    ],
+    "tags": [
+      "image-gen",
+      "workflow",
+      "storytelling"
+    ],
+    "sources": [
+      "https://www.studiobinder.com/blog/"
+    ]
+  },
+  {
+    "id": "prompt-weighting",
+    "term": "Prompt Weighting (:: / brackets)",
+    "aliases": [
+      "token emphasis"
+    ],
+    "domain": "design",
+    "category": "image-gen",
+    "subcategory": "photography",
+    "short": "Dialing relative influence of specific nouns, lighting, or moods up/down",
+    "definition": "Syntax (`subject::1.5 background::0.5` or `(soft rim light:1.2)`) nudging diffusion focus toward crucial details without stuffing repetitive adjectives.",
+    "prompt_snippet": "boost priority subtly: minimalist product hero::1.5 pastel studio backdrop::0.7 --no text::2",
+    "avoid": "Avoid extreme weights like `::10` that blow out artifacts and burn contrast.",
+    "related": [
+      "negative-prompt",
+      "cfg-scale"
+    ],
+    "tags": [
+      "image-gen",
+      "prompting"
+    ],
+    "sources": [
+      "https://www.studiobinder.com/blog/"
+    ]
+  },
+  {
+    "id": "photorealistic-vs-editorial",
+    "term": "Editorial Photography Cue",
+    "aliases": [
+      "commercial look"
+    ],
+    "domain": "design",
+    "category": "image-gen",
+    "subcategory": "photography",
+    "short": "Sounds genuinely human-shot, outperforming clichéd buzzword soup",
+    "definition": "Replacing stale filler like `hyperrealistic 8k masterpiece trending` with authentic photography craft (lens mm, natural light, real texture, slight imperfection) produces dramatically more believable renders.",
+    "prompt_snippet": "editorial lifestyle photograph, natural overcast daylight, authentic fabric wrinkles, subtle film grain, shot on medium format 80mm",
+    "avoid": "Avoid hollow buzzword spam like \"8k octane ultra hyperrealistic masterpiece best quality\".",
+    "related": [
+      "lens-50mm",
+      "film-emulation",
+      "softbox-lighting"
+    ],
+    "tags": [
+      "image-gen",
+      "prompting",
+      "craft"
+    ],
+    "sources": [
+      "https://www.studiobinder.com/blog/"
+    ]
+  },
+  {
+    "id": "worms-eye-view",
+    "term": "Worm's-Eye View",
+    "aliases": [
+      "ground-level upward"
+    ],
+    "domain": "design",
+    "category": "image-gen",
+    "subcategory": "craft",
+    "short": "Camera resting virtually on ground staring straight skyward for grandeur",
+    "definition": "More extreme than a standard low angle: exaggerates vertical scale dramatically for skyscrapers, towering trees, sneakers, or heroic leaps.",
+    "prompt_snippet": "ground-level worm's-eye view looking straight up glass atrium towers, dramatic converging lines, 14mm ultra-wide lens",
+    "avoid": "Avoid extreme upward distortion on corporate headshots.",
+    "related": [
+      "low-angle",
+      "lens-24mm"
+    ],
+    "tags": [
+      "image-gen",
+      "camera-angle"
+    ],
+    "sources": [
+      "https://www.studiobinder.com/blog/"
+    ]
+  },
+  {
+    "id": "lens-14mm",
+    "term": "Ultra-Wide 14mm Lens",
+    "aliases": [
+      "expansive architectural"
+    ],
+    "domain": "design",
+    "category": "image-gen",
+    "subcategory": "craft",
+    "short": "Sweeping 114° field capturing vast rooms and dramatic foreground scale",
+    "definition": "Dramatically stretches perspective so tiny close objects loom monumental while vast ceilings and vistas fit effortlessly.",
+    "prompt_snippet": "shot on 14mm ultra-wide lens, crisp symmetrical brutalist museum hall, deep f/11 sharpness, zero people",
+    "avoid": "Avoid placing human faces near outer edges where rectilinear stretch warps heads.",
+    "related": [
+      "lens-24mm",
+      "extreme-wide-shot"
+    ],
+    "tags": [
+      "image-gen",
+      "optics"
+    ],
+    "sources": [
+      "https://www.studiobinder.com/blog/"
+    ]
+  },
+  {
+    "id": "broad-short-lighting",
+    "term": "Broad vs Short Portrait Lighting",
+    "aliases": [
+      "facial modeling"
+    ],
+    "domain": "design",
+    "category": "image-gen",
+    "subcategory": "craft",
+    "short": "Lit cheek facing camera (broad) versus shadowed cheek facing camera (short)",
+    "definition": "Short lighting sculpts slimmer dramatic depth by turning the lit side slightly away; broad lighting widens and brightens evenly for approachable portraits.",
+    "prompt_snippet": "short lighting portrait turning shadowed cheek slightly toward camera for sculptural magazine editorial depth",
+    "avoid": "Avoid confusing lighting sides when matching multi-shot character consistency.",
+    "related": [
+      "rembrandt-lighting",
+      "loop-lighting"
+    ],
+    "tags": [
+      "image-gen",
+      "lighting"
+    ],
+    "sources": [
+      "https://www.studiobinder.com/blog/"
+    ]
+  },
+  {
+    "id": "bleach-bypass",
+    "term": "Bleach Bypass Color Grade",
+    "aliases": [
+      "desaturated silver noir"
+    ],
+    "domain": "design",
+    "category": "image-gen",
+    "subcategory": "craft",
+    "short": "Gritty muted cinema grade with deep crushed shadows and sharp metallic contrast",
+    "definition": "Desaturates vivid hues while retaining high silver contrast—classic look for industrial thrillers, motorsport, and moody documentaries.",
+    "prompt_snippet": "bleach bypass cinematic grade, desaturated cool tones, crisp high micro-contrast, deep graphite shadows, gritty film grain",
+    "avoid": "Avoid bleach bypass for fresh bright skincare or cheerful bakery branding.",
+    "related": [
+      "teal-and-orange",
+      "film-emulation"
+    ],
+    "tags": [
+      "image-gen",
+      "color-grading"
+    ],
+    "sources": [
+      "https://www.studiobinder.com/blog/"
+    ]
+  },
+  {
+    "id": "sampling-steps",
+    "term": "Sampling Steps & Sampler",
+    "aliases": [
+      "denoising iterations"
+    ],
+    "domain": "design",
+    "category": "image-gen",
+    "subcategory": "craft",
+    "short": "Number of refinement passes turning pure noise into sharp final image",
+    "definition": "Too few steps leave muddy unfinished shapes; sweet-spot 20–35 steps (DPM++ 2M / Euler) yields clean detail; excessive 100+ steps waste GPU time for minimal gain.",
+    "prompt_snippet": "Use 25–30 steps with Euler or DPM++ 2M Karras (or 4–8 steps on distilled Turbo/Lightning models).",
+    "avoid": "Avoid running 120 steps hoping to fix a poorly worded prompt.",
+    "related": [
+      "cfg-scale",
+      "seed-parameter"
+    ],
+    "tags": [
+      "image-gen",
+      "parameters"
+    ],
+    "sources": [
+      "https://www.studiobinder.com/blog/"
+    ]
+  },
+  {
+    "id": "practical-lighting",
+    "term": "Practical / Motivated Lighting",
+    "aliases": [
+      "in-scene lamps"
+    ],
+    "domain": "design",
+    "category": "image-gen",
+    "subcategory": "craft",
+    "short": "Light visibly originating from real lamps, neon signs, candles, or screens",
+    "definition": "Anchors realism effortlessly because glowing fixtures appear naturally inside the frame casting matching color spill onto nearby faces.",
+    "prompt_snippet": "warm practical tungsten desk lamp illuminating designer workspace at dusk, subtle cool window fill, authentic shadow falloff",
+    "avoid": "Avoid contradictory neon blue glow with zero visible light source inside an empty white room.",
+    "related": [
+      "three-point-lighting",
+      "blue-hour"
+    ],
+    "tags": [
+      "image-gen",
+      "lighting"
+    ],
+    "sources": [
+      "https://www.studiobinder.com/blog/"
+    ]
+  }
+]

@@ -1,0 +1,1003 @@
+[
+  {
+    "id": "easing-curve",
+    "term": "Easing Curve",
+    "aliases": [
+      "timing function",
+      "cubic-bezier"
+    ],
+    "domain": "design",
+    "category": "motion",
+    "subcategory": "timing",
+    "short": "Acceleration curve making motion feel organic instead of robotic",
+    "definition": "A mathematical velocity curve governing how an animation speeds up and slows down over its duration. Real objects accelerate and decelerate smoothly rather than moving at rigid linear speed.",
+    "prompt_snippet": "Use ease-out cubic-bezier(0.16, 1, 0.3, 1) for entrances, ease-in cubic-bezier(0.7, 0, 0.84, 0) for exits, and reserve linear strictly for spinners/progress.",
+    "avoid": "Avoid applying linear easing to sliding drawers or modal pops, which feels cheap and mechanical.",
+    "related": [
+      "spring-physics",
+      "duration-scale",
+      "enter-exit-asymmetry"
+    ],
+    "tags": [
+      "motion",
+      "css",
+      "easing"
+    ],
+    "sources": [
+      "https://m3.material.io/styles/motion/easing-and-duration/tokens-specs",
+      "https://developer.mozilla.org/en-US/docs/Web/CSS/easing-function"
+    ]
+  },
+  {
+    "id": "spring-physics",
+    "term": "Spring Physics",
+    "aliases": [
+      "spring animation",
+      "damped harmonic"
+    ],
+    "domain": "design",
+    "category": "motion",
+    "subcategory": "physics",
+    "short": "Velocity-preserving physics animation using stiffness, damping, and mass",
+    "definition": "A motion model driven by real spring tension rather than fixed duration—naturally adapting when interrupted mid-flight by user gestures (ideal for sheets, drag-and-drop, and tactile toggles).",
+    "prompt_snippet": "Use snappy critically-damped spring (stiffness: 400, damping: 32, mass: 1) for UI drawers/tabs without sloppy bouncing.",
+    "avoid": "Avoid bouncy under-damped jelly springs on serious financial tables or destructive alerts.",
+    "related": [
+      "easing-curve",
+      "overshoot",
+      "gesture-driven"
+    ],
+    "tags": [
+      "motion",
+      "physics",
+      "ios",
+      "modern"
+    ],
+    "sources": [
+      "https://developer.apple.com/design/human-interface-guidelines/motion",
+      "https://m3.material.io/styles/motion/overview"
+    ]
+  },
+  {
+    "id": "overshoot",
+    "term": "Overshoot & Settle",
+    "aliases": [
+      "subtle bounce"
+    ],
+    "domain": "design",
+    "category": "motion",
+    "subcategory": "physics",
+    "short": "Briefly passing target position before settling gently back",
+    "definition": "An energetic spring or bezier flourish where an element travels slightly beyond its resting coordinate (e.g. scale 1.04) before locking cleanly at 1.0, adding playful tactility to badges or reactions.",
+    "prompt_snippet": "Apply mild overshoot cubic-bezier(0.34, 1.56, 0.64, 1) only on playful celebratory icons/badges—max 3–6% overshoot.",
+    "avoid": "Avoid overshoot on rigid structural page containers, data tables, or modal widths.",
+    "related": [
+      "spring-physics",
+      "microinteraction"
+    ],
+    "tags": [
+      "motion",
+      "polish",
+      "playful"
+    ],
+    "sources": [
+      "https://m3.material.io/styles/motion/easing-and-duration/tokens-specs"
+    ]
+  },
+  {
+    "id": "duration-scale",
+    "term": "Motion Duration Scale",
+    "aliases": [
+      "timing tokens"
+    ],
+    "domain": "design",
+    "category": "motion",
+    "subcategory": "timing",
+    "short": "Consistent speed ladder tied to element size and distance",
+    "definition": "Standardized animation lengths matching motion scale: tiny micro feedback runs fast (100–150ms), menus/popovers medium (150–250ms), and full drawers/modals slightly slower (250–350ms).",
+    "prompt_snippet": "Use duration tokens: instant 80–100ms (hover/press), fast 150ms (tooltip/checkbox), base 220ms (popover/tab), slow 300–350ms (drawer/modal).",
+    "avoid": "Avoid animating tiny button hovers for 500ms+—it makes the whole app feel sluggish.",
+    "related": [
+      "easing-curve",
+      "doherty-threshold",
+      "motion-token"
+    ],
+    "tags": [
+      "motion",
+      "tokens",
+      "design-system"
+    ],
+    "sources": [
+      "https://m3.material.io/styles/motion/easing-and-duration/tokens-specs"
+    ]
+  },
+  {
+    "id": "enter-exit-asymmetry",
+    "term": "Enter / Exit Asymmetry",
+    "aliases": [
+      "faster exit rule"
+    ],
+    "domain": "design",
+    "category": "motion",
+    "subcategory": "timing",
+    "short": "Exits run faster (~70% duration) than smooth confident entrances",
+    "definition": "A craft rule keeping dismissals snappier than arrivals: users actively want dismissed modals/toasts out of their way immediately, whereas arriving elements deserve graceful deceleration to orient attention.",
+    "prompt_snippet": "Animate modal enter at 260ms ease-out and exit at 160ms–180ms ease-in so closing always feels instantaneous.",
+    "avoid": "Avoid slow dramatic fade-outs blocking users from clicking elements underneath.",
+    "related": [
+      "easing-curve",
+      "duration-scale",
+      "modal-dialog"
+    ],
+    "tags": [
+      "motion",
+      "ux",
+      "craft"
+    ],
+    "sources": [
+      "https://m3.material.io/styles/motion/easing-and-duration/tokens-specs"
+    ]
+  },
+  {
+    "id": "stagger",
+    "term": "Staggered Choreography",
+    "aliases": [
+      "stagger delay",
+      "cascading reveal"
+    ],
+    "domain": "design",
+    "category": "motion",
+    "subcategory": "choreography",
+    "short": "Sequentially delaying sibling entrances by 30–60ms for rhythm",
+    "definition": "Offsetting the start time of peer cards or list items slightly so they flow onto screen in a cohesive wave rather than popping awkwardly as one rigid brick.",
+    "prompt_snippet": "Stagger visible grid cards by 40ms per item (capped at total ~320ms max wait) with subtle translateY(12px -> 0) and opacity(0 -> 1).",
+    "avoid": "Avoid uncapped staggers across 40 rows where the last item sits invisible for 2 full seconds.",
+    "related": [
+      "choreography",
+      "scroll-triggered",
+      "gpu-composited"
+    ],
+    "tags": [
+      "motion",
+      "choreography",
+      "landing-page"
+    ],
+    "sources": [
+      "https://m3.material.io/styles/motion/overview"
+    ]
+  },
+  {
+    "id": "choreography",
+    "term": "Motion Choreography",
+    "aliases": [
+      "coordinated transitions"
+    ],
+    "domain": "design",
+    "category": "motion",
+    "subcategory": "choreography",
+    "short": "Coordinating timing and direction across multiple elements together",
+    "definition": "Directing parent containers, backgrounds, and child items along a single spatial story so elements move with clear cause-and-effect instead of chaotic unrelated bounces.",
+    "prompt_snippet": "Fade backdrop scrim (0->1) immediately over 180ms while modal slides up 16px and scales 0.96->1.0 over 240ms ease-out.",
+    "avoid": "Avoid animating unrelated directions simultaneously (left slide + top spin + bottom bounce in one transition).",
+    "related": [
+      "stagger",
+      "shared-element-transition",
+      "flip-technique"
+    ],
+    "tags": [
+      "motion",
+      "choreography",
+      "ux"
+    ],
+    "sources": [
+      "https://m3.material.io/styles/motion/overview"
+    ]
+  },
+  {
+    "id": "parallax",
+    "term": "Parallax Scrolling",
+    "aliases": [
+      "depth scroll"
+    ],
+    "domain": "design",
+    "category": "motion",
+    "subcategory": "scroll",
+    "short": "Background layers scroll slower than foreground for depth illusion",
+    "definition": "A scroll-linked depth effect translating distant background imagery slightly slower than foreground typography/subjects—creating cinematic dimensionality on storytelling pages.",
+    "prompt_snippet": "Apply subtle GPU-composited transform: translateY parallax (0.15x–0.3x offset) on hero background only, disabled under prefers-reduced-motion.",
+    "avoid": "Avoid heavy aggressive parallax that triggers motion sickness or breaks readable text alignment.",
+    "related": [
+      "reduced-motion",
+      "depth-layering",
+      "scroll-linked"
+    ],
+    "tags": [
+      "motion",
+      "scroll",
+      "hero",
+      "accessibility"
+    ],
+    "sources": [
+      "https://www.w3.org/WAI/WCAG22/Understanding/animation-from-interactions.html"
+    ]
+  },
+  {
+    "id": "flip-technique",
+    "term": "FLIP Technique",
+    "aliases": [
+      "First Last Invert Play"
+    ],
+    "domain": "design",
+    "category": "motion",
+    "subcategory": "performance",
+    "short": "Smooth layout-change animations computed with fast GPU transforms",
+    "definition": "First-Last-Invert-Play records an element's starting rect (First), applies final DOM layout (Last), inversely transforms it back (Invert), and animates `transform` smoothly to identity (Play) at 60fps without layout thrashing.",
+    "prompt_snippet": "Use FLIP (e.g. Framer Motion layoutId / View Transitions API) to smoothly animate reordering cards or expanding active tab pills.",
+    "avoid": "Avoid directly animating width, height, top, or left properties on complex grids, which causes janky reflow.",
+    "related": [
+      "gpu-composited",
+      "layout-thrashing",
+      "shared-element-transition"
+    ],
+    "tags": [
+      "motion",
+      "performance",
+      "web"
+    ],
+    "sources": [
+      "https://developer.mozilla.org/en-US/docs/Web/API/View_Transitions_API"
+    ]
+  },
+  {
+    "id": "shared-element-transition",
+    "term": "Shared Element Transition",
+    "aliases": [
+      "hero transition",
+      "container transform"
+    ],
+    "domain": "design",
+    "category": "motion",
+    "subcategory": "choreography",
+    "short": "Morphing one persistent item seamlessly between two views",
+    "definition": "A spatial continuity transition expanding a clicked card thumbnail, avatar, or tab indicator smoothly into its destination view—preserving context so users never feel teleported.",
+    "prompt_snippet": "Morph active tab underline indicator via shared layoutId or morph clicked gallery thumbnail into detail hero over 280ms ease-out.",
+    "avoid": "Avoid shared transitions spanning huge cross-screen distances when a fast clean crossfade is calmer.",
+    "related": [
+      "flip-technique",
+      "choreography",
+      "view-transitions"
+    ],
+    "tags": [
+      "motion",
+      "navigation",
+      "modern"
+    ],
+    "sources": [
+      "https://m3.material.io/styles/motion/transitions/overview",
+      "https://developer.mozilla.org/en-US/docs/Web/API/View_Transitions_API"
+    ]
+  },
+  {
+    "id": "gpu-composited",
+    "term": "GPU-Composited Properties",
+    "aliases": [
+      "60fps animations",
+      "compositor-only"
+    ],
+    "domain": "design",
+    "category": "motion",
+    "subcategory": "performance",
+    "short": "Animating strictly transform, opacity, and filter for smooth 60–120fps",
+    "definition": "Restricting animations to compositor-thread properties (`transform`, `opacity`, occasionally `clip-path`) bypasses expensive browser layout and paint passes, keeping motion silky even on mid-tier laptops.",
+    "prompt_snippet": "Animate exclusively transform (translate/scale/rotate) and opacity; avoid animating margin, padding, top, left, width, or box-shadow.",
+    "avoid": "Avoid spamming `will-change: transform` globally on hundreds of cards, which explodes GPU memory.",
+    "related": [
+      "layout-thrashing",
+      "flip-technique"
+    ],
+    "tags": [
+      "motion",
+      "performance",
+      "css"
+    ],
+    "sources": [
+      "https://developer.mozilla.org/en-US/docs/Web/Performance/Animation_performance_and_frame_rate"
+    ]
+  },
+  {
+    "id": "layout-thrashing",
+    "term": "Layout Thrashing",
+    "aliases": [
+      "reflow jitter",
+      "forced synchronous layout"
+    ],
+    "domain": "design",
+    "category": "motion",
+    "subcategory": "performance",
+    "short": "Repeated geometry reads/writes causing choppy sub-30fps frame drops",
+    "definition": "Performance degradation caused when animations mutate layout properties (height, width, left) or interleave DOM reads and writes per frame, forcing the browser to recalculate page geometry repeatedly.",
+    "prompt_snippet": "Replace animated height accordions with CSS grid-template-rows: 0fr -> 1fr or transform-based FLIP transitions.",
+    "avoid": "Avoid animating `box-shadow` spread on large full-screen panels every frame.",
+    "related": [
+      "gpu-composited",
+      "flip-technique"
+    ],
+    "tags": [
+      "motion",
+      "performance",
+      "pitfall"
+    ],
+    "sources": [
+      "https://developer.mozilla.org/en-US/docs/Web/Performance/Animation_performance_and_frame_rate"
+    ]
+  },
+  {
+    "id": "micro-animation",
+    "term": "Micro-Animation",
+    "aliases": [
+      "stateful feedback motion"
+    ],
+    "domain": "design",
+    "category": "motion",
+    "subcategory": "feedback",
+    "short": "Brief subtle motion confirming hover, tap, toggle, or save state",
+    "definition": "Small purposeful animations (100–200ms) providing tactile confirmation on interactive controls—subtle button press scale (`0.98`), icon swap, switch thumb slide, or checkmark draw.",
+    "prompt_snippet": "Apply tactile active:scale-[0.98] (100ms ease-out) on buttons and smooth 180ms translateX thumb slide on toggle switches.",
+    "avoid": "Avoid idle looping wiggle/pulse animations demanding attention on static navigation icons.",
+    "related": [
+      "microinteraction",
+      "duration-scale",
+      "easing-curve"
+    ],
+    "tags": [
+      "motion",
+      "ui",
+      "polish"
+    ],
+    "sources": [
+      "https://m3.material.io/styles/motion/overview"
+    ]
+  },
+  {
+    "id": "scroll-linked",
+    "term": "Scroll-Linked Animation",
+    "aliases": [
+      "scroll-driven animation"
+    ],
+    "domain": "design",
+    "category": "motion",
+    "subcategory": "scroll",
+    "short": "Progressively scrubbing animation frames directly by scroll position",
+    "definition": "Animations tied continuously to scroll offset (`animation-timeline: scroll()`), such as reading progress bars, sticky hero reveals, and subtle parallax shifts.",
+    "prompt_snippet": "Add a thin 2px top reading progress bar driven by scroll position (transform: scaleX) anchored transform-origin: left.",
+    "avoid": "Avoid hijacking native user scroll speed ('scroll-jacking') on content sites.",
+    "related": [
+      "parallax",
+      "scroll-triggered",
+      "reduced-motion"
+    ],
+    "tags": [
+      "motion",
+      "scroll",
+      "css"
+    ],
+    "sources": [
+      "https://developer.mozilla.org/en-US/docs/Web/CSS/CSS_scroll-driven_animations"
+    ]
+  },
+  {
+    "id": "scroll-triggered",
+    "term": "Scroll-Triggered Reveal",
+    "aliases": [
+      "entrance on view"
+    ],
+    "domain": "design",
+    "category": "motion",
+    "subcategory": "scroll",
+    "short": "Firing a one-time entrance animation when element enters viewport",
+    "definition": "Using `IntersectionObserver` to trigger a brief fade-up reveal once a section scrolls into view, creating gentle pacing on marketing pages without scrubbing continuously.",
+    "prompt_snippet": "Trigger one-shot reveal once (opacity 0->1, translateY 16px->0, 400ms ease-out, threshold 0.15) so scrolled content stays visible.",
+    "avoid": "Avoid keeping sections invisible at opacity:0 forever if JS fails or re-hiding items when scrolling back up.",
+    "related": [
+      "stagger",
+      "scroll-linked",
+      "reduced-motion"
+    ],
+    "tags": [
+      "motion",
+      "landing-page",
+      "scroll"
+    ],
+    "sources": [
+      "https://developer.mozilla.org/en-US/docs/Web/API/Intersection_Observer_API"
+    ]
+  },
+  {
+    "id": "view-transitions",
+    "term": "View Transitions API",
+    "aliases": [
+      "cross-document transition"
+    ],
+    "domain": "design",
+    "category": "motion",
+    "subcategory": "choreography",
+    "short": "Native browser API smoothly animating DOM/route state changes",
+    "definition": "A modern web standard capturing before/after snapshots of the page or named elements and crossfading/morphing them automatically at compositor speed with minimal JavaScript.",
+    "prompt_snippet": "Wrap route or filter switches in document.startViewTransition() with subtle 200ms crossfade fallback for unsupported browsers.",
+    "avoid": "Avoid heavy multi-second morphs on high-frequency workspace tab switches.",
+    "related": [
+      "shared-element-transition",
+      "flip-technique"
+    ],
+    "tags": [
+      "motion",
+      "web",
+      "modern"
+    ],
+    "sources": [
+      "https://developer.mozilla.org/en-US/docs/Web/API/View_Transitions_API"
+    ]
+  },
+  {
+    "id": "gesture-driven",
+    "term": "Gesture-Driven Motion",
+    "aliases": [
+      "direct manipulation",
+      "momentum physics"
+    ],
+    "domain": "design",
+    "category": "motion",
+    "subcategory": "physics",
+    "short": "UI tracking touch/drag velocity live with rubber-band detents",
+    "definition": "Fluid mobile and canvas motion where sheets, sliders, and swipeable cards track the user's finger 1:1 and hand off momentum directly into spring physics upon release.",
+    "prompt_snippet": "Track sheet drag Y offset 1:1; dismiss if dragged >35% height or flick velocity >500px/s, otherwise spring back smoothly.",
+    "avoid": "Avoid snapping dragged elements abruptly to final position with zero velocity continuation.",
+    "related": [
+      "spring-physics",
+      "bottom-sheet"
+    ],
+    "tags": [
+      "motion",
+      "mobile",
+      "interaction"
+    ],
+    "sources": [
+      "https://developer.apple.com/design/human-interface-guidelines/motion"
+    ]
+  },
+  {
+    "id": "kinetic-typography",
+    "term": "Kinetic Typography",
+    "aliases": [
+      "animated type"
+    ],
+    "domain": "design",
+    "category": "motion",
+    "subcategory": "expressive",
+    "short": "Expressive moving text emphasizing rhythm, tone, and storytelling",
+    "definition": "Animating headlines, marquee strips, or word reveals to reinforce brand voice and cadence—widely used in creative agency heroes, video captions, and product launch films.",
+    "prompt_snippet": "Reveal hero headline words sequentially with 30ms stagger and crisp vertical mask clip (overflow-hidden + translateY 100%->0).",
+    "avoid": "Avoid spinning, wobbling, or looping continuous text animations behind paragraphs people must read.",
+    "related": [
+      "stagger",
+      "reduced-motion",
+      "display-type"
+    ],
+    "tags": [
+      "motion",
+      "typography",
+      "marketing"
+    ],
+    "sources": [
+      "https://m3.material.io/styles/motion/overview"
+    ]
+  },
+  {
+    "id": "easing-linear",
+    "term": "Linear Easing",
+    "aliases": [
+      "constant velocity"
+    ],
+    "domain": "design",
+    "category": "motion",
+    "subcategory": "craft",
+    "short": "Uniform speed motion for spinners, loops, and color fades",
+    "definition": "Moves at a constant rate from start to finish with zero acceleration or deceleration. Best suited for spinning loaders, marquees, progress scrubbing, and subtle opacity changes rather than spatial movement.",
+    "prompt_snippet": "Apply transition-timing-function: linear only to rotating spinners, ticker marquees, and continuous scroll progress.",
+    "avoid": "Avoid linear easing on sliding drawers or popping modals.",
+    "related": [
+      "easing-curve",
+      "spinner-loader"
+    ],
+    "tags": [
+      "motion",
+      "css",
+      "easing"
+    ],
+    "sources": [
+      "https://m3.material.io/styles/motion/easing-and-duration/tokens-specs"
+    ]
+  },
+  {
+    "id": "easing-ease-out",
+    "term": "Ease-Out Easing",
+    "aliases": [
+      "decelerate curve"
+    ],
+    "domain": "design",
+    "category": "motion",
+    "subcategory": "craft",
+    "short": "Fast start settling gently—ideal for entering UI elements",
+    "definition": "Launches swiftly and brakes smoothly into its final rest coordinate, echoing friction in the physical world. The default curve for modals, dropdowns, toasts, and sliding panels arriving on screen.",
+    "prompt_snippet": "Use cubic-bezier(0.16, 1, 0.3, 1) (exponential ease-out) over 200ms–280ms for crisp responsive entrances.",
+    "avoid": "Avoid sluggish ease-in on arriving menus where latency feels dead.",
+    "related": [
+      "easing-curve",
+      "easing-ease-in",
+      "enter-exit-asymmetry"
+    ],
+    "tags": [
+      "motion",
+      "css",
+      "easing"
+    ],
+    "sources": [
+      "https://m3.material.io/styles/motion/easing-and-duration/tokens-specs"
+    ]
+  },
+  {
+    "id": "easing-ease-in",
+    "term": "Ease-In Easing",
+    "aliases": [
+      "accelerate curve"
+    ],
+    "domain": "design",
+    "category": "motion",
+    "subcategory": "craft",
+    "short": "Slow takeoff speeding outward—suited mainly for exiting elements",
+    "definition": "Begins gently and accelerates away rapidly out of view, keeping dismissal transitions crisp and unobtrusive.",
+    "prompt_snippet": "Use cubic-bezier(0.7, 0, 0.84, 0) over 140ms–180ms for exiting dialogs, popovers, and dismissed toasts.",
+    "avoid": "Avoid ease-in on entering elements where initial hesitation makes UI feel laggy.",
+    "related": [
+      "easing-curve",
+      "easing-ease-out",
+      "enter-exit-asymmetry"
+    ],
+    "tags": [
+      "motion",
+      "css",
+      "easing"
+    ],
+    "sources": [
+      "https://m3.material.io/styles/motion/easing-and-duration/tokens-specs"
+    ]
+  },
+  {
+    "id": "easing-ease-in-out",
+    "term": "Ease-In-Out Easing",
+    "aliases": [
+      "symmetric curve"
+    ],
+    "domain": "design",
+    "category": "motion",
+    "subcategory": "craft",
+    "short": "Smooth acceleration and braking for on-screen point-to-point moves",
+    "definition": "Accelerates cleanly from rest and decelerates gracefully to a halt, ideal when an element stays visible while moving across the screen (like toggle thumbs or sliding tabs).",
+    "prompt_snippet": "Use cubic-bezier(0.45, 0, 0.55, 1) over 200ms–260ms for on-screen repositioning and active pill slides.",
+    "avoid": "Avoid symmetric slow start on urgent hover presses where instant response matters.",
+    "related": [
+      "easing-curve",
+      "duration-scale"
+    ],
+    "tags": [
+      "motion",
+      "css",
+      "easing"
+    ],
+    "sources": [
+      "https://m3.material.io/styles/motion/easing-and-duration/tokens-specs"
+    ]
+  },
+  {
+    "id": "spring-stiffness",
+    "term": "Spring Stiffness (Tension)",
+    "aliases": [
+      "spring tension"
+    ],
+    "domain": "design",
+    "category": "motion",
+    "subcategory": "craft",
+    "short": "Controls how energetically a spring pulls toward its target",
+    "definition": "Higher stiffness produces faster, snappier UI motion with sharper acceleration; lower stiffness creates gentler, floatier transitions.",
+    "prompt_snippet": "Use stiffness 350–450 for crisp desktop/mobile UI toggles and 180–250 for relaxed hero reveals.",
+    "avoid": "Avoid extreme stiffness 1000+ paired with tiny damping causing jittery ringing.",
+    "related": [
+      "spring-physics",
+      "spring-damping"
+    ],
+    "tags": [
+      "motion",
+      "physics"
+    ],
+    "sources": [
+      "https://m3.material.io/styles/motion/easing-and-duration/tokens-specs"
+    ]
+  },
+  {
+    "id": "spring-damping",
+    "term": "Spring Damping (Friction)",
+    "aliases": [
+      "critical damping"
+    ],
+    "domain": "design",
+    "category": "motion",
+    "subcategory": "craft",
+    "short": "Controls how quickly spring oscillations settle down to rest",
+    "definition": "Low damping lets animations bounce playfully; critical damping (no overshoot) stops smoothly and decisively right at target position.",
+    "prompt_snippet": "Pair damping 30–36 with stiffness 400 for clean bounce-free critical-damped UI transitions.",
+    "avoid": "Avoid damping below 15 on enterprise navigation drawers.",
+    "related": [
+      "spring-physics",
+      "spring-stiffness",
+      "overshoot"
+    ],
+    "tags": [
+      "motion",
+      "physics"
+    ],
+    "sources": [
+      "https://m3.material.io/styles/motion/easing-and-duration/tokens-specs"
+    ]
+  },
+  {
+    "id": "anticipation-motion",
+    "term": "Anticipation",
+    "aliases": [
+      "wind-up cue"
+    ],
+    "domain": "design",
+    "category": "motion",
+    "subcategory": "craft",
+    "short": "Tiny brief pullback before launching a primary expressive motion",
+    "definition": "A classic animation principle giving viewers a split-second wind-up (e.g., shrinking slightly before popping larger) so energetic movements feel grounded and readable.",
+    "prompt_snippet": "Keep UI anticipation tiny (20–50ms, scale 0.96->1.04->1.0) strictly on celebratory reactions.",
+    "avoid": "Avoid long wind-up delays on everyday clicks where immediate response wins.",
+    "related": [
+      "overshoot",
+      "squash-and-stretch"
+    ],
+    "tags": [
+      "motion",
+      "principles"
+    ],
+    "sources": [
+      "https://m3.material.io/styles/motion/easing-and-duration/tokens-specs"
+    ]
+  },
+  {
+    "id": "follow-through",
+    "term": "Follow-Through & Overlapping Action",
+    "aliases": [
+      "secondary motion"
+    ],
+    "domain": "design",
+    "category": "motion",
+    "subcategory": "craft",
+    "short": "Child elements settle slightly after parent container stops moving",
+    "definition": "Offsets secondary items (icons, inner labels, shadows) by 20–40ms behind their moving container so groups feel weighty and natural instead of frozen bricks.",
+    "prompt_snippet": "Let drawer header and body rows finish translating 25ms–40ms after the drawer shell lands.",
+    "avoid": "Avoid sloppy lags >150ms where inner text floats disconnected from its box.",
+    "related": [
+      "choreography",
+      "stagger"
+    ],
+    "tags": [
+      "motion",
+      "principles"
+    ],
+    "sources": [
+      "https://m3.material.io/styles/motion/easing-and-duration/tokens-specs"
+    ]
+  },
+  {
+    "id": "squash-and-stretch",
+    "term": "Squash and Stretch",
+    "aliases": [
+      "elastic deformation"
+    ],
+    "domain": "design",
+    "category": "motion",
+    "subcategory": "craft",
+    "short": "Subtle volume-preserving flex giving playful icons organic bounce",
+    "definition": "Temporarily elongates along travel direction and flattens on impact while preserving visual area—adds charm to mascots, badges, and pull-to-refresh loaders.",
+    "prompt_snippet": "Restrict subtle 5–8% squash-and-stretch to playful brand loaders and icon reactions.",
+    "avoid": "Avoid stretching crisp typography or rigid cards containing readable UI text.",
+    "related": [
+      "overshoot",
+      "anticipation-motion"
+    ],
+    "tags": [
+      "motion",
+      "principles"
+    ],
+    "sources": [
+      "https://m3.material.io/styles/motion/easing-and-duration/tokens-specs"
+    ]
+  },
+  {
+    "id": "rubber-banding",
+    "term": "Rubber-Banding",
+    "aliases": [
+      "elastic overscroll"
+    ],
+    "domain": "design",
+    "category": "motion",
+    "subcategory": "craft",
+    "short": "Progressive resistance stretching smoothly past scroll or drag limits",
+    "definition": "Applies decaying elastic resistance when users pull past the top/bottom of a list or sheet, signaling hard boundaries gently instead of stopping dead.",
+    "prompt_snippet": "Apply damped logarithmic resistance (0.35x drag ratio) when overscrolling mobile lists/sheets and spring back smoothly.",
+    "avoid": "Avoid stiff rigid clipping that gives zero tactile feedback at list boundaries.",
+    "related": [
+      "gesture-driven",
+      "spring-physics"
+    ],
+    "tags": [
+      "motion",
+      "mobile"
+    ],
+    "sources": [
+      "https://m3.material.io/styles/motion/easing-and-duration/tokens-specs"
+    ]
+  },
+  {
+    "id": "detent-motion",
+    "term": "Detent (Snap Points)",
+    "aliases": [
+      "sheet snap stops"
+    ],
+    "domain": "design",
+    "category": "motion",
+    "subcategory": "craft",
+    "short": "Defined magnetic rest positions for draggable sheets and sliders",
+    "definition": "Preset anchor stops (e.g., 25% peek, 50% half, 92% full sheet height) that draggable panels magnetically snap into based on distance and flick velocity.",
+    "prompt_snippet": "Define 2–3 clear sheet detents (half 50%, full 92%) snapping cleanly via spring physics on release.",
+    "avoid": "Avoid random floating mid-air rest heights with no magnetic anchors.",
+    "related": [
+      "bottom-sheet",
+      "gesture-driven"
+    ],
+    "tags": [
+      "motion",
+      "mobile"
+    ],
+    "sources": [
+      "https://m3.material.io/styles/motion/easing-and-duration/tokens-specs"
+    ]
+  },
+  {
+    "id": "inertia-decay",
+    "term": "Inertia / Momentum Decay",
+    "aliases": [
+      "flick momentum"
+    ],
+    "domain": "design",
+    "category": "motion",
+    "subcategory": "craft",
+    "short": "Coasting motion decelerating naturally after a fast swipe release",
+    "definition": "Continues scrolling or panning along the user release velocity with smooth exponential friction until stopping naturally.",
+    "prompt_snippet": "Honor pointer release velocity in carousels and canvases with smooth exponential deceleration.",
+    "avoid": "Avoid freezing immediately at pointer-up like dragging across sandpaper.",
+    "related": [
+      "gesture-driven",
+      "canvas-zoom-shell"
+    ],
+    "tags": [
+      "motion",
+      "physics"
+    ],
+    "sources": [
+      "https://m3.material.io/styles/motion/easing-and-duration/tokens-specs"
+    ]
+  },
+  {
+    "id": "morphing-transition",
+    "term": "Morphing Shape / Icon Transition",
+    "aliases": [
+      "SVG path morph"
+    ],
+    "domain": "design",
+    "category": "motion",
+    "subcategory": "craft",
+    "short": "Smoothly reshaping one glyph or container directly into another",
+    "definition": "Continuously interpolates vector paths or container radii (e.g., Play -> Pause icon, Search pill -> Expanded bar) to clarify spatial continuity.",
+    "prompt_snippet": "Morph compact icons (hamburger -> X, copy -> check) over 180ms–220ms using matching path counts.",
+    "avoid": "Avoid morphing wildly unrelated complex illustrations that knot awkwardly mid-frame.",
+    "related": [
+      "shared-element-transition",
+      "micro-animation"
+    ],
+    "tags": [
+      "motion",
+      "svg"
+    ],
+    "sources": [
+      "https://m3.material.io/styles/motion/easing-and-duration/tokens-specs"
+    ]
+  },
+  {
+    "id": "haptic-pairing",
+    "term": "Haptic Feedback Pairing",
+    "aliases": [
+      "tactile pulse"
+    ],
+    "domain": "design",
+    "category": "motion",
+    "subcategory": "craft",
+    "short": "Synchronizing subtle vibration pulses with key mobile visual transitions",
+    "definition": "Pairs crisp micro-animations (toggle flip, pull-to-refresh detent, error shake) with subtle OS haptic ticks on iOS/Android for unmistakable physical confirmation.",
+    "prompt_snippet": "Pair light impact haptic on toggle/detent snap and notification haptic on checkout success or validation error.",
+    "avoid": "Avoid firing buzzes on every ordinary scroll tick or minor tap.",
+    "related": [
+      "microinteraction",
+      "gesture-driven"
+    ],
+    "tags": [
+      "motion",
+      "mobile"
+    ],
+    "sources": [
+      "https://m3.material.io/styles/motion/easing-and-duration/tokens-specs"
+    ]
+  },
+  {
+    "id": "skeleton-shimmer",
+    "term": "Skeleton Shimmer Sweep",
+    "aliases": [
+      "loading wave"
+    ],
+    "domain": "design",
+    "category": "motion",
+    "subcategory": "craft",
+    "short": "Subtle diagonal brightness band signaling active background loading",
+    "definition": "An understated horizontal luminance gradient gliding smoothly across skeleton placeholders to assure users the interface has not frozen.",
+    "prompt_snippet": "Run a gentle 1.6s–2.0s infinite ease-in-out highlight sweep over neutral gray placeholders; disable under reduced-motion.",
+    "avoid": "Avoid bright neon disco shimmer bands flashing harshly across dark dashboards.",
+    "related": [
+      "skeleton-loader",
+      "reduced-motion"
+    ],
+    "tags": [
+      "motion",
+      "loading"
+    ],
+    "sources": [
+      "https://m3.material.io/styles/motion/easing-and-duration/tokens-specs"
+    ]
+  },
+  {
+    "id": "error-shake",
+    "term": "Validation Error Shake",
+    "aliases": [
+      "horizontal shake cue"
+    ],
+    "domain": "design",
+    "category": "motion",
+    "subcategory": "craft",
+    "short": "Brief crisp horizontal wiggle signaling rejected input or invalid PIN",
+    "definition": "A rapid small lateral oscillation (±6px, 2–3 cycles over 260ms) drawing instant eye focus to an invalid passcode or form submission without heavy popups.",
+    "prompt_snippet": "Pair a subtle 260ms ±6px shake on rejected PINs with explicit accessible error text and red border.",
+    "avoid": "Avoid shaking whole browser screens or repeating shakes continuously.",
+    "related": [
+      "inline-validation",
+      "error-state",
+      "reduced-motion"
+    ],
+    "tags": [
+      "motion",
+      "feedback"
+    ],
+    "sources": [
+      "https://m3.material.io/styles/motion/easing-and-duration/tokens-specs"
+    ]
+  },
+  {
+    "id": "exit-collapse",
+    "term": "Height Collapse (Smooth Removal)",
+    "aliases": [
+      "list item dismiss"
+    ],
+    "domain": "design",
+    "category": "motion",
+    "subcategory": "craft",
+    "short": "Gracefully fading and closing vertical gaps when deleting list rows",
+    "definition": "Fades a dismissed notification or task out while smoothly closing its vertical slot via CSS grid-template-rows `1fr -> 0fr` so sibling rows glide upward instead of teleporting.",
+    "prompt_snippet": "Collapse deleted list items over 200ms ease-out after fading opacity over 120ms.",
+    "avoid": "Avoid letting rows vanish abruptly causing sudden disorienting vertical jumps.",
+    "related": [
+      "layout-thrashing",
+      "enter-exit-asymmetry"
+    ],
+    "tags": [
+      "motion",
+      "ux"
+    ],
+    "sources": [
+      "https://m3.material.io/styles/motion/easing-and-duration/tokens-specs"
+    ]
+  },
+  {
+    "id": "prefers-motion-safe",
+    "term": "Safe Motion Wrapper",
+    "aliases": [
+      "motion-safe utility"
+    ],
+    "domain": "design",
+    "category": "motion",
+    "subcategory": "craft",
+    "short": "Gating expressive animations behind no-preference media checks",
+    "definition": "Structuring Tailwind/CSS so non-essential slides, zooms, and parallax activate only inside `prefers-reduced-motion: no-preference`, guaranteeing inclusive comfort by default.",
+    "prompt_snippet": "Wrap decorative motion classes with motion-safe: while leaving crisp 100ms opacity/color transitions universally active.",
+    "avoid": "Avoid hardcoding mandatory unguarded parallax spins.",
+    "related": [
+      "reduced-motion",
+      "motion-token"
+    ],
+    "tags": [
+      "motion",
+      "accessibility"
+    ],
+    "sources": [
+      "https://m3.material.io/styles/motion/easing-and-duration/tokens-specs"
+    ]
+  },
+  {
+    "id": "scroll-snap-motion",
+    "term": "Scroll Snap Rhythm",
+    "aliases": [
+      "magnetic carousel snap"
+    ],
+    "domain": "design",
+    "category": "motion",
+    "subcategory": "craft",
+    "short": "Smoothly settling swiped slides squarely onto center or edge rails",
+    "definition": "CSS scroll-snap locks horizontal carousels or vertical full-screen decks cleanly onto slide boundaries without manual JS scroll hijacking.",
+    "prompt_snippet": "Use scroll-snap-type: x mandatory with scroll-snap-align: start and scroll-padding-inline matching page margin.",
+    "avoid": "Avoid scroll-snap on dense long reading articles where users stop mid-paragraph.",
+    "related": [
+      "horizontal-scroll-rail",
+      "social-carousel"
+    ],
+    "tags": [
+      "motion",
+      "css"
+    ],
+    "sources": [
+      "https://m3.material.io/styles/motion/easing-and-duration/tokens-specs"
+    ]
+  },
+  {
+    "id": "ambient-drift",
+    "term": "Ambient Background Drift",
+    "aliases": [
+      "subtle living backdrop"
+    ],
+    "domain": "design",
+    "category": "motion",
+    "subcategory": "craft",
+    "short": "Ultra-slow gentle gradient movement adding calm life to hero scenes",
+    "definition": "Slow, whisper-soft shifting of background aurora orbs or mesh stops (15–30s cycles) adding atmospheric depth without distracting from foreground copy.",
+    "prompt_snippet": "Slow ambient aurora drift to 20s–30s cycles with <8% translation delta, paused under prefers-reduced-motion.",
+    "avoid": "Avoid fast flashing pulsing backgrounds competing with headlines.",
+    "related": [
+      "aurora-gradient",
+      "reduced-motion"
+    ],
+    "tags": [
+      "motion",
+      "hero"
+    ],
+    "sources": [
+      "https://m3.material.io/styles/motion/easing-and-duration/tokens-specs"
+    ]
+  }
+]

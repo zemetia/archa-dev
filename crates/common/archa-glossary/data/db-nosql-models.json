@@ -1,0 +1,731 @@
+[
+  {
+    "id": "document-db",
+    "term": "Document Database",
+    "aliases": [
+      "MongoDB model",
+      "JSON document store"
+    ],
+    "domain": "database",
+    "category": "nosql-models",
+    "subcategory": "models",
+    "short": "Stores self-contained hierarchical JSON/BSON documents per record",
+    "definition": "Optimized for aggregate-oriented data (orders, catalogs, CMS pages) where related sub-objects load together in one read without multi-table joins. Model schemas around *access patterns*, not abstract normalization.",
+    "prompt_snippet": "Embed small bounded 1:few sub-objects directly; reference large unbounded 1:many lists across separate collections.",
+    "avoid": "Avoid treating MongoDB like a relational DB with 8 `$lookup` joins per request.",
+    "related": [
+      "embedded-vs-referenced",
+      "bucket-pattern",
+      "schema-on-read"
+    ],
+    "tags": [
+      "database",
+      "nosql",
+      "mongodb"
+    ],
+    "sources": [
+      "https://www.mongodb.com/docs/manual/data-modeling/"
+    ]
+  },
+  {
+    "id": "key-value-store",
+    "term": "Key-Value Store",
+    "aliases": [
+      "KV store",
+      "Redis/DynamoDB KV"
+    ],
+    "domain": "database",
+    "category": "nosql-models",
+    "subcategory": "models",
+    "short": "Ultra-fast O(1) dictionary lookup by opaque unique key",
+    "definition": "The simplest data model mapping string/binary keys directly to opaque values (Redis, DynamoDB, Valkey, LMDB). Sub-millisecond reads/writes for sessions, caches, rate limits, feature flags, and shopping carts.",
+    "prompt_snippet": "Use key-value stores with explicit TTL expiration for ephemeral sessions, API caches, and sliding-window rate limiters.",
+    "avoid": "Avoid running ad-hoc multi-attribute search queries or relational reporting over raw key-value blobs.",
+    "related": [
+      "ttl-pattern",
+      "document-db"
+    ],
+    "tags": [
+      "database",
+      "nosql",
+      "caching"
+    ],
+    "sources": [
+      "https://en.wikipedia.org/wiki/Key%E2%80%93value_database"
+    ]
+  },
+  {
+    "id": "wide-column-db",
+    "term": "Wide-Column Store",
+    "aliases": [
+      "column-family DB",
+      "Cassandra/ScyllaDB"
+    ],
+    "domain": "database",
+    "category": "nosql-models",
+    "subcategory": "models",
+    "short": "Partition-keyed sparse row store built for massive distributed writes",
+    "definition": "Organizes data into distributed rows ordered by `(partition_key, clustering_key)` (Cassandra, ScyllaDB, Bigtable, HBase). Excels at enormous linear-scaling write throughput queried by exact known partition keys.",
+    "prompt_snippet": "Design one table per query pattern using high-cardinality partition keys and monotonic clustering keys for sorted slice reads.",
+    "avoid": "Avoid cross-partition `ALLOW FILTERING` full scans or relational joins in Cassandra.",
+    "related": [
+      "lsm-tree",
+      "shard-key",
+      "time-series-db"
+    ],
+    "tags": [
+      "database",
+      "nosql",
+      "distributed"
+    ],
+    "sources": [
+      "https://en.wikipedia.org/wiki/Wide-column_store"
+    ]
+  },
+  {
+    "id": "graph-db",
+    "term": "Graph Database",
+    "aliases": [
+      "property graph",
+      "Neo4j"
+    ],
+    "domain": "database",
+    "category": "nosql-models",
+    "subcategory": "models",
+    "short": "First-class nodes and edges for blazing multi-hop relationship traversal",
+    "definition": "Stores entities as **nodes** and typed directed **edges** with index-free adjacency—making variable-depth 3–6 hop traversals (social recommendations, fraud rings, IAM permissions, knowledge graphs) orders of magnitude faster than SQL recursive joins.",
+    "prompt_snippet": "Reach for a property graph (Neo4j, Cypher) when core queries traverse arbitrary-depth social, fraud, or dependency networks.",
+    "avoid": "Avoid introducing a separate graph DB for simple 1–2 level foreign key trees handled cleanly by Postgres.",
+    "related": [
+      "recursive-cte",
+      "closure-table",
+      "polyglot-persistence"
+    ],
+    "tags": [
+      "database",
+      "nosql",
+      "graph"
+    ],
+    "sources": [
+      "https://en.wikipedia.org/wiki/Graph_database"
+    ]
+  },
+  {
+    "id": "time-series-db",
+    "term": "Time-Series Database (TSDB)",
+    "aliases": [
+      "TimescaleDB",
+      "InfluxDB",
+      "Prometheus"
+    ],
+    "domain": "database",
+    "category": "nosql-models",
+    "subcategory": "models",
+    "short": "Optimized for append-only timestamped metrics, retention, and rollups",
+    "definition": "Engineered for high-frequency sensors, observability metrics, and financial ticks—combining automatic time partitioning (**hypertables**), columnar compression, **retention policies**, and continuous downsampling aggregates.",
+    "prompt_snippet": "Store raw high-frequency metrics in hypertables with 30-day retention and precomputed 1-hour continuous aggregates for dashboards.",
+    "avoid": "Avoid high-cardinality arbitrary user UUIDs as Prometheus metric labels, exploding memory instantly.",
+    "related": [
+      "brin-index",
+      "declarative-partitioning",
+      "lsm-tree"
+    ],
+    "tags": [
+      "database",
+      "nosql",
+      "time-series",
+      "observability"
+    ],
+    "sources": [
+      "https://en.wikipedia.org/wiki/Time_series_database"
+    ]
+  },
+  {
+    "id": "vector-db",
+    "term": "Vector Database & HNSW",
+    "aliases": [
+      "pgvector",
+      "embedding store",
+      "ANN search"
+    ],
+    "domain": "database",
+    "category": "nosql-models",
+    "subcategory": "models",
+    "short": "Stores high-dimensional embeddings for fast semantic similarity search",
+    "definition": "Indexes floating-point embedding vectors using Approximate Nearest Neighbor structures (**HNSW**, **IVFFlat**) to power RAG, semantic glossary lookup, recommendations, and deduplication using cosine/L2 distance.",
+    "prompt_snippet": "Start with PostgreSQL pgvector + HNSW index (cosine distance) so vector search stays transactional beside relational filters.",
+    "avoid": "Avoid spinning up a separate vector database before checking if pgvector handles your <5M-vector dataset cleanly.",
+    "related": [
+      "polyglot-persistence",
+      "gin-index"
+    ],
+    "tags": [
+      "database",
+      "ai",
+      "search",
+      "postgresql"
+    ],
+    "sources": [
+      "https://github.com/pgvector/pgvector"
+    ]
+  },
+  {
+    "id": "embedded-vs-referenced",
+    "term": "Embedding vs Referencing (MongoDB)",
+    "aliases": [
+      "denormalize vs normalize NoSQL"
+    ],
+    "domain": "database",
+    "category": "nosql-models",
+    "subcategory": "patterns",
+    "short": "Embed small bounded data read together; reference large growing sets",
+    "definition": "The central document modeling decision: **embed** small sub-documents accessed together in one atomic read (e.g. shipping address on an order); **reference** large, unbounded, or frequently independently updated entities to stay far below the 16MB document cap.",
+    "prompt_snippet": "Embed bounded 1:few sub-objects that rarely change independently; reference unbounded 1:many or shared mutable entities by ID.",
+    "avoid": "Avoid unbounded growing arrays (e.g. all comments/logs ever) inside one single parent document.",
+    "related": [
+      "document-db",
+      "bucket-pattern",
+      "outlier-pattern"
+    ],
+    "tags": [
+      "database",
+      "nosql",
+      "mongodb",
+      "pattern"
+    ],
+    "sources": [
+      "https://www.mongodb.com/docs/manual/data-modeling/design-patterns/"
+    ]
+  },
+  {
+    "id": "bucket-pattern",
+    "term": "Bucket Pattern",
+    "aliases": [
+      "time-windowed array bucket"
+    ],
+    "domain": "database",
+    "category": "nosql-models",
+    "subcategory": "patterns",
+    "short": "Groups many tiny events into fixed-size hourly or daily documents",
+    "definition": "MongoDB pattern rolling individual IoT readings or chat/activity events into bounded array buckets (e.g., 100 events or 1 hour per doc) with `count`, `min`, `max` summaries—slashing document count and index bloat dramatically.",
+    "prompt_snippet": "Roll high-frequency logs into hourly buckets capped at N entries with embedded sum/count rollups for instant chart reads.",
+    "avoid": "Avoid open-ended buckets with no size/time ceiling that re-introduce unbounded growth.",
+    "related": [
+      "document-db",
+      "embedded-vs-referenced",
+      "computed-pattern"
+    ],
+    "tags": [
+      "database",
+      "nosql",
+      "mongodb",
+      "pattern"
+    ],
+    "sources": [
+      "https://www.mongodb.com/docs/manual/data-modeling/design-patterns/"
+    ]
+  },
+  {
+    "id": "outlier-pattern",
+    "term": "Outlier Pattern",
+    "aliases": [
+      "overflow document pattern"
+    ],
+    "domain": "database",
+    "category": "nosql-models",
+    "subcategory": "patterns",
+    "short": "Isolates rare mega-records so 99% of normal docs stay compact",
+    "definition": "Handles power-law distributions (e.g. celebrity accounts with 10M followers vs normal users with 200) by embedding the normal cap inside the main document and flagging `has_extras: true` to spill overflow pages cleanly.",
+    "prompt_snippet": "Keep normal bounded lists embedded with an explicit has_overflow boolean pointing rare giant records to an overflow collection.",
+    "avoid": "Avoid penalizing 99% of small normal documents with extra joins just to protect 1% outliers.",
+    "related": [
+      "document-db",
+      "embedded-vs-referenced"
+    ],
+    "tags": [
+      "database",
+      "nosql",
+      "mongodb",
+      "pattern"
+    ],
+    "sources": [
+      "https://www.mongodb.com/docs/manual/data-modeling/design-patterns/"
+    ]
+  },
+  {
+    "id": "computed-pattern",
+    "term": "Computed Pattern",
+    "aliases": [
+      "materialized rollup field"
+    ],
+    "domain": "database",
+    "category": "nosql-models",
+    "subcategory": "patterns",
+    "short": "Pre-calculates expensive counts, sums, or averages at write time",
+    "definition": "Moves repeated CPU-heavy aggregations (`rating_avg`, `total_views`, `order_count`) from every read query into write-time updates or periodic background jobs—delivering instant sub-ms dashboard loads.",
+    "prompt_snippet": "Precompute read-heavy dashboard rollups (count, sum, avg) asynchronously or atomically on write when read:write ratio exceeds ~10:1.",
+    "avoid": "Avoid maintaining fragile computed totals on write-dominated tables with rare reads.",
+    "related": [
+      "denormalization",
+      "bucket-pattern"
+    ],
+    "tags": [
+      "database",
+      "nosql",
+      "performance",
+      "pattern"
+    ],
+    "sources": [
+      "https://www.mongodb.com/docs/manual/data-modeling/design-patterns/"
+    ]
+  },
+  {
+    "id": "schema-on-read",
+    "term": "Schema-on-Read vs Schema-on-Write",
+    "aliases": [
+      "schemaless vs strict schema"
+    ],
+    "domain": "database",
+    "category": "nosql-models",
+    "subcategory": "theory",
+    "short": "Validate shape when reading flexibly versus enforcing strictly on write",
+    "definition": "**Schema-on-write** (SQL) rejects bad shapes immediately before corrupt data enters storage. **Schema-on-read** (MongoDB/data lakes) accepts evolving raw payloads fast, pushing shape validation into readers and app code.",
+    "prompt_snippet": "Remember 'schemaless' really means implicit schema in app code—attach JSON Schema validators or Zod/Pydantic parsing at boundaries.",
+    "avoid": "Avoid assuming flexible document stores eliminate the need for schema versioning (`schema_version: 2`).",
+    "related": [
+      "document-db",
+      "jsonb-column"
+    ],
+    "tags": [
+      "database",
+      "theory",
+      "nosql"
+    ],
+    "sources": [
+      "https://dataintensive.net/"
+    ]
+  },
+  {
+    "id": "polyglot-persistence",
+    "term": "Polyglot Persistence",
+    "aliases": [
+      "multi-model architecture"
+    ],
+    "domain": "database",
+    "category": "nosql-models",
+    "subcategory": "architecture",
+    "short": "Pairing specialized databases purposefully instead of one-size-fits-all",
+    "definition": "Using different engines where each truly excels (e.g., PostgreSQL for ACID core, Redis for ephemeral cache, ClickHouse for analytics)—balanced carefully against added operational complexity.",
+    "prompt_snippet": "Keep PostgreSQL as default single source of truth; introduce a second specialized store only when measured bottlenecks demand it.",
+    "avoid": "Avoid running 5 separate databases on day one of an MVP when Postgres + JSONB + pgvector handles 95% cleanly.",
+    "related": [
+      "graph-db",
+      "vector-db",
+      "oltp-vs-olap"
+    ],
+    "tags": [
+      "database",
+      "architecture",
+      "ops"
+    ],
+    "sources": [
+      "https://martinfowler.com/bliki/PolyglotPersistence.html"
+    ]
+  },
+  {
+    "id": "ttl-pattern",
+    "term": "TTL (Time To Live) Expiration",
+    "aliases": [
+      "auto-expiring records"
+    ],
+    "domain": "database",
+    "category": "nosql-models",
+    "subcategory": "patterns",
+    "short": "Automatic background deletion of ephemeral rows after expiry timestamp",
+    "definition": "Attaching a self-destruct timer (`EXPIRE`, MongoDB TTL index) to sessions, OTP codes, idempotency caches, and rate-limit buckets so stale data clears cleanly without manual cron scripts.",
+    "prompt_snippet": "Set explicit TTL expiration on every cache, session token, and OTP record (e.g. OTP 300s, session 7d, rate-limit window 60s).",
+    "avoid": "Avoid putting automatic TTL deletion on legal invoices or permanent audit logs.",
+    "related": [
+      "key-value-store",
+      "idempotency"
+    ],
+    "tags": [
+      "database",
+      "nosql",
+      "ops"
+    ],
+    "sources": [
+      "https://www.mongodb.com/docs/manual/core/index-ttl/"
+    ]
+  },
+  {
+    "id": "unbounded-array-antipattern",
+    "term": "Unbounded Array Anti-Pattern",
+    "aliases": [
+      "growing embedded list"
+    ],
+    "domain": "database",
+    "category": "nosql-models",
+    "subcategory": "patterns",
+    "short": "Appending limitless logs/comments inside one document hits size caps",
+    "definition": "Degrades index rewrites, RAM eviction, and eventually crashes MongoDB's hard 16MB document cap.",
+    "prompt_snippet": "Cap embedded arrays strictly (e.g. latest 20 items) and spill full history into its own collection or bucket.",
+    "avoid": "Avoid pushing every click, comment, or invoice ever into one parent array.",
+    "related": [
+      "embedded-vs-referenced",
+      "bucket-pattern",
+      "outlier-pattern"
+    ],
+    "tags": [
+      "database",
+      "nosql",
+      "anti-pattern"
+    ],
+    "sources": [
+      "https://www.mongodb.com/docs/manual/data-modeling/design-patterns/"
+    ]
+  },
+  {
+    "id": "subset-pattern",
+    "term": "Subset Pattern",
+    "aliases": [
+      "working set slice"
+    ],
+    "domain": "database",
+    "category": "nosql-models",
+    "subcategory": "patterns",
+    "short": "Stores only hot recent items inline to keep RAM working set tiny",
+    "definition": "Prevents fetching 500 old reviews whenever a product page only renders the latest 5 reviews.",
+    "prompt_snippet": "Embed the latest 5–10 hot items directly in the main document while storing the full archive separately.",
+    "avoid": "Avoid loading full multi-year histories on every storefront card render.",
+    "related": [
+      "document-db",
+      "embedded-vs-referenced"
+    ],
+    "tags": [
+      "database",
+      "nosql",
+      "pattern"
+    ],
+    "sources": [
+      "https://www.mongodb.com/docs/manual/data-modeling/design-patterns/"
+    ]
+  },
+  {
+    "id": "extended-reference-pattern",
+    "term": "Extended Reference Pattern",
+    "aliases": [
+      "mini join snapshot"
+    ],
+    "domain": "database",
+    "category": "nosql-models",
+    "subcategory": "patterns",
+    "short": "Duplicates 2–3 frequently displayed foreign fields to skip lookups",
+    "definition": "Embeds `{ customer_id, customer_name, avatar }` directly inside orders so list views render cleanly in one read.",
+    "prompt_snippet": "Cache only small immutable/slow-changing display fields alongside foreign IDs.",
+    "avoid": "Avoid copying 30 mutable profile columns into every order document.",
+    "related": [
+      "document-db",
+      "denormalization"
+    ],
+    "tags": [
+      "database",
+      "nosql",
+      "pattern"
+    ],
+    "sources": [
+      "https://www.mongodb.com/docs/manual/data-modeling/design-patterns/"
+    ]
+  },
+  {
+    "id": "base-properties",
+    "term": "BASE Model (NoSQL)",
+    "aliases": [
+      "Basically Available Soft-state Eventual"
+    ],
+    "domain": "database",
+    "category": "nosql-models",
+    "subcategory": "patterns",
+    "short": "Availability-first contrast to strict relational ACID transactions",
+    "definition": "Accepts temporary staleness across replicas (`Soft-state`, `Eventual consistency`) to keep global writes blazing and resilient during outages.",
+    "prompt_snippet": "Choose BASE deliberately only for feeds, analytics, caches, and activity metrics.",
+    "avoid": "Avoid applying BASE blindly to double-entry bank ledgers.",
+    "related": [
+      "acid-properties",
+      "eventual-consistency",
+      "cap-theorem"
+    ],
+    "tags": [
+      "database",
+      "nosql",
+      "theory"
+    ],
+    "sources": [
+      "https://www.mongodb.com/docs/manual/data-modeling/design-patterns/"
+    ]
+  },
+  {
+    "id": "partition-clustering-key",
+    "term": "Partition Key vs Clustering Key",
+    "aliases": [
+      "wide-column compound key"
+    ],
+    "domain": "database",
+    "category": "nosql-models",
+    "subcategory": "patterns",
+    "short": "Partition key chooses the server node; clustering key sorts rows inside it",
+    "definition": "Core Cassandra/DynamoDB modeling lever enabling lightning single-partition sorted time-slice reads.",
+    "prompt_snippet": "Pick high-cardinality partition keys distributing traffic evenly and monotonic clustering keys for sorted queries.",
+    "avoid": "Avoid low-cardinality partition keys like `status` funneling millions of rows into one hot node.",
+    "related": [
+      "wide-column-db",
+      "shard-key"
+    ],
+    "tags": [
+      "database",
+      "nosql",
+      "distributed"
+    ],
+    "sources": [
+      "https://www.mongodb.com/docs/manual/data-modeling/design-patterns/"
+    ]
+  },
+  {
+    "id": "cypher-property-graph",
+    "term": "Property Graph (Nodes/Edges/Props)",
+    "aliases": [
+      "Neo4j Cypher model"
+    ],
+    "domain": "database",
+    "category": "nosql-models",
+    "subcategory": "patterns",
+    "short": "Stores labeled nodes and directed typed edges carrying key-value metadata",
+    "definition": "Expresses multi-hop questions (`(u)-[:FOLLOWS*1..3]->(p)`) naturally without unreadable nested recursive SQL.",
+    "prompt_snippet": "Label nodes/relationships crisply and index starting lookup properties for fast traversal entry.",
+    "avoid": "Avoid unconstrained unbounded `*` traversals across dense super-nodes.",
+    "related": [
+      "graph-db",
+      "recursive-cte"
+    ],
+    "tags": [
+      "database",
+      "nosql",
+      "graph"
+    ],
+    "sources": [
+      "https://www.mongodb.com/docs/manual/data-modeling/design-patterns/"
+    ]
+  },
+  {
+    "id": "hypertable",
+    "term": "Hypertable (Time-Series)",
+    "aliases": [
+      "auto time partitioning"
+    ],
+    "domain": "database",
+    "category": "nosql-models",
+    "subcategory": "patterns",
+    "short": "Logical table auto-partitioned into compressed time chunks behind the scenes",
+    "definition": "TimescaleDB abstraction offering plain SQL ergonomics alongside automatic chunking, compression, and instant old-data drops.",
+    "prompt_snippet": "Chunk hypertables so active recent chunks fit completely inside shared RAM.",
+    "avoid": "Avoid tiny 1-minute chunks creating millions of internal partition tables.",
+    "related": [
+      "time-series-db",
+      "declarative-partitioning"
+    ],
+    "tags": [
+      "database",
+      "nosql",
+      "time-series"
+    ],
+    "sources": [
+      "https://www.mongodb.com/docs/manual/data-modeling/design-patterns/"
+    ]
+  },
+  {
+    "id": "retention-policy",
+    "term": "Data Retention Policy",
+    "aliases": [
+      "auto-drop aging data"
+    ],
+    "domain": "database",
+    "category": "nosql-models",
+    "subcategory": "patterns",
+    "short": "Automated rule compressing or expiring stale raw telemetry after N days",
+    "definition": "Controls cloud storage costs cleanly while keeping lightweight rolled-up summaries for multi-year trend charts.",
+    "prompt_snippet": "Pair 30-day raw retention with 2-year hourly/daily continuous aggregates.",
+    "avoid": "Avoid keeping unbounded debug logs forever in expensive hot SSD tiers.",
+    "related": [
+      "time-series-db",
+      "ttl-pattern",
+      "continuous-aggregate"
+    ],
+    "tags": [
+      "database",
+      "nosql",
+      "ops"
+    ],
+    "sources": [
+      "https://www.mongodb.com/docs/manual/data-modeling/design-patterns/"
+    ]
+  },
+  {
+    "id": "continuous-aggregate",
+    "term": "Continuous Aggregate / Downsampling",
+    "aliases": [
+      "auto time rollup"
+    ],
+    "domain": "database",
+    "category": "nosql-models",
+    "subcategory": "patterns",
+    "short": "Incrementally maintains 1m/1h/1d rollups as raw metrics stream in",
+    "definition": "Makes 1-year trend dashboards return in milliseconds instead of scanning billions of raw second-level rows.",
+    "prompt_snippet": "Precompute avg/min/max/count rollups automatically on 5m/1h/1d buckets.",
+    "avoid": "Avoid running raw per-second scans across 12 months on every dashboard load.",
+    "related": [
+      "time-series-db",
+      "materialized-view",
+      "retention-policy"
+    ],
+    "tags": [
+      "database",
+      "nosql",
+      "analytics"
+    ],
+    "sources": [
+      "https://www.mongodb.com/docs/manual/data-modeling/design-patterns/"
+    ]
+  },
+  {
+    "id": "search-engine-index",
+    "term": "Dedicated Search Engine (OpenSearch/Meilisearch)",
+    "aliases": [
+      "inverted search cluster"
+    ],
+    "domain": "database",
+    "category": "nosql-models",
+    "subcategory": "patterns",
+    "short": "Specialized BM25/typo-tolerant engine synced asynchronously from primary DB",
+    "definition": "Shines for faceted e-commerce filters, fuzzy multilingual relevance, and instant typo-tolerant typeahead beyond Postgres FTS/trigrams.",
+    "prompt_snippet": "Keep Postgres as single source of truth; sync search index asynchronously via outbox/CDC.",
+    "avoid": "Avoid treating Elasticsearch as the primary durable system of record.",
+    "related": [
+      "full-text-index",
+      "cdc-pattern",
+      "polyglot-persistence"
+    ],
+    "tags": [
+      "database",
+      "nosql",
+      "search"
+    ],
+    "sources": [
+      "https://www.mongodb.com/docs/manual/data-modeling/design-patterns/"
+    ]
+  },
+  {
+    "id": "bson-format",
+    "term": "BSON (Binary JSON)",
+    "aliases": [
+      "MongoDB encoding"
+    ],
+    "domain": "database",
+    "category": "nosql-models",
+    "subcategory": "models",
+    "short": "Binary JSON superset adding native dates, ObjectId, Decimal128, and length tags",
+    "definition": "Enables faster traversal skipping unused fields and preserves exact numeric/date types missing from raw text JSON.",
+    "prompt_snippet": "Use Decimal128 (never double) for monetary fields inside MongoDB BSON documents.",
+    "avoid": "Avoid storing timestamps as unparseable custom formatted strings.",
+    "related": [
+      "document-db",
+      "currency-representation"
+    ],
+    "tags": [
+      "database",
+      "nosql",
+      "mongodb"
+    ],
+    "sources": [
+      "https://en.wikipedia.org/wiki/NoSQL"
+    ]
+  },
+  {
+    "id": "rdf-triple-store",
+    "term": "RDF / Triple Store",
+    "aliases": [
+      "subject-predicate-object"
+    ],
+    "domain": "database",
+    "category": "nosql-models",
+    "subcategory": "models",
+    "short": "Semantic web graph storing linked `(subject, predicate, object)` facts",
+    "definition": "Standards-based graph model (SPARQL, OWL) excelling in knowledge ontologies, academic publishing, and linked open data.",
+    "prompt_snippet": "Choose RDF triple stores for formal semantic ontologies; prefer property graphs for product apps.",
+    "avoid": "Avoid RDF overhead when a simple Cypher property graph or Postgres schema fits.",
+    "related": [
+      "graph-db",
+      "cypher-property-graph"
+    ],
+    "tags": [
+      "database",
+      "nosql",
+      "graph"
+    ],
+    "sources": [
+      "https://en.wikipedia.org/wiki/NoSQL"
+    ]
+  },
+  {
+    "id": "column-family",
+    "term": "Column Family Storage",
+    "aliases": [
+      "grouped sparse columns"
+    ],
+    "domain": "database",
+    "category": "nosql-models",
+    "subcategory": "models",
+    "short": "Organizes related wide-column attributes physically together on disk",
+    "definition": "Reduces I/O when analytical or sparse workloads read only a slice of a 100-column row—foundation of HBase/Bigtable/Cassandra.",
+    "prompt_snippet": "Group co-read columns cleanly in the same column family to minimize cross-family disk seeks.",
+    "avoid": "Avoid scattering tiny 1-column families everywhere.",
+    "related": [
+      "wide-column-db",
+      "partition-clustering-key"
+    ],
+    "tags": [
+      "database",
+      "nosql",
+      "storage"
+    ],
+    "sources": [
+      "https://en.wikipedia.org/wiki/NoSQL"
+    ]
+  },
+  {
+    "id": "downsampling",
+    "term": "Metric Downsampling",
+    "aliases": [
+      "resolution reduction"
+    ],
+    "domain": "database",
+    "category": "nosql-models",
+    "subcategory": "models",
+    "short": "Compresses old 1s ticks into 1m/1h avg/p95/max keeping long-term trends",
+    "definition": "Preserves meaningful historical visibility across years while cutting storage costs by 90–99%.",
+    "prompt_snippet": "Downsample retaining min, max, avg, count (and approximate p95 sketches) rather than bare averages that hide spikes.",
+    "avoid": "Avoid storing only plain averages that erase brief outage peaks.",
+    "related": [
+      "time-series-db",
+      "continuous-aggregate",
+      "retention-policy"
+    ],
+    "tags": [
+      "database",
+      "nosql",
+      "observability"
+    ],
+    "sources": [
+      "https://en.wikipedia.org/wiki/NoSQL"
+    ]
+  }
+]

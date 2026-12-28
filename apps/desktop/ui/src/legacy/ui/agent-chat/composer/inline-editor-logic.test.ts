@@ -95,4 +95,33 @@ describe('inline-editor-logic', () => {
     expect(samePreviews(a, imagePreviews([{ kind: 'image', id: 'a', image: img(1) }]))).toBe(true);
     expect(samePreviews(a, [])).toBe(false);
   });
+
+  it('expands glossary badges on send and treats them as non-empty', () => {
+    const glossaryToken: ComposerToken = {
+      kind: 'glossary',
+      id: 'g1',
+      label: 'B-Tree Index',
+      expandMode: 'compact',
+      entry: {
+        id: 'btree-index',
+        term: 'B-Tree Index',
+        aliases: ['B+ tree'],
+        domain: 'database',
+        category: 'indexing',
+        subcategory: 'index-types',
+        short: 'Default balanced tree index',
+        definition: 'Keeps keys sorted in balanced leaf pages.',
+        prompt_snippet: 'Use default B-tree indexes for equality and ranges.',
+        avoid: 'Avoid for leading-wildcard LIKE.',
+        related: ['hash-index'],
+        tags: ['database', 'indexing'],
+        sources: ['https://www.postgresql.org/docs/current/indexes-types.html'],
+      },
+    };
+    expect(isTokensEmpty([glossaryToken])).toBe(false);
+    const out = serializeComposerTokens([{ kind: 'text', text: 'Use ' }, glossaryToken]);
+    expect(out.prompt).toContain('**B-Tree Index** (btree-index)');
+    expect(out.prompt).toContain('Guidance: Use default B-tree indexes for equality and ranges.');
+    expect(out.prompt).not.toContain('Avoid:');
+  });
 });

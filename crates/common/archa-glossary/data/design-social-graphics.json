@@ -1,0 +1,1134 @@
+[
+  {
+    "id": "social-carousel",
+    "term": "Social Carousel (4:5 / 1:1)",
+    "aliases": [
+      "swipe post",
+      "LinkedIn PDF carousel",
+      "Instagram carousel"
+    ],
+    "domain": "design",
+    "category": "social-graphics",
+    "subcategory": "formats",
+    "short": "Multi-slide sequential educational or storytelling swipe post",
+    "definition": "A 5–10 slide horizontal deck designed for Instagram or LinkedIn feeds, pacing one bite-sized idea per slide—opening with a bold hook, building narrative momentum, and ending on a clear save/follow CTA.",
+    "prompt_snippet": "Design 7-slide 4:5 (1080x1350px) editorial carousel: bold slide-1 hook, 1 concise insight per middle slide, subtle slide numbering (2/7), CTA closer.",
+    "avoid": "Avoid cramming 150 words of tiny 18px text onto one crowded Instagram slide.",
+    "related": [
+      "hook-slide",
+      "cta-slide",
+      "carousel-seamless-panorama",
+      "aspect-ratio"
+    ],
+    "tags": [
+      "social",
+      "instagram",
+      "linkedin",
+      "carousel"
+    ],
+    "sources": [
+      "https://help.instagram.com/"
+    ]
+  },
+  {
+    "id": "hook-slide",
+    "term": "Hook Slide (Slide 1)",
+    "aliases": [
+      "scroll-stopper cover"
+    ],
+    "domain": "design",
+    "category": "social-graphics",
+    "subcategory": "carousel",
+    "short": "High-contrast cover slide stopping feed scroll within 1 second",
+    "definition": "The opening slide of a carousel engineered for instant readability on a phone screen: oversized curiosity/benefit headline (<=10 words), sharp focal visual, tiny swipe indicator, and uncluttered negative space.",
+    "prompt_snippet": "Design 1080x1350px hook slide: massive bold headline (96–128px, max 7 words), tight contrast accent, subtle swipe arrow, 80px safe margins.",
+    "avoid": "Avoid opening with a generic 'Welcome to part 1' subtitle or dense paragraph.",
+    "related": [
+      "social-carousel",
+      "cta-slide",
+      "focal-point"
+    ],
+    "tags": [
+      "social",
+      "carousel",
+      "conversion"
+    ],
+    "sources": [
+      "https://www.adobe.com/creativecloud/design/discover/"
+    ]
+  },
+  {
+    "id": "cta-slide",
+    "term": "CTA Slide (Closing Slide)",
+    "aliases": [
+      "outro slide",
+      "value recap slide"
+    ],
+    "domain": "design",
+    "category": "social-graphics",
+    "subcategory": "carousel",
+    "short": "Final slide giving one crisp takeaway and clear next action",
+    "definition": "The closing frame of a carousel summarizing the key lesson in 1–2 lines and prompting one focused action (Save for later, Share, Follow, or Comment keyword) alongside clean brand lockup.",
+    "prompt_snippet": "Close with 1-line summary + single primary CTA pill ('Save this guide'), brand avatar/handle lockup, balanced calm whitespace.",
+    "avoid": "Avoid screaming five competing requests ('Like + Comment + Share + Bookmark + Click bio + Subscribe').",
+    "related": [
+      "social-carousel",
+      "hook-slide",
+      "visual-lockup"
+    ],
+    "tags": [
+      "social",
+      "carousel",
+      "branding"
+    ],
+    "sources": [
+      "https://www.adobe.com/creativecloud/design/discover/"
+    ]
+  },
+  {
+    "id": "carousel-seamless-panorama",
+    "term": "Seamless Panorama Carousel",
+    "aliases": [
+      "continuous swipe spread"
+    ],
+    "domain": "design",
+    "category": "social-graphics",
+    "subcategory": "carousel",
+    "short": "Elements crossing slide seams seamlessly to entice swiping",
+    "definition": "Building a carousel on one ultra-wide canvas (e.g. `N × 1080` × `1350px`) so curves, ribbons, diagrams, or photographs slice right across slide edges and stitch continuously as users swipe.",
+    "prompt_snippet": "Compose on one continuous 5400x1350px (5-slide) artboard, letting hero curves and subtle connectors bridge every 1080px seam smoothly.",
+    "avoid": "Avoid slicing straight through critical faces or readable words right on the 1080px cut line.",
+    "related": [
+      "social-carousel",
+      "continuity-flow",
+      "diptych-triptych"
+    ],
+    "tags": [
+      "social",
+      "carousel",
+      "craft"
+    ],
+    "sources": [
+      "https://www.adobe.com/creativecloud/design/discover/"
+    ]
+  },
+  {
+    "id": "social-safe-zone",
+    "term": "Social Media Safe Zone",
+    "aliases": [
+      "UI overlay safe area",
+      "Reels/TikTok safe zone"
+    ],
+    "domain": "design",
+    "category": "social-graphics",
+    "subcategory": "formats",
+    "short": "Central canvas area clear of app captions, icons, and headers",
+    "definition": "The unobstructed rectangle inside vertical 9:16 Stories, Reels, and TikTok frames (1080x1920px) staying clear of top account bars (~250px), bottom caption/audio chrome (~350–420px), and right-side like/share icons (~120px).",
+    "prompt_snippet": "For 1080x1920px Reels/Stories keep all key text/logos inside safe center: >=250px top, >=380px bottom, >=120px right, >=64px left.",
+    "avoid": "Avoid placing bottom subtitles or CTA buttons behind the TikTok username/caption overlay.",
+    "related": [
+      "safe-area",
+      "aspect-ratio",
+      "vertical-story-format"
+    ],
+    "tags": [
+      "social",
+      "mobile",
+      "video",
+      "layout"
+    ],
+    "sources": [
+      "https://help.instagram.com/",
+      "https://www.adobe.com/creativecloud/video/discover/safe-zones.html"
+    ]
+  },
+  {
+    "id": "vertical-story-format",
+    "term": "Vertical 9:16 Story / Reel / Short",
+    "aliases": [
+      "9:16 vertical"
+    ],
+    "domain": "design",
+    "category": "social-graphics",
+    "subcategory": "formats",
+    "short": "Full-screen mobile portrait frame sized 1080x1920px",
+    "definition": "The dominant immersive mobile format across Instagram Stories/Reels, TikTok, and YouTube Shorts, designed for thumb-held viewing with bold high-contrast typography and rapid visual pacing.",
+    "prompt_snippet": "Frame 1080x1920px (9:16) with bold centered captions inside the middle 60% vertical band and clear safe-zone margins.",
+    "avoid": "Avoid pasting tiny horizontal 16:9 slide decks inside a vertical frame with giant empty black bars.",
+    "related": [
+      "social-safe-zone",
+      "aspect-ratio"
+    ],
+    "tags": [
+      "social",
+      "video",
+      "mobile"
+    ],
+    "sources": [
+      "https://help.instagram.com/"
+    ]
+  },
+  {
+    "id": "thumbnail-design",
+    "term": "YouTube / Video Thumbnail",
+    "aliases": [
+      "16:9 click thumbnail"
+    ],
+    "domain": "design",
+    "category": "social-graphics",
+    "subcategory": "formats",
+    "short": "High-contrast 1280x720px cover engineered for instant mobile legibility",
+    "definition": "A miniature billboard (16:9, 1280x720px) competing in noisy feeds—best built with 1 unmistakable focal subject, <=4 bold words, strong figure-ground separation, and zero corner clutter.",
+    "prompt_snippet": "Design 1280x720px (16:9) thumbnail: expressive subject occupying 55% frame, max 3–4 massive bold words, high luminance contrast, keep bottom-right clear for timestamp.",
+    "avoid": "Avoid duplicating the entire video title verbatim in tiny 20px text or covering the bottom-right duration badge.",
+    "related": [
+      "focal-point",
+      "contrast-principle",
+      "aspect-ratio"
+    ],
+    "tags": [
+      "social",
+      "youtube",
+      "branding"
+    ],
+    "sources": [
+      "https://support.google.com/youtube/answer/72431"
+    ]
+  },
+  {
+    "id": "aspect-ratio",
+    "term": "Aspect Ratio Standards",
+    "aliases": [
+      "1:1",
+      "4:5",
+      "9:16",
+      "16:9",
+      "21:9"
+    ],
+    "domain": "design",
+    "category": "social-graphics",
+    "subcategory": "formats",
+    "short": "Proportional width-to-height specs across social, web, and cinema",
+    "definition": "The ratio between image width and height: `1:1` (1080x1080 square), `4:5` (1080x1350 tallest IG feed post), `9:16` (1080x1920 Stories/Reels/Shorts), `16:9` (1280x720 / 1920x1080 YouTube/web), `1.91:1` (1200x630 OG card), `2.39:1` (cinema scope).",
+    "prompt_snippet": "Specify explicit target aspect ratio upfront: 4:5 (1080x1350) for IG/LinkedIn feed, 9:16 (1080x1920) for Reels, 16:9 (1920x1080) for hero/YouTube.",
+    "avoid": "Avoid designing one rigid 1:1 graphic and crudely stretching or cropping it into 9:16 and 16:9.",
+    "related": [
+      "aspect-ratio-box",
+      "og-image",
+      "vertical-story-format"
+    ],
+    "tags": [
+      "format",
+      "social",
+      "cinema",
+      "specs"
+    ],
+    "sources": [
+      "https://www.adobe.com/creativecloud/video/discover/aspect-ratio.html"
+    ]
+  },
+  {
+    "id": "og-image",
+    "term": "OG Image (Social Preview Card)",
+    "aliases": [
+      "Open Graph image",
+      "link preview"
+    ],
+    "domain": "design",
+    "category": "social-graphics",
+    "subcategory": "formats",
+    "short": "1200x630px preview banner shown when links are shared online",
+    "definition": "The `og:image` meta graphic rendered across Slack, Discord, X, WhatsApp, and LinkedIn when someone shares a URL—featuring clear title, subtle brand mark, and clean readable typography at small preview sizes.",
+    "prompt_snippet": "Create 1200x630px (1.91:1) OG image with >=56px crisp title, concise tagline, brand mark, and >=60px outer padding so rounded crops never clip text.",
+    "avoid": "Avoid ultra-thin intricate UI screenshots that turn illegible at 300px chat preview width.",
+    "related": [
+      "aspect-ratio",
+      "visual-lockup"
+    ],
+    "tags": [
+      "social",
+      "web",
+      "seo",
+      "branding"
+    ],
+    "sources": [
+      "https://ogp.me/"
+    ]
+  },
+  {
+    "id": "visual-lockup",
+    "term": "Logo Lockup",
+    "aliases": [
+      "brand lockup",
+      "mark + wordmark"
+    ],
+    "domain": "design",
+    "category": "social-graphics",
+    "subcategory": "branding",
+    "short": "Locked spatial pairing of logo icon, wordmark, and optional tagline",
+    "definition": "A rigorously fixed composition binding logomark, brand wordmark, and spacing ratios together (horizontal or stacked) so partners never drag parts around unevenly.",
+    "prompt_snippet": "Lock mark and wordmark horizontally with gap equal to 0.5x mark width, optically centered along baseline/cap height, respecting clear space.",
+    "avoid": "Avoid letting different decks stretch, tilt, or re-space icon and wordmark independently.",
+    "related": [
+      "wordmark",
+      "logomark",
+      "clear-space"
+    ],
+    "tags": [
+      "branding",
+      "logo",
+      "identity"
+    ],
+    "sources": [
+      "https://www.adobe.com/creativecloud/design/discover/logo-design.html"
+    ]
+  },
+  {
+    "id": "wordmark",
+    "term": "Wordmark (Logotype)",
+    "aliases": [
+      "logotype"
+    ],
+    "domain": "design",
+    "category": "social-graphics",
+    "subcategory": "branding",
+    "short": "Text-only brand signature crafted with distinctive bespoke typography",
+    "definition": "A logo composed purely of the brand's name set in uniquely customized, carefully kerned typography (e.g., Google, Stripe, Sony) without a separate pictorial icon.",
+    "prompt_snippet": "Design clean geometric wordmark with custom optical kerning, distinctive single glyph detail, crisp monochrome vector paths.",
+    "avoid": "Avoid typing a company name in default Arial with zero kerning adjustments.",
+    "related": [
+      "logomark",
+      "monogram",
+      "kerning",
+      "visual-lockup"
+    ],
+    "tags": [
+      "branding",
+      "logo",
+      "typography"
+    ],
+    "sources": [
+      "https://www.adobe.com/creativecloud/design/discover/logo-design.html"
+    ]
+  },
+  {
+    "id": "logomark",
+    "term": "Logomark (Brand Symbol)",
+    "aliases": [
+      "brand icon",
+      "pictorial mark"
+    ],
+    "domain": "design",
+    "category": "social-graphics",
+    "subcategory": "branding",
+    "short": "Standalone geometric symbol representing brand without text",
+    "definition": "An iconic abstract or pictorial mark recognizable on its own at tiny 16px favicons, app icons, and watermarks—crafted strictly on clean vector geometry.",
+    "prompt_snippet": "Build logomark inside 1:1 optical square using minimal geometric primitives, uniform stroke weight, instantly legible at 24x24px.",
+    "avoid": "Avoid complex photorealistic shading or tiny hairline details that turn muddy inside favicons.",
+    "related": [
+      "wordmark",
+      "monogram",
+      "vector-vs-raster",
+      "svg-format"
+    ],
+    "tags": [
+      "branding",
+      "logo",
+      "icon"
+    ],
+    "sources": [
+      "https://www.adobe.com/creativecloud/design/discover/logo-design.html"
+    ]
+  },
+  {
+    "id": "monogram",
+    "term": "Monogram (Lettermark)",
+    "aliases": [
+      "lettermark"
+    ],
+    "domain": "design",
+    "category": "social-graphics",
+    "subcategory": "branding",
+    "short": "Interlocking or stylized brand initials forming a compact mark",
+    "definition": "A streamlined logo condensing multi-word names into 1–3 memorable geometric initials (e.g., IBM, HP, LV) ideal for square app icons and social avatars.",
+    "prompt_snippet": "Craft balanced 2-letter monogram sharing consistent stroke thickness and clean negative-space counter gaps.",
+    "avoid": "Avoid awkward tangled ligatures where letters become unreadable puzzles.",
+    "related": [
+      "logomark",
+      "wordmark",
+      "emblem"
+    ],
+    "tags": [
+      "branding",
+      "logo",
+      "typography"
+    ],
+    "sources": [
+      "https://www.adobe.com/creativecloud/design/discover/logo-design.html"
+    ]
+  },
+  {
+    "id": "emblem",
+    "term": "Emblem / Crest",
+    "aliases": [
+      "badge logo",
+      "seal"
+    ],
+    "domain": "design",
+    "category": "social-graphics",
+    "subcategory": "branding",
+    "short": "Text nested tightly inside a unified geometric badge or seal",
+    "definition": "A classic cohesive logo enclosing typography and icons inside one shield, circle, or banner silhouette (popular for coffee roasters, universities, sports clubs, and heritage marks).",
+    "prompt_snippet": "Frame concise brand name inside a clean circular/shield emblem keeping a simplified mark-only version for tiny 16–32px contexts.",
+    "avoid": "Avoid forcing tiny detailed emblems verbatim into 16px browser favicons.",
+    "related": [
+      "monogram",
+      "logomark",
+      "radial-balance"
+    ],
+    "tags": [
+      "branding",
+      "logo",
+      "heritage"
+    ],
+    "sources": [
+      "https://www.adobe.com/creativecloud/design/discover/logo-design.html"
+    ]
+  },
+  {
+    "id": "clear-space",
+    "term": "Logo Clear Space (Exclusion Zone)",
+    "aliases": [
+      "minimum margin",
+      "breathing zone"
+    ],
+    "domain": "design",
+    "category": "social-graphics",
+    "subcategory": "branding",
+    "short": "Mandatory empty buffer around logo protecting it from clutter",
+    "definition": "A minimum empty margin defined proportionally (commonly `1x` height of a symbol or cap-height `X`) kept clear of text, borders, photos, and other logos.",
+    "prompt_snippet": "Enforce minimum clear space equal to 0.5x–1x logo mark height on all four sides and never shrink below 24px digital height.",
+    "avoid": "Avoid crowding headlines, QR codes, or slide borders right up against the logo edge.",
+    "related": [
+      "visual-lockup",
+      "whitespace"
+    ],
+    "tags": [
+      "branding",
+      "guidelines",
+      "logo"
+    ],
+    "sources": [
+      "https://www.adobe.com/creativecloud/design/discover/logo-design.html"
+    ]
+  },
+  {
+    "id": "print-bleed",
+    "term": "Print Bleed & Trim Line",
+    "aliases": [
+      "bleed margin",
+      "crop marks"
+    ],
+    "domain": "design",
+    "category": "social-graphics",
+    "subcategory": "print",
+    "short": "Extra 3mm / 0.125in artwork extension preventing white cut slivers",
+    "definition": "Extending full-bleed background colors and images 3mm (0.125 in) past the final `trim line` so tiny mechanical guillotine shifts during print trimming never leave thin unprinted white paper edges.",
+    "prompt_snippet": "Add 3mm (0.125in) bleed on all outer edges, keep key text >=5mm inside trim safe margin, export PDF/X with crop marks.",
+    "avoid": "Avoid placing critical page numbers or logos outside the trim safe zone.",
+    "related": [
+      "full-bleed",
+      "cmyk-vs-rgb",
+      "dpi-ppi"
+    ],
+    "tags": [
+      "print",
+      "production",
+      "layout"
+    ],
+    "sources": [
+      "https://helpx.adobe.com/indesign/using/bleed-and-slug.html"
+    ]
+  },
+  {
+    "id": "vector-vs-raster",
+    "term": "Vector vs Raster Graphics",
+    "aliases": [
+      "math paths vs pixel bitmap"
+    ],
+    "domain": "design",
+    "category": "social-graphics",
+    "subcategory": "formats",
+    "short": "Infinitely scalable math paths versus fixed-resolution pixel grids",
+    "definition": "Vector graphics (SVG, PDF, AI) store mathematical curves/strokes scaling crisply to billboards or favicons; Raster graphics (PNG, JPEG, WebP, AVIF) store fixed pixel grids suited for rich photography and textured art.",
+    "prompt_snippet": "Use SVG vectors for logos, icons, and crisp diagrams; use WebP/AVIF rasters at 2x resolution for photography and complex renders.",
+    "avoid": "Avoid delivering a fuzzy 400px JPEG screenshot as a company's master logo.",
+    "related": [
+      "svg-format",
+      "webp-avif",
+      "dpi-ppi"
+    ],
+    "tags": [
+      "formats",
+      "graphics",
+      "production"
+    ],
+    "sources": [
+      "https://www.adobe.com/creativecloud/file-types/image/comparison/raster-vs-vector.html"
+    ]
+  },
+  {
+    "id": "svg-format",
+    "term": "SVG (Scalable Vector Graphics)",
+    "aliases": [
+      "inline vector"
+    ],
+    "domain": "design",
+    "category": "social-graphics",
+    "subcategory": "formats",
+    "short": "XML-based crisp scalable web format for icons, logos, and charts",
+    "definition": "The native web vector format supporting crisp infinite DPI scaling, tiny gzipped payloads, CSS styling (`currentColor`), and animation—ideal for UI icons, logos, and crisp line illustrations.",
+    "prompt_snippet": "Export clean single-color UI icons as SVGs with explicit viewBox='0 0 24 24', fill='none', stroke='currentColor', optimized via SVGO.",
+    "avoid": "Avoid embedding giant 5MB raster photos encoded as base64 inside SVG files.",
+    "related": [
+      "vector-vs-raster",
+      "logomark"
+    ],
+    "tags": [
+      "formats",
+      "web",
+      "icons",
+      "svg"
+    ],
+    "sources": [
+      "https://developer.mozilla.org/en-US/docs/Web/SVG"
+    ]
+  },
+  {
+    "id": "webp-avif",
+    "term": "WebP / AVIF / PNG / JPEG",
+    "aliases": [
+      "modern image formats"
+    ],
+    "domain": "design",
+    "category": "social-graphics",
+    "subcategory": "formats",
+    "short": "Choosing optimal web raster compression for photos vs transparent UI",
+    "definition": "AVIF and WebP deliver 30–50% smaller files than legacy JPEG/PNG with transparency and high quality. PNG excels for lossless flat UI captures/alpha overlays; JPEG remains a universal legacy fallback.",
+    "prompt_snippet": "Serve photos as AVIF/WebP (quality 75–82, explicit srcset 1x/2x); use PNG only for lossless sharp UI assets when SVG isn't viable.",
+    "avoid": "Avoid shipping uncompressed 8MB raw PNG hero photographs onto landing pages.",
+    "related": [
+      "vector-vs-raster",
+      "dpi-ppi"
+    ],
+    "tags": [
+      "formats",
+      "performance",
+      "web"
+    ],
+    "sources": [
+      "https://developer.mozilla.org/en-US/docs/Web/Media/Formats/Image_types"
+    ]
+  },
+  {
+    "id": "dpi-ppi",
+    "term": "DPI vs PPI (Print vs Screen)",
+    "aliases": [
+      "300 DPI",
+      "2x Retina"
+    ],
+    "domain": "design",
+    "category": "social-graphics",
+    "subcategory": "print",
+    "short": "300 DPI for physical print sharpness; @2x/@3x pixel density for screens",
+    "definition": "PPI (Pixels Per Inch) measures digital image pixel density; DPI (Dots Per Inch) measures physical printer ink dots. Print demands 300 DPI at actual physical size; digital exports target exact pixel dimensions (`@2x` Retina).",
+    "prompt_snippet": "Export print assets at 300 DPI CMYK at final mm/inch size; export digital UI/social at exact pixel dimensions (1x/2x sRGB).",
+    "avoid": "Avoid sending 72 DPI small web thumbnails to commercial printers expecting crisp posters.",
+    "related": [
+      "cmyk-vs-rgb",
+      "print-bleed",
+      "vector-vs-raster"
+    ],
+    "tags": [
+      "print",
+      "export",
+      "resolution"
+    ],
+    "sources": [
+      "https://www.adobe.com/creativecloud/photography/discover/ppi-vs-dpi.html"
+    ]
+  },
+  {
+    "id": "cmyk-vs-rgb",
+    "term": "CMYK vs RGB",
+    "aliases": [
+      "subtractive vs additive"
+    ],
+    "domain": "design",
+    "category": "social-graphics",
+    "subcategory": "print",
+    "short": "Ink-absorbing print CMYK versus light-emitting screen RGB",
+    "definition": "RGB emits additive red/green/blue light on displays with wide bright vibrancy; CMYK blends subtractive cyan/magenta/yellow/black inks on paper with a narrower gamut requiring soft-proofing before printing.",
+    "prompt_snippet": "Author digital UI in RGB/sRGB; convert final print layouts to target CMYK ICC profile and soft-proof bright blues/neons before press.",
+    "avoid": "Avoid expecting glowing electric #00FFFF screen cyan to print identically on uncoated matte paper.",
+    "related": [
+      "rgb",
+      "icc-profile",
+      "print-bleed"
+    ],
+    "tags": [
+      "print",
+      "color",
+      "production"
+    ],
+    "sources": [
+      "https://www.adobe.com/creativecloud/design/discover/cmyk-vs-rgb.html"
+    ]
+  },
+  {
+    "id": "icc-profile",
+    "term": "ICC Color Profile",
+    "aliases": [
+      "color profile"
+    ],
+    "domain": "design",
+    "category": "social-graphics",
+    "subcategory": "print",
+    "short": "Embedded metadata guaranteeing colors look consistent across devices",
+    "definition": "A standardized file descriptor mapping device-independent color values to specific monitors or presses (e.g., `sRGB IEC61966-2.1` for web, `Display P3`, or `FOGRA39` for European offset print).",
+    "prompt_snippet": "Always embed sRGB ICC profile on exported web/social images and printer-specified CMYK profile on press PDFs.",
+    "avoid": "Avoid stripping ICC profiles from wide-gamut photos, which shifts skin tones dull and green.",
+    "related": [
+      "srgb",
+      "display-p3",
+      "cmyk-vs-rgb"
+    ],
+    "tags": [
+      "color",
+      "print",
+      "export"
+    ],
+    "sources": [
+      "https://www.adobe.com/creativecloud/design/discover/cmyk-vs-rgb.html"
+    ]
+  },
+  {
+    "id": "value-slide",
+    "term": "Value Slide (Middle Carousel Slides)",
+    "aliases": [
+      "insight slide"
+    ],
+    "domain": "design",
+    "category": "social-graphics",
+    "subcategory": "formats",
+    "short": "Focused middle slide delivering exactly one clear takeaway cleanly",
+    "definition": "Core body slides of an educational carousel (slides 2 to N-1), structured with punchy subhead, 1–2 concise sentences or simple visual diagram, and generous breathing room.",
+    "prompt_snippet": "Limit each value slide to 1 concept, <=35 words, crisp >=36px body text on 1080x1350px, consistent top/bottom anchor.",
+    "avoid": "Avoid turning slides into dense unreadable screenshots of blog articles.",
+    "related": [
+      "social-carousel",
+      "hook-slide",
+      "cta-slide"
+    ],
+    "tags": [
+      "social",
+      "carousel"
+    ],
+    "sources": [
+      "https://www.adobe.com/creativecloud/design/discover/"
+    ]
+  },
+  {
+    "id": "slide-numbering",
+    "term": "Slide Numbering & Progress Cue",
+    "aliases": [
+      "carousel counter"
+    ],
+    "domain": "design",
+    "category": "social-graphics",
+    "subcategory": "formats",
+    "short": "Subtle corner counter showing position and length (e.g. 03 / 07)",
+    "definition": "Helps viewers judge carousel pacing and motivates completion via Zeigarnik Effect—placed cleanly inside consistent footer safe zone.",
+    "prompt_snippet": "Place muted tabular-nums counter (e.g. 03/07) or thin bottom progress bar at fixed margin on every slide.",
+    "avoid": "Avoid huge loud decorative numbers fighting the main headline.",
+    "related": [
+      "social-carousel",
+      "zeigarnik-effect",
+      "tabular-figures"
+    ],
+    "tags": [
+      "social",
+      "carousel"
+    ],
+    "sources": [
+      "https://www.adobe.com/creativecloud/design/discover/"
+    ]
+  },
+  {
+    "id": "feed-post-4x5",
+    "term": "4:5 Portrait Feed Post (1080x1350)",
+    "aliases": [
+      "Instagram portrait"
+    ],
+    "domain": "design",
+    "category": "social-graphics",
+    "subcategory": "formats",
+    "short": "Tallest non-cropped Instagram/LinkedIn feed ratio commanding maximum screen",
+    "definition": "Occupies significantly more vertical phone real estate than 1:1 square or 16:9 landscape posts—ideal for single posters, quote cards, and carousels.",
+    "prompt_snippet": "Default Instagram & LinkedIn static graphics to 1080x1350px (4:5) with >=72px outer margins.",
+    "avoid": "Avoid wide 16:9 posters on mobile feeds where images shrink tiny.",
+    "related": [
+      "aspect-ratio",
+      "social-carousel"
+    ],
+    "tags": [
+      "social",
+      "instagram",
+      "linkedin"
+    ],
+    "sources": [
+      "https://www.adobe.com/creativecloud/design/discover/"
+    ]
+  },
+  {
+    "id": "square-post-1x1",
+    "term": "1:1 Square Graphic (1080x1080)",
+    "aliases": [
+      "square format"
+    ],
+    "domain": "design",
+    "category": "social-graphics",
+    "subcategory": "formats",
+    "short": "Balanced timeless format fitting cross-posted feeds and profile grids",
+    "definition": "Symmetrical square canvas adapting gracefully across Instagram grid previews, LinkedIn, X, and product showcase thumbnails.",
+    "prompt_snippet": "Design 1080x1080px with 64px–80px padding and crisp centered or rule-of-thirds composition.",
+    "avoid": "Avoid forgetting center-crop previews when mixing 4:5 and 1:1 assets on profile grids.",
+    "related": [
+      "aspect-ratio",
+      "symmetric-balance"
+    ],
+    "tags": [
+      "social",
+      "formats"
+    ],
+    "sources": [
+      "https://www.adobe.com/creativecloud/design/discover/"
+    ]
+  },
+  {
+    "id": "banner-header",
+    "term": "Social Banner / Cover Header",
+    "aliases": [
+      "LinkedIn/X/YouTube banner"
+    ],
+    "domain": "design",
+    "category": "social-graphics",
+    "subcategory": "formats",
+    "short": "Wide horizontal profile strip communicating brand role cleanly past avatar",
+    "definition": "Top wide banner (e.g. 1500x500 X, 1584x396 LinkedIn, 2560x1440 YouTube with narrow center safe band) always accounting for the overlapping profile avatar lower-left.",
+    "prompt_snippet": "Keep critical tagline and logo vertically centered right-shifted clear of the lower-left avatar cutout.",
+    "avoid": "Avoid placing core text in the bottom-left corner blocked by the profile photo.",
+    "related": [
+      "social-safe-zone",
+      "visual-lockup"
+    ],
+    "tags": [
+      "social",
+      "branding"
+    ],
+    "sources": [
+      "https://www.adobe.com/creativecloud/design/discover/"
+    ]
+  },
+  {
+    "id": "favicon-spec",
+    "term": "Favicon & App Icon Specs",
+    "aliases": [
+      "browser tab icon"
+    ],
+    "domain": "design",
+    "category": "social-graphics",
+    "subcategory": "formats",
+    "short": "Ultra-simple square brand mark crisp down to 16x16px browser tabs",
+    "definition": "Requires a simplified high-contrast glyph (`favicon.svg`, `32x32.png`, `180x180 apple-touch-icon`, `512x512` PWA) stripped of tiny text or subtle thin lines.",
+    "prompt_snippet": "Simplify the logomark for 16px pixel grid alignment with >=2px minimum visual thickness.",
+    "avoid": "Avoid shrinking full horizontal wordmarks unreadably into a 16px square.",
+    "related": [
+      "logomark",
+      "svg-format",
+      "vector-vs-raster"
+    ],
+    "tags": [
+      "branding",
+      "web",
+      "icons"
+    ],
+    "sources": [
+      "https://www.adobe.com/creativecloud/design/discover/"
+    ]
+  },
+  {
+    "id": "combination-mark",
+    "term": "Combination Mark",
+    "aliases": [
+      "logo icon + name"
+    ],
+    "domain": "design",
+    "category": "social-graphics",
+    "subcategory": "formats",
+    "short": "Classic versatile logo pairing distinct symbol alongside readable wordmark",
+    "definition": "The safest startup logo system allowing icon + text lockups on websites and clean standalone symbol extraction on mobile app icons.",
+    "prompt_snippet": "Deliver horizontal lockup, stacked lockup, mark-only, and dark/light monochrome variants together.",
+    "avoid": "Avoid inseparable marks that crumble when forced into a circular social avatar.",
+    "related": [
+      "visual-lockup",
+      "logomark",
+      "wordmark"
+    ],
+    "tags": [
+      "branding",
+      "logo"
+    ],
+    "sources": [
+      "https://www.adobe.com/creativecloud/design/discover/"
+    ]
+  },
+  {
+    "id": "spot-color-pantone",
+    "term": "Spot Color (Pantone / PMS)",
+    "aliases": [
+      "pre-mixed solid ink"
+    ],
+    "domain": "design",
+    "category": "social-graphics",
+    "subcategory": "formats",
+    "short": "Pre-mixed physical ink guaranteeing exact repeatable brand hue in print",
+    "definition": "Unlike 4-color CMYK halftone mixing, spot inks deliver ultra-vivid oranges, fluorescents, metallics, and rock-steady corporate logo fidelity across presses.",
+    "prompt_snippet": "Specify official Pantone/spot swatch strictly for flagship packaging, stationery, and risograph runs.",
+    "avoid": "Avoid expecting standard home inkjet printers to match neon metallic spot inks.",
+    "related": [
+      "cmyk-vs-rgb",
+      "risograph-style",
+      "overprint-trap"
+    ],
+    "tags": [
+      "print",
+      "branding"
+    ],
+    "sources": [
+      "https://www.adobe.com/creativecloud/design/discover/"
+    ]
+  },
+  {
+    "id": "overprint-trap",
+    "term": "Overprint & Ink Trapping",
+    "aliases": [
+      "layer ink overlap"
+    ],
+    "domain": "design",
+    "category": "social-graphics",
+    "subcategory": "formats",
+    "short": "Letting overlapping print inks blend intentionally or preventing white hairlines",
+    "definition": "A prepress technique controlling whether top ink prints directly over bottom ink (creating rich dark blends or risograph multiplies) instead of knocking out raw paper underneath.",
+    "prompt_snippet": "Verify black body text overprints cleanly on solid tinted backgrounds; use deliberate multiply overprint for riso looks.",
+    "avoid": "Avoid accidentally overprinting white text, which disappears invisibly on press.",
+    "related": [
+      "risograph-style",
+      "spot-color-pantone",
+      "print-bleed"
+    ],
+    "tags": [
+      "print",
+      "production"
+    ],
+    "sources": [
+      "https://www.adobe.com/creativecloud/design/discover/"
+    ]
+  },
+  {
+    "id": "pdf-x-standard",
+    "term": "PDF/X Print Standard",
+    "aliases": [
+      "press-ready PDF"
+    ],
+    "domain": "design",
+    "category": "social-graphics",
+    "subcategory": "formats",
+    "short": "Locked self-contained PDF embedding fonts, bleed, ICC profiles for printers",
+    "definition": "Industry-certified prepress format (`PDF/X-4` modern transparency/ICC or `PDF/X-1a` flattened CMYK) ensuring zero missing fonts or surprising color shifts at the print shop.",
+    "prompt_snippet": "Export print deliverables as PDF/X-4 with embedded fonts, 3mm bleed, and target CMYK output intent.",
+    "avoid": "Avoid emailing raw unlocked Canva PNGs or unembedded Word files for commercial offset printing.",
+    "related": [
+      "print-bleed",
+      "icc-profile",
+      "cmyk-vs-rgb"
+    ],
+    "tags": [
+      "print",
+      "production"
+    ],
+    "sources": [
+      "https://www.adobe.com/creativecloud/design/discover/"
+    ]
+  },
+  {
+    "id": "crop-marks",
+    "term": "Crop & Registration Marks",
+    "aliases": [
+      "trim guides"
+    ],
+    "domain": "design",
+    "category": "social-graphics",
+    "subcategory": "formats",
+    "short": "Hairline corner indicators guiding commercial guillotines accurately",
+    "definition": "Tiny corner ticks sitting outside the bleed area showing press operators exactly where to trim finished sheets and verify plate color alignment.",
+    "prompt_snippet": "Include crop marks offset outside the 3mm bleed box strictly on professional print PDFs.",
+    "avoid": "Avoid leaving crop marks visible on digital web/social PNG exports.",
+    "related": [
+      "print-bleed",
+      "pdf-x-standard"
+    ],
+    "tags": [
+      "print",
+      "production"
+    ],
+    "sources": [
+      "https://www.adobe.com/creativecloud/design/discover/"
+    ]
+  },
+  {
+    "id": "social-avatar-crop",
+    "term": "Circular Avatar Safe Fit",
+    "aliases": [
+      "profile pic crop"
+    ],
+    "domain": "design",
+    "category": "social-graphics",
+    "subcategory": "formats",
+    "short": "Sizing square avatars so circular masks never slice logo corners",
+    "definition": "Social platforms mask square uploads into circles—center the mark inside ~65–70% inner diameter with breathing room around all four edges.",
+    "prompt_snippet": "Keep brand emblem centered inside 65% inner circle of a 400x400px+ PNG export.",
+    "avoid": "Avoid full-corner square borders that get chewed off awkwardly by circular crops.",
+    "related": [
+      "clear-space",
+      "logomark",
+      "avatar-component"
+    ],
+    "tags": [
+      "social",
+      "branding"
+    ],
+    "sources": [
+      "https://www.adobe.com/creativecloud/design/discover/"
+    ]
+  },
+  {
+    "id": "newsletter-header",
+    "term": "Email / Newsletter Header",
+    "aliases": [
+      "600px email spec"
+    ],
+    "domain": "design",
+    "category": "social-graphics",
+    "subcategory": "formats",
+    "short": "Clean 600px-wide email banner legible with images blocked or dark mode",
+    "definition": "Optimized for restrictive email clients: ~600px max width, high-contrast transparent logo handling dark-mode Gmail/Apple inversions, crisp alt text.",
+    "prompt_snippet": "Design email headers at 1200x400px (@2x for 600px slot) with simple bold text and dark-mode safe contrast.",
+    "avoid": "Avoid baking entire newsletter announcements inside one giant unsearchable image.",
+    "related": [
+      "alt-text",
+      "dark-mode",
+      "aspect-ratio"
+    ],
+    "tags": [
+      "social",
+      "email"
+    ],
+    "sources": [
+      "https://www.adobe.com/creativecloud/design/discover/"
+    ]
+  },
+  {
+    "id": "sticker-badge-graphic",
+    "term": "Editorial Stamp / Sticker Badge",
+    "aliases": [
+      "seal callout"
+    ],
+    "domain": "design",
+    "category": "social-graphics",
+    "subcategory": "formats",
+    "short": "Circular rotated stamp adding tactile personality and quick trust signal",
+    "definition": "Compact graphic seal (`EST. 2026`, `NEW`, `PRO TIP`, `SWIPE`) breaking rectilinear card monotony inside carousels, posters, and hero showcases.",
+    "prompt_snippet": "Rotate subtle badge -6° to +8° over corner seam with crisp border and short 2–3 word uppercase label.",
+    "avoid": "Avoid plastering 6 loud bouncing stickers around every headline.",
+    "related": [
+      "hook-slide",
+      "visual-tension",
+      "all-caps"
+    ],
+    "tags": [
+      "social",
+      "poster",
+      "graphics"
+    ],
+    "sources": [
+      "https://www.adobe.com/creativecloud/design/discover/"
+    ]
+  },
+  {
+    "id": "minimum-logo-size",
+    "term": "Logo Minimum Size",
+    "aliases": [
+      "legibility floor"
+    ],
+    "domain": "design",
+    "category": "social-graphics",
+    "subcategory": "specs",
+    "short": "Smallest px or mm width before mark details blur or break",
+    "definition": "Brand guideline guard defining exact floor dimensions (e.g. `24px` digital mark, `80px` horizontal lockup, `10mm` print) plus simplified sub-mark below floor.",
+    "prompt_snippet": "Specify explicit min digital px and min print mm for horizontal, stacked, and icon-only logo variants.",
+    "avoid": "Avoid shrinking detailed taglines down to unreadable 12px footer specks.",
+    "related": [
+      "clear-space",
+      "visual-lockup",
+      "favicon-spec"
+    ],
+    "tags": [
+      "branding",
+      "guidelines"
+    ],
+    "sources": [
+      "https://www.adobe.com/creativecloud/design/discover/"
+    ]
+  },
+  {
+    "id": "slug-area",
+    "term": "Print Slug Area",
+    "aliases": [
+      "production notes strip"
+    ],
+    "domain": "design",
+    "category": "social-graphics",
+    "subcategory": "specs",
+    "short": "Extra outer print strip holding printer instructions outside bleed/trim",
+    "definition": "Non-printing outer margin beyond crop marks carrying job ID, color bar, proof date, and sign-off notes—always trimmed away cleanly.",
+    "prompt_snippet": "Reserve optional 10mm–15mm slug strictly for commercial offset proof sheets.",
+    "avoid": "Avoid placing actual visible artwork inside the slug zone.",
+    "related": [
+      "print-bleed",
+      "crop-marks",
+      "pdf-x-standard"
+    ],
+    "tags": [
+      "print",
+      "production"
+    ],
+    "sources": [
+      "https://www.adobe.com/creativecloud/design/discover/"
+    ]
+  },
+  {
+    "id": "quote-card",
+    "term": "Social Quote Card",
+    "aliases": [
+      "pull-quote graphic"
+    ],
+    "domain": "design",
+    "category": "social-graphics",
+    "subcategory": "specs",
+    "short": "High-whitespace graphic framing one memorable statement with attribution",
+    "definition": "Clean editorial card pairing one sharp headline quote (max 20 words), subtle quotation glyph, small avatar + name attribution, and restrained branding.",
+    "prompt_snippet": "Design 1080x1350px quote card with large crisp serif/sans type, >=100px padding, balanced avatar/handle footer.",
+    "avoid": "Avoid cramming whole 80-word monologues into tiny cursive scripts.",
+    "related": [
+      "feed-post-4x5",
+      "drop-cap",
+      "optical-grid-alignment"
+    ],
+    "tags": [
+      "social",
+      "editorial"
+    ],
+    "sources": [
+      "https://www.adobe.com/creativecloud/design/discover/"
+    ]
+  },
+  {
+    "id": "infographic-flow",
+    "term": "Visual Infographic Poster",
+    "aliases": [
+      "scannable diagram card"
+    ],
+    "domain": "design",
+    "category": "social-graphics",
+    "subcategory": "specs",
+    "short": "Transforms complex multi-step data into clear tiered visual blocks",
+    "definition": "Structures dense research into Hook -> Key Metric -> Visual Flowchart/Comparison -> Takeaway using consistent hierarchy and data-ink restraint.",
+    "prompt_snippet": "Limit infographics to 3–5 clear visual modules, crisp arrows, muted neutral canvas + 1–2 chart hues.",
+    "avoid": "Avoid rainbow clip-art soup with tiny 10px rotated labels.",
+    "related": [
+      "information-density-ratio",
+      "social-carousel"
+    ],
+    "tags": [
+      "social",
+      "data-viz"
+    ],
+    "sources": [
+      "https://www.adobe.com/creativecloud/design/discover/"
+    ]
+  },
+  {
+    "id": "mockup-framing",
+    "term": "Device / Editorial Mockup",
+    "aliases": [
+      "contextual UI frame"
+    ],
+    "domain": "design",
+    "category": "social-graphics",
+    "subcategory": "specs",
+    "short": "Presents UI or print designs inside realistic subtle hardware/paper context",
+    "definition": "Elevates portfolio case studies and launch banners by anchoring flat screenshots inside clean matte browser frames, tilted phones, or sunlit desk papers.",
+    "prompt_snippet": "Use clean subtle minimal browser/device bezels with soft natural ground shadow matching canvas temperature.",
+    "avoid": "Avoid dated glossy 2012 skewed iPhone mockups with harsh lens flares.",
+    "related": [
+      "hero-section",
+      "elevation-scale"
+    ],
+    "tags": [
+      "social",
+      "portfolio",
+      "marketing"
+    ],
+    "sources": [
+      "https://www.adobe.com/creativecloud/design/discover/"
+    ]
+  },
+  {
+    "id": "color-safe-export",
+    "term": "Subsampling & Text Sharpness (PNG vs JPEG)",
+    "aliases": [
+      "chroma subsampling"
+    ],
+    "domain": "design",
+    "category": "social-graphics",
+    "subcategory": "specs",
+    "short": "Why flat sharp UI text turns fuzzy in JPEG compared to PNG/WebP",
+    "definition": "Lossy JPEG 4:2:0 subsampling blurs sharp red/blue edges on flat text and icons—use PNG, SVG, or lossless WebP for UI graphics and crisp slides.",
+    "prompt_snippet": "Export text-heavy social carousel slides as PNG or high-quality lossless WebP to prevent fuzzy halos around letters.",
+    "avoid": "Avoid heavily compressed 60%-quality JPEG exports for crisp typographic posters.",
+    "related": [
+      "webp-avif",
+      "svg-format",
+      "vector-vs-raster"
+    ],
+    "tags": [
+      "export",
+      "social",
+      "quality"
+    ],
+    "sources": [
+      "https://www.adobe.com/creativecloud/design/discover/"
+    ]
+  }
+]

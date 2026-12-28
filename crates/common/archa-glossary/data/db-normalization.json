@@ -1,0 +1,671 @@
+[
+  {
+    "id": "normalization-overview",
+    "term": "Database Normalization",
+    "aliases": [
+      "normal forms"
+    ],
+    "domain": "database",
+    "category": "normalization",
+    "subcategory": "fundamentals",
+    "short": "Structuring relational tables to cut redundancy and update anomalies",
+    "definition": "Systematic decomposition of tables along functional dependencies so each fact lives in exactly one authoritative place—eliminating insertion, update, and deletion anomalies in OLTP systems.",
+    "prompt_snippet": "Normalize OLTP schemas cleanly to 3NF/BCNF first; denormalize only measured hot read paths deliberately.",
+    "avoid": "Avoid confusing premature denormalization with clean schema design.",
+    "related": [
+      "first-normal-form",
+      "second-normal-form",
+      "third-normal-form",
+      "denormalization"
+    ],
+    "tags": [
+      "database",
+      "normalization",
+      "modeling"
+    ],
+    "sources": [
+      "https://en.wikipedia.org/wiki/Database_normalization"
+    ]
+  },
+  {
+    "id": "first-normal-form",
+    "term": "First Normal Form (1NF)",
+    "aliases": [
+      "1NF"
+    ],
+    "domain": "database",
+    "category": "normalization",
+    "subcategory": "normal-forms",
+    "short": "Every cell holds one atomic value; zero repeating column groups",
+    "definition": "A relation satisfies 1NF when each column stores indivisible scalar values (relative to domain use) with no repeating groups like `tag1, tag2, tag3` or comma-separated ID strings.",
+    "prompt_snippet": "Split comma-separated tags or phone1/phone2/phone3 columns into proper child or junction tables.",
+    "avoid": "Avoid storing comma-delimited foreign keys inside a single TEXT column.",
+    "related": [
+      "second-normal-form",
+      "junction-table",
+      "attribute"
+    ],
+    "tags": [
+      "database",
+      "normalization",
+      "1nf"
+    ],
+    "sources": [
+      "https://en.wikipedia.org/wiki/First_normal_form"
+    ]
+  },
+  {
+    "id": "second-normal-form",
+    "term": "Second Normal Form (2NF)",
+    "aliases": [
+      "2NF"
+    ],
+    "domain": "database",
+    "category": "normalization",
+    "subcategory": "normal-forms",
+    "short": "1NF with zero partial dependencies on part of composite keys",
+    "definition": "Every non-key column must depend on the *entire* primary key—eliminating attributes tied to only half of a composite key (e.g., `product_name` stored inside `order_items(order_id, product_id)`).",
+    "prompt_snippet": "Move attributes that depend on only one column of a composite PK into their own parent table.",
+    "avoid": "Avoid duplicating mutable customer or product names inside every join row unless intentionally snapshotting historical prices.",
+    "related": [
+      "first-normal-form",
+      "third-normal-form",
+      "functional-dependency"
+    ],
+    "tags": [
+      "database",
+      "normalization",
+      "2nf"
+    ],
+    "sources": [
+      "https://en.wikipedia.org/wiki/Second_normal_form"
+    ]
+  },
+  {
+    "id": "third-normal-form",
+    "term": "Third Normal Form (3NF)",
+    "aliases": [
+      "3NF"
+    ],
+    "domain": "database",
+    "category": "normalization",
+    "subcategory": "normal-forms",
+    "short": "Every non-key column depends on the key, whole key, nothing else",
+    "definition": "A 2NF relation with zero **transitive dependencies**—meaning non-key columns cannot depend on other non-key columns (e.g., storing `zip_code -> city` repeatedly across every order row). The pragmatic sweet spot for most OLTP databases.",
+    "prompt_snippet": "Target 3NF for operational transactional tables so updating a department name or tier updates exactly one single row.",
+    "avoid": "Avoid storing computed or transitively derived attributes that drift silently during partial updates.",
+    "related": [
+      "second-normal-form",
+      "bcnf",
+      "transitive-dependency"
+    ],
+    "tags": [
+      "database",
+      "normalization",
+      "3nf"
+    ],
+    "sources": [
+      "https://en.wikipedia.org/wiki/Third_normal_form"
+    ]
+  },
+  {
+    "id": "bcnf",
+    "term": "Boyce-Codd Normal Form (BCNF)",
+    "aliases": [
+      "BCNF",
+      "3.5NF"
+    ],
+    "domain": "database",
+    "category": "normalization",
+    "subcategory": "normal-forms",
+    "short": "Stricter 3NF where every determinant must be a superkey",
+    "definition": "A tightened version of 3NF eliminating edge anomalies caused by overlapping composite candidate keys: for every non-trivial functional dependency `X -> Y`, `X` must be a superkey.",
+    "prompt_snippet": "Check tables with overlapping candidate keys for hidden X -> Y dependencies where X is not a superkey, and decompose losslessly.",
+    "avoid": "Avoid forcing BCNF when decomposing breaks an important cross-column functional dependency constraint you need enforced cheaply.",
+    "related": [
+      "third-normal-form",
+      "fourth-normal-form",
+      "functional-dependency"
+    ],
+    "tags": [
+      "database",
+      "normalization",
+      "bcnf"
+    ],
+    "sources": [
+      "https://en.wikipedia.org/wiki/Boyce%E2%80%93Codd_normal_form"
+    ]
+  },
+  {
+    "id": "fourth-normal-form",
+    "term": "Fourth Normal Form (4NF)",
+    "aliases": [
+      "4NF"
+    ],
+    "domain": "database",
+    "category": "normalization",
+    "subcategory": "normal-forms",
+    "short": "Separates independent multivalued facts to kill Cartesian row explosions",
+    "definition": "Eliminates non-trivial **multivalued dependencies**: if one entity holds two independent lists (e.g., User's `skills` AND User's `languages`), storing both in one table forces Cartesian product duplication—split into two tables.",
+    "prompt_snippet": "Split independent N:M associations into separate junction tables (`user_skills`, `user_languages`) instead of one combined table.",
+    "avoid": "Avoid putting two unrelated multi-value attributes into one three-column join table.",
+    "related": [
+      "bcnf",
+      "fifth-normal-form",
+      "junction-table"
+    ],
+    "tags": [
+      "database",
+      "normalization",
+      "4nf"
+    ],
+    "sources": [
+      "https://en.wikipedia.org/wiki/Fourth_normal_form"
+    ]
+  },
+  {
+    "id": "fifth-normal-form",
+    "term": "Fifth Normal Form (5NF / PJNF)",
+    "aliases": [
+      "5NF",
+      "Project-Join Normal Form"
+    ],
+    "domain": "database",
+    "category": "normalization",
+    "subcategory": "normal-forms",
+    "short": "Removes cyclic ternary join redundancy across three-way constraints",
+    "definition": "A rare high normal form decomposing ternary relationships when a row set can be reconstructed losslessly from three independent binary projections (e.g. Supplier-Product-Project valid pairs).",
+    "prompt_snippet": "Check 3-way junction tables: only decompose to 5NF when three independent binary rules truly generate the valid combinations.",
+    "avoid": "Avoid arbitrarily splitting genuine ternary business events (like 'who booked what room on which slot') into lossy pairs.",
+    "related": [
+      "fourth-normal-form",
+      "lossless-join"
+    ],
+    "tags": [
+      "database",
+      "normalization",
+      "5nf"
+    ],
+    "sources": [
+      "https://en.wikipedia.org/wiki/Fifth_normal_form"
+    ]
+  },
+  {
+    "id": "functional-dependency",
+    "term": "Functional Dependency (X -> Y)",
+    "aliases": [
+      "FD",
+      "determinant"
+    ],
+    "domain": "database",
+    "category": "normalization",
+    "subcategory": "theory",
+    "short": "Rule stating value of X uniquely determines value of Y",
+    "definition": "Written `X -> Y` (`X` is the determinant), meaning whenever two rows share identical `X`, they must share identical `Y` (e.g., `employee_id -> email`). Foundation of all relational normalization.",
+    "prompt_snippet": "List real business invariants as X -> Y dependencies to spot hidden redundancy before finalizing columns.",
+    "avoid": "Avoid inferring functional dependencies solely from a tiny 5-row sample table instead of real domain rules.",
+    "related": [
+      "transitive-dependency",
+      "bcnf",
+      "third-normal-form"
+    ],
+    "tags": [
+      "database",
+      "theory",
+      "normalization"
+    ],
+    "sources": [
+      "https://en.wikipedia.org/wiki/Functional_dependency"
+    ]
+  },
+  {
+    "id": "transitive-dependency",
+    "term": "Transitive Dependency",
+    "aliases": [
+      "indirect dependency"
+    ],
+    "domain": "database",
+    "category": "normalization",
+    "subcategory": "theory",
+    "short": "Indirect dependency chain A -> B -> C through non-key",
+    "definition": "An indirect dependency where primary key `A` determines non-key `B`, and non-key `B` determines non-key `C`—creating update anomalies whenever `B`'s attributes change.",
+    "prompt_snippet": "Extract transitive chains (e.g. order -> customer_id -> customer_tier) out to dedicated entity tables.",
+    "avoid": "Avoid confusing intentional immutable snapshots (e.g. `unit_price_at_purchase`) with accidental transitive redundancy.",
+    "related": [
+      "third-normal-form",
+      "functional-dependency",
+      "data-anomalies"
+    ],
+    "tags": [
+      "database",
+      "theory",
+      "normalization"
+    ],
+    "sources": [
+      "https://en.wikipedia.org/wiki/Transitive_dependency"
+    ]
+  },
+  {
+    "id": "data-anomalies",
+    "term": "Insert / Update / Delete Anomalies",
+    "aliases": [
+      "modification anomalies"
+    ],
+    "domain": "database",
+    "category": "normalization",
+    "subcategory": "theory",
+    "short": "Bugs caused by redundant mixed-entity tables on write operations",
+    "definition": "The three classic failure modes of unnormalized schemas: **Insert** (cannot add a new course until a student enrolls), **Update** (changing one address requires touching 500 rows), **Delete** (deleting last enrollment wipes the course record).",
+    "prompt_snippet": "Test candidate schemas mentally against insert, update, and delete anomalies for independent lifecycle entities.",
+    "avoid": "Avoid keeping unnormalized spreadsheet-style mega-tables as operational write tables.",
+    "related": [
+      "normalization-overview",
+      "third-normal-form"
+    ],
+    "tags": [
+      "database",
+      "theory",
+      "integrity"
+    ],
+    "sources": [
+      "https://en.wikipedia.org/wiki/Database_normalization"
+    ]
+  },
+  {
+    "id": "lossless-join",
+    "term": "Lossless-Join Decomposition",
+    "aliases": [
+      "non-additive join"
+    ],
+    "domain": "database",
+    "category": "normalization",
+    "subcategory": "theory",
+    "short": "Splitting tables safely so re-joining recreates exact original rows",
+    "definition": "A mandatory property of sound normalization: joining the decomposed child tables back together produces *exactly* the original rows with zero spurious phantom rows generated.",
+    "prompt_snippet": "Verify every normalized split retains a shared candidate key/superkey joining column so reconstruction is lossless.",
+    "avoid": "Avoid splitting tables on non-unique attributes that multiply bogus rows when joined back.",
+    "related": [
+      "fifth-normal-form",
+      "bcnf"
+    ],
+    "tags": [
+      "database",
+      "theory",
+      "normalization"
+    ],
+    "sources": [
+      "https://en.wikipedia.org/wiki/Lossless_join_decomposition"
+    ]
+  },
+  {
+    "id": "denormalization",
+    "term": "Controlled Denormalization",
+    "aliases": [
+      "read-optimized redundancy"
+    ],
+    "domain": "database",
+    "category": "normalization",
+    "subcategory": "tradeoffs",
+    "short": "Intentionally duplicating derived fields to speed critical read queries",
+    "definition": "Strategically adding cached counters (`likes_count`), snapshots (`price_cents_at_order`), or pre-joined summary columns *after* normalizing—paired with explicit sync discipline (triggers, transactions, or jobs) to keep values honest.",
+    "prompt_snippet": "Denormalize selectively only on measured hot reads (e.g. order snapshot totals, dashboard rollups) and document the source of truth + sync mechanism.",
+    "avoid": "Avoid casually duplicating mutable names across 8 tables with no update trigger or reconciliation job.",
+    "related": [
+      "normalization-overview",
+      "star-schema",
+      "computed-pattern"
+    ],
+    "tags": [
+      "database",
+      "performance",
+      "tradeoff"
+    ],
+    "sources": [
+      "https://en.wikipedia.org/wiki/Denormalization"
+    ]
+  },
+  {
+    "id": "sixth-normal-form",
+    "term": "Sixth Normal Form (6NF)",
+    "aliases": [
+      "temporal decomposition"
+    ],
+    "domain": "database",
+    "category": "normalization",
+    "subcategory": "theory",
+    "short": "Irreducible attribute-per-table form used mainly in temporal warehouses",
+    "definition": "Each row holds only the primary key plus at most one single non-key attribute—great for fine-grained bitemporal history tracking, terrible for ordinary OLTP joins.",
+    "prompt_snippet": "Reserve 6NF strictly for specialized temporal/anchor-modeling data warehouses.",
+    "avoid": "Avoid decomposing ordinary SaaS tables into 20 two-column tables.",
+    "related": [
+      "fifth-normal-form",
+      "bitemporal-table"
+    ],
+    "tags": [
+      "database",
+      "normalization",
+      "temporal"
+    ],
+    "sources": [
+      "https://en.wikipedia.org/wiki/Database_normalization"
+    ]
+  },
+  {
+    "id": "full-functional-dependency",
+    "term": "Full Functional Dependency",
+    "aliases": [
+      "minimal determinant"
+    ],
+    "domain": "database",
+    "category": "normalization",
+    "subcategory": "theory",
+    "short": "Attribute depends on entire composite key, never a proper subset",
+    "definition": "Removing *any* single column from composite key `X` breaks the unique determination of `Y`. Required strictly by 2NF.",
+    "prompt_snippet": "Check composite-PK tables to ensure every non-key attribute genuinely needs *all* PK columns.",
+    "avoid": "Avoid keeping `customer_email` inside `(order_id, product_id)`.",
+    "related": [
+      "second-normal-form",
+      "partial-dependency",
+      "functional-dependency"
+    ],
+    "tags": [
+      "database",
+      "normalization",
+      "theory"
+    ],
+    "sources": [
+      "https://en.wikipedia.org/wiki/Database_normalization"
+    ]
+  },
+  {
+    "id": "partial-dependency",
+    "term": "Partial Dependency",
+    "aliases": [
+      "2NF violation"
+    ],
+    "domain": "database",
+    "category": "normalization",
+    "subcategory": "theory",
+    "short": "Non-key column depends on only half of a composite primary key",
+    "definition": "Classic 2NF violation causing duplicate updates and anomalies whenever composite keys mix attributes of one parent entity.",
+    "prompt_snippet": "Move partially dependent columns back up into the parent table owning that single key column.",
+    "avoid": "Avoid duplicating mutable metadata inside N:M join rows.",
+    "related": [
+      "second-normal-form",
+      "full-functional-dependency"
+    ],
+    "tags": [
+      "database",
+      "normalization",
+      "theory"
+    ],
+    "sources": [
+      "https://en.wikipedia.org/wiki/Database_normalization"
+    ]
+  },
+  {
+    "id": "trivial-dependency",
+    "term": "Trivial Functional Dependency",
+    "aliases": [
+      "X -> subset(X)"
+    ],
+    "domain": "database",
+    "category": "normalization",
+    "subcategory": "theory",
+    "short": "Dependency where right-hand side is already contained inside left side",
+    "definition": "Example: `(order_id, sku) -> sku`. Always holds automatically and never causes normalization violations.",
+    "prompt_snippet": "Focus normalization checks strictly on non-trivial dependencies.",
+    "avoid": "Avoid decomposing tables over trivial subset relationships.",
+    "related": [
+      "functional-dependency",
+      "bcnf"
+    ],
+    "tags": [
+      "database",
+      "normalization",
+      "theory"
+    ],
+    "sources": [
+      "https://en.wikipedia.org/wiki/Database_normalization"
+    ]
+  },
+  {
+    "id": "multivalued-dependency",
+    "term": "Multivalued Dependency (X ->> Y)",
+    "aliases": [
+      "MVD",
+      "4NF rule"
+    ],
+    "domain": "database",
+    "category": "normalization",
+    "subcategory": "theory",
+    "short": "One key determines two independent sets of multiple values simultaneously",
+    "definition": "Written `X ->> Y`. Signals that independent multi-valued attributes live wrongly inside one table—causing Cartesian product row bloat.",
+    "prompt_snippet": "Split independent multivalued lists into separate 2-column junction tables to reach 4NF.",
+    "avoid": "Avoid storing both `user_tags` and `user_roles` in one flattened table.",
+    "related": [
+      "fourth-normal-form",
+      "junction-table"
+    ],
+    "tags": [
+      "database",
+      "normalization",
+      "theory"
+    ],
+    "sources": [
+      "https://en.wikipedia.org/wiki/Database_normalization"
+    ]
+  },
+  {
+    "id": "join-dependency",
+    "term": "Join Dependency (JD)",
+    "aliases": [
+      "5NF rule"
+    ],
+    "domain": "database",
+    "category": "normalization",
+    "subcategory": "theory",
+    "short": "Table equals exact natural join of three or more smaller projections",
+    "definition": "The theoretical basis of 5NF—rarely triggers outside complex three-way business rule constraints.",
+    "prompt_snippet": "Validate 3-way constraints with real domain experts before splitting into 3 binary tables.",
+    "avoid": "Avoid blindly splitting genuine ternary transaction tables.",
+    "related": [
+      "fifth-normal-form",
+      "lossless-join"
+    ],
+    "tags": [
+      "database",
+      "normalization",
+      "theory"
+    ],
+    "sources": [
+      "https://en.wikipedia.org/wiki/Database_normalization"
+    ]
+  },
+  {
+    "id": "attribute-closure",
+    "term": "Attribute Closure (X+)",
+    "aliases": [
+      "FD closure algorithm"
+    ],
+    "domain": "database",
+    "category": "normalization",
+    "subcategory": "theory",
+    "short": "Complete set of columns logically determined by starting set X",
+    "definition": "Fundamental test algorithm for finding candidate keys and verifying whether a table obeys BCNF/3NF.",
+    "prompt_snippet": "Compute X+ mechanically over real business rules to spot hidden alternate keys.",
+    "avoid": "Avoid guessing candidate keys casually on wide legacy tables.",
+    "related": [
+      "functional-dependency",
+      "candidate-key",
+      "bcnf"
+    ],
+    "tags": [
+      "database",
+      "normalization",
+      "theory"
+    ],
+    "sources": [
+      "https://en.wikipedia.org/wiki/Database_normalization"
+    ]
+  },
+  {
+    "id": "canonical-cover",
+    "term": "Canonical (Minimal) Cover",
+    "aliases": [
+      "minimal FD set"
+    ],
+    "domain": "database",
+    "category": "normalization",
+    "subcategory": "theory",
+    "short": "Smallest equivalent set of functional dependencies with zero redundancy",
+    "definition": "Strips redundant rules and extraneous left-side attributes before synthesizing clean 3NF schemas.",
+    "prompt_snippet": "Simplify overlapping business rules into canonical FDs during formal schema audits.",
+    "avoid": "Avoid maintaining contradictory duplicate rules across tables.",
+    "related": [
+      "functional-dependency",
+      "third-normal-form"
+    ],
+    "tags": [
+      "database",
+      "normalization",
+      "theory"
+    ],
+    "sources": [
+      "https://en.wikipedia.org/wiki/Database_normalization"
+    ]
+  },
+  {
+    "id": "dependency-preservation",
+    "term": "Dependency Preservation",
+    "aliases": [
+      "local constraint check"
+    ],
+    "domain": "database",
+    "category": "normalization",
+    "subcategory": "theory",
+    "short": "Every FD stays verifiable inside one single table without expensive joins",
+    "definition": "Key tradeoff between 3NF (always preserves dependencies) and BCNF (occasionally loses cross-table dependency checks).",
+    "prompt_snippet": "Prefer 3NF over BCNF when preserving a single-table UNIQUE constraint matters practically.",
+    "avoid": "Avoid splits forcing expensive trigger joins on every write.",
+    "related": [
+      "third-normal-form",
+      "bcnf",
+      "lossless-join"
+    ],
+    "tags": [
+      "database",
+      "normalization",
+      "tradeoff"
+    ],
+    "sources": [
+      "https://en.wikipedia.org/wiki/Database_normalization"
+    ]
+  },
+  {
+    "id": "repeating-group",
+    "term": "Repeating Group (1NF Smell)",
+    "aliases": [
+      "col1 col2 col3 smell"
+    ],
+    "domain": "database",
+    "category": "normalization",
+    "subcategory": "theory",
+    "short": "Numbered columns like phone_1, phone_2, phone_3 violating 1NF",
+    "definition": "Caps entity items arbitrarily and turns simple searches into ugly `OR` chains across multiple columns.",
+    "prompt_snippet": "Normalize numbered repeating columns into a clean 1:N child table.",
+    "avoid": "Avoid `tag1, tag2, tag3, tag4` columns in product or post tables.",
+    "related": [
+      "first-normal-form",
+      "junction-table"
+    ],
+    "tags": [
+      "database",
+      "normalization",
+      "anti-pattern"
+    ],
+    "sources": [
+      "https://en.wikipedia.org/wiki/Database_normalization"
+    ]
+  },
+  {
+    "id": "atomic-value",
+    "term": "Atomic Column Value",
+    "aliases": [
+      "indivisible cell"
+    ],
+    "domain": "database",
+    "category": "normalization",
+    "subcategory": "theory",
+    "short": "Single coherent value per column relative to how queries use it",
+    "definition": "Prevents string parsing hacks inside WHERE clauses (`LIKE`) and enables proper typing, indexing, and validation.",
+    "prompt_snippet": "Split combined strings only when queries actually filter, sort, or validate parts independently.",
+    "avoid": "Avoid over-splitting an opaque display field nobody ever queries separately.",
+    "related": [
+      "first-normal-form",
+      "sargable"
+    ],
+    "tags": [
+      "database",
+      "normalization",
+      "theory"
+    ],
+    "sources": [
+      "https://en.wikipedia.org/wiki/Database_normalization"
+    ]
+  },
+  {
+    "id": "historical-snapshot",
+    "term": "Intentional Snapshot vs Redundancy",
+    "aliases": [
+      "frozen invoice price"
+    ],
+    "domain": "database",
+    "category": "normalization",
+    "subcategory": "theory",
+    "short": "Copying mutable values at event time to preserve historical truth",
+    "definition": "Storing `unit_price_cents` inside `order_items` is *not* a 2NF/3NF bug—it legally freezes what the customer actually paid before future catalog price hikes.",
+    "prompt_snippet": "Snapshot mutable prices, tax rates, and shipping addresses onto finalized orders and invoices.",
+    "avoid": "Avoid referencing live mutable product price rows for historical financial receipts.",
+    "related": [
+      "denormalization",
+      "second-normal-form",
+      "currency-representation"
+    ],
+    "tags": [
+      "database",
+      "modeling",
+      "finance"
+    ],
+    "sources": [
+      "https://en.wikipedia.org/wiki/Database_normalization"
+    ]
+  },
+  {
+    "id": "domain-key-normal-form",
+    "term": "Domain-Key Normal Form (DKNF)",
+    "aliases": [
+      "DKNF"
+    ],
+    "domain": "database",
+    "category": "normalization",
+    "subcategory": "theory",
+    "short": "Every constraint derives strictly from domains and candidate keys",
+    "definition": "Ronald Fagin's theoretical pinnacle of normalization where every possible insertion or update anomaly is eliminated solely via domain definitions and key uniqueness—rarely fully reachable in practice without cross-table triggers.",
+    "prompt_snippet": "Use DKNF as a mental ideal pushing constraints down into column types, CHECK rules, and unique keys rather than scattered app checks.",
+    "avoid": "Avoid twisting practical OLTP tables into extreme unusable splits solely to satisfy academic DKNF.",
+    "related": [
+      "sixth-normal-form",
+      "bcnf",
+      "check-constraint"
+    ],
+    "tags": [
+      "database",
+      "normalization",
+      "theory"
+    ],
+    "sources": [
+      "https://en.wikipedia.org/wiki/Domain-key_normal_form"
+    ]
+  }
+]

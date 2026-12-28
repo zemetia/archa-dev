@@ -1,5 +1,7 @@
 import { forwardRef, useCallback, useEffect, useImperativeHandle, useRef, useState } from 'react';
+import type { GlossaryEntry } from '@archa/platform';
 import type { ChatImage } from '@archa/protocol';
+import { formatGlossaryBadgeLabel, type GlossaryExpandMode } from '../glossary';
 import { imageFiles, MAX_CHAT_IMAGES, toChatImage } from '../../../lib/chatImages';
 import { toast } from '../../../lib/store';
 import { cn } from '../../controls';
@@ -22,6 +24,7 @@ export interface InlineBadgeEditorHandle {
   clear: () => void;
   setPlainText: (text: string) => void;
   applyComponentSelection: (nodeIds: string[], names: string[]) => void;
+  insertGlossaryEntries: (entries: GlossaryEntry[], expandMode: GlossaryExpandMode) => void;
   addImageFiles: (files: File[]) => void;
   pickSlash: (start: number, end: number, name: string) => void;
   serialize: () => SerializedComposer;
@@ -45,6 +48,7 @@ const BADGE_BASE_CLASS =
   'mx-0.5 inline-flex select-none items-center gap-1 rounded-md border px-1.5 py-px align-baseline text-[11px] font-medium leading-[16px]';
 const IMAGE_BADGE_CLASS = `${BADGE_BASE_CLASS} border-line bg-panel-2 font-mono text-fg-muted`;
 const COMPONENT_BADGE_CLASS = `${BADGE_BASE_CLASS} border-accent/40 bg-accent-soft text-accent-fg`;
+const GLOSSARY_BADGE_CLASS = `${BADGE_BASE_CLASS} border-emerald-500/40 bg-emerald-500/10 text-emerald-300`;
 
 let badgeSeq = 1;
 const nextBadgeId = (prefix: string) => `${prefix}-${badgeSeq++}`;
@@ -113,12 +117,22 @@ function placeCaretAtEnd(root: HTMLElement) {
   sel.addRange(range);
 }
 
-function createBadgeSpan(kind: 'image' | 'component', id: string, label: string, title?: string): HTMLSpanElement {
+function createBadgeSpan(
+  kind: 'image' | 'component' | 'glossary',
+  id: string,
+  label: string,
+  title?: string,
+): HTMLSpanElement {
   const span = document.createElement('span');
   span.contentEditable = 'false';
   span.setAttribute(BADGE_ATTR, kind);
   span.setAttribute(BADGE_ID_ATTR, id);
-  span.className = kind === 'image' ? IMAGE_BADGE_CLASS : COMPONENT_BADGE_CLASS;
+  span.className =
+    kind === 'image'
+      ? IMAGE_BADGE_CLASS
+      : kind === 'component'
+        ? COMPONENT_BADGE_CLASS
+        : GLOSSARY_BADGE_CLASS;
   if (title) span.title = title;
   span.textContent = label;
   return span;
@@ -140,6 +154,9 @@ export const InlineBadgeEditor = forwardRef<InlineBadgeEditorHandle, InlineBadge
     const editorRef = useRef<HTMLDivElement>(null);
     const imagesRef = useRef<Map<string, ChatImage>>(new Map());
     const componentsRef = useRef<Map<string, { nodeIds: string[]; label: string }>>(new Map());
+    const glossaryRef = useRef<
+      Map<string, { entry: GlossaryEntry; label: string; expandMode: GlossaryExpandMode }>
+    >(new Map());
     const lastAutoBadgeIdRef = useRef<string | null>(null);
     const committedByUserRef = useRef(false);
     const [empty, setEmpty] = useState(true);
@@ -164,6 +181,17 @@ export const InlineBadgeEditor = forwardRef<InlineBadgeEditorHandle, InlineBadge
           } else if (kind === 'component') {
             const comp = componentsRef.current.get(id);
             if (comp) tokens.push({ kind: 'component', id, nodeIds: comp.nodeIds, label: comp.label });
+          } else if (kind === 'glossary') {
+            const gl = glossaryRef.current.get(id);
+            if (gl) {
+              tokens.push({
+                kind: 'glossary',
+                id,
+                entry: gl.entry,
+                label: gl.label,
+                expandMode: gl.expandMode,
+              });
+            }
           }
           return;
         }
@@ -187,6 +215,7 @@ export const InlineBadgeEditor = forwardRef<InlineBadgeEditorHandle, InlineBadge
       let imgIdx = 0;
       const aliveImages = new Set<string>();
       const aliveComponents = new Set<string>();
+      const aliveGlossary = new Set<string>();
       for (const el of root.querySelectorAll(`[${BADGE_ATTR}]`)) {
         const kind = el.getAttribute(BADGE_ATTR);
         const id = el.getAttribute(BADGE_ID_ATTR) ?? '';
@@ -197,6 +226,8 @@ export const InlineBadgeEditor = forwardRef<InlineBadgeEditorHandle, InlineBadge
           if (el.textContent !== want) el.textContent = want;
         } else if (kind === 'component') {
           aliveComponents.add(id);
+        } else if (kind === 'glossary') {
+          aliveGlossary.add(id);
         }
       }
       for (const id of [...imagesRef.current.keys()]) {
@@ -204,6 +235,9 @@ export const InlineBadgeEditor = forwardRef<InlineBadgeEditorHandle, InlineBadge
       }
       for (const id of [...componentsRef.current.keys()]) {
         if (!aliveComponents.has(id)) componentsRef.current.delete(id);
+      }
+      for (const id of [...glossaryRef.current.keys()]) {
+        if (!aliveGlossary.has(id)) glossaryRef.current.delete(id);
       }
       if (lastAutoBadgeIdRef.current && !aliveComponents.has(lastAutoBadgeIdRef.current)) {
         lastAutoBadgeIdRef.current = null;
@@ -331,6 +365,25 @@ export const InlineBadgeEditor = forwardRef<InlineBadgeEditorHandle, InlineBadge
       [syncState],
     );
 
+    const insertGlossaryEntries = useCallback(
+      (entries: GlossaryEntry[], expandMode: GlossaryExpandMode) => {
+        const root = editorRef.current;
+        if (!root || entries.length === 0) return;
+        for (const entry of entries) {
+          const id = nextBadgeId('gls');
+          const label = formatGlossaryBadgeLabel(entry);
+          glossaryRef.current.set(id, { entry, label, expandMode });
+          const badge = createBadgeSpan('glossary', id, label, entry.short);
+          insertNodeAtCaret(badge, true);
+        }
+        committedByUserRef.current = true;
+        syncState();
+        root.focus();
+        placeCaretAtEnd(root);
+      },
+      [insertNodeAtCaret, syncState],
+    );
+
     useImperativeHandle(
       ref,
       () => ({
@@ -345,6 +398,7 @@ export const InlineBadgeEditor = forwardRef<InlineBadgeEditorHandle, InlineBadge
           if (root) root.innerHTML = '';
           imagesRef.current.clear();
           componentsRef.current.clear();
+          glossaryRef.current.clear();
           lastAutoBadgeIdRef.current = null;
           committedByUserRef.current = false;
           setEmpty(true);
@@ -358,12 +412,14 @@ export const InlineBadgeEditor = forwardRef<InlineBadgeEditorHandle, InlineBadge
           root.innerHTML = '';
           imagesRef.current.clear();
           componentsRef.current.clear();
+          glossaryRef.current.clear();
           lastAutoBadgeIdRef.current = null;
           committedByUserRef.current = true;
           if (text) root.appendChild(document.createTextNode(text));
           syncState();
         },
         applyComponentSelection,
+        insertGlossaryEntries,
         addImageFiles,
         pickSlash: (start: number, end: number, name: string) => {
           const sel = window.getSelection();
@@ -386,7 +442,7 @@ export const InlineBadgeEditor = forwardRef<InlineBadgeEditorHandle, InlineBadge
         serialize: () => serializeComposerTokens(readTokens()),
         isEmpty: () => isTokensEmpty(readTokens()),
       }),
-      [addImageFiles, applyComponentSelection, onEmptyChange, onSlashText, readTokens, syncState],
+      [addImageFiles, applyComponentSelection, insertGlossaryEntries, onEmptyChange, onSlashText, readTokens, syncState],
     );
 
     useEffect(() => {

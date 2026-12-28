@@ -21,6 +21,7 @@ const ALLOWED = {
   'archa-storage': ['archa-core', 'archa-models', 'archa-database'],
   'archa-export': ['archa-core', 'archa-models'],
   'archa-imaging': [],
+  'archa-glossary': [],
   'archa-ai': [],
   'archa-tools': ['archa-core', 'archa-models'],
   'archa-api': [
@@ -29,6 +30,7 @@ const ALLOWED = {
     'archa-storage',
     'archa-export',
     'archa-imaging',
+    'archa-glossary',
     'archa-ai',
     'archa-tools',
   ],

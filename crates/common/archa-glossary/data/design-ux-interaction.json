@@ -1,0 +1,1376 @@
+[
+  {
+    "id": "affordance",
+    "term": "Affordance",
+    "aliases": [
+      "perceived actionability"
+    ],
+    "domain": "design",
+    "category": "ux-interaction",
+    "subcategory": "fundamentals",
+    "short": "Relationship indicating what actions an object makes possible",
+    "definition": "Popularized by Don Norman, affordance describes the possible actions between a user and an interface element (e.g., buttons afford pressing, sliders afford dragging, text inputs afford typing).",
+    "prompt_snippet": "Give interactive cards clear affordances: subtle border/shadow lift on hover, cursor: pointer, and crisp action link.",
+    "avoid": "Avoid stripping away all visual distinction until interactive buttons look identical to static headings.",
+    "related": [
+      "signifier",
+      "discoverability",
+      "mental-model"
+    ],
+    "tags": [
+      "ux",
+      "principles",
+      "interaction"
+    ],
+    "sources": [
+      "https://www.nngroup.com/articles/"
+    ]
+  },
+  {
+    "id": "signifier",
+    "term": "Signifier",
+    "aliases": [
+      "visual cue"
+    ],
+    "domain": "design",
+    "category": "ux-interaction",
+    "subcategory": "fundamentals",
+    "short": "Perceptible mark showing where and how to interact",
+    "definition": "While affordance is the possible action, the signifier is the explicit visual clue—an underline on a link, a chevron on a dropdown, or a grab handle on a bottom sheet—communicating how to trigger it.",
+    "prompt_snippet": "Pair draggable rows with a subtle 6-dot grip icon on hover and give clickable text links an underline or accent hue.",
+    "avoid": "Avoid mystery-meat navigation relying on hidden hover states with zero resting signifier.",
+    "related": [
+      "affordance",
+      "discoverability",
+      "visual-momentum"
+    ],
+    "tags": [
+      "ux",
+      "principles",
+      "ui"
+    ],
+    "sources": [
+      "https://www.nngroup.com/articles/"
+    ]
+  },
+  {
+    "id": "discoverability",
+    "term": "Discoverability",
+    "aliases": [
+      "feature findability"
+    ],
+    "domain": "design",
+    "category": "ux-interaction",
+    "subcategory": "fundamentals",
+    "short": "How easily users notice available actions without guessing or manuals",
+    "definition": "The ease with which users uncover features, shortcuts, and states naturally through visible cues and clear labels on their first visit.",
+    "prompt_snippet": "Surface top 3 core actions visibly in the toolbar and tuck rarer secondary commands inside a clearly labeled '...' menu.",
+    "avoid": "Avoid burying essential actions behind undocumented right-clicks or hidden multi-finger swipe gestures.",
+    "related": [
+      "affordance",
+      "signifier",
+      "progressive-disclosure"
+    ],
+    "tags": [
+      "ux",
+      "onboarding",
+      "usability"
+    ],
+    "sources": [
+      "https://www.nngroup.com/articles/"
+    ]
+  },
+  {
+    "id": "progressive-disclosure",
+    "term": "Progressive Disclosure",
+    "aliases": [
+      "staged complexity"
+    ],
+    "domain": "design",
+    "category": "ux-interaction",
+    "subcategory": "cognitive-load",
+    "short": "Showing essential controls first; deferring advanced options on demand",
+    "definition": "A UX strategy keeping initial screens calm and scannable by exposing only frequent primary options upfront while tucking complex, rare settings behind expandable sections, tabs, or 'Advanced' toggles.",
+    "prompt_snippet": "Expose the 3–5 primary inputs immediately and collapse rare configuration parameters inside an 'Advanced options' accordion.",
+    "avoid": "Avoid hiding frequently used daily settings inside 4 nested submenus just to make a screenshot look minimalist.",
+    "related": [
+      "cognitive-load",
+      "accordion",
+      "hicks-law"
+    ],
+    "tags": [
+      "ux",
+      "clarity",
+      "forms"
+    ],
+    "sources": [
+      "https://www.nngroup.com/articles/progressive-disclosure/"
+    ]
+  },
+  {
+    "id": "fitts-law",
+    "term": "Fitts's Law",
+    "aliases": [
+      "target acquisition law"
+    ],
+    "domain": "design",
+    "category": "ux-interaction",
+    "subcategory": "laws-of-ux",
+    "short": "Larger, closer targets are faster and easier to click accurately",
+    "definition": "A predictive HCI model stating the time to acquire a target shrinks as the target grows larger and sits closer to the pointer or thumb—making edge-pinned bars and generous primary buttons faster to hit.",
+    "prompt_snippet": "Make mobile primary CTAs full-width 48px height in the lower thumb zone and expand small icon hitboxes to >=44x44px.",
+    "avoid": "Avoid tiny 14px clickable 'x' close icons floating far away from the dialog corner.",
+    "related": [
+      "target-size",
+      "bottom-nav",
+      "content-breathing-buffer"
+    ],
+    "tags": [
+      "ux",
+      "law",
+      "interaction",
+      "mobile"
+    ],
+    "sources": [
+      "https://lawsofux.com/fittss-law/"
+    ]
+  },
+  {
+    "id": "hicks-law",
+    "term": "Hick's Law",
+    "aliases": [
+      "Hick-Hyman law"
+    ],
+    "domain": "design",
+    "category": "ux-interaction",
+    "subcategory": "laws-of-ux",
+    "short": "Decision time grows logarithmically with number and complexity of choices",
+    "definition": "More simultaneous options force users to pause longer before deciding. Grouping choices, setting sensible defaults, and highlighting the recommended path accelerate completion.",
+    "prompt_snippet": "Limit top-level nav to 5–7 items, pricing tiers to 3 options, and pre-select the most common default choice.",
+    "avoid": "Avoid overwhelming new users with a 40-button dashboard toolbar on day one.",
+    "related": [
+      "progressive-disclosure",
+      "millers-law",
+      "cognitive-load"
+    ],
+    "tags": [
+      "ux",
+      "law",
+      "navigation",
+      "conversion"
+    ],
+    "sources": [
+      "https://lawsofux.com/hicks-law/"
+    ]
+  },
+  {
+    "id": "millers-law",
+    "term": "Miller's Law",
+    "aliases": [
+      "chunking limit"
+    ],
+    "domain": "design",
+    "category": "ux-interaction",
+    "subcategory": "laws-of-ux",
+    "short": "Working memory holds roughly 7±2 items—chunk content accordingly",
+    "definition": "A cognitive psychology principle showing humans juggle only a handful of ungrouped chunks simultaneously. Organizing phone numbers, forms, and menus into small scannable clusters boosts comprehension.",
+    "prompt_snippet": "Chunk long forms into titled sections of 3–5 related fields and format codes/phone numbers into short 3–4 digit groups.",
+    "avoid": "Avoid citing Miller's Law rigidly as a ban on having >7 table rows or products in a searchable catalog.",
+    "related": [
+      "hicks-law",
+      "cognitive-load",
+      "proximity"
+    ],
+    "tags": [
+      "ux",
+      "law",
+      "memory",
+      "forms"
+    ],
+    "sources": [
+      "https://lawsofux.com/millers-law/"
+    ]
+  },
+  {
+    "id": "jakobs-law",
+    "term": "Jakob's Law",
+    "aliases": [
+      "familiarity principle"
+    ],
+    "domain": "design",
+    "category": "ux-interaction",
+    "subcategory": "laws-of-ux",
+    "short": "Users prefer your app to behave like familiar apps they know",
+    "definition": "Jakob Nielsen's principle that users spend most of their time on other products, so they carry strong expectations for where logos, search bars, shopping carts, and settings icons belong.",
+    "prompt_snippet": "Keep core chrome conventional: logo top-left links home, search top-center/right, profile/settings avatar top-right.",
+    "avoid": "Avoid reinventing standard scrollbar direction, form controls, or checkout conventions merely to look edgy.",
+    "related": [
+      "mental-model",
+      "consistency-rule",
+      "nielsen-heuristics"
+    ],
+    "tags": [
+      "ux",
+      "law",
+      "conventions"
+    ],
+    "sources": [
+      "https://lawsofux.com/jakobs-law/"
+    ]
+  },
+  {
+    "id": "doherty-threshold",
+    "term": "Doherty Threshold (<400ms)",
+    "aliases": [
+      "perceived speed threshold"
+    ],
+    "domain": "design",
+    "category": "ux-interaction",
+    "subcategory": "laws-of-ux",
+    "short": "Productivity spikes when UI responds within 400 milliseconds",
+    "definition": "When system feedback lags beyond ~400ms, user flow breaks and attention wanders. Instant optimistic UI updates, quick transitions, and skeleton loaders keep interactions feeling snappy.",
+    "prompt_snippet": "Keep micro-interactions <=200ms, show optimistic state updates immediately, and display skeletons if async loads exceed 300ms.",
+    "avoid": "Avoid chaining 1200ms decorative page transitions on everyday productivity actions.",
+    "related": [
+      "optimistic-ui",
+      "skeleton-loader",
+      "duration-scale"
+    ],
+    "tags": [
+      "ux",
+      "law",
+      "performance",
+      "motion"
+    ],
+    "sources": [
+      "https://lawsofux.com/doherty-threshold/"
+    ]
+  },
+  {
+    "id": "zeigarnik-effect",
+    "term": "Zeigarnik Effect",
+    "aliases": [
+      "incomplete task pull"
+    ],
+    "domain": "design",
+    "category": "ux-interaction",
+    "subcategory": "laws-of-ux",
+    "short": "People remember unfinished tasks better than completed ones",
+    "definition": "A psychological effect explaining why visible checklists and partial progress bars (e.g. 'Profile 60% complete') motivate users to finish setup flows.",
+    "prompt_snippet": "Add a subtle onboarding checklist card with progress bar ('2 of 4 steps complete') and clear next action.",
+    "avoid": "Avoid nagging users with manipulative endless fake-incomplete badges.",
+    "related": [
+      "progress-bar",
+      "onboarding",
+      "stepper-component"
+    ],
+    "tags": [
+      "ux",
+      "law",
+      "psychology",
+      "onboarding"
+    ],
+    "sources": [
+      "https://lawsofux.com/zeigarnik-effect/"
+    ]
+  },
+  {
+    "id": "peak-end-rule",
+    "term": "Peak-End Rule",
+    "aliases": [
+      "experience memory"
+    ],
+    "domain": "design",
+    "category": "ux-interaction",
+    "subcategory": "laws-of-ux",
+    "short": "Users judge experiences largely by emotional peak and ending",
+    "definition": "Rather than averaging every second, people remember an experience's sharpest positive or frustrating moment plus how it concluded—making checkout confirmations and error recovery critical.",
+    "prompt_snippet": "Polish completion moments with a crisp confirmation summary, next-step clarity, and subtle celebratory micro-animation.",
+    "avoid": "Avoid leaving users stranded on a dull blank page after finishing a lengthy onboarding or payment flow.",
+    "related": [
+      "error-state",
+      "microinteraction"
+    ],
+    "tags": [
+      "ux",
+      "law",
+      "psychology"
+    ],
+    "sources": [
+      "https://lawsofux.com/peak-end-rule/"
+    ]
+  },
+  {
+    "id": "serial-position-effect",
+    "term": "Serial Position Effect",
+    "aliases": [
+      "primacy & recency"
+    ],
+    "domain": "design",
+    "category": "ux-interaction",
+    "subcategory": "laws-of-ux",
+    "short": "Users recall the first and last items in a sequence best",
+    "definition": "In horizontal bars or lists, attention naturally favors the very first (primacy) and very last (recency) entries, leaving middle slots easiest to overlook.",
+    "prompt_snippet": "Place primary Home/Dashboard first and Profile/Primary action last inside mobile bottom nav bars and horizontal toolbars.",
+    "avoid": "Avoid burying the most important navigation destination squarely in the middle of a 7-item list.",
+    "related": [
+      "bottom-nav",
+      "navbar"
+    ],
+    "tags": [
+      "ux",
+      "law",
+      "navigation"
+    ],
+    "sources": [
+      "https://lawsofux.com/serial-position-effect/"
+    ]
+  },
+  {
+    "id": "von-restorff-effect",
+    "term": "Von Restorff Effect",
+    "aliases": [
+      "isolation effect"
+    ],
+    "domain": "design",
+    "category": "ux-interaction",
+    "subcategory": "laws-of-ux",
+    "short": "The one visually distinct item among peers is remembered best",
+    "definition": "When several similar objects appear together, the single element differing sharply in color, elevation, or scale captures immediate focus and recall—the science behind highlighting one 'Recommended' pricing tier.",
+    "prompt_snippet": "Make only one pricing tier or primary CTA visually distinct using solid brand accent fill while peers stay muted/outlined.",
+    "avoid": "Avoid giving every card a different neon border color, which eliminates the isolation effect.",
+    "related": [
+      "emphasis",
+      "pricing-table",
+      "brand-accent"
+    ],
+    "tags": [
+      "ux",
+      "law",
+      "conversion"
+    ],
+    "sources": [
+      "https://lawsofux.com/von-restorff-effect/"
+    ]
+  },
+  {
+    "id": "teslers-law",
+    "term": "Tesler's Law",
+    "aliases": [
+      "conservation of complexity"
+    ],
+    "domain": "design",
+    "category": "ux-interaction",
+    "subcategory": "laws-of-ux",
+    "short": "Inherent complexity cannot vanish—shift it from user to system",
+    "definition": "Larry Tesler's insight that every workflow carries irreducible complexity; great product design absorbs that complexity in smart defaults, auto-formatting, and inference rather than dumping raw flags onto the user.",
+    "prompt_snippet": "Auto-detect locale/currency/timezone and infer card types automatically rather than forcing users to pick redundant dropdowns.",
+    "avoid": "Avoid hiding genuinely needed expert control behind rigid oversimplified black boxes.",
+    "related": [
+      "forgiving-format",
+      "progressive-disclosure"
+    ],
+    "tags": [
+      "ux",
+      "law",
+      "product-design"
+    ],
+    "sources": [
+      "https://lawsofux.com/teslers-law/"
+    ]
+  },
+  {
+    "id": "postels-law",
+    "term": "Postel's Law",
+    "aliases": [
+      "robustness principle"
+    ],
+    "domain": "design",
+    "category": "ux-interaction",
+    "subcategory": "laws-of-ux",
+    "short": "Accept flexible messy input; emit clean standardized output",
+    "definition": "Borrowed from network protocols into UX: accept phone numbers with spaces/dashes, uppercase emails, or pasted currency symbols gracefully while formatting stored data cleanly.",
+    "prompt_snippet": "Accept messy user input (trimmed spaces, dashes, varied phone formatting) and normalize silently before saving.",
+    "avoid": "Avoid rejecting a valid phone number just because the user typed spaces or parentheses.",
+    "related": [
+      "forgiving-format",
+      "inline-validation"
+    ],
+    "tags": [
+      "ux",
+      "law",
+      "forms"
+    ],
+    "sources": [
+      "https://lawsofux.com/postels-law/"
+    ]
+  },
+  {
+    "id": "aesthetic-usability-effect",
+    "term": "Aesthetic-Usability Effect",
+    "aliases": [
+      "beauty bias"
+    ],
+    "domain": "design",
+    "category": "ux-interaction",
+    "subcategory": "laws-of-ux",
+    "short": "Polished visual design makes users perceive products as easier",
+    "definition": "Users instinctively judge attractive, harmonious interfaces as more trustworthy and forgiving—though pretty UI never excuses broken flows or severe usability bugs during repeated use.",
+    "prompt_snippet": "Combine disciplined spacing, crisp typography, and subtle motion polish while keeping task completion flows direct and testable.",
+    "avoid": "Avoid using slick gradients and animations to mask confusing broken navigation or slow performance.",
+    "related": [
+      "visual-hierarchy",
+      "unity",
+      "nielsen-heuristics"
+    ],
+    "tags": [
+      "ux",
+      "law",
+      "psychology"
+    ],
+    "sources": [
+      "https://lawsofux.com/aesthetic-usability-effect/"
+    ]
+  },
+  {
+    "id": "law-of-proximity",
+    "term": "Law of Proximity (Gestalt)",
+    "aliases": [
+      "Gestalt proximity"
+    ],
+    "domain": "design",
+    "category": "ux-interaction",
+    "subcategory": "laws-of-ux",
+    "short": "Objects placed close together are perceived as a unified group",
+    "definition": "One of the core Gestalt laws explaining why tight spatial grouping binds labels, inputs, and action icons faster than decorative dividers.",
+    "prompt_snippet": "Keep paired metadata items within 4px–8px and separate unrelated groups by at least 24px–32px.",
+    "avoid": "Avoid equidistant gaps everywhere across a dense form.",
+    "related": [
+      "proximity",
+      "law-of-common-region",
+      "law-of-similarity"
+    ],
+    "tags": [
+      "ux",
+      "gestalt",
+      "law"
+    ],
+    "sources": [
+      "https://lawsofux.com/law-of-proximity/"
+    ]
+  },
+  {
+    "id": "law-of-similarity",
+    "term": "Law of Similarity (Gestalt)",
+    "aliases": [
+      "visual grouping by style"
+    ],
+    "domain": "design",
+    "category": "ux-interaction",
+    "subcategory": "laws-of-ux",
+    "short": "Elements sharing color, shape, or size appear functionally related",
+    "definition": "Humans subconsciously assume elements that look alike behave alike—all blue underlined strings are links; all rounded outlined chips are filters.",
+    "prompt_snippet": "Style all clickable inline links with one consistent color/underline treatment and reserve identical pill styles for identical control types.",
+    "avoid": "Avoid styling static decorative text in the exact same accent blue used for clickable links.",
+    "related": [
+      "repetition",
+      "signifier",
+      "law-of-proximity"
+    ],
+    "tags": [
+      "ux",
+      "gestalt",
+      "law"
+    ],
+    "sources": [
+      "https://lawsofux.com/law-of-similarity/"
+    ]
+  },
+  {
+    "id": "law-of-pragnanz",
+    "term": "Law of Prägnanz (Simplicity)",
+    "aliases": [
+      "law of good figure"
+    ],
+    "domain": "design",
+    "category": "ux-interaction",
+    "subcategory": "laws-of-ux",
+    "short": "People interpret ambiguous complex shapes in the simplest possible form",
+    "definition": "The Gestalt principle stating that visual perception simplifies cluttered overlapping forms into clean geometric wholes—rewarding minimal icons, crisp silhouettes, and uncluttered layouts.",
+    "prompt_snippet": "Construct UI icons and section cards from clean recognizable geometric silhouettes rather than ornate noisy illustrations.",
+    "avoid": "Avoid overlapping jagged shapes that force users to squint to untangle what sits in front.",
+    "related": [
+      "minimalist-style",
+      "figure-ground"
+    ],
+    "tags": [
+      "ux",
+      "gestalt",
+      "law"
+    ],
+    "sources": [
+      "https://lawsofux.com/law-of-pragnanz/"
+    ]
+  },
+  {
+    "id": "cognitive-load",
+    "term": "Cognitive Load",
+    "aliases": [
+      "mental effort"
+    ],
+    "domain": "design",
+    "category": "ux-interaction",
+    "subcategory": "cognitive-load",
+    "short": "Total mental processing power required to use an interface",
+    "definition": "The sum of intrinsic task complexity plus extraneous friction caused by noisy layouts, inconsistent icons, or ambiguous wording. Good UX slashes extraneous cognitive load sharply.",
+    "prompt_snippet": "Minimize cognitive load: one clear primary action per screen, concise plain labels, calm neutral chrome, predictable placement.",
+    "avoid": "Avoid throwing blinking badges, popups, tooltips, and competing banners at users simultaneously.",
+    "related": [
+      "progressive-disclosure",
+      "hicks-law",
+      "whitespace"
+    ],
+    "tags": [
+      "ux",
+      "psychology",
+      "clarity"
+    ],
+    "sources": [
+      "https://www.nngroup.com/articles/minimize-cognitive-load/"
+    ]
+  },
+  {
+    "id": "mental-model",
+    "term": "Mental Model",
+    "aliases": [
+      "conceptual model"
+    ],
+    "domain": "design",
+    "category": "ux-interaction",
+    "subcategory": "fundamentals",
+    "short": "User's internal expectation of how a product works and responds",
+    "definition": "The beliefs a person holds about how an interface operates based on prior experience with similar tools and real-world metaphors. Misalignment causes immediate frustration and errors.",
+    "prompt_snippet": "Use clear real-world metaphors (folders, trash, layers, undo) matching the audience's existing vocabulary rather than raw internal database terms.",
+    "avoid": "Avoid exposing backend implementation jargon like 'null foreign reference' inside user-facing UI labels.",
+    "related": [
+      "jakobs-law",
+      "affordance",
+      "information-architecture"
+    ],
+    "tags": [
+      "ux",
+      "psychology",
+      "copy"
+    ],
+    "sources": [
+      "https://www.nngroup.com/articles/mental-models/"
+    ]
+  },
+  {
+    "id": "microinteraction",
+    "term": "Microinteraction",
+    "aliases": [
+      "micro-feedback"
+    ],
+    "domain": "design",
+    "category": "ux-interaction",
+    "subcategory": "feedback",
+    "short": "Tiny focused feedback loop: trigger, rules, feedback, loops",
+    "definition": "A subtle single-purpose interaction—copy-to-clipboard checkmark, heart bounce, toggle slide, pull-to-refresh—consisting of Trigger, Rules, Feedback, and Loops/Modes that makes interfaces feel alive and trustworthy.",
+    "prompt_snippet": "Add crisp microinteraction on copy button: icon morphs Copy -> Checkmark (#16A34A) with 180ms spring scale, auto-reverting after 2000ms.",
+    "avoid": "Avoid over-animating every hover card with noisy wobbles that fatigue power users.",
+    "related": [
+      "doherty-threshold",
+      "micro-animation",
+      "spring-physics"
+    ],
+    "tags": [
+      "ux",
+      "motion",
+      "polish"
+    ],
+    "sources": [
+      "https://www.nngroup.com/articles/microinteractions/"
+    ]
+  },
+  {
+    "id": "optimistic-ui",
+    "term": "Optimistic UI",
+    "aliases": [
+      "optimistic update"
+    ],
+    "domain": "design",
+    "category": "ux-interaction",
+    "subcategory": "feedback",
+    "short": "Reflecting action immediately before server confirms, rolling back on error",
+    "definition": "Updating the visual state (like toggling a star, liking a post, or checking a task) instantly upon click while sending the network request asynchronously—reconciling or gracefully reverting with a toast if it fails.",
+    "prompt_snippet": "Toggle likes, checkboxes, and reorder drops immediately in UI; show error toast + Revert action if the server request fails.",
+    "avoid": "Avoid optimistic UI on irreversible financial transfers or destructive account deletions.",
+    "related": [
+      "doherty-threshold",
+      "undo-redo",
+      "error-state"
+    ],
+    "tags": [
+      "ux",
+      "performance",
+      "state"
+    ],
+    "sources": [
+      "https://www.nngroup.com/articles/"
+    ]
+  },
+  {
+    "id": "undo-redo",
+    "term": "Undo / Redo Pattern",
+    "aliases": [
+      "graceful reversal"
+    ],
+    "domain": "design",
+    "category": "ux-interaction",
+    "subcategory": "error-prevention",
+    "short": "Letting users reverse mistakes instantly instead of blocking dialogs",
+    "definition": "Supporting immediate non-blocking action followed by a reversible Undo toast (and Ctrl/Cmd+Z in editors) so users feel confident exploring without constant annoying confirmation popups.",
+    "prompt_snippet": "Execute archive/soft-delete immediately with a 5s bottom-right toast containing an Undo button; reserve modal confirmations strictly for permanent wipes.",
+    "avoid": "Avoid popping 'Are you sure?' modals for trivial easily reversible actions like archiving one email.",
+    "related": [
+      "confirmation-dialog",
+      "toast-notification",
+      "soft-delete"
+    ],
+    "tags": [
+      "ux",
+      "error-recovery",
+      "editor"
+    ],
+    "sources": [
+      "https://www.nngroup.com/articles/user-control-and-freedom/"
+    ]
+  },
+  {
+    "id": "confirmation-dialog",
+    "term": "Confirmation Dialog",
+    "aliases": [
+      "destructive confirm modal"
+    ],
+    "domain": "design",
+    "category": "ux-interaction",
+    "subcategory": "error-prevention",
+    "short": "Blocking check guarding irreversible or high-impact destructive actions",
+    "definition": "A focused dialog displayed before permanent deletions, billing commits, or mass updates—explicitly naming the affected resource and labeling buttons with clear verbs (`Delete project`, not `OK`).",
+    "prompt_snippet": "Name the exact item in the title ('Delete acme-web?'), explain permanence, pair neutral 'Cancel' with red 'Delete project' button.",
+    "avoid": "Avoid ambiguous 'Yes / No' or 'OK / Cancel' button labels on destructive warnings.",
+    "related": [
+      "modal-dialog",
+      "undo-redo",
+      "error-state"
+    ],
+    "tags": [
+      "ux",
+      "safety",
+      "forms"
+    ],
+    "sources": [
+      "https://www.nngroup.com/articles/confirmation-dialog/"
+    ]
+  },
+  {
+    "id": "inline-validation",
+    "term": "Inline Form Validation",
+    "aliases": [
+      "real-time validation"
+    ],
+    "domain": "design",
+    "category": "ux-interaction",
+    "subcategory": "forms",
+    "short": "Checking field errors immediately on blur rather than after submit",
+    "definition": "Displaying clear, actionable error guidance directly beneath the specific invalid field once a user finishes editing (`onBlur`), saving them from submitting long forms blindly.",
+    "prompt_snippet": "Validate on blur (not aggressively on first keystroke), clear errors instantly as user fixes them, show icon + 12px red helper below field.",
+    "avoid": "Avoid shouting 'Invalid email!' on the very first character 'a' while the user is still typing.",
+    "related": [
+      "text-input",
+      "error-state",
+      "forgiving-format"
+    ],
+    "tags": [
+      "ux",
+      "forms",
+      "feedback"
+    ],
+    "sources": [
+      "https://www.nngroup.com/articles/errors-forms-design-guidelines/"
+    ]
+  },
+  {
+    "id": "forgiving-format",
+    "term": "Forgiving Format",
+    "aliases": [
+      "flexible input parsing"
+    ],
+    "domain": "design",
+    "category": "ux-interaction",
+    "subcategory": "forms",
+    "short": "Accepting varied natural user formatting without scolding errors",
+    "definition": "An input design pattern honoring Postel's Law by accepting credit cards with or without spaces, pasted URLs missing `https://`, or varied dates without rejecting valid user intent.",
+    "prompt_snippet": "Allow spaces/hyphens inside phone and card inputs, auto-strip leading/trailing whitespace, and show gentle helper examples.",
+    "avoid": "Avoid forcing strict regex errors over harmless punctuation or capitalization.",
+    "related": [
+      "postels-law",
+      "teslers-law",
+      "inline-validation"
+    ],
+    "tags": [
+      "ux",
+      "forms",
+      "usability"
+    ],
+    "sources": [
+      "https://lawsofux.com/postels-law/"
+    ]
+  },
+  {
+    "id": "onboarding",
+    "term": "User Onboarding",
+    "aliases": [
+      "first-run experience",
+      "FTUX"
+    ],
+    "domain": "design",
+    "category": "ux-interaction",
+    "subcategory": "flows",
+    "short": "Guiding new users swiftly to their first meaningful success moment",
+    "definition": "The initial welcome flow, sample templates, or concise checklist taking a brand-new user from signup to their 'aha moment' with minimum upfront friction.",
+    "prompt_snippet": "Offer interactive starter templates + a dismissible 3-step checklist instead of a 7-slide static tutorial carousel before app entry.",
+    "avoid": "Avoid dumping 8 forced tooltip tours immediately on login before users can even see the workspace.",
+    "related": [
+      "empty-state",
+      "zeigarnik-effect",
+      "stepper-component"
+    ],
+    "tags": [
+      "ux",
+      "activation",
+      "saas"
+    ],
+    "sources": [
+      "https://www.nngroup.com/articles/onboarding-tutorials/"
+    ]
+  },
+  {
+    "id": "nielsen-heuristics",
+    "term": "Nielsen's 10 Usability Heuristics",
+    "aliases": [
+      "usability heuristics"
+    ],
+    "domain": "design",
+    "category": "ux-interaction",
+    "subcategory": "evaluation",
+    "short": "Ten timeless rules covering visibility, control, consistency, and errors",
+    "definition": "Jakob Nielsen's benchmark UX checklist: visibility of system status, match with real world, user control & freedom, consistency & standards, error prevention, recognition over recall, flexibility, minimalist design, error recovery, and help/documentation.",
+    "prompt_snippet": "Audit the flow against Nielsen's 10 heuristics—confirm clear system status, Undo/Cancel escape hatches, consistent patterns, and plain error recovery.",
+    "avoid": "Avoid treating heuristics as rigid pixel laws; they diagnose usability risks qualitatively.",
+    "related": [
+      "undo-redo",
+      "cognitive-load",
+      "error-state",
+      "jakobs-law"
+    ],
+    "tags": [
+      "ux",
+      "evaluation",
+      "framework"
+    ],
+    "sources": [
+      "https://www.nngroup.com/articles/ten-usability-heuristics/"
+    ]
+  },
+  {
+    "id": "information-architecture",
+    "term": "Information Architecture (IA)",
+    "aliases": [
+      "site taxonomy",
+      "content structure"
+    ],
+    "domain": "design",
+    "category": "ux-interaction",
+    "subcategory": "architecture",
+    "short": "Organizing, labeling, and linking content so users find things effortlessly",
+    "definition": "The structural blueprint behind navigation menus, folders, hierarchies, search taxonomies, and cross-links—validated through card sorting and tree testing.",
+    "prompt_snippet": "Structure IA with mutually exclusive top-level buckets (5–7 items), clear noun labels matching user terms, and predictable 2–3 level depth.",
+    "avoid": "Avoid mirroring internal company org-chart silos inside customer-facing navigation menus.",
+    "related": [
+      "breadcrumb",
+      "mega-menu",
+      "mental-model"
+    ],
+    "tags": [
+      "ux",
+      "navigation",
+      "structure"
+    ],
+    "sources": [
+      "https://www.nngroup.com/articles/ia-vs-navigation/"
+    ]
+  },
+  {
+    "id": "dark-patterns",
+    "term": "Dark Patterns (Deceptive Patterns)",
+    "aliases": [
+      "deceptive design",
+      "roach motel",
+      "confirmshaming"
+    ],
+    "domain": "design",
+    "category": "ux-interaction",
+    "subcategory": "ethics",
+    "short": "Manipulative UI tricks coercing users into unintended actions",
+    "definition": "Unethical interface patterns—such as Confirmshaming ('No, I hate saving money'), Roach Motel (easy signup, buried cancel), Hidden Costs, Forced Continuity, or Trick Questions—designed to deceive rather than assist.",
+    "prompt_snippet": "Explicitly avoid deceptive patterns: make Cancel subscription as clear and reachable as Upgrade, show total pricing upfront, use neutral opt-out copy.",
+    "avoid": "Avoid pre-checked marketing consent boxes, manipulative guilt-tripping buttons, or buried unsubscribe flows.",
+    "related": [
+      "confirmation-dialog",
+      "nielsen-heuristics"
+    ],
+    "tags": [
+      "ux",
+      "ethics",
+      "trust",
+      "anti-pattern"
+    ],
+    "sources": [
+      "https://www.deceptive.design/"
+    ]
+  },
+  {
+    "id": "recognition-over-recall",
+    "term": "Recognition Over Recall",
+    "aliases": [
+      "memory minimization"
+    ],
+    "domain": "design",
+    "category": "ux-interaction",
+    "subcategory": "cognitive-load",
+    "short": "Make options visible so users recognize instead of memorizing",
+    "definition": "A Nielsen heuristic reducing memory burden by showing recent items, labeled icons, search suggestions, and persistent field labels rather than forcing users to remember syntax or prior pages.",
+    "prompt_snippet": "Display recent searches, inline syntax hints, and labeled icons so users pick visually instead of recalling commands from memory.",
+    "avoid": "Avoid blank command boxes with zero examples or disappearing input placeholders.",
+    "related": [
+      "nielsen-heuristics",
+      "command-palette",
+      "text-input"
+    ],
+    "tags": [
+      "ux",
+      "memory",
+      "usability"
+    ],
+    "sources": [
+      "https://www.nngroup.com/articles/recognition-and-recall/"
+    ]
+  },
+  {
+    "id": "parkinsons-law",
+    "term": "Parkinson's Law",
+    "aliases": [
+      "scope expansion"
+    ],
+    "domain": "design",
+    "category": "ux-interaction",
+    "subcategory": "principles",
+    "short": "Tasks expand to fill available time—reduce friction and needless steps",
+    "definition": "In UX, trim unnecessary screens, auto-fill known values, and set smart defaults so workflows finish briskly without dragging out.",
+    "prompt_snippet": "Show smart defaults and estimated duration (\"Takes ~2 minutes\") on setup forms.",
+    "avoid": "Avoid sprawling 12-field forms for simple newsletter signups.",
+    "related": [
+      "teslers-law",
+      "progressive-disclosure"
+    ],
+    "tags": [
+      "ux",
+      "law"
+    ],
+    "sources": [
+      "https://lawsofux.com/"
+    ]
+  },
+  {
+    "id": "pareto-principle",
+    "term": "Pareto Principle (80/20 Rule)",
+    "aliases": [
+      "vital few"
+    ],
+    "domain": "design",
+    "category": "ux-interaction",
+    "subcategory": "principles",
+    "short": "Roughly 80% of user outcomes flow from 20% of product features",
+    "definition": "Directs visual prominence, polish, and engineering budget relentlessly toward the small core set of daily tasks users repeat most.",
+    "prompt_snippet": "Give primary navigation and top toolbar prominence to the top 20% daily workflows.",
+    "avoid": "Avoid giving rare annual admin settings identical pixel real estate to primary actions.",
+    "related": [
+      "visual-hierarchy",
+      "progressive-disclosure"
+    ],
+    "tags": [
+      "ux",
+      "law",
+      "strategy"
+    ],
+    "sources": [
+      "https://lawsofux.com/"
+    ]
+  },
+  {
+    "id": "law-of-closure",
+    "term": "Law of Closure (Gestalt)",
+    "aliases": [
+      "implied contour"
+    ],
+    "domain": "design",
+    "category": "ux-interaction",
+    "subcategory": "principles",
+    "short": "Minds naturally complete gaps in simple recognizable silhouettes",
+    "definition": "Allows icons, progress rings, and stylized brand marks to drop unnecessary enclosing outlines while remaining unmistakably readable.",
+    "prompt_snippet": "Use crisp open geometric iconography and clean borderless cards relying on alignment cues.",
+    "avoid": "Avoid breaking complex unfamiliar silhouettes into unrecognizable fragments.",
+    "related": [
+      "law-of-pragnanz",
+      "figure-ground"
+    ],
+    "tags": [
+      "ux",
+      "gestalt",
+      "law"
+    ],
+    "sources": [
+      "https://lawsofux.com/"
+    ]
+  },
+  {
+    "id": "feedback-principle",
+    "term": "Immediate System Feedback",
+    "aliases": [
+      "visibility of status"
+    ],
+    "domain": "design",
+    "category": "ux-interaction",
+    "subcategory": "principles",
+    "short": "Every user click produces clear immediate visual or textual confirmation",
+    "definition": "Don Norman principle & Nielsen Heuristic #1: presses highlight, saves show spinner->Saved, deletes trigger Undo toast—never leaving users wondering if the click worked.",
+    "prompt_snippet": "Acknowledge every interactive state change within <=100ms visually and show completion or error clearly.",
+    "avoid": "Avoid dead silent buttons during slow network requests.",
+    "related": [
+      "doherty-threshold",
+      "nielsen-heuristics",
+      "microinteraction"
+    ],
+    "tags": [
+      "ux",
+      "principles"
+    ],
+    "sources": [
+      "https://lawsofux.com/"
+    ]
+  },
+  {
+    "id": "mapping-principle",
+    "term": "Natural Mapping",
+    "aliases": [
+      "spatial correspondence"
+    ],
+    "domain": "design",
+    "category": "ux-interaction",
+    "subcategory": "principles",
+    "short": "Control layout physically mirrors the direction and object it affects",
+    "definition": "Places volume/sliders horizontally, Next arrows right, Back arrows left, and inline Edit controls right beside the exact card/field they modify.",
+    "prompt_snippet": "Anchor context actions right on the row/object they mutate and align directional controls intuitively.",
+    "avoid": "Avoid placing unrelated remote switches disconnected from the setting they toggle.",
+    "related": [
+      "affordance",
+      "signifier"
+    ],
+    "tags": [
+      "ux",
+      "principles"
+    ],
+    "sources": [
+      "https://lawsofux.com/"
+    ]
+  },
+  {
+    "id": "constraint-ux",
+    "term": "Constraints (Error Prevention)",
+    "aliases": [
+      "disabled invalid states"
+    ],
+    "domain": "design",
+    "category": "ux-interaction",
+    "subcategory": "principles",
+    "short": "Restricting invalid actions upfront prevents frustrating errors later",
+    "definition": "Guides users onto valid paths using date min/max limits, numeric step inputs, clear password live checklists, or disabling illegal transitions cleanly.",
+    "prompt_snippet": "Restrict end-date pickers strictly after start-date and display clear tooltip reasons if a button is disabled.",
+    "avoid": "Avoid silently disabling primary submit buttons with zero explanation of what is missing.",
+    "related": [
+      "inline-validation",
+      "nielsen-heuristics"
+    ],
+    "tags": [
+      "ux",
+      "error-prevention"
+    ],
+    "sources": [
+      "https://lawsofux.com/"
+    ]
+  },
+  {
+    "id": "friction-ux",
+    "term": "Intentional vs Accidental Friction",
+    "aliases": [
+      "strategic pause"
+    ],
+    "domain": "design",
+    "category": "ux-interaction",
+    "subcategory": "principles",
+    "short": "Eliminate needless effort everywhere except high-stakes irreversible acts",
+    "definition": "Most UX cuts friction sharply; *beneficial* friction pauses users briefly (e.g., type repo name to delete) right before catastrophic irreversible mistakes.",
+    "prompt_snippet": "Keep signup/search effortless; add intentional typed confirmation strictly before permanent workspace wipes.",
+    "avoid": "Avoid adding tedious friction inside everyday creative loops.",
+    "related": [
+      "confirmation-dialog",
+      "undo-redo"
+    ],
+    "tags": [
+      "ux",
+      "safety"
+    ],
+    "sources": [
+      "https://lawsofux.com/"
+    ]
+  },
+  {
+    "id": "task-flow",
+    "term": "Task Flow",
+    "aliases": [
+      "happy-path flow"
+    ],
+    "domain": "design",
+    "category": "ux-interaction",
+    "subcategory": "principles",
+    "short": "Linear step-by-step diagram showing how users complete one concrete goal",
+    "definition": "Maps entry screen, decisions, actions, and success end-state for a focused job (e.g., \"Reset password\" or \"Export PDF\") to spot dead ends early.",
+    "prompt_snippet": "Sketch task flows covering happy path + empty + error + cancel recovery before designing high-fidelity screens.",
+    "avoid": "Avoid designing isolated pretty screenshots detached from navigation transitions.",
+    "related": [
+      "user-journey-map",
+      "information-architecture"
+    ],
+    "tags": [
+      "ux",
+      "process"
+    ],
+    "sources": [
+      "https://lawsofux.com/"
+    ]
+  },
+  {
+    "id": "user-journey-map",
+    "term": "User Journey Map",
+    "aliases": [
+      "end-to-end experience"
+    ],
+    "domain": "design",
+    "category": "ux-interaction",
+    "subcategory": "principles",
+    "short": "Timeline mapping user goals, touchpoints, emotions, and pain points",
+    "definition": "Captures context before, during, and after product usage—revealing high-emotion peaks, confusing handoffs, and improvement opportunities.",
+    "prompt_snippet": "Map stages (Discover -> Onboard -> Use -> Recover -> Share) highlighting pain points and concrete design fixes.",
+    "avoid": "Avoid filling journey maps with vague invented personas detached from real user behavior.",
+    "related": [
+      "task-flow",
+      "peak-end-rule"
+    ],
+    "tags": [
+      "ux",
+      "research"
+    ],
+    "sources": [
+      "https://lawsofux.com/"
+    ]
+  },
+  {
+    "id": "card-sorting",
+    "term": "Card Sorting",
+    "aliases": [
+      "IA validation"
+    ],
+    "domain": "design",
+    "category": "ux-interaction",
+    "subcategory": "principles",
+    "short": "Research exercise asking users to group topic labels naturally",
+    "definition": "Reveals real mental models for top-level navigation buckets, settings categories, and help center structures before committing to menus.",
+    "prompt_snippet": "Run quick open or closed card sorts with 10–15 target users to validate menu labels.",
+    "avoid": "Avoid inventing clever internal jargon categories users never recognize.",
+    "related": [
+      "information-architecture",
+      "mental-model"
+    ],
+    "tags": [
+      "ux",
+      "research"
+    ],
+    "sources": [
+      "https://lawsofux.com/"
+    ]
+  },
+  {
+    "id": "confirmshaming",
+    "term": "Confirmshaming (Dark Pattern)",
+    "aliases": [
+      "guilt-trip opt-out"
+    ],
+    "domain": "design",
+    "category": "ux-interaction",
+    "subcategory": "principles",
+    "short": "Shaming users emotionally into declining an opt-out or promo offer",
+    "definition": "Manipulative copy like `\"No thanks, I prefer losing money\"` instead of neutral `\"No thanks\"`. Erodes brand trust immediately.",
+    "prompt_snippet": "Always write calm neutral decline buttons (\"Not now\", \"Continue without Pro\").",
+    "avoid": "Avoid witty guilt-tripping opt-out copy.",
+    "related": [
+      "dark-patterns"
+    ],
+    "tags": [
+      "ux",
+      "ethics",
+      "anti-pattern"
+    ],
+    "sources": [
+      "https://lawsofux.com/"
+    ]
+  },
+  {
+    "id": "roach-motel",
+    "term": "Roach Motel (Dark Pattern)",
+    "aliases": [
+      "easy in hard out"
+    ],
+    "domain": "design",
+    "category": "ux-interaction",
+    "subcategory": "principles",
+    "short": "Effortless one-click signup paired with buried multi-call cancellation",
+    "definition": "Traps users deliberately with hidden cancel pages or forced phone calls to end subscriptions—increasingly illegal under consumer protection laws.",
+    "prompt_snippet": "Make Downgrade/Cancel reachable cleanly in <=2 clicks inside Billing Settings.",
+    "avoid": "Avoid hiding cancellation behind live support chat scripts.",
+    "related": [
+      "dark-patterns"
+    ],
+    "tags": [
+      "ux",
+      "ethics",
+      "anti-pattern"
+    ],
+    "sources": [
+      "https://lawsofux.com/"
+    ]
+  },
+  {
+    "id": "hidden-costs",
+    "term": "Hidden Costs / Drip Pricing",
+    "aliases": [
+      "surprise checkout fees"
+    ],
+    "domain": "design",
+    "category": "ux-interaction",
+    "subcategory": "principles",
+    "short": "Concealing mandatory taxes, shipping, or service fees until final step",
+    "definition": "Surprises buyers at final payment review with unexpected add-ons, shattering trust and spiking cart abandonment.",
+    "prompt_snippet": "Show transparent total cost breakdown (base, tax, fees) cleanly upfront on pricing/cart summary.",
+    "avoid": "Avoid tacking surprise \"platform fees\" onto the final confirmation click.",
+    "related": [
+      "dark-patterns",
+      "pricing-table"
+    ],
+    "tags": [
+      "ux",
+      "ethics",
+      "anti-pattern"
+    ],
+    "sources": [
+      "https://lawsofux.com/"
+    ]
+  },
+  {
+    "id": "forced-continuity",
+    "term": "Forced Continuity",
+    "aliases": [
+      "silent trial charge"
+    ],
+    "domain": "design",
+    "category": "ux-interaction",
+    "subcategory": "principles",
+    "short": "Auto-charging credit cards silently after free trial with zero reminder",
+    "definition": "Collects card upfront for a trial and bills silently without prior warning notice or easy cancel path.",
+    "prompt_snippet": "Send clear reminder email 3 days before trial ends and expose exact next billing date in Billing UI.",
+    "avoid": "Avoid disguising auto-renewing subscriptions as risk-free one-time trials.",
+    "related": [
+      "dark-patterns",
+      "pricing-table"
+    ],
+    "tags": [
+      "ux",
+      "ethics",
+      "anti-pattern"
+    ],
+    "sources": [
+      "https://lawsofux.com/"
+    ]
+  },
+  {
+    "id": "empty-promise-avoid",
+    "term": "Empty States as Activation",
+    "aliases": [
+      "guided blank slate"
+    ],
+    "domain": "design",
+    "category": "ux-interaction",
+    "subcategory": "principles",
+    "short": "Turning zero-data screens into fast template/import launchers",
+    "definition": "Replaces passive empty text with 1-click starter templates, sample data loaders, or concise drag-and-drop imports so users gain momentum immediately.",
+    "prompt_snippet": "Offer 2–3 starter template cards right inside the empty workspace state.",
+    "avoid": "Avoid dumping users into a blank silent canvas expecting mastery on minute one.",
+    "related": [
+      "empty-state",
+      "onboarding"
+    ],
+    "tags": [
+      "ux",
+      "activation"
+    ],
+    "sources": [
+      "https://lawsofux.com/"
+    ]
+  },
+  {
+    "id": "tree-testing",
+    "term": "Tree Testing (Reverse Card Sort)",
+    "aliases": [
+      "navigation findability"
+    ],
+    "domain": "design",
+    "category": "ux-interaction",
+    "subcategory": "research",
+    "short": "Measures whether users find target items inside proposed menu hierarchy",
+    "definition": "Strips visual polish down to plain clickable text menus so teams verify IA labels objectively before building UI.",
+    "prompt_snippet": "Validate complex docs/settings menus with quick tree tests targeting >=80% direct-path success.",
+    "avoid": "Avoid judging navigation findability purely by asking teammates who already built it.",
+    "related": [
+      "card-sorting",
+      "information-architecture"
+    ],
+    "tags": [
+      "ux",
+      "research"
+    ],
+    "sources": [
+      "https://www.nngroup.com/articles/"
+    ]
+  },
+  {
+    "id": "heuristic-evaluation",
+    "term": "Heuristic Evaluation",
+    "aliases": [
+      "expert UX audit"
+    ],
+    "domain": "design",
+    "category": "ux-interaction",
+    "subcategory": "research",
+    "short": "Structured walkthrough spotting usability risks against proven guidelines",
+    "definition": "Fast low-cost inspection catching missing statuses, inconsistent labels, buried undo options, and unclear error copy before user testing.",
+    "prompt_snippet": "Audit major flows across 2–3 reviewers rating severity (cosmetic -> minor -> major -> blocker).",
+    "avoid": "Avoid treating expert heuristic review as a full replacement for real user observation.",
+    "related": [
+      "nielsen-heuristics"
+    ],
+    "tags": [
+      "ux",
+      "evaluation"
+    ],
+    "sources": [
+      "https://www.nngroup.com/articles/"
+    ]
+  },
+  {
+    "id": "conceptual-model",
+    "term": "Conceptual Model vs Implementation Model",
+    "aliases": [
+      "user-facing framing"
+    ],
+    "domain": "design",
+    "category": "ux-interaction",
+    "subcategory": "research",
+    "short": "Exposing clean task concepts instead of leaking raw database internals",
+    "definition": "Users think in \"Drafts, Shared Folders, Trash\" rather than \"JSONB flag rows, foreign key cascades, soft-delete tombstones\".",
+    "prompt_snippet": "Name screens, statuses, and errors strictly after user goals—hide backend table mechanics completely.",
+    "avoid": "Avoid dumping raw SQL constraint errors or internal enum names straight into toasts.",
+    "related": [
+      "mental-model",
+      "error-state"
+    ],
+    "tags": [
+      "ux",
+      "principles"
+    ],
+    "sources": [
+      "https://www.nngroup.com/articles/"
+    ]
+  },
+  {
+    "id": "contextual-help",
+    "term": "Contextual Help & Inline Hints",
+    "aliases": [
+      "just-in-time guidance"
+    ],
+    "domain": "design",
+    "category": "ux-interaction",
+    "subcategory": "research",
+    "short": "Concise 1-line helper text placed right beside tricky inputs or limits",
+    "definition": "Eliminates hunting through external docs by clarifying exact format rules, units, or consequences right where users pause.",
+    "prompt_snippet": "Place concise muted helper text directly under ambiguous inputs (\"Lowercase letters and hyphens only\").",
+    "avoid": "Avoid giant static FAQ sidebars repeating obvious labels.",
+    "related": [
+      "recognition-over-recall",
+      "text-input"
+    ],
+    "tags": [
+      "ux",
+      "forms"
+    ],
+    "sources": [
+      "https://www.nngroup.com/articles/"
+    ]
+  },
+  {
+    "id": "skeleton-vs-spinner-rule",
+    "term": "Wait-Time Feedback Tiers",
+    "aliases": [
+      "100ms / 1s / 10s rule"
+    ],
+    "domain": "design",
+    "category": "ux-interaction",
+    "subcategory": "research",
+    "short": "Match feedback weight to wait: instant -> spinner -> skeleton -> progress",
+    "definition": "Jakob Nielsen response thresholds: `<100ms` feels instant; `0.1–1s` minor indicator/optimistic; `1–5s` skeleton loader; `>10s` determinate progress bar + cancel option.",
+    "prompt_snippet": "Pick instant feedback <150ms, spinner for short button submits, skeletons for page loads, progress bar for exports.",
+    "avoid": "Avoid flashing skeleton screens on sub-100ms cache hits.",
+    "related": [
+      "doherty-threshold",
+      "skeleton-loader",
+      "progress-bar"
+    ],
+    "tags": [
+      "ux",
+      "performance"
+    ],
+    "sources": [
+      "https://www.nngroup.com/articles/"
+    ]
+  }
+]

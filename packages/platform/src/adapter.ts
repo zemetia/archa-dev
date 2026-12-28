@@ -241,6 +241,56 @@ export interface ImagingApi {
   process(request: ProcessImageRequest): Promise<ProcessImageResponse>;
 }
 
+/** Built-in design, SVG, and database glossary (`archa-glossary`). */
+export type GlossaryDomain = 'design' | 'database';
+
+export interface GlossarySummary {
+  id: string;
+  term: string;
+  short: string;
+  domain: GlossaryDomain;
+  category: string;
+}
+
+export interface GlossaryEntry {
+  id: string;
+  term: string;
+  aliases: string[];
+  domain: GlossaryDomain;
+  category: string;
+  subcategory: string;
+  short: string;
+  definition: string;
+  prompt_snippet: string;
+  avoid: string;
+  related: string[];
+  tags: string[];
+  sources: string[];
+  confidence?: string;
+}
+
+export interface GlossaryCategoryCount {
+  domain: GlossaryDomain;
+  category: string;
+  count: number;
+}
+
+export interface GlossaryListResult {
+  total: number;
+  categories: GlossaryCategoryCount[];
+}
+
+export interface GlossaryApi {
+  search(
+    query: string,
+    domain?: GlossaryDomain,
+    category?: string,
+    limit?: number,
+  ): Promise<GlossarySummary[]>;
+  get(ids: string[]): Promise<GlossaryEntry[]>;
+  list(domain?: GlossaryDomain): Promise<GlossaryListResult>;
+}
+
 /** The only door from UI code to the system. Features import this, never `window.archa` or `@tauri-apps/*`. */
 export interface PlatformAdapter {
   readonly kind: PlatformKind;
@@ -250,6 +300,7 @@ export interface PlatformAdapter {
   files: FilesApi;
   export: ExportApi;
   imaging: ImagingApi;
+  glossary: GlossaryApi;
   plugins: PluginsApi;
   browser: BrowserApi;
   notifications: NotificationsApi;

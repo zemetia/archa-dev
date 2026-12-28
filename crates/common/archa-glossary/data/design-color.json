@@ -1,0 +1,1353 @@
+[
+  {
+    "id": "oklch",
+    "term": "OKLCH Color Space",
+    "aliases": [
+      "oklch()"
+    ],
+    "domain": "design",
+    "category": "color",
+    "subcategory": "color-spaces",
+    "short": "Perceptually uniform cylindrical color model with predictable lightness",
+    "definition": "A modern CSS color model expressing colors by Lightness (0–100%), Chroma (vividness), and Hue (0–360deg). Equal lightness values look equally bright to human eyes across all hues, making accessible palette generation far more reliable than HSL.",
+    "prompt_snippet": "Define palette ramps in oklch(): primary oklch(0.58 0.19 255), hover oklch(0.52 0.19 255), tint oklch(0.95 0.04 255).",
+    "avoid": "Avoid cranking chroma above sRGB gamut without defining fallbacks or checking display-p3 clipping.",
+    "related": [
+      "hsl",
+      "lch",
+      "display-p3",
+      "contrast-ratio"
+    ],
+    "tags": [
+      "color",
+      "css",
+      "modern",
+      "accessibility"
+    ],
+    "sources": [
+      "https://developer.mozilla.org/en-US/docs/Web/CSS/color_value/oklch"
+    ]
+  },
+  {
+    "id": "hsl",
+    "term": "HSL",
+    "aliases": [
+      "Hue Saturation Lightness"
+    ],
+    "domain": "design",
+    "category": "color",
+    "subcategory": "color-spaces",
+    "short": "Intuitive cylinder model using hue, saturation, and lightness",
+    "definition": "A human-readable color format defining Hue (0–360deg wheel), Saturation (0–100% intensity), and Lightness (0% black, 50% pure hue, 100% white). Easier to tweak manually than hex codes, though not perceptually uniform.",
+    "prompt_snippet": "Use HSL to derive states quickly: base hsl(222 84% 52%), light bg hsl(222 84% 96%), dark text hsl(222 47% 16%).",
+    "avoid": "Avoid assuming hsl(60 100% 50%) yellow and hsl(240 100% 50%) blue have equal perceived brightness or WCAG contrast.",
+    "related": [
+      "oklch",
+      "hsv",
+      "hex-color"
+    ],
+    "tags": [
+      "color",
+      "css",
+      "fundamentals"
+    ],
+    "sources": [
+      "https://developer.mozilla.org/en-US/docs/Web/CSS/color_value/hsl"
+    ]
+  },
+  {
+    "id": "hsv",
+    "term": "HSV / HSB",
+    "aliases": [
+      "Hue Saturation Brightness"
+    ],
+    "domain": "design",
+    "category": "color",
+    "subcategory": "color-spaces",
+    "short": "Color picker model mapping hue, saturation, and brightness",
+    "definition": "Hue-Saturation-Value (or Brightness) separates chromatic purity from overall brightness, matching how digital design tool pickers (Figma, Photoshop) work where 100% brightness and 100% saturation produce pure hue.",
+    "prompt_snippet": "Move hue slightly cooler as brightness drops and warmer as brightness rises to create rich, natural UI shades instead of muddy grays.",
+    "avoid": "Avoid confusing HSV Brightness with HSL Lightness (where pure hue sits at 50% lightness, not 100%).",
+    "related": [
+      "hsl",
+      "hue",
+      "saturation"
+    ],
+    "tags": [
+      "color",
+      "tools",
+      "theory"
+    ],
+    "sources": [
+      "https://developer.mozilla.org/en-US/docs/Glossary/Color_space"
+    ]
+  },
+  {
+    "id": "rgb",
+    "term": "RGB / RGBA",
+    "aliases": [
+      "additive color model"
+    ],
+    "domain": "design",
+    "category": "color",
+    "subcategory": "color-spaces",
+    "short": "Additive screen color mixing red, green, and blue light",
+    "definition": "The native digital display color model combining red, green, and blue channels (0–255 per channel, plus optional alpha opacity 0–1). Higher values add light toward pure white.",
+    "prompt_snippet": "Use rgba(15, 23, 42, 0.08) for crisp translucent light-mode hairlines and rgba(255, 255, 255, 0.12) for dark-mode borders.",
+    "avoid": "Avoid specifying screen RGB colors directly for commercial offset printing without converting to CMYK ICC profiles.",
+    "related": [
+      "cmyk-vs-rgb",
+      "hex-color",
+      "alpha-opacity"
+    ],
+    "tags": [
+      "color",
+      "screens",
+      "css"
+    ],
+    "sources": [
+      "https://developer.mozilla.org/en-US/docs/Web/CSS/color_value/rgb"
+    ]
+  },
+  {
+    "id": "hex-color",
+    "term": "Hex Color",
+    "aliases": [
+      "hexadecimal color"
+    ],
+    "domain": "design",
+    "category": "color",
+    "subcategory": "color-spaces",
+    "short": "Compact six-digit hexadecimal encoding of sRGB values",
+    "definition": "A concise base-16 notation (`#RRGGBB`, or `#RRGGBBAA` with alpha) encoding red, green, and blue intensities from `00` to `FF`. Universally accepted across design handoffs, brand guidelines, and CSS.",
+    "prompt_snippet": "Document core brand tokens in hex alongside OKLCH: canvas #09090B, surface #18181B, accent #3B82F6, text #F4F4F5.",
+    "avoid": "Avoid inventing random one-off hex codes directly in components instead of referencing semantic tokens.",
+    "related": [
+      "rgb",
+      "srgb",
+      "design-token"
+    ],
+    "tags": [
+      "color",
+      "css",
+      "handoff"
+    ],
+    "sources": [
+      "https://developer.mozilla.org/en-US/docs/Web/CSS/hex-color"
+    ]
+  },
+  {
+    "id": "srgb",
+    "term": "sRGB",
+    "aliases": [
+      "standard RGB"
+    ],
+    "domain": "design",
+    "category": "color",
+    "subcategory": "color-spaces",
+    "short": "Baseline web color gamut supported universally across displays",
+    "definition": "The legacy standard RGB gamut guaranteed to display predictably across almost every consumer monitor, phone, and browser. Wide-gamut designs should always retain graceful sRGB fallbacks.",
+    "prompt_snippet": "Export web assets in sRGB ICC profile and verify Display-P3 accent colors degrade cleanly inside sRGB displays.",
+    "avoid": "Avoid exporting web UI screenshots in Adobe RGB, which renders desaturated and washed out in browsers.",
+    "related": [
+      "display-p3",
+      "icc-profile",
+      "hex-color"
+    ],
+    "tags": [
+      "color",
+      "gamut",
+      "web"
+    ],
+    "sources": [
+      "https://developer.mozilla.org/en-US/docs/Glossary/RGB"
+    ]
+  },
+  {
+    "id": "display-p3",
+    "term": "Display P3 (Wide Gamut)",
+    "aliases": [
+      "P3 color gamut"
+    ],
+    "domain": "design",
+    "category": "color",
+    "subcategory": "color-spaces",
+    "short": "Modern vibrant gamut roughly 25% larger than standard sRGB",
+    "definition": "A wide color gamut adopted by modern Apple, Android, and OLED displays offering dramatically richer reds, greens, and cyans than sRGB, accessible via CSS `color(display-p3 ...)` or `oklch()`.",
+    "prompt_snippet": "Provide an sRGB fallback first, then enhance hero brand accents with @supports (color: color(display-p3 1 0 0)) or oklch().",
+    "avoid": "Avoid relying solely on P3 vibrancy to distinguish critical error/success UI states on older sRGB office monitors.",
+    "related": [
+      "srgb",
+      "oklch",
+      "color-independent-indicators"
+    ],
+    "tags": [
+      "color",
+      "gamut",
+      "modern"
+    ],
+    "sources": [
+      "https://developer.apple.com/design/human-interface-guidelines/color",
+      "https://developer.mozilla.org/en-US/docs/Web/CSS/color_value/color"
+    ]
+  },
+  {
+    "id": "lch",
+    "term": "LCH / CIE Lab",
+    "aliases": [
+      "CIELAB",
+      "lch()"
+    ],
+    "domain": "design",
+    "category": "color",
+    "subcategory": "color-spaces",
+    "short": "Device-independent color model approximating human vision",
+    "definition": "CIE Lab and its polar cousin LCH describe Lightness, Chroma, and Hue based on human visual perception rather than monitor phosphors. OKLCH improves on LCH by eliminating blue-to-purple hue shifts.",
+    "prompt_snippet": "Use LCH or preferably OKLCH when programmatically interpolating accessible color ramps across hues.",
+    "avoid": "Avoid LCH for vivid blue gradients where it unintentionally drifts slightly purple; prefer OKLCH.",
+    "related": [
+      "oklch",
+      "luminance",
+      "chroma"
+    ],
+    "tags": [
+      "color",
+      "science",
+      "palettes"
+    ],
+    "sources": [
+      "https://developer.mozilla.org/en-US/docs/Web/CSS/color_value/lch"
+    ]
+  },
+  {
+    "id": "hue",
+    "term": "Hue",
+    "aliases": [
+      "color angle"
+    ],
+    "domain": "design",
+    "category": "color",
+    "subcategory": "properties",
+    "short": "Dominant spectral color family positioned around a 360° wheel",
+    "definition": "The pure color attribute distinguishing red, orange, yellow, green, blue, and violet around a circular degree scale (0°–360°). Subtle hue shifting across a neutral gray gives digital products refined warmth or coolness.",
+    "prompt_snippet": "Tint neutral grays slightly toward your brand hue (e.g., 220° cool slate or 30° warm stone) with minimal 4–8% saturation.",
+    "avoid": "Avoid harsh pure #000000/#808080 lifeless neutrals unless pursuing brutalist or monochrome aesthetics.",
+    "related": [
+      "saturation",
+      "chroma",
+      "color-temperature"
+    ],
+    "tags": [
+      "color",
+      "theory",
+      "properties"
+    ],
+    "sources": [
+      "https://m3.material.io/styles/color/overview"
+    ]
+  },
+  {
+    "id": "saturation",
+    "term": "Saturation",
+    "aliases": [
+      "color purity",
+      "intensity"
+    ],
+    "domain": "design",
+    "category": "color",
+    "subcategory": "properties",
+    "short": "Relative intensity of a color compared against neutral gray",
+    "definition": "Measures how vivid or muted a color appears from 0% (achromatic gray) to 100% (maximum pigment purity). Dark-mode UI requires slightly desaturated accents to prevent harsh eye-vibrating glare.",
+    "prompt_snippet": "Cap large UI background surfaces below 12% saturation; reserve 70–90% vivid saturation for small CTAs, dots, and active states.",
+    "avoid": "Avoid neon 100% saturated accent fills across full-screen panels, which cause visual fatigue and halation.",
+    "related": [
+      "chroma",
+      "hue",
+      "dark-mode"
+    ],
+    "tags": [
+      "color",
+      "theory",
+      "ui"
+    ],
+    "sources": [
+      "https://m3.material.io/styles/color/overview"
+    ]
+  },
+  {
+    "id": "chroma",
+    "term": "Chroma",
+    "aliases": [
+      "colorfulness"
+    ],
+    "domain": "design",
+    "category": "color",
+    "subcategory": "properties",
+    "short": "Perceptual colorfulness distance from neutral gray at same lightness",
+    "definition": "Used in LCH and OKLCH spaces to measure absolute perceptual intensity independently of lightness—allowing pastel tints and rich midtones to keep controlled visual punch.",
+    "prompt_snippet": "Set neutral ramp chroma to 0.005–0.015, tinted badge backgrounds to 0.04–0.06, and primary interactive buttons to 0.16–0.22 in OKLCH.",
+    "avoid": "Avoid uniform high chroma at very light (95%) or very dark (15%) lightness stops where hues clip unpredictably.",
+    "related": [
+      "oklch",
+      "saturation",
+      "luminance"
+    ],
+    "tags": [
+      "color",
+      "oklch",
+      "palettes"
+    ],
+    "sources": [
+      "https://developer.mozilla.org/en-US/docs/Web/CSS/color_value/oklch"
+    ]
+  },
+  {
+    "id": "luminance",
+    "term": "Relative Luminance",
+    "aliases": [
+      "perceived brightness"
+    ],
+    "domain": "design",
+    "category": "color",
+    "subcategory": "properties",
+    "short": "Normalized physical brightness of a color used in contrast math",
+    "definition": "Weighted brightness of an RGB color reflecting human eye sensitivity (green weighs ~71%, red ~21%, blue ~7%). WCAG contrast ratios compare the relative luminance of foreground and background colors.",
+    "prompt_snippet": "Pair high-luminance surfaces (L > 0.85) with deep ink (L < 0.08) and check WCAG contrast >=4.5:1 regardless of hue vibrancy.",
+    "avoid": "Avoid assuming two opposite hues (red on blue) are readable if their relative luminance values match.",
+    "related": [
+      "contrast-ratio",
+      "apca",
+      "simultaneous-contrast"
+    ],
+    "tags": [
+      "color",
+      "accessibility",
+      "math"
+    ],
+    "sources": [
+      "https://www.w3.org/WAI/WCAG22/Understanding/contrast-minimum.html"
+    ]
+  },
+  {
+    "id": "tint",
+    "term": "Tint",
+    "aliases": [
+      "lightened hue"
+    ],
+    "domain": "design",
+    "category": "color",
+    "subcategory": "color-mixing",
+    "short": "Base color lightened progressively by mixing with white",
+    "definition": "A lighter variation of a hue produced by blending in white (or raising lightness in OKLCH). Used for subtle badge backgrounds, hover washes, active table rows, and soft callout banners.",
+    "prompt_snippet": "Create soft alert backgrounds using 8–12% tint of the semantic hue (e.g. #EFF6FF for info, #ECFDF5 for success).",
+    "avoid": "Avoid placing pure white text over bright pastel tints, which fails readability contrast.",
+    "related": [
+      "shade",
+      "tone",
+      "tonal-palette"
+    ],
+    "tags": [
+      "color",
+      "palettes",
+      "states"
+    ],
+    "sources": [
+      "https://m3.material.io/styles/color/system/overview"
+    ]
+  },
+  {
+    "id": "shade",
+    "term": "Shade",
+    "aliases": [
+      "darkened hue"
+    ],
+    "domain": "design",
+    "category": "color",
+    "subcategory": "color-mixing",
+    "short": "Base color darkened progressively by mixing with black",
+    "definition": "A darker variation of a base hue created by mixing in black (or lowering lightness while gently raising saturation/shifting hue slightly cooler). Ideal for active/pressed states, dark headings, and deep borders.",
+    "prompt_snippet": "Use 10–15% darker shade for button hover/active states and deep 800–900 shades for high-contrast text on tinted badges.",
+    "avoid": "Avoid linearly dragging lightness down toward black with zero saturation tweak, which makes yellows turn muddy olive.",
+    "related": [
+      "tint",
+      "tone",
+      "tonal-palette"
+    ],
+    "tags": [
+      "color",
+      "palettes",
+      "states"
+    ],
+    "sources": [
+      "https://m3.material.io/styles/color/system/overview"
+    ]
+  },
+  {
+    "id": "tone",
+    "term": "Tone",
+    "aliases": [
+      "muted hue",
+      "desaturated hue"
+    ],
+    "domain": "design",
+    "category": "color",
+    "subcategory": "color-mixing",
+    "short": "Base color muted and softened by mixing with gray",
+    "definition": "A calmer, more sophisticated version of a pure hue achieved by blending with neutral gray. Essential for restrained editorial palettes, secondary badges, and large background blocks that should not overwhelm content.",
+    "prompt_snippet": "Build editorial UI palettes using toned-down hues (chroma lowered 30–50%) rather than raw primary crayon colors.",
+    "avoid": "Avoid over-toning every color on a screen into muddy uniformity with zero clear accent.",
+    "related": [
+      "tint",
+      "shade",
+      "tonal-palette"
+    ],
+    "tags": [
+      "color",
+      "palettes",
+      "harmony"
+    ],
+    "sources": [
+      "https://m3.material.io/styles/color/system/overview"
+    ]
+  },
+  {
+    "id": "tonal-palette",
+    "term": "Tonal Palette (50–950 Scale)",
+    "aliases": [
+      "color ramp",
+      "color scale"
+    ],
+    "domain": "design",
+    "category": "color",
+    "subcategory": "palettes",
+    "short": "Ordered light-to-dark swatch ladder generated from one hue",
+    "definition": "A structured sequence of 10–13 evenly spaced luminance stops (commonly Tailwind 50–950 or Material 0–100) derived from a single base hue, providing consistent states across light and dark themes.",
+    "prompt_snippet": "Define a 50–950 tonal scale per semantic hue: 50/100 subtle bg, 200/300 border, 500/600 solid action, 700 hover, 900/950 ink.",
+    "avoid": "Avoid irregular brightness jumps between adjacent stops (e.g., 300 and 400 looking nearly identical).",
+    "related": [
+      "tint",
+      "shade",
+      "oklch",
+      "design-token"
+    ],
+    "tags": [
+      "color",
+      "design-system",
+      "tokens"
+    ],
+    "sources": [
+      "https://m3.material.io/styles/color/system/overview"
+    ]
+  },
+  {
+    "id": "complementary-colors",
+    "term": "Complementary Color Scheme",
+    "aliases": [
+      "opposite hue harmony"
+    ],
+    "domain": "design",
+    "category": "color",
+    "subcategory": "harmony",
+    "short": "Two hues sitting 180° opposite each other on wheel",
+    "definition": "A high-contrast pairing of colors positioned directly across the color wheel (e.g. blue + orange, teal + coral). Best used asymmetrically with one dominant hue and the opposite reserved for focal accents.",
+    "prompt_snippet": "Anchor 80% of the visual in deep navy blue (#0F172A / #1E3A8A) and punctuate key CTAs with complementary warm amber (#F59E0B).",
+    "avoid": "Avoid placing two fully saturated complementary colors side by side at 50/50 area, which creates harsh visual vibration.",
+    "related": [
+      "split-complementary",
+      "analogous-colors",
+      "sixty-thirty-ten"
+    ],
+    "tags": [
+      "color",
+      "harmony",
+      "branding"
+    ],
+    "sources": [
+      "https://www.adobe.com/creativecloud/design/discover/color-theory.html"
+    ]
+  },
+  {
+    "id": "analogous-colors",
+    "term": "Analogous Color Scheme",
+    "aliases": [
+      "neighboring hue harmony"
+    ],
+    "domain": "design",
+    "category": "color",
+    "subcategory": "harmony",
+    "short": "Three neighboring hues sitting within ~30–60° on wheel",
+    "definition": "A serene, cohesive color pairing drawn from adjacent slices of the color wheel (e.g. indigo, blue, cyan). Naturally pleasing for gradients, aurora backdrops, and calm brand identities.",
+    "prompt_snippet": "Craft a smooth gradient using analogous hues: #4F46E5 (indigo) -> #2563EB (blue) -> #06B6D4 (cyan).",
+    "avoid": "Avoid relying solely on analogous shades to distinguish primary CTA buttons from surrounding cards without luminance contrast.",
+    "related": [
+      "complementary-colors",
+      "monochromatic-colors",
+      "linear-gradient"
+    ],
+    "tags": [
+      "color",
+      "harmony",
+      "gradients"
+    ],
+    "sources": [
+      "https://www.adobe.com/creativecloud/design/discover/color-theory.html"
+    ]
+  },
+  {
+    "id": "triadic-colors",
+    "term": "Triadic Color Scheme",
+    "aliases": [
+      "triangle harmony"
+    ],
+    "domain": "design",
+    "category": "color",
+    "subcategory": "harmony",
+    "short": "Three evenly spaced hues 120° apart on color wheel",
+    "definition": "A lively, balanced scheme pulling three hues from an equilateral triangle on the wheel (e.g. blue, yellow-orange, magenta-red). Works well for playful brands, illustrations, and multi-series charts when one hue leads.",
+    "prompt_snippet": "Use a muted triadic chart palette—indigo (#4F46E5), teal (#14B8A6), and warm amber (#F59E0B)—giving 60%+ dominance to one neutral/base.",
+    "avoid": "Avoid applying all three raw triadic hues at 100% saturation inside serious enterprise dashboards.",
+    "related": [
+      "complementary-colors",
+      "tetradic-colors",
+      "sixty-thirty-ten"
+    ],
+    "tags": [
+      "color",
+      "harmony",
+      "data-viz"
+    ],
+    "sources": [
+      "https://www.adobe.com/creativecloud/design/discover/color-theory.html"
+    ]
+  },
+  {
+    "id": "split-complementary",
+    "term": "Split-Complementary Scheme",
+    "aliases": [
+      "soft contrast harmony"
+    ],
+    "domain": "design",
+    "category": "color",
+    "subcategory": "harmony",
+    "short": "Base hue plus two neighbors flanking its direct opposite",
+    "definition": "A forgiving twist on complementary harmony pairing one base color with the two colors adjacent to its 180° opposite. Preserves strong visual tension while feeling softer and more versatile.",
+    "prompt_snippet": "Combine deep teal (#0F766E) base with split-complementary accents coral (#FB7185) and amber (#FBBF24) over off-white canvas.",
+    "avoid": "Avoid equalizing surface area across all three hues; keep one dominant and two as restrained accents.",
+    "related": [
+      "complementary-colors",
+      "triadic-colors"
+    ],
+    "tags": [
+      "color",
+      "harmony",
+      "branding"
+    ],
+    "sources": [
+      "https://www.adobe.com/creativecloud/design/discover/color-theory.html"
+    ]
+  },
+  {
+    "id": "tetradic-colors",
+    "term": "Tetradic (Rectangle) Scheme",
+    "aliases": [
+      "double complementary"
+    ],
+    "domain": "design",
+    "category": "color",
+    "subcategory": "harmony",
+    "short": "Four hues forming two complementary pairs on wheel",
+    "definition": "A rich four-color palette pairing two sets of opposites. Very expressive for complex illustration systems and multi-category infographics, though tricky to balance cleanly in minimal UI.",
+    "prompt_snippet": "Use a softened tetradic palette strictly for categorical badges/chart tags over a quiet neutral canvas.",
+    "avoid": "Avoid using four loud hues on navigation chrome where hierarchy dissolves into rainbow clutter.",
+    "related": [
+      "triadic-colors",
+      "complementary-colors"
+    ],
+    "tags": [
+      "color",
+      "harmony",
+      "illustration"
+    ],
+    "sources": [
+      "https://www.adobe.com/creativecloud/design/discover/color-theory.html"
+    ]
+  },
+  {
+    "id": "monochromatic-colors",
+    "term": "Monochromatic Scheme",
+    "aliases": [
+      "single-hue palette"
+    ],
+    "domain": "design",
+    "category": "color",
+    "subcategory": "harmony",
+    "short": "Palette built strictly from tints, shades, and tones of one hue",
+    "definition": "An ultra-cohesive palette varying only lightness and saturation inside one single hue family. Guaranteed visual harmony, widely loved in minimalist SaaS, architectural portfolios, and editorial layouts.",
+    "prompt_snippet": "Build a refined monochromatic slate palette: #F8FAFC, #E2E8F0, #94A3B8, #334155, #0F172A with luminance contrast driving all hierarchy.",
+    "avoid": "Avoid losing semantic urgency for errors/warnings—introduce clear icons or dedicated status hues when critical.",
+    "related": [
+      "tonal-palette",
+      "monochrome-style",
+      "contrast-ratio"
+    ],
+    "tags": [
+      "color",
+      "harmony",
+      "minimalism"
+    ],
+    "sources": [
+      "https://www.adobe.com/creativecloud/design/discover/color-theory.html"
+    ]
+  },
+  {
+    "id": "sixty-thirty-ten",
+    "term": "60-30-10 Rule",
+    "aliases": [
+      "color proportion rule"
+    ],
+    "domain": "design",
+    "category": "color",
+    "subcategory": "composition",
+    "short": "Proportional split: 60% neutral, 30% secondary, 10% accent",
+    "definition": "A classic visual balance guideline allocating ~60% of the screen to dominant neutral canvas/surfaces, ~30% to secondary structure (cards, sidebars, typography), and ~10% to high-impact brand accent/CTAs.",
+    "prompt_snippet": "Apply 60-30-10 balance: 60% neutral canvas (#FAFAFA), 30% slate structure/cards (#FFFFFF + #0F172A text), 10% indigo accent (#4F46E5) strictly on CTAs and active states.",
+    "avoid": "Avoid spreading brand accent color across 40% of backgrounds, which erodes CTA pop and brand restraint.",
+    "related": [
+      "semantic-colors",
+      "emphasis",
+      "complementary-colors"
+    ],
+    "tags": [
+      "color",
+      "ratio",
+      "ui",
+      "composition"
+    ],
+    "sources": [
+      "https://m3.material.io/styles/color/overview"
+    ]
+  },
+  {
+    "id": "contrast-ratio",
+    "term": "WCAG Contrast Ratio",
+    "aliases": [
+      "color contrast",
+      "luminance ratio"
+    ],
+    "domain": "design",
+    "category": "color",
+    "subcategory": "accessibility",
+    "short": "Brightness ratio measuring text readability against background",
+    "definition": "The WCAG ratio between foreground and background relative luminance, ranging from 1:1 (invisible) to 21:1 (black on white). AA requires >=4.5:1 for normal text, >=3:1 for large text (18pt+/14pt bold) and UI components.",
+    "prompt_snippet": "Ensure >=4.5:1 contrast for body text (<18px), >=3:1 for large headings/icons/input borders, and >=7:1 for AAA reading views.",
+    "avoid": "Avoid fashionable pale gray body text (#9CA3AF on #FFFFFF, only 2.5:1) that fails accessibility badly.",
+    "related": [
+      "apca",
+      "luminance",
+      "wcag-levels",
+      "non-text-contrast"
+    ],
+    "tags": [
+      "color",
+      "accessibility",
+      "wcag"
+    ],
+    "sources": [
+      "https://www.w3.org/WAI/WCAG22/Understanding/contrast-minimum.html"
+    ]
+  },
+  {
+    "id": "apca",
+    "term": "APCA Contrast",
+    "aliases": [
+      "Accessible Perceptual Contrast Algorithm"
+    ],
+    "domain": "design",
+    "category": "color",
+    "subcategory": "accessibility",
+    "short": "Polarity-aware perceptual contrast score for modern readability",
+    "definition": "A candidate next-generation contrast metric (Lc 0–108) accounting for font size, weight, and light-on-dark vs dark-on-light polarity—fixing known blind spots in WCAG 2.x contrast math.",
+    "prompt_snippet": "Target APCA Lc >=75 for body text, Lc >=60 for medium copy, and Lc >=45 for large display headlines.",
+    "avoid": "Avoid dropping WCAG 2.2 AA compliance entirely while APCA remains a draft standard in legal audits.",
+    "related": [
+      "contrast-ratio",
+      "luminance",
+      "dark-mode"
+    ],
+    "tags": [
+      "color",
+      "accessibility",
+      "typography"
+    ],
+    "sources": [
+      "https://www.w3.org/WAI/GL/task-forces/silver/"
+    ]
+  },
+  {
+    "id": "semantic-colors",
+    "term": "Semantic Colors",
+    "aliases": [
+      "functional colors",
+      "intent colors"
+    ],
+    "domain": "design",
+    "category": "color",
+    "subcategory": "systems",
+    "short": "Colors named by meaning: primary, success, warning, danger, info",
+    "definition": "Role-based color tokens communicating UI intent rather than literal appearance—such as `danger` for destructive errors, `success` for confirmations, `warning` for caution, and `info` for neutral guidance.",
+    "prompt_snippet": "Map semantic tokens: primary (#2563EB), success (#16A34A), warning (#D97706), danger (#DC2626), info (#0284C7), each with subtle bg/border/text pairs.",
+    "avoid": "Avoid using your red brand primary color for both positive Save buttons and destructive Delete alerts.",
+    "related": [
+      "surface-on-surface",
+      "design-token",
+      "color-independent-indicators"
+    ],
+    "tags": [
+      "color",
+      "design-system",
+      "tokens",
+      "ux"
+    ],
+    "sources": [
+      "https://m3.material.io/styles/color/roles"
+    ]
+  },
+  {
+    "id": "surface-on-surface",
+    "term": "Surface & On-Surface Roles",
+    "aliases": [
+      "container/on-container pair"
+    ],
+    "domain": "design",
+    "category": "color",
+    "subcategory": "systems",
+    "short": "Paired tokens binding background surfaces to readable foreground ink",
+    "definition": "A Material 3 token architecture pairing every background role (`surface`, `primary`, `error`) with a guaranteed high-contrast foreground counterpart (`on-surface`, `on-primary`, `on-error`) so themes stay legible automatically.",
+    "prompt_snippet": "Define paired roles: bg-surface / text-on-surface, bg-primary / text-on-primary, bg-surface-elevated / border-subtle.",
+    "avoid": "Avoid hardcoding text-white on themeable containers where light-mode overrides flip the background pale.",
+    "related": [
+      "semantic-colors",
+      "light-dark-mapping",
+      "contrast-ratio"
+    ],
+    "tags": [
+      "color",
+      "tokens",
+      "material",
+      "theming"
+    ],
+    "sources": [
+      "https://m3.material.io/styles/color/roles"
+    ]
+  },
+  {
+    "id": "color-temperature",
+    "term": "Color Temperature",
+    "aliases": [
+      "warm vs cool palette"
+    ],
+    "domain": "design",
+    "category": "color",
+    "subcategory": "psychology",
+    "short": "Perceived warmth (reds/ambers) versus coolness (blues/greens)",
+    "definition": "The emotional warmth or coolness of a palette measured loosely in Kelvin for photography or hue region for UI. Warm palettes feel inviting, energetic, and human; cool palettes feel calm, technical, and precise.",
+    "prompt_snippet": "Select warm neutrals (stone/cream, 2800K–4500K feel) for lifestyle/editorial brands and cool slate neutrals for fintech/developer tools.",
+    "avoid": "Avoid mixing muddy warm-brown grays directly beside icy blue-tinted grays on the same screen.",
+    "related": [
+      "hue",
+      "golden-hour",
+      "blue-hour"
+    ],
+    "tags": [
+      "color",
+      "mood",
+      "branding"
+    ],
+    "sources": [
+      "https://www.adobe.com/creativecloud/design/discover/color-theory.html"
+    ]
+  },
+  {
+    "id": "simultaneous-contrast",
+    "term": "Simultaneous Contrast",
+    "aliases": [
+      "contextual color shift"
+    ],
+    "domain": "design",
+    "category": "color",
+    "subcategory": "perception",
+    "short": "Surrounding colors alter how bright or tinted a color looks",
+    "definition": "A visual perception effect where identical gray or accent swatches appear warmer, cooler, darker, or brighter depending on the background placed around them.",
+    "prompt_snippet": "Always judge icon, text, and button colors inside their final real surface context rather than on a blank white artboard.",
+    "avoid": "Avoid finalizing dark-mode accent swatches while previewing them inside a bright light-mode Figma page.",
+    "related": [
+      "figure-ground",
+      "dark-mode",
+      "luminance"
+    ],
+    "tags": [
+      "color",
+      "perception",
+      "craft"
+    ],
+    "sources": [
+      "https://developer.mozilla.org/en-US/docs/Glossary/Color_space"
+    ]
+  },
+  {
+    "id": "color-blindness-cvd",
+    "term": "Color Vision Deficiency (CVD)",
+    "aliases": [
+      "color blindness",
+      "deuteranopia",
+      "protanopia",
+      "tritanopia"
+    ],
+    "domain": "design",
+    "category": "color",
+    "subcategory": "accessibility",
+    "short": "Reduced ability to distinguish hues, especially red vs green",
+    "definition": "Variations in cone perception affecting ~8% of men and ~0.5% of women—most commonly red-green (deuteranopia/protanopia) and rarely blue-yellow (tritanopia). Critical statuses and chart series must never rely on hue alone.",
+    "prompt_snippet": "Pair red/green status colors with distinct shapes/icons, text labels, or blue/orange colorblind-safe chart palettes.",
+    "avoid": "Avoid encoding pass/fail states exclusively as identical red and green dots with no label or icon.",
+    "related": [
+      "color-independent-indicators",
+      "contrast-ratio"
+    ],
+    "tags": [
+      "color",
+      "accessibility",
+      "data-viz"
+    ],
+    "sources": [
+      "https://www.w3.org/WAI/WCAG22/Understanding/use-of-color.html"
+    ]
+  },
+  {
+    "id": "linear-gradient",
+    "term": "Linear Gradient",
+    "aliases": [
+      "directional gradient"
+    ],
+    "domain": "design",
+    "category": "color",
+    "subcategory": "gradients",
+    "short": "Smooth color transition flowing straight along a chosen angle",
+    "definition": "A CSS/design fill interpolating smoothly across two or more color stops along a straight vector (e.g. `135deg`). Interpolating in `oklab` or `oklch` avoids muddy gray dead-zones in the middle.",
+    "prompt_snippet": "Use linear-gradient(135deg in oklch, #6366F1 0%, #0EA5E9 100%) for vibrant banding-free gradients.",
+    "avoid": "Avoid harsh sRGB complementary gradients (pure red to pure green) that turn muddy brown at 50%.",
+    "related": [
+      "radial-gradient",
+      "conic-gradient",
+      "mesh-gradient",
+      "oklch"
+    ],
+    "tags": [
+      "color",
+      "gradients",
+      "css"
+    ],
+    "sources": [
+      "https://developer.mozilla.org/en-US/docs/Web/CSS/gradient/linear-gradient"
+    ]
+  },
+  {
+    "id": "radial-gradient",
+    "term": "Radial Gradient",
+    "aliases": [
+      "spotlight gradient"
+    ],
+    "domain": "design",
+    "category": "color",
+    "subcategory": "gradients",
+    "short": "Circular or elliptical color fade radiating outward from center",
+    "definition": "A gradient emanating from an origin point outward in circles or ellipses—widely used for subtle hero glow halos behind product mockups, ambient dark-mode lighting, and vignettes.",
+    "prompt_snippet": "Add a subtle hero spotlight: radial-gradient(ellipse 60% 45% at 50% 0%, rgba(99,102,241,0.22), transparent 70%).",
+    "avoid": "Avoid bright radial halos directly behind thin low-contrast body text.",
+    "related": [
+      "linear-gradient",
+      "aurora-gradient",
+      "dark-mode"
+    ],
+    "tags": [
+      "color",
+      "gradients",
+      "hero"
+    ],
+    "sources": [
+      "https://developer.mozilla.org/en-US/docs/Web/CSS/gradient/radial-gradient"
+    ]
+  },
+  {
+    "id": "conic-gradient",
+    "term": "Conic Gradient",
+    "aliases": [
+      "angular gradient"
+    ],
+    "domain": "design",
+    "category": "color",
+    "subcategory": "gradients",
+    "short": "Color sweep rotating clockwise around a central anchor point",
+    "definition": "A gradient rotating around a center point like clock hands—perfect for CSS pie/donut charts, color wheels, metallic sheens, and subtle animated border sweeps.",
+    "prompt_snippet": "Render a clean donut progress ring with conic-gradient(#4F46E5 72%, #E2E8F0 0) masked by a solid inner circle.",
+    "avoid": "Avoid spinning flashy rainbow conic borders around every card in a productivity app.",
+    "related": [
+      "linear-gradient",
+      "radial-gradient"
+    ],
+    "tags": [
+      "color",
+      "gradients",
+      "data-viz"
+    ],
+    "sources": [
+      "https://developer.mozilla.org/en-US/docs/Web/CSS/gradient/conic-gradient"
+    ]
+  },
+  {
+    "id": "alpha-opacity",
+    "term": "Alpha / Opacity",
+    "aliases": [
+      "translucency",
+      "RGBA alpha"
+    ],
+    "domain": "design",
+    "category": "color",
+    "subcategory": "properties",
+    "short": "Transparency level controlling how strongly underlying layers show through",
+    "definition": "A numeric channel from 0 (fully transparent) to 1 (fully opaque). Applying alpha to borders, overlays, and shadows lets them blend gracefully over light, dark, or colored surfaces.",
+    "prompt_snippet": "Use subtle alpha borders (rgba(0,0,0,0.08) light / rgba(255,255,255,0.10) dark) rather than flat opaque grays over textured canvases.",
+    "avoid": "Avoid fading entire card containers with opacity: 0.5 when only background tint should be translucent—children turn washed out.",
+    "related": [
+      "glassmorphism",
+      "scrim",
+      "rgb"
+    ],
+    "tags": [
+      "color",
+      "css",
+      "layering"
+    ],
+    "sources": [
+      "https://developer.mozilla.org/en-US/docs/Web/CSS/opacity"
+    ]
+  },
+  {
+    "id": "scrim",
+    "term": "Scrim / Overlay",
+    "aliases": [
+      "backdrop veil",
+      "gradient scrim"
+    ],
+    "domain": "design",
+    "category": "color",
+    "subcategory": "ui-patterns",
+    "short": "Semi-transparent darkening layer protecting text over busy imagery",
+    "definition": "A tinted translucent sheet or bottom-up linear gradient laid between photography/video and overlaid white text (or behind modals) to guarantee crisp contrast and direct focus.",
+    "prompt_snippet": "Layer a smooth scrim behind hero titles: linear-gradient(to top, rgba(0,0,0,0.72) 0%, rgba(0,0,0,0.28) 45%, transparent 100%).",
+    "avoid": "Avoid dropping crisp white captions straight over unmasked bright photography.",
+    "related": [
+      "contrast-ratio",
+      "modal-dialog",
+      "figure-ground"
+    ],
+    "tags": [
+      "color",
+      "overlay",
+      "accessibility",
+      "media"
+    ],
+    "sources": [
+      "https://m3.material.io/foundations/interaction/selection/overview"
+    ]
+  },
+  {
+    "id": "brand-accent",
+    "term": "Accent Color",
+    "aliases": [
+      "brand highlight"
+    ],
+    "domain": "design",
+    "category": "color",
+    "subcategory": "systems",
+    "short": "High-salience hue reserved for primary actions and active states",
+    "definition": "The signature high-energy color drawing user attention to primary CTAs, selected navigation items, focus rings, and key milestones without flooding neutral surfaces.",
+    "prompt_snippet": "Reserve the single brand accent strictly for primary buttons, active tabs, links, toggled switches, and progress fills.",
+    "avoid": "Avoid giving every decorative card icon its own random rainbow accent that dilutes primary action hierarchy.",
+    "related": [
+      "sixty-thirty-ten",
+      "semantic-colors",
+      "von-restorff-effect"
+    ],
+    "tags": [
+      "color",
+      "branding",
+      "ui"
+    ],
+    "sources": [
+      "https://m3.material.io/styles/color/roles"
+    ]
+  },
+  {
+    "id": "neutral-palette",
+    "term": "Neutral Palette",
+    "aliases": [
+      "gray scale",
+      "slate/zinc ramp"
+    ],
+    "domain": "design",
+    "category": "color",
+    "subcategory": "palettes",
+    "short": "Quiet grays carrying 80–90% of UI surfaces, borders, and text",
+    "definition": "The foundational family of near-white, gray, and near-black shades forming backgrounds, cards, hairlines, and readable copy. A well-tuned slightly tinted neutral scale makes even simple UIs look bespoke.",
+    "prompt_snippet": "Use a 12-step neutral scale (e.g. #FAFAFA canvas -> #FFFFFF surface -> #E4E4E7 border -> #71717A muted -> #18181B primary text).",
+    "avoid": "Avoid jumping straight from #FFFFFF background to raw #000000 everywhere, which feels harsher than #0F172A/#18181B.",
+    "related": [
+      "sixty-thirty-ten",
+      "hue",
+      "tonal-palette"
+    ],
+    "tags": [
+      "color",
+      "design-system",
+      "ui"
+    ],
+    "sources": [
+      "https://m3.material.io/styles/color/roles"
+    ]
+  },
+  {
+    "id": "dynamic-color",
+    "term": "Dynamic Color (Material You)",
+    "aliases": [
+      "adaptive wallpaper palette"
+    ],
+    "domain": "design",
+    "category": "color",
+    "subcategory": "systems",
+    "short": "Algorithmically deriving accessible app palettes from seed imagery",
+    "definition": "Material 3's system extracting a seed hue from a user's wallpaper or brand image and computing harmonious light/dark tonal palettes with guaranteed contrast roles automatically.",
+    "prompt_snippet": "Generate full light and dark semantic role tokens programmatically from one seed color in HCT/OKLCH space.",
+    "avoid": "Avoid letting dynamic user colors override strict safety/error semantic hues such as destructive red alerts.",
+    "related": [
+      "surface-on-surface",
+      "tonal-palette",
+      "material-design"
+    ],
+    "tags": [
+      "color",
+      "material",
+      "theming"
+    ],
+    "sources": [
+      "https://m3.material.io/styles/color/system/overview"
+    ]
+  },
+  {
+    "id": "color-banding",
+    "term": "Color Banding",
+    "aliases": [
+      "posterization"
+    ],
+    "domain": "design",
+    "category": "color",
+    "subcategory": "rendering",
+    "short": "Visible stair-stepped stripes across smooth subtle gradients",
+    "definition": "Unwanted hard steps appearing inside wide 8-bit dark gradients when adjacent colors lack enough tonal resolution. Adding 1–2% subtle film grain or dithering dissolves banding immediately.",
+    "prompt_snippet": "Overlay 1.5–3% monochrome SVG noise/grain over wide dark gradients to eliminate 8-bit color banding.",
+    "avoid": "Avoid spanning massive dark gradients across only 4–5 hex steps on large 4K displays.",
+    "related": [
+      "grain-texture",
+      "linear-gradient",
+      "dark-mode"
+    ],
+    "tags": [
+      "color",
+      "rendering",
+      "gradients"
+    ],
+    "sources": [
+      "https://developer.mozilla.org/en-US/docs/Glossary/Color_space"
+    ]
+  },
+  {
+    "id": "warm-colors",
+    "term": "Warm Color Palette",
+    "aliases": [
+      "reds oranges yellows"
+    ],
+    "domain": "design",
+    "category": "color",
+    "subcategory": "theory",
+    "short": "Energetic advancing hues evoking warmth, appetite, urgency, optimism",
+    "definition": "Colors spanning red, coral, amber, and gold—visually advancing toward the viewer, stimulating energy and human intimacy.",
+    "prompt_snippet": "Pair warm amber/terracotta accents against warm cream neutrals for inviting food, editorial, or wellness brands.",
+    "avoid": "Avoid garish neon red across huge backgrounds that raise anxiety.",
+    "related": [
+      "cool-colors",
+      "color-temperature"
+    ],
+    "tags": [
+      "color",
+      "psychology"
+    ],
+    "sources": [
+      "https://developer.mozilla.org/en-US/docs/Web/CSS/CSS_colors"
+    ]
+  },
+  {
+    "id": "cool-colors",
+    "term": "Cool Color Palette",
+    "aliases": [
+      "blues greens violets"
+    ],
+    "domain": "design",
+    "category": "color",
+    "subcategory": "theory",
+    "short": "Calm receding hues conveying trust, clarity, precision, and focus",
+    "definition": "Colors across teal, blue, slate, and indigo—visually receding to open space cleanly, favored across SaaS, healthcare, and fintech.",
+    "prompt_snippet": "Anchor dashboards in cool slate neutrals + restrained cobalt/indigo accent for calm professional credibility.",
+    "avoid": "Avoid icy blue-gray text dropping below 4.5:1 contrast on white.",
+    "related": [
+      "warm-colors",
+      "color-temperature"
+    ],
+    "tags": [
+      "color",
+      "psychology"
+    ],
+    "sources": [
+      "https://developer.mozilla.org/en-US/docs/Web/CSS/CSS_colors"
+    ]
+  },
+  {
+    "id": "pastel-palette",
+    "term": "Pastel Palette",
+    "aliases": [
+      "soft high-lightness tints"
+    ],
+    "domain": "design",
+    "category": "color",
+    "subcategory": "theory",
+    "short": "Airy gentle high-lightness, low-chroma hues feeling friendly and calm",
+    "definition": "Soft tints (L 82–94%, low saturation) creating approachable backgrounds, illustrations, and badge washes—always pair with deep dark ink.",
+    "prompt_snippet": "Use soft pastel fills strictly as card/badge surfaces paired with deep 800–900 dark text ink (>=4.5:1).",
+    "avoid": "Avoid white text on pale pastel buttons.",
+    "related": [
+      "tint",
+      "contrast-ratio"
+    ],
+    "tags": [
+      "color",
+      "palettes"
+    ],
+    "sources": [
+      "https://developer.mozilla.org/en-US/docs/Web/CSS/CSS_colors"
+    ]
+  },
+  {
+    "id": "earth-tones",
+    "term": "Earth Tone Palette",
+    "aliases": [
+      "organic natural hues"
+    ],
+    "domain": "design",
+    "category": "color",
+    "subcategory": "theory",
+    "short": "Grounded muted browns, terracotta, sage, sand, and olive neutrals",
+    "definition": "Organic pigments drawn from clay, wood, stone, and foliage—timeless, calm, and tactile for sustainable, interior, and lifestyle brands.",
+    "prompt_snippet": "Build earth palette with warm sand (#F5EFE6), clay (#B45309), muted sage (#6B7F6A), espresso (#292524).",
+    "avoid": "Avoid pairing muddy earth tones with harsh electric cyan unless intentionally retro.",
+    "related": [
+      "warm-minimalism",
+      "tone"
+    ],
+    "tags": [
+      "color",
+      "palettes"
+    ],
+    "sources": [
+      "https://developer.mozilla.org/en-US/docs/Web/CSS/CSS_colors"
+    ]
+  },
+  {
+    "id": "wcag-large-text",
+    "term": "Large Text Contrast (3:1)",
+    "aliases": [
+      "WCAG 1.4.3 large"
+    ],
+    "domain": "design",
+    "category": "color",
+    "subcategory": "theory",
+    "short": "Relaxed 3:1 contrast floor allowed for >=24px regular or >=18.66px bold",
+    "definition": "Because thick large glyph strokes read much more easily than tiny body text, WCAG AA permits 3:1 minimum contrast on large display headings.",
+    "prompt_snippet": "Keep body copy >=4.5:1 always; allow >=3:1 only on display headings >=24px (or >=19px bold).",
+    "avoid": "Avoid stretching the 3:1 allowance down onto 14px UI labels.",
+    "related": [
+      "contrast-ratio",
+      "wcag-levels"
+    ],
+    "tags": [
+      "color",
+      "accessibility"
+    ],
+    "sources": [
+      "https://developer.mozilla.org/en-US/docs/Web/CSS/CSS_colors"
+    ]
+  },
+  {
+    "id": "color-interpolation",
+    "term": "Color Interpolation Space (in oklch)",
+    "aliases": [
+      "smooth CSS gradient"
+    ],
+    "domain": "design",
+    "category": "color",
+    "subcategory": "theory",
+    "short": "Computing midpoint gradients in perceptual space to dodge muddy grays",
+    "definition": "Modern CSS lets gradients interpolate `in oklch` or `in oklab` instead of legacy sRGB—keeping blue-to-yellow or purple-to-cyan blends luminous.",
+    "prompt_snippet": "Write linear-gradient(90deg in oklab, #4F46E5, #22D3EE) to eliminate dull desaturated middle bands.",
+    "avoid": "Avoid raw sRGB gradients spanning opposite hues across muddy brown centers.",
+    "related": [
+      "oklch",
+      "linear-gradient"
+    ],
+    "tags": [
+      "color",
+      "css",
+      "modern"
+    ],
+    "sources": [
+      "https://developer.mozilla.org/en-US/docs/Web/CSS/CSS_colors"
+    ]
+  },
+  {
+    "id": "relative-color-syntax",
+    "term": "CSS Relative Color Syntax",
+    "aliases": [
+      "dynamic color derivation"
+    ],
+    "domain": "design",
+    "category": "color",
+    "subcategory": "theory",
+    "short": "Deriving hover/tint/alpha shades cleanly in pure CSS from one base token",
+    "definition": "Modern syntax `oklch(from var(--accent) calc(l - 0.08) c h)` generates consistent accessible hover, active, and translucent tints automatically.",
+    "prompt_snippet": "Derive translucent tints via color-mix(in oklch, var(--accent) 12%, transparent) or relative color syntax.",
+    "avoid": "Avoid duplicating 12 manually guessed hex shades per theme mode.",
+    "related": [
+      "oklch",
+      "design-token"
+    ],
+    "tags": [
+      "color",
+      "css",
+      "modern"
+    ],
+    "sources": [
+      "https://developer.mozilla.org/en-US/docs/Web/CSS/CSS_colors"
+    ]
+  },
+  {
+    "id": "gamut-mapping",
+    "term": "Gamut Mapping",
+    "aliases": [
+      "out-of-gamut clamping"
+    ],
+    "domain": "design",
+    "category": "color",
+    "subcategory": "theory",
+    "short": "Gracefully compressing wide P3 hues into sRGB without ugly clipping",
+    "definition": "Translating vibrant wide-gamut colors safely onto smaller displays by reducing chroma cleanly while preserving perceived hue and lightness.",
+    "prompt_snippet": "Verify vivid OKLCH accents degrade gracefully inside sRGB preview simulators.",
+    "avoid": "Avoid letting bright cyan/green shift hue unexpectedly on older office monitors.",
+    "related": [
+      "display-p3",
+      "srgb",
+      "oklch"
+    ],
+    "tags": [
+      "color",
+      "gamut"
+    ],
+    "sources": [
+      "https://developer.mozilla.org/en-US/docs/Web/CSS/CSS_colors"
+    ]
+  },
+  {
+    "id": "dark-surface-tint",
+    "term": "Dark Surface Tonal Elevation",
+    "aliases": [
+      "no black drop shadow"
+    ],
+    "domain": "design",
+    "category": "color",
+    "subcategory": "theory",
+    "short": "Mixing faint white/brand tint upward to separate elevated dark panels",
+    "definition": "Because black shadows disappear against dark `#09090B`, Material 3 and modern dark UI lift modals/cards by stepping surface lightness gently brighter.",
+    "prompt_snippet": "Step dark surfaces upward: canvas #09090B -> card #121216 -> popover #1A1A20 -> modal #222229.",
+    "avoid": "Avoid heavy pure-black drop shadows hoping to lift cards off charcoal.",
+    "related": [
+      "dark-mode",
+      "elevation-scale"
+    ],
+    "tags": [
+      "color",
+      "dark-mode"
+    ],
+    "sources": [
+      "https://developer.mozilla.org/en-US/docs/Web/CSS/CSS_colors"
+    ]
+  },
+  {
+    "id": "ink-hierarchy",
+    "term": "Three-Tier Ink Hierarchy",
+    "aliases": [
+      "text contrast ladder"
+    ],
+    "domain": "design",
+    "category": "color",
+    "subcategory": "theory",
+    "short": "Structuring primary, secondary, and tertiary text contrast intentionally",
+    "definition": "Clean typography pairs high-contrast primary ink (~90%+), calmer secondary ink (~60–70% for subtitles), and subtle tertiary ink (~45–55% meeting 4.5:1) for metadata.",
+    "prompt_snippet": "Define --ink-primary (#18181B), --ink-secondary (#52525B), --ink-muted (#6B7280 on white -> 4.8:1).",
+    "avoid": "Avoid faint decorative #D4D4D8 body text that disappears in sunlight.",
+    "related": [
+      "contrast-ratio",
+      "de-emphasis",
+      "neutral-palette"
+    ],
+    "tags": [
+      "color",
+      "typography"
+    ],
+    "sources": [
+      "https://developer.mozilla.org/en-US/docs/Web/CSS/CSS_colors"
+    ]
+  },
+  {
+    "id": "color-wheel",
+    "term": "Color Wheel (HSL/RYB)",
+    "aliases": [
+      "hue wheel"
+    ],
+    "domain": "design",
+    "category": "color",
+    "subcategory": "theory",
+    "short": "Circular diagram organizing spectral relationships and harmonies",
+    "definition": "Arranges hues sequentially around 360° so complementary (180°), triadic (120°), and analogous (30°) pairings become immediately intuitive.",
+    "prompt_snippet": "Use color wheel geometry as starting inspiration, then tune luminance and chroma manually for WCAG contrast.",
+    "avoid": "Avoid picking raw wheel positions directly without balancing 60-30-10 area weights.",
+    "related": [
+      "complementary-colors",
+      "analogous-colors",
+      "triadic-colors"
+    ],
+    "tags": [
+      "color",
+      "theory"
+    ],
+    "sources": [
+      "https://developer.mozilla.org/en-US/docs/Web/CSS/CSS_colors"
+    ]
+  }
+]

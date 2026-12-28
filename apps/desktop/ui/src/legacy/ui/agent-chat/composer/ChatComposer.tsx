@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowUp, FileText, ImagePlus, ListX, Loader2, Settings, Square, UserRound, Zap } from 'lucide-react';
+import { ArrowUp, BookOpen, FileText, ImagePlus, ListX, Loader2, Settings, Square, UserRound, Zap } from 'lucide-react';
 import { GUIDES, threadOf, type ChatMode, type ModelCatalog } from '@archa/protocol';
 import { imageFiles } from '../../../lib/chatImages';
 import { loadSkills, runOfThread, toast, useStore } from '../../../lib/store';
 import { cn } from '../../controls';
 import { Dropdown, type DropdownOption } from '../../Dropdown';
 import { browserStore, keys, loadPrefs, ModelPicker, savePick, type AgentChoice, type Pick } from '../../model-picker';
+import { GlossaryModal } from '../glossary';
 import { InlineBadgeEditor, type InlineBadgeEditorHandle } from './InlineBadgeEditor';
 import { offersClearQueue, primaryAction } from './composer-action';
 import { findSlashQuery } from './inline-editor-logic';
@@ -64,6 +65,7 @@ export function ChatComposer({
   const [sending, setSending] = useState(false);
   const [editorEmpty, setEditorEmpty] = useState(true);
   const [dropping, setDropping] = useState(false);
+  const [glossaryOpen, setGlossaryOpen] = useState(false);
 
   const accounts = useStore((s) => s.accounts?.accounts);
   const clis = useStore((s) => s.accounts?.clis);
@@ -329,7 +331,21 @@ export function ChatComposer({
           <span className="truncate">{docName ?? 'Canvas'}</span>
         </span>
         <ModeDropdown mode={mode} locked={threadStarted} worker={isWorker} onChange={setMode} />
+        <button
+          type="button"
+          title="Buka Kamus istilah desain, SVG, dan database"
+          onClick={() => setGlossaryOpen(true)}
+          className="flex h-6 shrink-0 items-center gap-1 rounded-md border border-line px-1.5 text-[11px] text-fg-muted hover:bg-panel-2 hover:text-fg"
+        >
+          <BookOpen size={11} className="shrink-0" />
+          <span>Kamus</span>
+        </button>
       </div>
+      <GlossaryModal
+        open={glossaryOpen}
+        onClose={() => setGlossaryOpen(false)}
+        onInsert={(entries, expandMode) => editorRef.current?.insertGlossaryEntries(entries, expandMode)}
+      />
       <InlineBadgeEditor
         ref={editorRef}
         placeholder={placeholder}

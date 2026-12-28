@@ -1,0 +1,828 @@
+[
+  {
+    "id": "acid-properties",
+    "term": "ACID Properties",
+    "aliases": [
+      "Atomicity Consistency Isolation Durability"
+    ],
+    "domain": "database",
+    "category": "transactions",
+    "subcategory": "fundamentals",
+    "short": "Four guarantees keeping concurrent transactions safe through crashes",
+    "definition": "**Atomicity** (all-or-nothing commit), **Consistency** (preserves invariants/constraints), **Isolation** (concurrent transactions do not corrupt each other), **Durability** (committed writes survive power loss via WAL/fsync).",
+    "prompt_snippet": "Wrap multi-table state changes (order + inventory decrement + outbox insert) inside one ACID transaction.",
+    "avoid": "Avoid holding an open ACID transaction idle while waiting on slow external HTTP/Stripe API calls.",
+    "related": [
+      "transaction-basics",
+      "isolation-levels",
+      "wal-logging"
+    ],
+    "tags": [
+      "database",
+      "transactions",
+      "acid"
+    ],
+    "sources": [
+      "https://en.wikipedia.org/wiki/ACID"
+    ]
+  },
+  {
+    "id": "transaction-basics",
+    "term": "Database Transaction & Savepoint",
+    "aliases": [
+      "BEGIN COMMIT ROLLBACK"
+    ],
+    "domain": "database",
+    "category": "transactions",
+    "subcategory": "fundamentals",
+    "short": "Atomic unit of work committed together or rolled back cleanly",
+    "definition": "A bounded sequence of SQL statements (`BEGIN` ... `COMMIT`/`ROLLBACK`) executing as one logical unit. **Savepoints** create partial rollback markers inside a larger transaction without aborting earlier steps.",
+    "prompt_snippet": "Keep transactions short (<50ms), deterministic in table/row lock order, and never issue external network calls inside BEGIN...COMMIT.",
+    "avoid": "Avoid wrapping unrelated read-only loops or user prompts inside open write transactions.",
+    "related": [
+      "acid-properties",
+      "deadlock",
+      "deferrable-constraint"
+    ],
+    "tags": [
+      "database",
+      "transactions",
+      "sql"
+    ],
+    "sources": [
+      "https://www.postgresql.org/docs/current/tutorial-transactions.html"
+    ]
+  },
+  {
+    "id": "isolation-levels",
+    "term": "Transaction Isolation Levels",
+    "aliases": [
+      "Read Committed",
+      "Repeatable Read",
+      "Serializable"
+    ],
+    "domain": "database",
+    "category": "transactions",
+    "subcategory": "isolation",
+    "short": "Four SQL levels trading concurrency speed against race anomalies",
+    "definition": "Standard SQL ladder from weakest/fastest to strictest: **Read Uncommitted**, **Read Committed** (Postgres default; no dirty reads), **Repeatable Read** (MySQL default; snapshot per tx), **Serializable** (prevents write skew; may require retry).",
+    "prompt_snippet": "Default to Read Committed for simple CRUD; escalate to SELECT FOR UPDATE, Repeatable Read, or Serializable (with retry) for balances/bookings.",
+    "avoid": "Avoid blindly trusting default Read Committed for read-modify-write balance transfers or seat reservations.",
+    "related": [
+      "write-skew",
+      "lost-update",
+      "mvcc",
+      "ssi"
+    ],
+    "tags": [
+      "database",
+      "transactions",
+      "concurrency"
+    ],
+    "sources": [
+      "https://www.postgresql.org/docs/current/transaction-iso.html"
+    ]
+  },
+  {
+    "id": "mvcc",
+    "term": "MVCC (Multi-Version Concurrency Control)",
+    "aliases": [
+      "snapshot reads"
+    ],
+    "domain": "database",
+    "category": "transactions",
+    "subcategory": "internals",
+    "short": "Readers never block writers; writers never block readers via versions",
+    "definition": "Instead of overwriting rows in place and blocking readers, databases (PostgreSQL, InnoDB, SQLite WAL) keep multiple timestamped versions of modified rows so each query reads a consistent snapshot seamlessly.",
+    "prompt_snippet": "Leverage MVCC for smooth concurrent reads alongside writes, and monitor long-running transactions that pin old snapshots and block vacuum.",
+    "avoid": "Avoid leaving idle-in-transaction sessions open for hours—they stall dead-tuple cleanup and bloat tables.",
+    "related": [
+      "vacuum-autovacuum",
+      "isolation-levels",
+      "wal-logging"
+    ],
+    "tags": [
+      "database",
+      "internals",
+      "concurrency"
+    ],
+    "sources": [
+      "https://www.postgresql.org/docs/current/mvcc.html"
+    ]
+  },
+  {
+    "id": "ssi",
+    "term": "Serializable Snapshot Isolation (SSI)",
+    "aliases": [
+      "optimistic serializable"
+    ],
+    "domain": "database",
+    "category": "transactions",
+    "subcategory": "isolation",
+    "short": "Full serializable safety without heavy blocking read locks",
+    "definition": "PostgreSQL's `SERIALIZABLE` engine tracks read/write dependency cycles across concurrent snapshots and aborts one conflicting transaction (`40001 serialization_failure`) before anomalies commit—requiring client retry loops.",
+    "prompt_snippet": "Wrap SERIALIZABLE transactions in a bounded retry loop handling SQLSTATE 40001 serialization_failure safely.",
+    "avoid": "Avoid enabling SERIALIZABLE without automatic client retry logic for transient 40001 aborts.",
+    "related": [
+      "isolation-levels",
+      "write-skew",
+      "mvcc"
+    ],
+    "tags": [
+      "database",
+      "postgresql",
+      "isolation"
+    ],
+    "sources": [
+      "https://www.postgresql.org/docs/current/transaction-iso.html#XACT-SERIALIZABLE"
+    ]
+  },
+  {
+    "id": "lost-update",
+    "term": "Lost Update Anomaly",
+    "aliases": [
+      "read-modify-write race"
+    ],
+    "domain": "database",
+    "category": "transactions",
+    "subcategory": "anomalies",
+    "short": "Two concurrent edits read same value; second write silently erases first",
+    "definition": "Occurs when Transaction A and B both read `balance = 100`, compute locally, and overwrite sequentially—wiping out one adjustment. Prevented via atomic SQL (`SET balance = balance + 10`), `version` check, or `FOR UPDATE`.",
+    "prompt_snippet": "Fix read-modify-write counters using atomic SQL `SET qty = qty - $1 WHERE qty >= $1` or optimistic version columns.",
+    "avoid": "Avoid fetching a row into app memory, incrementing in JS/Rust, and blindly writing the new value back.",
+    "related": [
+      "optimistic-version-column",
+      "pessimistic-locking",
+      "write-skew"
+    ],
+    "tags": [
+      "database",
+      "concurrency",
+      "bug"
+    ],
+    "sources": [
+      "https://dataintensive.net/"
+    ]
+  },
+  {
+    "id": "write-skew",
+    "term": "Write Skew Anomaly",
+    "aliases": [
+      "disjoint row invariant race"
+    ],
+    "domain": "database",
+    "category": "transactions",
+    "subcategory": "anomalies",
+    "short": "Two transactions check shared invariant and update different rows, breaking rule",
+    "definition": "A subtle Snapshot Isolation race where two on-call doctors both see '2 doctors on call', simultaneously remove *themselves* (two separate rows), leaving zero doctors on call. Fixed by `SERIALIZABLE`, `EXCLUDE`, or parent row lock.",
+    "prompt_snippet": "Guard cross-row invariants (double-booking, minimum active owners) with EXCLUDE constraints, SERIALIZABLE, or locking a shared parent row.",
+    "avoid": "Avoid assuming Repeatable Read / Snapshot Isolation stops multi-row invariant races.",
+    "related": [
+      "ssi",
+      "exclusion-constraint",
+      "lost-update"
+    ],
+    "tags": [
+      "database",
+      "concurrency",
+      "ddia"
+    ],
+    "sources": [
+      "https://dataintensive.net/"
+    ]
+  },
+  {
+    "id": "optimistic-locking",
+    "term": "Optimistic Locking",
+    "aliases": [
+      "optimistic concurrency control",
+      "OCC"
+    ],
+    "domain": "database",
+    "category": "transactions",
+    "subcategory": "locking",
+    "short": "Assumes conflicts are rare; checks version/ETag right at update",
+    "definition": "Avoids holding database row locks while users read/edit forms. On save, conditionally updates only if `version` or `updated_at` still matches what the client read—returning HTTP 409 Conflict if stale.",
+    "prompt_snippet": "Use optimistic locking (`version` integer or HTTP `ETag`/`If-Match`) for low-contention user-edited documents and forms.",
+    "avoid": "Avoid optimistic retry storms on ultra-hot single rows (like flash-sale stock) where pessimistic locks serialize cleaner.",
+    "related": [
+      "optimistic-version-column",
+      "pessimistic-locking",
+      "lost-update"
+    ],
+    "tags": [
+      "database",
+      "concurrency",
+      "locking"
+    ],
+    "sources": [
+      "https://martinfowler.com/eaaCatalog/optimisticOfflineLock.html"
+    ]
+  },
+  {
+    "id": "pessimistic-locking",
+    "term": "Pessimistic Locking (SELECT FOR UPDATE)",
+    "aliases": [
+      "row-level exclusive lock"
+    ],
+    "domain": "database",
+    "category": "transactions",
+    "subcategory": "locking",
+    "short": "Acquires row lock upfront so concurrent writers wait safely in line",
+    "definition": "Locks target rows explicitly with `SELECT ... FOR UPDATE` inside a short transaction so competing transactions block until commit—ideal for high-contention wallet balances or inventory decrements.",
+    "prompt_snippet": "Lock rows in deterministic ascending ID order (`ORDER BY id FOR UPDATE`) inside short transactions to prevent deadlocks.",
+    "avoid": "Avoid holding FOR UPDATE locks across slow external API calls or user interaction steps.",
+    "related": [
+      "select-for-update-skip-locked",
+      "deadlock",
+      "optimistic-locking"
+    ],
+    "tags": [
+      "database",
+      "concurrency",
+      "locking"
+    ],
+    "sources": [
+      "https://www.postgresql.org/docs/current/explicit-locking.html"
+    ]
+  },
+  {
+    "id": "select-for-update-skip-locked",
+    "term": "FOR UPDATE SKIP LOCKED",
+    "aliases": [
+      "queue worker claim pattern"
+    ],
+    "domain": "database",
+    "category": "transactions",
+    "subcategory": "locking",
+    "short": "Workers claim distinct unlocked queue jobs cleanly without blocking",
+    "definition": "A PostgreSQL/MySQL 8 pattern allowing multiple concurrent workers to poll one jobs/outbox table simultaneously—each grabbing the next available unlocked row immediately without colliding or waiting.",
+    "prompt_snippet": "Claim jobs safely with: SELECT id FROM jobs WHERE status='queued' ORDER BY run_at LIMIT 1 FOR UPDATE SKIP LOCKED.",
+    "avoid": "Avoid SKIP LOCKED on financial ledger sums where skipping locked rows gives silently wrong totals.",
+    "related": [
+      "transactional-outbox",
+      "pessimistic-locking"
+    ],
+    "tags": [
+      "database",
+      "postgresql",
+      "queues",
+      "concurrency"
+    ],
+    "sources": [
+      "https://www.postgresql.org/docs/current/sql-select.html#SQL-FOR-UPDATE-SHARE"
+    ]
+  },
+  {
+    "id": "deadlock",
+    "term": "Deadlock",
+    "aliases": [
+      "circular lock wait"
+    ],
+    "domain": "database",
+    "category": "transactions",
+    "subcategory": "locking",
+    "short": "Two transactions block forever waiting on each other's held locks",
+    "definition": "Transaction A locks Row 1 waiting for Row 2 while Transaction B locks Row 2 waiting for Row 1. The engine detects the cycle and aborts one victim (`40P01`). Prevented by always locking rows in canonical ascending order.",
+    "prompt_snippet": "Prevent deadlocks by locking multi-row sets in consistent sorted ID order (`ORDER BY id`) and retrying SQLSTATE 40P01 cleanly.",
+    "avoid": "Avoid locking `(from_account, to_account)` in caller order where reverse transfers deadlock constantly.",
+    "related": [
+      "pessimistic-locking",
+      "transaction-basics"
+    ],
+    "tags": [
+      "database",
+      "concurrency",
+      "debugging"
+    ],
+    "sources": [
+      "https://www.postgresql.org/docs/current/explicit-locking.html#LOCKING-DEADLOCKS"
+    ]
+  },
+  {
+    "id": "wal-logging",
+    "term": "Write-Ahead Logging (WAL)",
+    "aliases": [
+      "redo log",
+      "SQLite WAL mode"
+    ],
+    "domain": "database",
+    "category": "transactions",
+    "subcategory": "durability",
+    "short": "Appends changes sequentially to durable log before modifying data pages",
+    "definition": "Ensures durability and crash recovery by flushing every change sequentially to an append-only log (`WAL` + `fsync`) before acknowledging commit. Powers PostgreSQL PITR, replication, and concurrent SQLite reads/writes.",
+    "prompt_snippet": "Enable PRAGMA journal_mode = WAL on SQLite desktop/local apps (with busy_timeout) for smooth concurrent reads and writes.",
+    "avoid": "Avoid placing SQLite WAL files on unreliable network shares (NFS/SMB).",
+    "related": [
+      "acid-properties",
+      "pitr",
+      "cdc-pattern"
+    ],
+    "tags": [
+      "database",
+      "internals",
+      "durability",
+      "sqlite"
+    ],
+    "sources": [
+      "https://www.postgresql.org/docs/current/wal-intro.html",
+      "https://www.sqlite.org/wal.html"
+    ]
+  },
+  {
+    "id": "idempotency",
+    "term": "Idempotency & Idempotency Keys",
+    "aliases": [
+      "safe retry pattern"
+    ],
+    "domain": "database",
+    "category": "transactions",
+    "subcategory": "reliability",
+    "short": "Retrying identical write requests executes effect strictly once",
+    "definition": "Guarantees network retries, webhook replays, or double-clicks never double-charge or duplicate orders by storing a client-generated unique `idempotency_key` alongside request status/response inside one unique-constrained table.",
+    "prompt_snippet": "Require unique idempotency_key on payment/webhook endpoints; insert key atomically via UNIQUE constraint before applying side effects.",
+    "avoid": "Avoid retrying non-idempotent POST payment calls blindly on timeout.",
+    "related": [
+      "unique-constraint",
+      "transactional-outbox",
+      "upsert-on-conflict"
+    ],
+    "tags": [
+      "database",
+      "reliability",
+      "api",
+      "payments"
+    ],
+    "sources": [
+      "https://en.wikipedia.org/wiki/Idempotence"
+    ]
+  },
+  {
+    "id": "dirty-read",
+    "term": "Dirty Read",
+    "aliases": [
+      "uncommitted read"
+    ],
+    "domain": "database",
+    "category": "transactions",
+    "subcategory": "concurrency",
+    "short": "Reading uncommitted changes from another transaction that later rolls back",
+    "definition": "Strictly forbidden under Read Committed and higher (PostgreSQL never permits dirty reads even at Read Uncommitted).",
+    "prompt_snippet": "Never tolerate dirty reads on financial, inventory, or user-visible data.",
+    "avoid": "Avoid `READ UNCOMMITTED` / `NOLOCK` hacks on transactional databases.",
+    "related": [
+      "isolation-levels",
+      "non-repeatable-read"
+    ],
+    "tags": [
+      "database",
+      "transactions",
+      "anomalies"
+    ],
+    "sources": [
+      "https://www.postgresql.org/docs/current/mvcc.html"
+    ]
+  },
+  {
+    "id": "non-repeatable-read",
+    "term": "Non-Repeatable Read (Fuzzy Read)",
+    "aliases": [
+      "changing row read"
+    ],
+    "domain": "database",
+    "category": "transactions",
+    "subcategory": "concurrency",
+    "short": "Re-reading same row inside one transaction yields different committed values",
+    "definition": "Possible under Read Committed when another transaction updates & commits in between; eliminated by Repeatable Read snapshot.",
+    "prompt_snippet": "Use Repeatable Read when generating multi-query financial reports needing one frozen snapshot.",
+    "avoid": "Avoid assuming two consecutive SELECTs inside Read Committed see identical rows.",
+    "related": [
+      "isolation-levels",
+      "phantom-read"
+    ],
+    "tags": [
+      "database",
+      "transactions",
+      "anomalies"
+    ],
+    "sources": [
+      "https://www.postgresql.org/docs/current/mvcc.html"
+    ]
+  },
+  {
+    "id": "phantom-read",
+    "term": "Phantom Read",
+    "aliases": [
+      "appearing rows"
+    ],
+    "domain": "database",
+    "category": "transactions",
+    "subcategory": "concurrency",
+    "short": "Re-running same range query returns newly inserted matching rows",
+    "definition": "Prevented by PostgreSQL Repeatable Read snapshot and MySQL InnoDB next-key gap locks.",
+    "prompt_snippet": "Escalate to Repeatable Read / Serializable when multi-step aggregates depend on fixed row sets.",
+    "avoid": "Avoid running unguarded count-then-insert invariants under Read Committed.",
+    "related": [
+      "isolation-levels",
+      "non-repeatable-read"
+    ],
+    "tags": [
+      "database",
+      "transactions",
+      "anomalies"
+    ],
+    "sources": [
+      "https://www.postgresql.org/docs/current/mvcc.html"
+    ]
+  },
+  {
+    "id": "two-phase-commit",
+    "term": "Two-Phase Commit (2PC)",
+    "aliases": [
+      "distributed atomic commit"
+    ],
+    "domain": "database",
+    "category": "transactions",
+    "subcategory": "concurrency",
+    "short": "Prepare-then-commit protocol across multiple independent database nodes",
+    "definition": "Guarantees all-or-nothing atomicity across databases at steep latency and coordinator-blocking cost. Modern systems usually prefer Sagas + Outbox.",
+    "prompt_snippet": "Avoid 2PC across microservices; prefer Transactional Outbox + idempotent consumers.",
+    "avoid": "Avoid blocking distributed locks awaiting slow external service prepares.",
+    "related": [
+      "transactional-outbox",
+      "saga-log"
+    ],
+    "tags": [
+      "database",
+      "distributed",
+      "transactions"
+    ],
+    "sources": [
+      "https://www.postgresql.org/docs/current/mvcc.html"
+    ]
+  },
+  {
+    "id": "advisory-lock",
+    "term": "Advisory Lock (pg_advisory_lock)",
+    "aliases": [
+      "app-defined DB lock"
+    ],
+    "domain": "database",
+    "category": "transactions",
+    "subcategory": "concurrency",
+    "short": "Lightweight named integer lock coordinating cron jobs or singletons via Postgres",
+    "definition": "Prevents duplicate scheduled jobs or racey tenant operations without creating dummy lock rows or standing up Redis.",
+    "prompt_snippet": "Use `pg_try_advisory_xact_lock(key)` for short transaction-scoped single-runner coordination.",
+    "avoid": "Avoid forgetting to release session-level advisory locks on pooled PgBouncer connections.",
+    "related": [
+      "pessimistic-locking",
+      "connection-pooling"
+    ],
+    "tags": [
+      "database",
+      "postgresql",
+      "locking"
+    ],
+    "sources": [
+      "https://www.postgresql.org/docs/current/mvcc.html"
+    ]
+  },
+  {
+    "id": "shared-exclusive-lock",
+    "term": "Shared vs Exclusive Locks",
+    "aliases": [
+      "read vs write lock"
+    ],
+    "domain": "database",
+    "category": "transactions",
+    "subcategory": "concurrency",
+    "short": "Multiple readers coexist on Shared; Exclusive grants sole write access",
+    "definition": "Core concurrency rule minimizing contention between read-only reporters and mutating writers.",
+    "prompt_snippet": "Acquire weakest lock needed (`FOR SHARE` when verifying existence without mutating).",
+    "avoid": "Avoid locking whole tables exclusively (`LOCK TABLE`) inside routine app endpoints.",
+    "related": [
+      "pessimistic-locking",
+      "deadlock"
+    ],
+    "tags": [
+      "database",
+      "locking",
+      "internals"
+    ],
+    "sources": [
+      "https://www.postgresql.org/docs/current/mvcc.html"
+    ]
+  },
+  {
+    "id": "innodb-gap-lock",
+    "term": "InnoDB Gap & Next-Key Locks",
+    "aliases": [
+      "MySQL range lock"
+    ],
+    "domain": "database",
+    "category": "transactions",
+    "subcategory": "concurrency",
+    "short": "MySQL locks empty gaps between index records to block phantom inserts",
+    "definition": "Under InnoDB default REPEATABLE READ, range queries lock surrounding gaps—sometimes causing surprising deadlocks on high-concurrency inserts.",
+    "prompt_snippet": "Keep InnoDB WHERE filters tightly indexed and inspect `SHOW ENGINE INNODB STATUS` on deadlocks.",
+    "avoid": "Avoid unindexed range updates in MySQL locking giant table gaps.",
+    "related": [
+      "pessimistic-locking",
+      "phantom-read",
+      "deadlock"
+    ],
+    "tags": [
+      "database",
+      "mysql",
+      "locking"
+    ],
+    "sources": [
+      "https://www.postgresql.org/docs/current/mvcc.html"
+    ]
+  },
+  {
+    "id": "livelock",
+    "term": "Livelock",
+    "aliases": [
+      "retry spin stall"
+    ],
+    "domain": "database",
+    "category": "transactions",
+    "subcategory": "concurrency",
+    "short": "Two transactions repeatedly abort and retry each other with zero progress",
+    "definition": "Similar to deadlock except CPU spins continuously burning cycles—fixed with randomized jitter inside exponential backoff.",
+    "prompt_snippet": "Always add random jitter to transaction retry backoff loops (e.g. 40001 / 40P01).",
+    "avoid": "Avoid tight zero-delay `while (!ok) retry()` loops.",
+    "related": [
+      "deadlock",
+      "exponential-backoff-retry"
+    ],
+    "tags": [
+      "database",
+      "concurrency",
+      "reliability"
+    ],
+    "sources": [
+      "https://www.postgresql.org/docs/current/mvcc.html"
+    ]
+  },
+  {
+    "id": "exponential-backoff-retry",
+    "term": "Retry with Exponential Backoff & Jitter",
+    "aliases": [
+      "bounded jitter retry"
+    ],
+    "domain": "database",
+    "category": "transactions",
+    "subcategory": "concurrency",
+    "short": "Progressively widens retry delays with randomness to prevent thundering herd",
+    "definition": "Recovers gracefully from transient serialization conflicts (`40001`), deadlocks (`40P01`), and brief failovers without overwhelming recovering databases.",
+    "prompt_snippet": "Cap retries (e.g. 3–5 attempts), double delay (50ms -> 100ms -> 200ms), multiply random jitter.",
+    "avoid": "Avoid infinite retry loops on deterministic syntax or constraint errors.",
+    "related": [
+      "ssi",
+      "deadlock",
+      "idempotency"
+    ],
+    "tags": [
+      "database",
+      "reliability",
+      "distributed"
+    ],
+    "sources": [
+      "https://www.postgresql.org/docs/current/mvcc.html"
+    ]
+  },
+  {
+    "id": "checkpoint-wal",
+    "term": "WAL Checkpoint",
+    "aliases": [
+      "dirty page flush"
+    ],
+    "domain": "database",
+    "category": "transactions",
+    "subcategory": "concurrency",
+    "short": "Flushes dirty memory pages safely to disk and records recovery start marker",
+    "definition": "Bounds crash recovery replay time while smoothing I/O spikes when tuned with `checkpoint_completion_target = 0.9`.",
+    "prompt_snippet": "Space checkpoints smoothly (max_wal_size + completion_target) to prevent sudden I/O write storms.",
+    "avoid": "Avoid tiny aggressive checkpoints thrashing disk constantly.",
+    "related": [
+      "wal-logging",
+      "fsync-durability"
+    ],
+    "tags": [
+      "database",
+      "internals",
+      "durability"
+    ],
+    "sources": [
+      "https://www.postgresql.org/docs/current/mvcc.html"
+    ]
+  },
+  {
+    "id": "fsync-durability",
+    "term": "fsync & Durability Guarantee",
+    "aliases": [
+      "OS buffer flush"
+    ],
+    "domain": "database",
+    "category": "transactions",
+    "subcategory": "concurrency",
+    "short": "Forces OS page cache bytes physically onto persistent disk storage",
+    "definition": "Guarantees committed transactions survive sudden power outage—skipping fsync trades safety for fake benchmark speed.",
+    "prompt_snippet": "Keep `fsync = on` always in production; never disable durability for ordinary speed.",
+    "avoid": "Avoid running production databases with `fsync = off`.",
+    "related": [
+      "acid-properties",
+      "wal-logging"
+    ],
+    "tags": [
+      "database",
+      "internals",
+      "durability"
+    ],
+    "sources": [
+      "https://www.postgresql.org/docs/current/mvcc.html"
+    ]
+  },
+  {
+    "id": "savepoint-partial-rollback",
+    "term": "Partial Rollback with SAVEPOINT",
+    "aliases": [
+      "sub-transaction marker"
+    ],
+    "domain": "database",
+    "category": "transactions",
+    "subcategory": "concurrency",
+    "short": "Reverts just one failed step inside a larger healthy transaction",
+    "definition": "Helpful for batch imports handling individual bad rows cleanly without discarding 999 valid inserts—use sparingly as heavy savepoints tax subtransaction caches.",
+    "prompt_snippet": "Limit savepoints strictly to modest batches; never nest thousands of savepoints per transaction.",
+    "avoid": "Avoid calling SAVEPOINT per row inside a 50,000-row loop in PostgreSQL.",
+    "related": [
+      "transaction-basics"
+    ],
+    "tags": [
+      "database",
+      "transactions",
+      "postgresql"
+    ],
+    "sources": [
+      "https://www.postgresql.org/docs/current/mvcc.html"
+    ]
+  },
+  {
+    "id": "read-uncommitted",
+    "term": "Read Uncommitted Level",
+    "aliases": [
+      "lowest SQL isolation"
+    ],
+    "domain": "database",
+    "category": "transactions",
+    "subcategory": "locking",
+    "short": "Permits dirty reads in some engines; mapped to Read Committed in Postgres",
+    "definition": "Theoretical bottom of ANSI SQL isolation ladder—rarely appropriate outside rough non-critical dirty telemetry counts.",
+    "prompt_snippet": "Never use Read Uncommitted for balances, auth, or user-facing transactional state.",
+    "avoid": "Avoid assuming MySQL/SQL Server behave identically to Postgres here.",
+    "related": [
+      "isolation-levels",
+      "dirty-read"
+    ],
+    "tags": [
+      "database",
+      "transactions"
+    ],
+    "sources": [
+      "https://www.postgresql.org/docs/current/explicit-locking.html"
+    ]
+  },
+  {
+    "id": "read-committed",
+    "term": "Read Committed Level",
+    "aliases": [
+      "Postgres default"
+    ],
+    "domain": "database",
+    "category": "transactions",
+    "subcategory": "locking",
+    "short": "Each query sees only committed data—stops dirty reads, allows fuzz/skew",
+    "definition": "Fast practical default for ordinary CRUD web apps; still requires `FOR UPDATE`, atomic SQL, or version checks for read-modify-write logic.",
+    "prompt_snippet": "Stick to Read Committed for simple single-statement CRUD and add explicit row locks or atomic updates for races.",
+    "avoid": "Avoid naive SELECT-check-UPDATE money transfers under default Read Committed.",
+    "related": [
+      "isolation-levels",
+      "lost-update"
+    ],
+    "tags": [
+      "database",
+      "transactions"
+    ],
+    "sources": [
+      "https://www.postgresql.org/docs/current/explicit-locking.html"
+    ]
+  },
+  {
+    "id": "repeatable-read",
+    "term": "Repeatable Read Level",
+    "aliases": [
+      "snapshot per tx"
+    ],
+    "domain": "database",
+    "category": "transactions",
+    "subcategory": "locking",
+    "short": "Every query in transaction sees consistent frozen start snapshot",
+    "definition": "Eliminates dirty, non-repeatable, and phantom reads in PostgreSQL (still vulnerable to write skew unless escalated to Serializable).",
+    "prompt_snippet": "Use Repeatable Read for consistent multi-query backups, exports, and end-of-day financial reports.",
+    "avoid": "Avoid confusing Repeatable Read with full Serializable write-skew immunity.",
+    "related": [
+      "isolation-levels",
+      "write-skew",
+      "mvcc"
+    ],
+    "tags": [
+      "database",
+      "transactions"
+    ],
+    "sources": [
+      "https://www.postgresql.org/docs/current/explicit-locking.html"
+    ]
+  },
+  {
+    "id": "dirty-write",
+    "term": "Dirty Write Anomaly",
+    "aliases": [
+      "uncommitted overwrite"
+    ],
+    "domain": "database",
+    "category": "transactions",
+    "subcategory": "locking",
+    "short": "Overwriting another uncommitted transaction write breaks atomicity on rollback",
+    "definition": "Prevented by virtually every modern ACID engine via row write locks even at low isolation levels.",
+    "prompt_snippet": "Rely on ACID transactional row locking to keep multi-row commits indivisible.",
+    "avoid": "Avoid rolling custom application-level write locks in flat files.",
+    "related": [
+      "acid-properties",
+      "lost-update"
+    ],
+    "tags": [
+      "database",
+      "transactions",
+      "anomalies"
+    ],
+    "sources": [
+      "https://www.postgresql.org/docs/current/explicit-locking.html"
+    ]
+  },
+  {
+    "id": "lock-granularity",
+    "term": "Lock Granularity (Row / Page / Table)",
+    "aliases": [
+      "escalation tradeoff"
+    ],
+    "domain": "database",
+    "category": "transactions",
+    "subcategory": "locking",
+    "short": "Balances tiny lock overhead against maximum concurrent throughput",
+    "definition": "Fine row locks maximize concurrency across users; coarse table locks protect structural DDL changes cleanly.",
+    "prompt_snippet": "Keep write transactions narrow targeting indexed rows—never lock whole tables for single-row edits.",
+    "avoid": "Avoid unindexed UPDATE WHERE clauses escalating to lock thousands of unrelated rows.",
+    "related": [
+      "pessimistic-locking",
+      "deadlock"
+    ],
+    "tags": [
+      "database",
+      "locking",
+      "internals"
+    ],
+    "sources": [
+      "https://www.postgresql.org/docs/current/explicit-locking.html"
+    ]
+  },
+  {
+    "id": "read-skew",
+    "term": "Read Skew (Non-Repeatable Across Tables)",
+    "aliases": [
+      "inconsistent snapshot"
+    ],
+    "domain": "database",
+    "category": "transactions",
+    "subcategory": "locking",
+    "short": "Observing half-updated state across two related tables during a transfer",
+    "definition": "Alice sees $0 in Account A and $0 in Account B mid-transfer while $100 is moving. Prevented by MVCC snapshot reads.",
+    "prompt_snippet": "Use Repeatable Read snapshots when summing balances across multiple linked tables in one report.",
+    "avoid": "Avoid firing separate ungrouped auto-committed SELECTs for reconciled balance reports.",
+    "related": [
+      "mvcc",
+      "repeatable-read",
+      "write-skew"
+    ],
+    "tags": [
+      "database",
+      "transactions",
+      "anomalies"
+    ],
+    "sources": [
+      "https://www.postgresql.org/docs/current/explicit-locking.html"
+    ]
+  }
+]

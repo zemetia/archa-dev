@@ -1,0 +1,1038 @@
+[
+  {
+    "id": "wcag-levels",
+    "term": "WCAG Conformance Levels (A / AA / AAA)",
+    "aliases": [
+      "WCAG 2.2",
+      "accessibility compliance"
+    ],
+    "domain": "design",
+    "category": "accessibility",
+    "subcategory": "standards",
+    "short": "Global web accessibility benchmarks across three strictness tiers",
+    "definition": "W3C's Web Content Accessibility Guidelines organize success criteria into Level A (essential baseline), Level AA (industry/legal standard target covering contrast 4.5:1, focus visibility, target size 24px), and Level AAA (enhanced).",
+    "prompt_snippet": "Target WCAG 2.2 Level AA compliance across all screens: >=4.5:1 text contrast, >=3:1 UI contrast, visible focus rings, 24x24px minimum targets.",
+    "avoid": "Avoid treating accessibility as a final QA patch after shipping locked visuals.",
+    "related": [
+      "pour-principles",
+      "contrast-ratio",
+      "target-size"
+    ],
+    "tags": [
+      "accessibility",
+      "wcag",
+      "standard"
+    ],
+    "sources": [
+      "https://www.w3.org/WAI/WCAG22/quickref/"
+    ]
+  },
+  {
+    "id": "pour-principles",
+    "term": "POUR Principles",
+    "aliases": [
+      "Perceivable Operable Understandable Robust"
+    ],
+    "domain": "design",
+    "category": "accessibility",
+    "subcategory": "standards",
+    "short": "Four core pillars of inclusive digital accessibility",
+    "definition": "WCAG's four foundational pillars requiring interfaces to be Perceivable (visible/audible to senses), Operable (keyboard & touch friendly), Understandable (clear predictable UX), and Robust (clean semantic markup for assistive tech).",
+    "prompt_snippet": "Check every component against POUR: alt text/contrast (P), keyboard/focus (O), clear labels/errors (U), semantic HTML/ARIA (R).",
+    "avoid": "Avoid assuming high color contrast alone equals an accessible interface.",
+    "related": [
+      "wcag-levels",
+      "semantic-html",
+      "keyboard-navigation"
+    ],
+    "tags": [
+      "accessibility",
+      "wcag",
+      "principles"
+    ],
+    "sources": [
+      "https://www.w3.org/WAI/WCAG22/Understanding/intro"
+    ]
+  },
+  {
+    "id": "focus-visible",
+    "term": "Focus Ring & :focus-visible",
+    "aliases": [
+      "keyboard focus indicator"
+    ],
+    "domain": "design",
+    "category": "accessibility",
+    "subcategory": "keyboard",
+    "short": "High-contrast outline shown exclusively during keyboard navigation",
+    "definition": "Using CSS `:focus-visible` renders crisp, unmistakable focus outlines for keyboard and assistive-tech users without leaving sticky blue boxes around mouse clicks.",
+    "prompt_snippet": "Style :focus-visible with outline: 2px solid #2563EB; outline-offset: 2px achieving >=3:1 contrast against both light and dark surfaces.",
+    "avoid": "Avoid writing `outline: none` globally without providing an equally visible custom focus indicator.",
+    "related": [
+      "focus-not-obscured",
+      "focus-trap",
+      "keyboard-navigation"
+    ],
+    "tags": [
+      "accessibility",
+      "keyboard",
+      "css"
+    ],
+    "sources": [
+      "https://www.w3.org/WAI/WCAG22/Understanding/focus-appearance.html",
+      "https://developer.mozilla.org/en-US/docs/Web/CSS/:focus-visible"
+    ]
+  },
+  {
+    "id": "focus-not-obscured",
+    "term": "Focus Not Obscured (WCAG 2.4.11)",
+    "aliases": [
+      "visible scrolled focus"
+    ],
+    "domain": "design",
+    "category": "accessibility",
+    "subcategory": "keyboard",
+    "short": "Focused elements must never hide behind sticky headers or bars",
+    "definition": "A WCAG 2.2 AA criterion requiring that keyboard-focused controls remain at least partially visible—not swallowed beneath fixed navbars, cookie banners, or sticky bottom action bars.",
+    "prompt_snippet": "Set scroll-padding-top equal to sticky header height (e.g. 72px) and scroll-padding-bottom for sticky footers so tabbed focus stays fully visible.",
+    "avoid": "Avoid giant persistent floating banners obscuring focused inputs at the bottom of the viewport.",
+    "related": [
+      "focus-visible",
+      "sticky-positioning",
+      "fixed-positioning"
+    ],
+    "tags": [
+      "accessibility",
+      "wcag22",
+      "keyboard"
+    ],
+    "sources": [
+      "https://www.w3.org/WAI/WCAG22/Understanding/focus-not-obscured-minimum.html"
+    ]
+  },
+  {
+    "id": "focus-trap",
+    "term": "Focus Trap",
+    "aliases": [
+      "modal focus containment"
+    ],
+    "domain": "design",
+    "category": "accessibility",
+    "subcategory": "keyboard",
+    "short": "Keeping Tab cycling safely inside open modals and drawers",
+    "definition": "A keyboard pattern trapping Tab and Shift+Tab focus strictly inside an active modal dialog or drawer while blocking background content until dismissed—then returning focus cleanly to the triggering button.",
+    "prompt_snippet": "Trap keyboard focus inside modal dialogs, support Esc to close, and restore focus to the element that launched the modal.",
+    "avoid": "Avoid letting keyboard users tab blindly behind a dimmed modal backdrop onto invisible page links.",
+    "related": [
+      "modal-dialog",
+      "drawer-component",
+      "focus-visible"
+    ],
+    "tags": [
+      "accessibility",
+      "keyboard",
+      "modals"
+    ],
+    "sources": [
+      "https://www.w3.org/WAI/ARIA/apg/patterns/dialog-modal/"
+    ]
+  },
+  {
+    "id": "skip-link",
+    "term": "Skip Link",
+    "aliases": [
+      "skip to main content"
+    ],
+    "domain": "design",
+    "category": "accessibility",
+    "subcategory": "keyboard",
+    "short": "Hidden-until-focused link letting keyboard users bypass repeated navbars",
+    "definition": "The very first focusable link on a page (`Skip to main content`), invisible until tabbed to, allowing keyboard and screen-reader users to leap past repetitive top headers directly into main content.",
+    "prompt_snippet": "Add a sr-only 'Skip to main content' anchor targeting #main that becomes prominently visible top-left on :focus.",
+    "avoid": "Avoid omitting skip links on sites with 20+ header links or complex mega menus.",
+    "related": [
+      "keyboard-navigation",
+      "landmark-regions"
+    ],
+    "tags": [
+      "accessibility",
+      "keyboard",
+      "navigation"
+    ],
+    "sources": [
+      "https://www.w3.org/WAI/WCAG22/Understanding/bypass-blocks.html"
+    ]
+  },
+  {
+    "id": "keyboard-navigation",
+    "term": "Keyboard Navigation",
+    "aliases": [
+      "full keyboard operability"
+    ],
+    "domain": "design",
+    "category": "accessibility",
+    "subcategory": "keyboard",
+    "short": "Every interactive flow works smoothly via Tab, Enter, Space, Arrows",
+    "definition": "Ensuring all buttons, menus, tabs, drag-and-drop alternatives, and modals can be reached and operated cleanly using keyboard alone in logical DOM reading order.",
+    "prompt_snippet": "Follow logical DOM tab order, bind Enter/Space on buttons, Esc on overlays, and Arrow keys inside tabs, menus, and comboboxes.",
+    "avoid": "Avoid clickable `<div onClick>` controls with no keyboard handler or tabIndex.",
+    "related": [
+      "focus-visible",
+      "roving-tabindex",
+      "semantic-html"
+    ],
+    "tags": [
+      "accessibility",
+      "keyboard",
+      "interaction"
+    ],
+    "sources": [
+      "https://www.w3.org/WAI/WCAG22/Understanding/keyboard.html"
+    ]
+  },
+  {
+    "id": "roving-tabindex",
+    "term": "Roving Tabindex",
+    "aliases": [
+      "composite widget focus"
+    ],
+    "domain": "design",
+    "category": "accessibility",
+    "subcategory": "keyboard",
+    "short": "One Tab stop per toolbar/tab group; arrows move focus inside",
+    "definition": "An ARIA keyboard pattern keeping only the active item at `tabindex='0'` and siblings at `'-1'`, moving focus horizontally/vertically via Arrow keys so users don't press Tab 30 times across one toolbar.",
+    "prompt_snippet": "Implement roving tabindex on tab bars, radio groups, and toolbars: ArrowLeft/Right moves focus, Tab jumps out to the next widget.",
+    "avoid": "Avoid giving every individual icon in a 20-tool toolbar its own Tab stop.",
+    "related": [
+      "tabs-component",
+      "keyboard-navigation",
+      "aria-roles"
+    ],
+    "tags": [
+      "accessibility",
+      "aria",
+      "keyboard"
+    ],
+    "sources": [
+      "https://www.w3.org/WAI/ARIA/apg/practices/keyboard-interface/"
+    ]
+  },
+  {
+    "id": "semantic-html",
+    "term": "Semantic HTML",
+    "aliases": [
+      "native HTML elements"
+    ],
+    "domain": "design",
+    "category": "accessibility",
+    "subcategory": "semantics",
+    "short": "Using meaningful native tags (button, nav, main, h1–h6) properly",
+    "definition": "Choosing built-in HTML elements matching purpose (`<button>` for actions, `<a>` for links, `<nav>` for navigation, `<main>` for core content, single ordered heading hierarchy) so browsers and screen readers understand structure for free.",
+    "prompt_snippet": "Use native <button>, <a>, <label>, <fieldset>, and strict heading hierarchy (one h1 per view, no skipped heading levels).",
+    "avoid": "Avoid reinventing buttons and checkboxes out of unsemantic nested `<div>` tags.",
+    "related": [
+      "landmark-regions",
+      "aria-roles",
+      "keyboard-navigation"
+    ],
+    "tags": [
+      "accessibility",
+      "html",
+      "architecture"
+    ],
+    "sources": [
+      "https://developer.mozilla.org/en-US/docs/Glossary/Semantics"
+    ]
+  },
+  {
+    "id": "landmark-regions",
+    "term": "Landmark Regions",
+    "aliases": [
+      "ARIA landmarks"
+    ],
+    "domain": "design",
+    "category": "accessibility",
+    "subcategory": "semantics",
+    "short": "Named structural regions enabling instant screen-reader page jumps",
+    "definition": "HTML5 sectioning tags (`<header>`, `<nav>`, `<main>`, `<aside>`, `<footer>`) exposing top-level page zones so blind users can jump directly between navigation, content, and search.",
+    "prompt_snippet": "Wrap pages in <header>, <nav aria-label='Main'>, <main id='main'>, optional <aside>, and <footer>.",
+    "avoid": "Avoid omitting `<main>` or repeating multiple unlabeled `<nav>` landmarks on one page.",
+    "related": [
+      "semantic-html",
+      "skip-link",
+      "footer-component"
+    ],
+    "tags": [
+      "accessibility",
+      "html",
+      "screen-reader"
+    ],
+    "sources": [
+      "https://www.w3.org/WAI/ARIA/apg/patterns/landmarks/"
+    ]
+  },
+  {
+    "id": "aria-roles",
+    "term": "ARIA Roles & States",
+    "aliases": [
+      "WAI-ARIA attributes"
+    ],
+    "domain": "design",
+    "category": "accessibility",
+    "subcategory": "semantics",
+    "short": "Attributes communicating custom widget roles, expanded/selected states to assistive tech",
+    "definition": "Accessible Rich Internet Applications attributes (`role`, `aria-expanded`, `aria-selected`, `aria-pressed`, `aria-controls`) enriching custom UI widgets where native HTML alone cannot express state.",
+    "prompt_snippet": "Remember the first rule of ARIA: prefer native HTML first; add aria-expanded, aria-controls, and role='tablist'/'dialog' only for custom widgets.",
+    "avoid": "Avoid sprinkling contradictory or redundant ARIA roles on native elements (`<button role='button'>`).",
+    "related": [
+      "semantic-html",
+      "accessible-name",
+      "aria-live"
+    ],
+    "tags": [
+      "accessibility",
+      "aria",
+      "screen-reader"
+    ],
+    "sources": [
+      "https://developer.mozilla.org/en-US/docs/Web/Accessibility/ARIA"
+    ]
+  },
+  {
+    "id": "accessible-name",
+    "term": "Accessible Name (aria-label)",
+    "aliases": [
+      "aria-labelledby",
+      "aria-describedby"
+    ],
+    "domain": "design",
+    "category": "accessibility",
+    "subcategory": "semantics",
+    "short": "Concise programmatic label announced by screen readers for controls",
+    "definition": "The text read aloud when assistive tech encounters a button, input, or dialog—supplied natively via visible text/<label>, `aria-labelledby`, or `aria-label` (for icon-only controls). `aria-describedby` adds helper/error context.",
+    "prompt_snippet": "Add descriptive aria-label on every icon-only button (e.g. aria-label='Close modal') and link field errors via aria-describedby.",
+    "avoid": "Avoid generic unhelpful labels like 'button', 'icon', or 'click here'.",
+    "related": [
+      "icon-button",
+      "aria-roles",
+      "tooltip"
+    ],
+    "tags": [
+      "accessibility",
+      "aria",
+      "forms"
+    ],
+    "sources": [
+      "https://www.w3.org/WAI/ARIA/apg/practices/names-and-descriptions/"
+    ]
+  },
+  {
+    "id": "aria-live",
+    "term": "ARIA Live Regions",
+    "aliases": [
+      "aria-live polite",
+      "assertive announcement"
+    ],
+    "domain": "design",
+    "category": "accessibility",
+    "subcategory": "semantics",
+    "short": "Announcing dynamic async updates without stealing user focus",
+    "definition": "Attributes instructing screen readers to announce changing content automatically: `polite` waits for natural speech pauses (toasts, search counts, saved status), while `assertive` interrupts urgently (critical errors).",
+    "prompt_snippet": "Mark toast containers role='status' aria-live='polite' and urgent form submission failures role='alert' aria-live='assertive'.",
+    "avoid": "Avoid using aria-live='assertive' on trivial live counters or tickers that constantly interrupt reading.",
+    "related": [
+      "toast-notification",
+      "aria-roles",
+      "error-state"
+    ],
+    "tags": [
+      "accessibility",
+      "aria",
+      "dynamic-ui"
+    ],
+    "sources": [
+      "https://developer.mozilla.org/en-US/docs/Web/Accessibility/ARIA/ARIA_Live_Regions"
+    ]
+  },
+  {
+    "id": "alt-text",
+    "term": "Alt Text (Alternative Text)",
+    "aliases": [
+      "image description"
+    ],
+    "domain": "design",
+    "category": "accessibility",
+    "subcategory": "media",
+    "short": "Concise visual description conveying image meaning when unseen",
+    "definition": "Written text inside HTML `alt` attributes describing meaningful imagery, charts, and logos for screen-reader users and broken-image fallbacks. Purely decorative visuals take empty `alt=\"\"` so assistive tech skips them.",
+    "prompt_snippet": "Write concise purposeful alt text summarizing key meaning (skip 'image of...'); use alt=\"\" and aria-hidden='true' on purely decorative flourishes.",
+    "avoid": "Avoid dumping raw filenames like 'IMG_4029_final.png' or stuffing SEO keywords into alt attributes.",
+    "related": [
+      "pour-principles",
+      "avatar-component"
+    ],
+    "tags": [
+      "accessibility",
+      "media",
+      "content"
+    ],
+    "sources": [
+      "https://www.w3.org/WAI/tutorials/images/"
+    ]
+  },
+  {
+    "id": "non-text-contrast",
+    "term": "Non-Text Contrast (3:1)",
+    "aliases": [
+      "WCAG 1.4.11"
+    ],
+    "domain": "design",
+    "category": "accessibility",
+    "subcategory": "visual",
+    "short": "3:1 minimum contrast for input borders, icons, toggles, and charts",
+    "definition": "WCAG requires active UI boundaries—text input borders, focus rings, checked states, meaningful icons, and chart bars—to maintain at least 3:1 luminance contrast against adjacent surfaces.",
+    "prompt_snippet": "Keep interactive input borders, active icons, and checkbox outlines >=3:1 contrast against card/page backgrounds.",
+    "avoid": "Avoid ultra-faint #F1F5F9 borders on #FFFFFF inputs that visually vanish for low-vision users.",
+    "related": [
+      "contrast-ratio",
+      "focus-visible",
+      "wcag-levels"
+    ],
+    "tags": [
+      "accessibility",
+      "color",
+      "wcag"
+    ],
+    "sources": [
+      "https://www.w3.org/WAI/WCAG22/Understanding/non-text-contrast.html"
+    ]
+  },
+  {
+    "id": "target-size",
+    "term": "Touch / Pointer Target Size",
+    "aliases": [
+      "minimum hit area",
+      "44px touch target"
+    ],
+    "domain": "design",
+    "category": "accessibility",
+    "subcategory": "motor",
+    "short": "Interactive hit areas >=24px (WCAG AA) or 44–48px mobile",
+    "definition": "Ensuring buttons, links, checkboxes, and icons are large enough to tap comfortably without errors: WCAG 2.2 AA mandates 24x24 CSS px minimum; Apple HIG recommends 44x44pt; Material 3 mandates 48x48dp on touch devices.",
+    "prompt_snippet": "Size mobile touch targets >=44x44px (48dp Material) and compact desktop controls >=24x24px with >=8px clearance gap.",
+    "avoid": "Avoid 12x12px clickable close icons or tightly stacked inline chip remove buttons.",
+    "related": [
+      "fitts-law",
+      "wcag-levels",
+      "content-breathing-buffer"
+    ],
+    "tags": [
+      "accessibility",
+      "mobile",
+      "motor",
+      "wcag22"
+    ],
+    "sources": [
+      "https://www.w3.org/WAI/WCAG22/Understanding/target-size-minimum.html",
+      "https://m3.material.io/foundations/accessible-design/accessibility-basics"
+    ]
+  },
+  {
+    "id": "reduced-motion",
+    "term": "Reduced Motion (prefers-reduced-motion)",
+    "aliases": [
+      "vestibular safety"
+    ],
+    "domain": "design",
+    "category": "accessibility",
+    "subcategory": "motion",
+    "short": "Respecting OS settings to disable intense parallax, zooms, and spins",
+    "definition": "Honoring the user's `prefers-reduced-motion: reduce` media query to replace sweeping parallax, zooms, and bounces with instant transitions or gentle opacity crossfades for users with vestibular disorders.",
+    "prompt_snippet": "Wrap all slide/parallax/spring motion inside @media (prefers-reduced-motion: no-preference) and fall back to subtle 100ms opacity fade or 0ms.",
+    "avoid": "Avoid disabling essential state feedback entirely—replace vestibular *movement* with calm opacity or color shifts.",
+    "related": [
+      "parallax",
+      "scroll-linked",
+      "motion-token"
+    ],
+    "tags": [
+      "accessibility",
+      "motion",
+      "wcag",
+      "css"
+    ],
+    "sources": [
+      "https://www.w3.org/WAI/WCAG22/Understanding/animation-from-interactions.html",
+      "https://developer.mozilla.org/en-US/docs/Web/CSS/@media/prefers-reduced-motion"
+    ]
+  },
+  {
+    "id": "reflow",
+    "term": "Reflow (320px / 400% Zoom)",
+    "aliases": [
+      "WCAG 1.4.10"
+    ],
+    "domain": "design",
+    "category": "accessibility",
+    "subcategory": "responsive",
+    "short": "No horizontal scrolling when zoomed to 400% or 320px wide",
+    "definition": "WCAG 2.1+ requirement that content reflows gracefully into a single clean column at 320 CSS px width (equivalent to 400% zoom on a 1280px screen) without forcing two-dimensional scrolling (except data tables/maps).",
+    "prompt_snippet": "Ensure zero horizontal page overflow at 320px viewport width; wrap complex data tables individually inside overflow-x: auto containers.",
+    "avoid": "Avoid rigid min-width: 900px page wrappers that force low-vision zoomed users to scroll sideways on every sentence.",
+    "related": [
+      "overflow-handling",
+      "text-resize",
+      "mobile-first"
+    ],
+    "tags": [
+      "accessibility",
+      "responsive",
+      "wcag"
+    ],
+    "sources": [
+      "https://www.w3.org/WAI/WCAG22/Understanding/reflow.html"
+    ]
+  },
+  {
+    "id": "text-resize",
+    "term": "Text Resize (200% Zoom)",
+    "aliases": [
+      "rem scaling",
+      "Dynamic Type"
+    ],
+    "domain": "design",
+    "category": "accessibility",
+    "subcategory": "typography",
+    "short": "Using relative rem units so text scales up 200% cleanly",
+    "definition": "Allowing users to double base font size (or enable iOS/Android Dynamic Type) without clipping labels, overlapping buttons, or truncating instructions inside rigid fixed-height boxes.",
+    "prompt_snippet": "Author font sizes in rem (not rigid px), use min-height instead of fixed height on text cards/buttons so boxes grow cleanly at 200% zoom.",
+    "avoid": "Avoid hardcoding height: 32px with overflow: hidden on buttons that clip enlarged text.",
+    "related": [
+      "fluid-typography",
+      "reflow"
+    ],
+    "tags": [
+      "accessibility",
+      "typography",
+      "css"
+    ],
+    "sources": [
+      "https://www.w3.org/WAI/WCAG22/Understanding/resize-text.html",
+      "https://developer.apple.com/design/human-interface-guidelines/typography"
+    ]
+  },
+  {
+    "id": "color-independent-indicators",
+    "term": "Use of Color (Never Color Alone)",
+    "aliases": [
+      "WCAG 1.4.1"
+    ],
+    "domain": "design",
+    "category": "accessibility",
+    "subcategory": "visual",
+    "short": "Pair color states with icons, text, patterns, or underlines",
+    "definition": "WCAG requires that color is never the sole visual means of conveying information, indicating an action, or distinguishing chart series—always double-encode with text labels, icons, shapes, or stroke patterns.",
+    "prompt_snippet": "Always pair error/success colors with explicit icon + label ('Invalid email'), underline inline links, and distinguish chart lines via dash/markers.",
+    "avoid": "Avoid 'Fields marked in red are required' or unmarked red/green pill dots.",
+    "related": [
+      "color-blindness-cvd",
+      "semantic-colors",
+      "contrast-ratio"
+    ],
+    "tags": [
+      "accessibility",
+      "color",
+      "wcag"
+    ],
+    "sources": [
+      "https://www.w3.org/WAI/WCAG22/Understanding/use-of-color.html"
+    ]
+  },
+  {
+    "id": "forced-colors",
+    "term": "Forced Colors / High Contrast Mode",
+    "aliases": [
+      "Windows High Contrast"
+    ],
+    "domain": "design",
+    "category": "accessibility",
+    "subcategory": "visual",
+    "short": "Preserving borders and active indicators under OS high-contrast overrides",
+    "definition": "Operating systems (such as Windows Contrast Themes) strip background colors and shadows completely in favor of strict system colors. Using semantic borders or `forced-colors` CSS ensures controls stay recognizable.",
+    "prompt_snippet": "Keep transparent 1px borders on buttons/cards and verify focus outlines use system keywords (outline: 2px solid) under @media (forced-colors: active).",
+    "avoid": "Avoid building clickable cards that rely solely on faint background tints with zero borders.",
+    "related": [
+      "focus-visible",
+      "non-text-contrast"
+    ],
+    "tags": [
+      "accessibility",
+      "css",
+      "windows"
+    ],
+    "sources": [
+      "https://developer.mozilla.org/en-US/docs/Web/CSS/@media/forced-colors"
+    ]
+  },
+  {
+    "id": "screen-reader",
+    "term": "Screen Reader Compatibility",
+    "aliases": [
+      "VoiceOver",
+      "NVDA",
+      "JAWS"
+    ],
+    "domain": "design",
+    "category": "accessibility",
+    "subcategory": "wcag",
+    "short": "Ensuring non-visual users navigate structure, controls, and updates cleanly",
+    "definition": "Assistive software converting DOM semantics, headings, landmarks, alt text, and ARIA announcements into synthesized speech or refreshable Braille displays.",
+    "prompt_snippet": "Verify reading order, semantic headings, button labels, alt text, and live toast announcements with VoiceOver/NVDA.",
+    "avoid": "Avoid visual-only CSS tricks or unlabeled clickable icons.",
+    "related": [
+      "semantic-html",
+      "aria-roles",
+      "accessible-name"
+    ],
+    "tags": [
+      "accessibility",
+      "testing"
+    ],
+    "sources": [
+      "https://www.w3.org/WAI/WCAG22/quickref/"
+    ]
+  },
+  {
+    "id": "captions-subtitles",
+    "term": "Captions & Subtitles",
+    "aliases": [
+      "closed captions"
+    ],
+    "domain": "design",
+    "category": "accessibility",
+    "subcategory": "wcag",
+    "short": "Synchronized text tracks transcribing speech and key audio cues",
+    "definition": "Essential for deaf/hard-of-hearing viewers and sound-off mobile feeds—displaying dialogue, speaker changes, and meaningful sound effects cleanly within video safe zones.",
+    "prompt_snippet": "Burn or attach crisp high-contrast captions inside safe area margins (<=2 lines per beat, dark scrim or subtle outline).",
+    "avoid": "Avoid placing captions underneath TikTok/Reels bottom UI overlays.",
+    "related": [
+      "social-safe-zone",
+      "audio-description",
+      "transcript"
+    ],
+    "tags": [
+      "accessibility",
+      "video",
+      "social"
+    ],
+    "sources": [
+      "https://www.w3.org/WAI/WCAG22/quickref/"
+    ]
+  },
+  {
+    "id": "audio-description",
+    "term": "Audio Description",
+    "aliases": [
+      "described video"
+    ],
+    "domain": "design",
+    "category": "accessibility",
+    "subcategory": "wcag",
+    "short": "Narration track explaining vital silent visual actions for blind viewers",
+    "definition": "Supplemental voice track describing key visual events (on-screen text, silent gestures, scene changes) missing from primary dialogue.",
+    "prompt_snippet": "Ensure narrated video scripts state essential on-screen numbers and actions aloud naturally.",
+    "avoid": "Avoid relying on silent blinking arrows with no spoken cue.",
+    "related": [
+      "captions-subtitles",
+      "transcript"
+    ],
+    "tags": [
+      "accessibility",
+      "video"
+    ],
+    "sources": [
+      "https://www.w3.org/WAI/WCAG22/quickref/"
+    ]
+  },
+  {
+    "id": "transcript",
+    "term": "Text Transcript",
+    "aliases": [
+      "media transcript"
+    ],
+    "domain": "design",
+    "category": "accessibility",
+    "subcategory": "wcag",
+    "short": "Full searchable written version of audio podcasts and video talks",
+    "definition": "Provides complete spoken content in plain readable HTML for deaf-blind users, translators, skimmers, and search engines.",
+    "prompt_snippet": "Publish structured speaker-labeled transcripts alongside every podcast or tutorial video.",
+    "avoid": "Avoid publishing audio-only announcements with zero text equivalent.",
+    "related": [
+      "captions-subtitles",
+      "pour-principles"
+    ],
+    "tags": [
+      "accessibility",
+      "content"
+    ],
+    "sources": [
+      "https://www.w3.org/WAI/WCAG22/quickref/"
+    ]
+  },
+  {
+    "id": "error-identification",
+    "term": "Error Identification (WCAG 3.3.1)",
+    "aliases": [
+      "clear error message"
+    ],
+    "domain": "design",
+    "category": "accessibility",
+    "subcategory": "wcag",
+    "short": "Programmatically identifying which field failed and how to fix it",
+    "definition": "When validation fails, specify *which* input errored in plain text (never red border alone), link it via `aria-describedby`, and state the concrete fix.",
+    "prompt_snippet": "Display concise error text tied via aria-describedby + aria-invalid=\"true\" directly beneath the offending field.",
+    "avoid": "Avoid generic top-of-form banners saying only \"Invalid input\".",
+    "related": [
+      "inline-validation",
+      "accessible-name",
+      "color-independent-indicators"
+    ],
+    "tags": [
+      "accessibility",
+      "forms"
+    ],
+    "sources": [
+      "https://www.w3.org/WAI/WCAG22/quickref/"
+    ]
+  },
+  {
+    "id": "error-prevention-legal",
+    "term": "Error Prevention (Legal/Financial)",
+    "aliases": [
+      "reversible submit"
+    ],
+    "domain": "design",
+    "category": "accessibility",
+    "subcategory": "wcag",
+    "short": "Reversible, checked, or confirmed step before irreversible transactions",
+    "definition": "WCAG requires high-stakes legal, financial, or data-deletion submissions to be reversible (Undo), validated for accuracy, or explicitly confirmed before finalizing.",
+    "prompt_snippet": "Provide clear review summary screen + explicit confirmation checkbox/dialog before charging cards or deleting workspaces.",
+    "avoid": "Avoid one-click irreversible account deletion with zero warning or undo.",
+    "related": [
+      "confirmation-dialog",
+      "undo-redo"
+    ],
+    "tags": [
+      "accessibility",
+      "safety"
+    ],
+    "sources": [
+      "https://www.w3.org/WAI/WCAG22/quickref/"
+    ]
+  },
+  {
+    "id": "heading-hierarchy",
+    "term": "Logical Heading Hierarchy (h1–h6)",
+    "aliases": [
+      "semantic outline"
+    ],
+    "domain": "design",
+    "category": "accessibility",
+    "subcategory": "wcag",
+    "short": "Ordered nested headings enabling rapid screen-reader page skimming",
+    "definition": "Use exactly one `<h1>` per page followed sequentially by `<h2>` and `<h3>` without skipping levels purely for font size—control visual sizing separately via CSS classes.",
+    "prompt_snippet": "Maintain strict h1 -> h2 -> h3 outline independent of visual font sizes.",
+    "avoid": "Avoid picking `<h4>` solely because it looks smaller visually.",
+    "related": [
+      "semantic-html",
+      "landmark-regions",
+      "typographic-hierarchy"
+    ],
+    "tags": [
+      "accessibility",
+      "html"
+    ],
+    "sources": [
+      "https://www.w3.org/WAI/WCAG22/quickref/"
+    ]
+  },
+  {
+    "id": "cognitive-accessibility",
+    "term": "Cognitive Accessibility",
+    "aliases": [
+      "plain language UX"
+    ],
+    "domain": "design",
+    "category": "accessibility",
+    "subcategory": "wcag",
+    "short": "Reducing memory, reading, and anxiety barriers across complex tasks",
+    "definition": "Designs plain-language copy, predictable consistent layouts, generous spacing, clear step counts, zero distracting popups, and forgiving error recovery for neurodivergent and fatigued users.",
+    "prompt_snippet": "Write concise 6th–8th grade plain instructions, keep navigation identical across pages, avoid flashing distractions.",
+    "avoid": "Avoid punishing 60-second countdown timers or dense jargon walls.",
+    "related": [
+      "cognitive-load",
+      "scannability",
+      "nielsen-heuristics"
+    ],
+    "tags": [
+      "accessibility",
+      "ux"
+    ],
+    "sources": [
+      "https://www.w3.org/WAI/WCAG22/quickref/"
+    ]
+  },
+  {
+    "id": "dyslexia-friendly-type",
+    "term": "Dyslexia-Friendly Typography",
+    "aliases": [
+      "legible letterforms"
+    ],
+    "domain": "design",
+    "category": "accessibility",
+    "subcategory": "wcag",
+    "short": "Open counters, distinct b/d/p/q shapes, generous spacing, left alignment",
+    "definition": "Improves reading ease by choosing open-aperture sans fonts, relaxed letter/word/line spacing, flush-left ragged-right alignment (never justified), and warm slightly off-white backgrounds.",
+    "prompt_snippet": "Use left-aligned prose, line-height >=1.5, open-aperture type, soft high-contrast cream/slate grounds.",
+    "avoid": "Avoid cramped italics, all-caps paragraphs, and wide justified rivers.",
+    "related": [
+      "aperture",
+      "rag",
+      "justification"
+    ],
+    "tags": [
+      "accessibility",
+      "typography"
+    ],
+    "sources": [
+      "https://www.w3.org/WAI/WCAG22/quickref/"
+    ]
+  },
+  {
+    "id": "text-spacing-wcag",
+    "term": "Text Spacing Resilience (WCAG 1.4.12)",
+    "aliases": [
+      "spacing override"
+    ],
+    "domain": "design",
+    "category": "accessibility",
+    "subcategory": "wcag",
+    "short": "Layouts stay intact when users boost line, letter, and word spacing",
+    "definition": "Verifies UI text never clips or overlaps when assistive stylesheets force line-height `1.5`, paragraph gap `2em`, letter-spacing `0.12em`, and word-spacing `0.16em`.",
+    "prompt_snippet": "Use flexible heights (min-height, padding) instead of tight fixed px heights so overridden text expands cleanly.",
+    "avoid": "Avoid fixed-height single-line containers with overflow: hidden.",
+    "related": [
+      "text-resize",
+      "reflow",
+      "overflow-handling"
+    ],
+    "tags": [
+      "accessibility",
+      "wcag"
+    ],
+    "sources": [
+      "https://www.w3.org/WAI/WCAG22/quickref/"
+    ]
+  },
+  {
+    "id": "dragging-alternative",
+    "term": "Dragging Movements Alternative (WCAG 2.5.7)",
+    "aliases": [
+      "single-pointer drag alt"
+    ],
+    "domain": "design",
+    "category": "accessibility",
+    "subcategory": "wcag",
+    "short": "Offering click/button controls alongside every drag-and-drop workflow",
+    "definition": "WCAG 2.2 AA mandates that anything operable via dragging (kanban reordering, map panning, sliders) must also offer a simple single-click or keyboard alternative.",
+    "prompt_snippet": "Add Move Up / Move Down or status dropdown menus beside draggable kanban cards and list rows.",
+    "avoid": "Avoid drag-only upload zones or drag-only column sorting.",
+    "related": [
+      "kanban-board",
+      "slider-input",
+      "keyboard-navigation"
+    ],
+    "tags": [
+      "accessibility",
+      "wcag22"
+    ],
+    "sources": [
+      "https://www.w3.org/WAI/WCAG22/quickref/"
+    ]
+  },
+  {
+    "id": "accessible-auth",
+    "term": "Accessible Authentication (WCAG 3.3.8)",
+    "aliases": [
+      "paste-friendly login"
+    ],
+    "domain": "design",
+    "category": "accessibility",
+    "subcategory": "wcag",
+    "short": "Allow password managers, copy-paste, and passkeys without memory puzzles",
+    "definition": "Forbids blocking paste inside password fields or forcing complex cognitive CAPTCHA puzzles when standard passkeys, magic links, or password managers work cleanly.",
+    "prompt_snippet": "Allow copy/paste, autocomplete=\"current-password\", and offer passkey/OAuth alongside password login.",
+    "avoid": "Avoid disabling clipboard paste on password or confirm-email inputs.",
+    "related": [
+      "forgiving-format",
+      "wcag-levels"
+    ],
+    "tags": [
+      "accessibility",
+      "wcag22",
+      "auth"
+    ],
+    "sources": [
+      "https://www.w3.org/WAI/WCAG22/quickref/"
+    ]
+  },
+  {
+    "id": "pointer-cancellation",
+    "term": "Pointer Cancellation (WCAG 2.5.2)",
+    "aliases": [
+      "activate on up-event"
+    ],
+    "domain": "design",
+    "category": "accessibility",
+    "subcategory": "wcag",
+    "short": "Fire actions on pointer release so users can cancel safely",
+    "definition": "Firing actions on `mouseup`/`click` instead of `mousedown` lets users accidentally touching a button pull their finger away safely before activating.",
+    "prompt_snippet": "Bind actions to standard click/up-events rather than premature pointerdown handlers.",
+    "avoid": "Avoid firing delete/send mutations immediately on pointerdown.",
+    "related": [
+      "target-size",
+      "error-prevention-legal"
+    ],
+    "tags": [
+      "accessibility",
+      "motor"
+    ],
+    "sources": [
+      "https://www.w3.org/WAI/WCAG22/quickref/"
+    ]
+  },
+  {
+    "id": "prefers-color-scheme",
+    "term": "System Theme Preference (prefers-color-scheme)",
+    "aliases": [
+      "auto dark mode"
+    ],
+    "domain": "design",
+    "category": "accessibility",
+    "subcategory": "wcag",
+    "short": "Honoring user OS light/dark theme automatically on first visit",
+    "definition": "Reads the operating system display preference via CSS `@media (prefers-color-scheme: dark)` so light-sensitive users land directly in a comfortable theme.",
+    "prompt_snippet": "Default theme to OS prefers-color-scheme and persist manual user override cleanly.",
+    "avoid": "Avoid blasting unrequested pure white pages at midnight when OS requests dark.",
+    "related": [
+      "dark-mode",
+      "light-dark-mapping"
+    ],
+    "tags": [
+      "accessibility",
+      "theming"
+    ],
+    "sources": [
+      "https://www.w3.org/WAI/WCAG22/quickref/"
+    ]
+  },
+  {
+    "id": "reading-order-dom",
+    "term": "DOM Order Matches Visual Order",
+    "aliases": [
+      "logical focus sequence"
+    ],
+    "domain": "design",
+    "category": "accessibility",
+    "subcategory": "wcag",
+    "short": "Keeping visual CSS Grid/Flex order aligned with keyboard Tab order",
+    "definition": "Using CSS `order` or `grid-row` reversal alters visuals *without* changing Tab or screen-reader traversal—disorienting keyboard users severely.",
+    "prompt_snippet": "Author HTML elements in natural reading sequence instead of scrambling order with CSS `flex-direction: row-reverse`.",
+    "avoid": "Avoid moving primary actions visually to top while leaving them last in DOM.",
+    "related": [
+      "css-grid",
+      "keyboard-navigation"
+    ],
+    "tags": [
+      "accessibility",
+      "layout"
+    ],
+    "sources": [
+      "https://www.w3.org/WAI/WCAG22/quickref/"
+    ]
+  },
+  {
+    "id": "table-scope-headers",
+    "term": "Accessible Table Headers (scope / caption)",
+    "aliases": [
+      "data table semantics"
+    ],
+    "domain": "design",
+    "category": "accessibility",
+    "subcategory": "wcag",
+    "short": "Linking every table cell explicitly to its column and row headers",
+    "definition": "Proper `<table>`, `<caption>`, `<th scope=\"col\">`, and `<th scope=\"row\">` markup lets screen readers announce context (\"Revenue, Q3: $14,200\") accurately.",
+    "prompt_snippet": "Always render real tabular data with semantic table/thead/th scope=\"col\" markup.",
+    "avoid": "Avoid faking accessible financial tables out of nested `<div>` flex grids.",
+    "related": [
+      "data-grid",
+      "semantic-html"
+    ],
+    "tags": [
+      "accessibility",
+      "html"
+    ],
+    "sources": [
+      "https://www.w3.org/WAI/WCAG22/quickref/"
+    ]
+  },
+  {
+    "id": "motion-sickness-triggers",
+    "term": "Vestibular Trigger Safety",
+    "aliases": [
+      "no flash / spin"
+    ],
+    "domain": "design",
+    "category": "accessibility",
+    "subcategory": "wcag",
+    "short": "Avoiding rapid flashing (>3Hz), zooming tunnels, and spinning backdrops",
+    "definition": "Protects users prone to seizures, vertigo, or migraines by respecting WCAG Three Flashes rule and disabling aggressive scroll zooms/rotations.",
+    "prompt_snippet": "Never flash luminance more than 3 times per second and avoid sudden full-viewport zooms.",
+    "avoid": "Avoid dizzying scroll-jacked 3D tunnel transitions.",
+    "related": [
+      "reduced-motion",
+      "parallax"
+    ],
+    "tags": [
+      "accessibility",
+      "safety"
+    ],
+    "sources": [
+      "https://www.w3.org/WAI/WCAG22/quickref/"
+    ]
+  },
+  {
+    "id": "aria-hidden-decorative",
+    "term": "Hiding Decorative Elements (aria-hidden)",
+    "aliases": [
+      "silence ornament"
+    ],
+    "domain": "design",
+    "category": "accessibility",
+    "subcategory": "wcag",
+    "short": "Keeping pure dividers, icons, and backgrounds silent to screen readers",
+    "definition": "Marking ornamental SVGs, background blobs, and redundant icons beside visible text with `aria-hidden=\"true\"` eliminates tedious spoken noise.",
+    "prompt_snippet": "Add aria-hidden=\"true\" to purely decorative SVG icons sitting inside labeled buttons.",
+    "avoid": "Avoid putting aria-hidden=\"true\" on any focusable button or interactive input.",
+    "related": [
+      "alt-text",
+      "aria-roles"
+    ],
+    "tags": [
+      "accessibility",
+      "aria"
+    ],
+    "sources": [
+      "https://www.w3.org/WAI/WCAG22/quickref/"
+    ]
+  }
+]

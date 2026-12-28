@@ -1,0 +1,978 @@
+[
+  {
+    "id": "rule-of-thirds",
+    "term": "Rule of Thirds",
+    "aliases": [
+      "3x3 grid composition"
+    ],
+    "domain": "design",
+    "category": "composition",
+    "subcategory": "frameworks",
+    "short": "Dividing frame into 3x3 grid, placing focal subjects on intersections",
+    "definition": "A classic photographic and visual composition guideline slicing the frame into nine equal rectangles with two horizontal and two vertical lines. Placing horizons on lines and key subjects at intersections creates dynamic, natural balance.",
+    "prompt_snippet": "Compose with rule of thirds: place main subject eye-line on the upper-left intersection (33% from left, 33% from top), horizon on lower third.",
+    "avoid": "Avoid forcing dead-center symmetry when dynamic editorial storytelling calls for off-center breathing room.",
+    "related": [
+      "golden-ratio",
+      "focal-point",
+      "symmetric-balance"
+    ],
+    "tags": [
+      "composition",
+      "photography",
+      "layout"
+    ],
+    "sources": [
+      "https://www.adobe.com/creativecloud/photography/discover/rule-of-thirds.html"
+    ]
+  },
+  {
+    "id": "golden-ratio",
+    "term": "Golden Ratio (1:1.618)",
+    "aliases": [
+      "phi",
+      "divine proportion"
+    ],
+    "domain": "design",
+    "category": "composition",
+    "subcategory": "frameworks",
+    "short": "Harmonious ~1:1.618 proportion guiding splits, frames, and scales",
+    "definition": "An irrational mathematical ratio (φ ≈ 1.618) widely referenced in classical art, architecture, and design to divide canvas widths (roughly 62% / 38%), shape rectangles, and proportion logos.",
+    "prompt_snippet": "Use a 62/38 golden-ratio split for hero content vs supporting visual, or proportion icon geometry along nested Fibonacci squares.",
+    "avoid": "Avoid forcing awkward irrational pixel values in responsive CSS where clean 8px grids remain far more practical.",
+    "related": [
+      "golden-spiral",
+      "rule-of-thirds",
+      "modular-scale"
+    ],
+    "tags": [
+      "composition",
+      "proportion",
+      "geometry"
+    ],
+    "sources": [
+      "https://www.nngroup.com/articles/"
+    ]
+  },
+  {
+    "id": "golden-spiral",
+    "term": "Golden Spiral",
+    "aliases": [
+      "Fibonacci spiral"
+    ],
+    "domain": "design",
+    "category": "composition",
+    "subcategory": "frameworks",
+    "short": "Logarithmic spiral curve drawing the eye into focal point",
+    "definition": "A sweeping curve drawn through nested golden-ratio squares that naturally funnels viewer attention from wide open framing toward one tight focal anchor.",
+    "prompt_snippet": "Arrange sweeping organic elements along a golden spiral guiding viewer eyes from top-left title down to the product hero in lower-right.",
+    "avoid": "Avoid pasting a spiral arbitrarily over boxy SaaS grids where rectilinear alignment reads cleaner.",
+    "related": [
+      "golden-ratio",
+      "leading-lines",
+      "focal-point"
+    ],
+    "tags": [
+      "composition",
+      "editorial",
+      "photography"
+    ],
+    "sources": [
+      "https://www.adobe.com/creativecloud/photography/discover/rule-of-thirds.html"
+    ]
+  },
+  {
+    "id": "focal-point",
+    "term": "Focal Point",
+    "aliases": [
+      "visual anchor",
+      "entry point"
+    ],
+    "domain": "design",
+    "category": "composition",
+    "subcategory": "emphasis",
+    "short": "Primary element commanding viewer attention immediately upon viewing",
+    "definition": "The single unmistakable visual magnet where a viewer's eye lands first—established via highest size, luminance contrast, color accent, sharpness, or isolated whitespace.",
+    "prompt_snippet": "Establish exactly one dominant focal point per viewport or slide (e.g. bold 64px headline or high-contrast product hero surrounded by calm margin).",
+    "avoid": "Avoid creating three competing equally loud focal points on the same slide or hero banner.",
+    "related": [
+      "visual-hierarchy",
+      "emphasis",
+      "negative-space"
+    ],
+    "tags": [
+      "composition",
+      "hierarchy",
+      "attention"
+    ],
+    "sources": [
+      "https://www.nngroup.com/articles/visual-hierarchy-ux-definition/"
+    ]
+  },
+  {
+    "id": "visual-weight",
+    "term": "Visual Weight",
+    "aliases": [
+      "optical weight"
+    ],
+    "domain": "design",
+    "category": "composition",
+    "subcategory": "balance",
+    "short": "Perceived heaviness of an element based on size, color, density",
+    "definition": "The psychological pull an object exerts on the viewer's eye. Large, dark, saturated, high-contrast, intricately detailed, or isolated shapes feel heavier than small, light, muted elements.",
+    "prompt_snippet": "Balance a heavy dark hero photograph on the right with bold display typography + generous surrounding whitespace on the left.",
+    "avoid": "Avoid clustering all heavy dark blocks on one edge while leaving the opposite half barren and tilted.",
+    "related": [
+      "symmetric-balance",
+      "asymmetric-balance",
+      "focal-point"
+    ],
+    "tags": [
+      "composition",
+      "balance",
+      "perception"
+    ],
+    "sources": [
+      "https://www.nngroup.com/articles/visual-hierarchy-ux-definition/"
+    ]
+  },
+  {
+    "id": "symmetric-balance",
+    "term": "Symmetrical Balance",
+    "aliases": [
+      "formal balance",
+      "bilateral symmetry"
+    ],
+    "domain": "design",
+    "category": "composition",
+    "subcategory": "balance",
+    "short": "Mirroring equal visual weight across a central vertical axis",
+    "definition": "A calm, formal, authoritative composition where left and right (or top and bottom) mirror each other in proportion and visual weight—ideal for luxury emblems, centered SaaS heroes, and certificates.",
+    "prompt_snippet": "Use centered bilateral symmetry for hero announcement blocks, pricing cards, and minimalist product showcases.",
+    "avoid": "Avoid rigid symmetry on dense editorial blogs or dashboards where dynamic asymmetry improves scannability.",
+    "related": [
+      "asymmetric-balance",
+      "radial-balance",
+      "visual-weight"
+    ],
+    "tags": [
+      "composition",
+      "balance",
+      "branding"
+    ],
+    "sources": [
+      "https://www.adobe.com/creativecloud/design/discover/principles-of-design.html"
+    ]
+  },
+  {
+    "id": "asymmetric-balance",
+    "term": "Asymmetrical Balance",
+    "aliases": [
+      "informal balance",
+      "dynamic balance"
+    ],
+    "domain": "design",
+    "category": "composition",
+    "subcategory": "balance",
+    "short": "Balancing unequal sizes and shapes through smart visual weight",
+    "definition": "Achieving equilibrium without mirroring—for example, offsetting one large bold photograph on the left with a concise stacked headline and airy whitespace on the right. Feels modern, editorial, and energetic.",
+    "prompt_snippet": "Pair a 7-column rich product visual on the left with a 4-column vertically centered headline/CTA block separated by a 1-column breather.",
+    "avoid": "Avoid mistaking random lopsided clutter for intentional asymmetrical balance.",
+    "related": [
+      "symmetric-balance",
+      "visual-weight",
+      "swiss-style"
+    ],
+    "tags": [
+      "composition",
+      "balance",
+      "editorial"
+    ],
+    "sources": [
+      "https://www.adobe.com/creativecloud/design/discover/principles-of-design.html"
+    ]
+  },
+  {
+    "id": "radial-balance",
+    "term": "Radial Balance",
+    "aliases": [
+      "circular symmetry"
+    ],
+    "domain": "design",
+    "category": "composition",
+    "subcategory": "balance",
+    "short": "Elements radiating evenly outward from a shared center point",
+    "definition": "A dramatic balance mode arranging rays, petals, icons, or UI rings outward around a central hub. Instantly draws attention dead-center—effective for emblems, circular charts, and spotlight posters.",
+    "prompt_snippet": "Arrange 6–8 supporting integration icons in an orbital ring radiating cleanly around the central app logo.",
+    "avoid": "Avoid radial text layouts for dense multi-word navigation menus that tilt sideways and hurt legibility.",
+    "related": [
+      "symmetric-balance",
+      "emblem",
+      "focal-point"
+    ],
+    "tags": [
+      "composition",
+      "balance",
+      "graphics"
+    ],
+    "sources": [
+      "https://www.adobe.com/creativecloud/design/discover/principles-of-design.html"
+    ]
+  },
+  {
+    "id": "z-pattern",
+    "term": "Z-Pattern Layout",
+    "aliases": [
+      "Z-reading path"
+    ],
+    "domain": "design",
+    "category": "composition",
+    "subcategory": "eye-tracking",
+    "short": "Eye-scanning path sweeping top bar, diagonally down, across CTA",
+    "definition": "An eye-tracking path common on minimal landing pages and visual slides: top-left (logo) -> top-right (nav/CTA) -> diagonal sweep across hero image -> bottom-left (value copy) -> bottom-right (primary action).",
+    "prompt_snippet": "Arrange a sparse hero along the Z-pattern: brand top-left, sign-in CTA top-right, central product visual, primary action lower-right.",
+    "avoid": "Avoid expecting Z-pattern scanning on dense multi-paragraph documentation pages (use F-pattern instead).",
+    "related": [
+      "f-pattern",
+      "gutenberg-diagram",
+      "above-the-fold"
+    ],
+    "tags": [
+      "composition",
+      "ux",
+      "landing-page",
+      "eye-tracking"
+    ],
+    "sources": [
+      "https://www.nngroup.com/articles/f-shaped-pattern-reading-web-content/"
+    ]
+  },
+  {
+    "id": "f-pattern",
+    "term": "F-Pattern Scanning",
+    "aliases": [
+      "F-shaped reading pattern"
+    ],
+    "domain": "design",
+    "category": "composition",
+    "subcategory": "eye-tracking",
+    "short": "Natural text-heavy scanning: two horizontal sweeps then left edge",
+    "definition": "Observed in Nielsen Norman Group eye-tracking studies: readers scan across the top headline, drop down for a shorter second horizontal sweep, then skim vertically along the left margin.",
+    "prompt_snippet": "Front-load the first 2–3 words of headings, subheadings, and bullets on the left rail to align with F-pattern scanning.",
+    "avoid": "Avoid burying key differentiators or verbs at the far right end of long horizontal sentences.",
+    "related": [
+      "z-pattern",
+      "scannability",
+      "edge-alignment"
+    ],
+    "tags": [
+      "composition",
+      "ux",
+      "reading",
+      "eye-tracking"
+    ],
+    "sources": [
+      "https://www.nngroup.com/articles/f-shaped-pattern-reading-web-content/"
+    ]
+  },
+  {
+    "id": "gutenberg-diagram",
+    "term": "Gutenberg Diagram",
+    "aliases": [
+      "reading gravity"
+    ],
+    "domain": "design",
+    "category": "composition",
+    "subcategory": "eye-tracking",
+    "short": "Four-quadrant model showing top-left start and bottom-right terminal",
+    "definition": "A classical layout diagram dividing evenly weighted pages into Primary Optical Area (top-left), Strong Fallow (top-right), Weak Fallow (bottom-left), and Terminal Area (bottom-right) along reading gravity.",
+    "prompt_snippet": "Place headline/hook in the Primary Optical Area (top-left) and primary CTA button in the Terminal Area (bottom-right).",
+    "avoid": "Avoid forgetting RTL (right-to-left) scripts where the reading gravity mirrors horizontally.",
+    "related": [
+      "z-pattern",
+      "focal-point"
+    ],
+    "tags": [
+      "composition",
+      "print",
+      "ux"
+    ],
+    "sources": [
+      "https://www.nngroup.com/articles/"
+    ]
+  },
+  {
+    "id": "negative-space",
+    "term": "Negative Space",
+    "aliases": [
+      "ground space",
+      "active void"
+    ],
+    "domain": "design",
+    "category": "composition",
+    "subcategory": "space",
+    "short": "Empty area around and between subjects shaping visual silhouette",
+    "definition": "The deliberate blank space encircling subjects—actively carving forms (like classic logos) or amplifying luxury, clarity, and breathing room around a single hero element.",
+    "prompt_snippet": "Leave generous 35–50% negative space around the lone product subject on a clean matte backdrop for calm editorial impact.",
+    "avoid": "Avoid filling every corner of a poster with stickers, sparkles, and badges.",
+    "related": [
+      "whitespace",
+      "figure-ground",
+      "minimalist-style"
+    ],
+    "tags": [
+      "composition",
+      "minimalism",
+      "branding"
+    ],
+    "sources": [
+      "https://www.adobe.com/creativecloud/design/discover/principles-of-design.html"
+    ]
+  },
+  {
+    "id": "leading-lines",
+    "term": "Leading Lines",
+    "aliases": [
+      "directional lines"
+    ],
+    "domain": "design",
+    "category": "composition",
+    "subcategory": "eye-flow",
+    "short": "Natural or graphic lines pulling viewer gaze toward subject",
+    "definition": "Architectural edges, roads, gaze direction, arrows, or subtle diagonals embedded in imagery and UI that steer the eye straight toward the focal subject or call to action.",
+    "prompt_snippet": "Frame subject with converging architectural leading lines or subtle diagonal arrows directing attention toward the CTA button.",
+    "avoid": "Avoid strong diagonal lines leading directly off the edge of the frame away from your subject.",
+    "related": [
+      "focal-point",
+      "framing-device",
+      "golden-spiral"
+    ],
+    "tags": [
+      "composition",
+      "photography",
+      "graphics"
+    ],
+    "sources": [
+      "https://www.adobe.com/creativecloud/photography/discover/leading-lines.html"
+    ]
+  },
+  {
+    "id": "framing-device",
+    "term": "Frame Within a Frame",
+    "aliases": [
+      "natural framing"
+    ],
+    "domain": "design",
+    "category": "composition",
+    "subcategory": "eye-flow",
+    "short": "Using doorways, arches, or borders to isolate main subject",
+    "definition": "Surrounding the hero subject with secondary foreground architecture, foliage, device bezels, or graphic windows to add depth, focus, and layered storytelling.",
+    "prompt_snippet": "Shoot subject through an architectural doorway/archway frame slightly softened in foreground to pull focus sharply onto the hero.",
+    "avoid": "Avoid thick decorative borders around tiny thumbnails where they crush usable media space.",
+    "related": [
+      "depth-layering",
+      "focal-point",
+      "rule-of-thirds"
+    ],
+    "tags": [
+      "composition",
+      "photography",
+      "storytelling"
+    ],
+    "sources": [
+      "https://www.adobe.com/creativecloud/photography/discover/framing-in-photography.html"
+    ]
+  },
+  {
+    "id": "rule-of-odds",
+    "term": "Rule of Odds",
+    "aliases": [
+      "odd-number grouping"
+    ],
+    "domain": "design",
+    "category": "composition",
+    "subcategory": "frameworks",
+    "short": "Odd counts (3 or 5) look more natural and dynamic",
+    "definition": "Arranging subjects in odd-numbered clusters (commonly 3 pricing tiers, 3 feature pillars, or 3 focal objects) lets the center element anchor the group naturally instead of splitting evenly into static halves.",
+    "prompt_snippet": "Present 3 pricing plans with the recommended middle tier subtly elevated, or cluster 3 props asymmetrically in product photography.",
+    "avoid": "Avoid inventing artificial filler items just to hit an odd count when the real data has 4 equal categories.",
+    "related": [
+      "pricing-table",
+      "symmetric-balance",
+      "focal-point"
+    ],
+    "tags": [
+      "composition",
+      "photography",
+      "marketing"
+    ],
+    "sources": [
+      "https://www.adobe.com/creativecloud/photography/discover/rule-of-odds.html"
+    ]
+  },
+  {
+    "id": "depth-layering",
+    "term": "Foreground / Midground / Background",
+    "aliases": [
+      "three-plane depth"
+    ],
+    "domain": "design",
+    "category": "composition",
+    "subcategory": "depth",
+    "short": "Stacking three visual depth planes for immersive 3D dimensionality",
+    "definition": "Structuring photographs, illustrations, or hero scenes with distinct foreground anchors, sharp midground subjects, and softened distant backgrounds to create convincing spatial depth.",
+    "prompt_snippet": "Build 3-plane depth: blurred subtle foreground accent, crisp high-contrast midground hero, soft low-contrast atmospheric background.",
+    "avoid": "Avoid giving background texture equal contrast and sharpness as foreground text, flattening hierarchy.",
+    "related": [
+      "depth-of-field",
+      "figure-ground",
+      "parallax"
+    ],
+    "tags": [
+      "composition",
+      "depth",
+      "image-gen",
+      "hero"
+    ],
+    "sources": [
+      "https://www.studiobinder.com/blog/"
+    ]
+  },
+  {
+    "id": "emphasis",
+    "term": "Emphasis",
+    "aliases": [
+      "accentuation"
+    ],
+    "domain": "design",
+    "category": "composition",
+    "subcategory": "emphasis",
+    "short": "Making one element deliberately break pattern to grab attention",
+    "definition": "A core design principle isolating a key element through sudden contrast in color, scale, weight, shape, or orientation so viewers instantly recognize where to act or look first.",
+    "prompt_snippet": "Style 2 secondary cards muted/neutral and emphasize the single active/recommended card with brand accent border and lifted elevation.",
+    "avoid": "Avoid emphasizing everything simultaneously—excess emphasis cancels itself out.",
+    "related": [
+      "focal-point",
+      "von-restorff-effect",
+      "contrast-principle"
+    ],
+    "tags": [
+      "composition",
+      "principles",
+      "ux"
+    ],
+    "sources": [
+      "https://www.adobe.com/creativecloud/design/discover/principles-of-design.html"
+    ]
+  },
+  {
+    "id": "contrast-principle",
+    "term": "Contrast (Design Principle)",
+    "aliases": [
+      "visual contrast"
+    ],
+    "domain": "design",
+    "category": "composition",
+    "subcategory": "emphasis",
+    "short": "Juxtaposing opposite traits—big/small, light/dark, rough/smooth",
+    "definition": "Placing visibly distinct elements beside one another across size, luminance, weight, texture, or shape to sharpen hierarchy, legibility, and dramatic interest.",
+    "prompt_snippet": "Create strong contrast pairing 56px bold serif headlines against 15px regular sans body, and crisp light cards over deep charcoal backdrop.",
+    "avoid": "Avoid timid half-measures (e.g., 16px vs 17px text or #888 on #AAA backgrounds).",
+    "related": [
+      "contrast-ratio",
+      "visual-hierarchy",
+      "emphasis"
+    ],
+    "tags": [
+      "composition",
+      "principles",
+      "hierarchy"
+    ],
+    "sources": [
+      "https://www.adobe.com/creativecloud/design/discover/principles-of-design.html"
+    ]
+  },
+  {
+    "id": "repetition",
+    "term": "Repetition",
+    "aliases": [
+      "pattern consistency",
+      "visual echo"
+    ],
+    "domain": "design",
+    "category": "composition",
+    "subcategory": "unity",
+    "short": "Reusing colors, shapes, radii, and rhythms to bind screens",
+    "definition": "Deliberately repeating core visual motifs—corner radius, icon stroke weight, accent hue, type styles—across slides, sections, or screens so everything unmistakably belongs to one cohesive system.",
+    "prompt_snippet": "Echo consistent 1.75px Lucide icon strokes, 12px border radii, and 16px internal spacing across every card on the page.",
+    "avoid": "Avoid monotonous cookie-cutter repetition with zero variation in layout pacing.",
+    "related": [
+      "unity",
+      "variety",
+      "design-system"
+    ],
+    "tags": [
+      "composition",
+      "principles",
+      "consistency"
+    ],
+    "sources": [
+      "https://www.adobe.com/creativecloud/design/discover/principles-of-design.html"
+    ]
+  },
+  {
+    "id": "unity",
+    "term": "Unity",
+    "aliases": [
+      "visual cohesion",
+      "harmony"
+    ],
+    "domain": "design",
+    "category": "composition",
+    "subcategory": "unity",
+    "short": "All elements feeling unified as one deliberate cohesive whole",
+    "definition": "The overarching quality where palette, typography, photography style, iconography, and grid reinforce one another so nothing feels pasted in from an unrelated template.",
+    "prompt_snippet": "Ensure photographic color grading matches UI neutral temperature and illustration strokes match UI border thickness.",
+    "avoid": "Avoid mixing glossy 3D icons, hand-drawn doodles, and flat wireframe glyphs inside the same dashboard.",
+    "related": [
+      "repetition",
+      "variety",
+      "font-pairing"
+    ],
+    "tags": [
+      "composition",
+      "principles",
+      "branding"
+    ],
+    "sources": [
+      "https://www.adobe.com/creativecloud/design/discover/principles-of-design.html"
+    ]
+  },
+  {
+    "id": "variety",
+    "term": "Variety",
+    "aliases": [
+      "visual interest"
+    ],
+    "domain": "design",
+    "category": "composition",
+    "subcategory": "unity",
+    "short": "Controlled contrast preventing repetitive layouts from feeling dull",
+    "definition": "Introducing thoughtful variation—alternating media sides, scale shifts, or bento spans—within a disciplined design system to keep viewers engaged across long scrolls or multi-slide carousels.",
+    "prompt_snippet": "Vary consecutive carousel slides using 3 alternating templates (stat hero, split visual, bold quote) while keeping footer/header locked.",
+    "avoid": "Avoid breaking brand font/color rules solely in the name of variety.",
+    "related": [
+      "unity",
+      "repetition",
+      "reading-measure-spacing"
+    ],
+    "tags": [
+      "composition",
+      "principles",
+      "carousel"
+    ],
+    "sources": [
+      "https://www.adobe.com/creativecloud/design/discover/principles-of-design.html"
+    ]
+  },
+  {
+    "id": "scale-proportion",
+    "term": "Scale & Proportion",
+    "aliases": [
+      "relative sizing"
+    ],
+    "domain": "design",
+    "category": "composition",
+    "subcategory": "emphasis",
+    "short": "Intentional size ratios amplifying drama, depth, and importance",
+    "definition": "Scale compares an element's physical size against the frame; proportion compares internal parts against one another. Exaggerated scale contrast (e.g. giant typographic numerals beside tiny labels) drives modern editorial punch.",
+    "prompt_snippet": "Use bold scale contrast on stat tiles: 44px–56px tabular metric above a crisp 13px muted label (roughly 3.5:1–4:1 size ratio).",
+    "avoid": "Avoid uniform medium sizing across every heading, metric, and caption.",
+    "related": [
+      "modular-scale",
+      "contrast-principle",
+      "focal-point"
+    ],
+    "tags": [
+      "composition",
+      "principles",
+      "typography"
+    ],
+    "sources": [
+      "https://www.adobe.com/creativecloud/design/discover/principles-of-design.html"
+    ]
+  },
+  {
+    "id": "visual-tension",
+    "term": "Visual Tension",
+    "aliases": [
+      "dynamic tension"
+    ],
+    "domain": "design",
+    "category": "composition",
+    "subcategory": "eye-flow",
+    "short": "Deliberate slight imbalance or cropping energizing a composition",
+    "definition": "Energy created when elements approach edges tightly, tilt slightly, overlap borders, or leave asymmetric voids—turning static layouts into lively editorial posters.",
+    "prompt_snippet": "Crop oversized background typography subtly past the top/right card edge at 6–10% opacity to create kinetic editorial tension.",
+    "avoid": "Avoid accidental near-tangent collisions where two shapes kiss awkwardly by 1px.",
+    "related": [
+      "asymmetric-balance",
+      "overlapping-elements",
+      "crop-composition"
+    ],
+    "tags": [
+      "composition",
+      "editorial",
+      "poster"
+    ],
+    "sources": [
+      "https://www.adobe.com/creativecloud/design/discover/principles-of-design.html"
+    ]
+  },
+  {
+    "id": "crop-composition",
+    "term": "Intentional Cropping",
+    "aliases": [
+      "tight crop",
+      "edge crop"
+    ],
+    "domain": "design",
+    "category": "composition",
+    "subcategory": "framing",
+    "short": "Trimming excess surroundings to zoom in on expressive detail",
+    "definition": "Cutting away distracting peripheral details so the essential subject fills the frame powerfully. Commonly used in hero product mockups peeking cleanly from the bottom-right corner.",
+    "prompt_snippet": "Crop UI screenshot cleanly to focus on the active interactive panel (no full empty browser chrome) anchored flush to the card bottom.",
+    "avoid": "Avoid cropping human portraits right across joints (wrists, ankles, neck) or slicing eyes off avatars.",
+    "related": [
+      "framing-device",
+      "aspect-ratio-box",
+      "visual-tension"
+    ],
+    "tags": [
+      "composition",
+      "photography",
+      "ui"
+    ],
+    "sources": [
+      "https://www.adobe.com/creativecloud/photography/discover/cropping-photos.html"
+    ]
+  },
+  {
+    "id": "overlapping-elements",
+    "term": "Overlapping / Layering",
+    "aliases": [
+      "z-depth overlap"
+    ],
+    "domain": "design",
+    "category": "composition",
+    "subcategory": "depth",
+    "short": "Breaking flat grid seams by stacking related elements slightly",
+    "definition": "Allowing an avatar stack, badge, floating notification pill, or product card to gently cross over a background boundary to signal spatial hierarchy and tactile realism.",
+    "prompt_snippet": "Stack overlapping avatars with -8px negative horizontal margin and 2px solid ring matching the underlying surface color.",
+    "avoid": "Avoid overlapping critical body text where underlying shapes hurt legibility.",
+    "related": [
+      "depth-layering",
+      "avatar-component",
+      "visual-tension"
+    ],
+    "tags": [
+      "composition",
+      "depth",
+      "ui"
+    ],
+    "sources": [
+      "https://m3.material.io/styles/elevation/overview"
+    ]
+  },
+  {
+    "id": "diptych-triptych",
+    "term": "Diptych / Triptych",
+    "aliases": [
+      "two-panel",
+      "three-panel spread"
+    ],
+    "domain": "design",
+    "category": "composition",
+    "subcategory": "framing",
+    "short": "Two or three side-by-side panels forming one story",
+    "definition": "A multi-panel framing format pairing 2 (diptych: before/after, problem/solution) or 3 (triptych: sequence or gallery) coordinated visuals separated by crisp hairline gutters.",
+    "prompt_snippet": "Present a diptych comparison split vertically with 12px gap: muted 'Before' panel left, vibrant 'After' panel right.",
+    "avoid": "Avoid pairing panels with wildly clashing lighting temperature or mismatched aspect ratios.",
+    "related": [
+      "split-screen-layout",
+      "carousel-seamless-panorama"
+    ],
+    "tags": [
+      "composition",
+      "editorial",
+      "storytelling"
+    ],
+    "sources": [
+      "https://www.adobe.com/creativecloud/photography/discover/"
+    ]
+  },
+  {
+    "id": "headroom-look-room",
+    "term": "Headroom & Lead Room",
+    "aliases": [
+      "looking space",
+      "nose room"
+    ],
+    "domain": "design",
+    "category": "composition",
+    "subcategory": "framing",
+    "short": "Extra space above heads and in direction subjects face",
+    "definition": "Cinematography framing rules keeping comfortable space above a portrait's crown (headroom) and placing wider open canvas in front of where a person is looking or walking (lead room) so frames never feel trapped.",
+    "prompt_snippet": "Give portrait subject ~10–15% headroom above hair and leave 60% lead room in front of their gaze for headline placement.",
+    "avoid": "Avoid placing a subject facing straight into the nearest right edge with blank empty space behind their back.",
+    "related": [
+      "rule-of-thirds",
+      "eye-level-angle",
+      "focal-point"
+    ],
+    "tags": [
+      "composition",
+      "photography",
+      "cinematography"
+    ],
+    "sources": [
+      "https://www.studiobinder.com/blog/"
+    ]
+  },
+  {
+    "id": "gaze-cueing",
+    "term": "Gaze Cueing",
+    "aliases": [
+      "directional eye gaze"
+    ],
+    "domain": "design",
+    "category": "composition",
+    "subcategory": "eye-flow",
+    "short": "Human faces looking toward a CTA naturally guide viewers there",
+    "definition": "An eye-tracking phenomenon where viewers instinctively follow where a pictured person's eyes look. Orienting hero portraits toward your headline or signup button boosts immediate attention.",
+    "prompt_snippet": "Position hero portrait on the right looking gently left toward the main headline and primary CTA button.",
+    "avoid": "Avoid subjects staring directly off the screen edge away from your call to action.",
+    "related": [
+      "leading-lines",
+      "headroom-look-room",
+      "focal-point"
+    ],
+    "tags": [
+      "composition",
+      "ux",
+      "conversion",
+      "eye-tracking"
+    ],
+    "sources": [
+      "https://www.nngroup.com/articles/"
+    ]
+  },
+  {
+    "id": "continuity-flow",
+    "term": "Law of Continuity",
+    "aliases": [
+      "smooth visual path"
+    ],
+    "domain": "design",
+    "category": "composition",
+    "subcategory": "eye-flow",
+    "short": "Eyes naturally follow smooth continuous paths across elements",
+    "definition": "A Gestalt principle observing that human vision prefers continuous aligned curves or lines over abrupt zigzags, making horizontal carousels, aligned navbars, and smooth step flows effortless to track.",
+    "prompt_snippet": "Extend one subtle horizontal accent line or graphic band across consecutive Instagram carousel slides to pull viewers to swipe.",
+    "avoid": "Avoid jarring jagged vertical offsets between adjacent cards in the same horizontal row.",
+    "related": [
+      "carousel-seamless-panorama",
+      "leading-lines",
+      "alignment"
+    ],
+    "tags": [
+      "gestalt",
+      "composition",
+      "carousel"
+    ],
+    "sources": [
+      "https://lawsofux.com/law-of-continuity/"
+    ]
+  },
+  {
+    "id": "visual-momentum",
+    "term": "Visual Anchoring & Momentum",
+    "aliases": [
+      "scroll cue",
+      "swipe cue"
+    ],
+    "domain": "design",
+    "category": "composition",
+    "subcategory": "eye-flow",
+    "short": "Subtle edge peeks or chevrons inviting scrolling or swiping",
+    "definition": "A subtle directional clue—peeking card edge, faded bottom fold line, or progress arrow—assuring viewers that additional value continues just beyond the viewport or slide border.",
+    "prompt_snippet": "Allow the top edge of the next section or 20% of the next carousel card to peek inside the initial frame as a scroll cue.",
+    "avoid": "Avoid full-height static hero walls that look deceptively like a dead-end poster with no reason to scroll.",
+    "related": [
+      "horizontal-scroll-rail",
+      "above-the-fold",
+      "continuity-flow"
+    ],
+    "tags": [
+      "composition",
+      "ux",
+      "mobile"
+    ],
+    "sources": [
+      "https://www.nngroup.com/articles/scrolling-and-attention/"
+    ]
+  },
+  {
+    "id": "center-composition",
+    "term": "Dead-Center Hero Composition",
+    "aliases": [
+      "centered symmetry"
+    ],
+    "domain": "design",
+    "category": "composition",
+    "subcategory": "craft",
+    "short": "Confident single-subject anchor demanding instant iconic stillness",
+    "definition": "Breaks the rule of thirds intentionally by placing one crisp product, emblem, or portrait dead center amidst generous balanced emptiness.",
+    "prompt_snippet": "Center single iconic subject with 35–45% uniform breathing room for launch posters, product reveals, and app icons.",
+    "avoid": "Avoid cluttering outer corners around a centered focal hero.",
+    "related": [
+      "symmetric-balance",
+      "focal-point",
+      "negative-space"
+    ],
+    "tags": [
+      "composition",
+      "branding"
+    ],
+    "sources": [
+      "https://www.adobe.com/creativecloud/design/discover/principles-of-design.html"
+    ]
+  },
+  {
+    "id": "diagonal-composition",
+    "term": "Diagonal Composition",
+    "aliases": [
+      "dynamic energy lines"
+    ],
+    "domain": "design",
+    "category": "composition",
+    "subcategory": "craft",
+    "short": "Slanting visual axes injecting motion, urgency, and forward momentum",
+    "definition": "Shifts static horizontal/vertical calmness into athletic tension—widely used in sneakers, automotive ads, fintech growth charts, and sports banners.",
+    "prompt_snippet": "Tilt product packshot or dynamic graphic ribbon along a subtle 15°–30° diagonal axis guiding toward bottom-right CTA.",
+    "avoid": "Avoid accidental subtle 1°–2° crooked alignments.",
+    "related": [
+      "leading-lines",
+      "visual-tension"
+    ],
+    "tags": [
+      "composition",
+      "poster"
+    ],
+    "sources": [
+      "https://www.adobe.com/creativecloud/design/discover/principles-of-design.html"
+    ]
+  },
+  {
+    "id": "triangular-composition",
+    "term": "Triangular (Pyramid) Grouping",
+    "aliases": [
+      "stable triad"
+    ],
+    "domain": "design",
+    "category": "composition",
+    "subcategory": "craft",
+    "short": "Arranging three peaks into a grounded classical triangle silhouette",
+    "definition": "Creates timeless stability and calm authority—favored in Renaissance paintings, editorial group portraits, and tiered product kits.",
+    "prompt_snippet": "Stack tallest hero bottle/object center-back flanked by two slightly shorter complementary pieces forming a pyramid.",
+    "avoid": "Avoid flat identical-height lineups lacking visual rhythm.",
+    "related": [
+      "rule-of-odds",
+      "symmetric-balance"
+    ],
+    "tags": [
+      "composition",
+      "photography"
+    ],
+    "sources": [
+      "https://www.adobe.com/creativecloud/design/discover/principles-of-design.html"
+    ]
+  },
+  {
+    "id": "silhouette-clarity",
+    "term": "Silhouette Readability",
+    "aliases": [
+      "shape test"
+    ],
+    "domain": "design",
+    "category": "composition",
+    "subcategory": "craft",
+    "short": "Key subjects remain instantly identifiable filled purely in solid black",
+    "definition": "Core animation, icon, and hero-art test verifying proportions read cleanly without relying on interior gradients or fine surface textures.",
+    "prompt_snippet": "Check primary icons and hero subjects read unmistakably as flat solid black silhouettes at thumbnail scale.",
+    "avoid": "Avoid tangled overlapping limbs/handles fusing into an unreadable blob.",
+    "related": [
+      "figure-ground",
+      "logomark"
+    ],
+    "tags": [
+      "composition",
+      "icons",
+      "craft"
+    ],
+    "sources": [
+      "https://www.adobe.com/creativecloud/design/discover/principles-of-design.html"
+    ]
+  },
+  {
+    "id": "visual-echo",
+    "term": "Visual Echo / Motif",
+    "aliases": [
+      "repeating shape cue"
+    ],
+    "domain": "design",
+    "category": "composition",
+    "subcategory": "craft",
+    "short": "Repeating one subtle shape or angle across corners, icons, and photos",
+    "definition": "Subtly unifies disparate layouts—e.g. echoing a logo's 45° chamfer across card corners, divider ticks, and chart callouts.",
+    "prompt_snippet": "Echo one restrained geometric motif (rounded capsule, 45° cut, or dot grid) subtly across brand touchpoints.",
+    "avoid": "Avoid plastering literal logo watermarks loudly on every single slide corner.",
+    "related": [
+      "repetition",
+      "unity"
+    ],
+    "tags": [
+      "composition",
+      "branding"
+    ],
+    "sources": [
+      "https://www.adobe.com/creativecloud/design/discover/principles-of-design.html"
+    ]
+  },
+  {
+    "id": "edge-tangent-avoidance",
+    "term": "Avoiding Awkward Tangents",
+    "aliases": [
+      "tangent collision"
+    ],
+    "domain": "design",
+    "category": "composition",
+    "subcategory": "craft",
+    "short": "Preventing separate shapes from barely kissing on one shared pixel edge",
+    "definition": "Accidental tangents flatten depth and create irritating optical tension—either separate objects decisively with clear gap or overlap them boldly.",
+    "prompt_snippet": "Keep elements cleanly separated by >=12px breathing room OR purposefully overlapped by >=20%.",
+    "avoid": "Avoid placing an icon 1px from a card border or letting a horizon line slice right through a head.",
+    "related": [
+      "overlapping-elements",
+      "visual-tension",
+      "crop-composition"
+    ],
+    "tags": [
+      "composition",
+      "craft"
+    ],
+    "sources": [
+      "https://www.adobe.com/creativecloud/design/discover/principles-of-design.html"
+    ]
+  }
+]

@@ -1,0 +1,1843 @@
+[
+  {
+    "id": "navbar",
+    "term": "Navigation Bar (Navbar)",
+    "aliases": [
+      "top bar",
+      "header nav"
+    ],
+    "domain": "design",
+    "category": "components",
+    "subcategory": "navigation",
+    "short": "Horizontal top bar housing brand mark, primary links, and CTA",
+    "definition": "The primary horizontal chrome pinned at the top of web pages giving users instant access to brand home, 4–6 top-level destinations, optional search, and primary action button.",
+    "prompt_snippet": "Build a sticky 64px top navbar: logo left, 4–5 centered nav links (14px medium, gap 24px), auth/primary CTA right, hairline bottom border.",
+    "avoid": "Avoid stuffing 10+ top-level links or multi-line wrapped menus into a single horizontal desktop navbar.",
+    "related": [
+      "sidebar-layout",
+      "mega-menu",
+      "sticky-positioning"
+    ],
+    "tags": [
+      "component",
+      "navigation",
+      "web"
+    ],
+    "sources": [
+      "https://m3.material.io/components/top-app-bar/overview",
+      "https://developer.apple.com/design/human-interface-guidelines/navigation-bars"
+    ]
+  },
+  {
+    "id": "bottom-nav",
+    "term": "Bottom Navigation Bar",
+    "aliases": [
+      "tab bar",
+      "mobile dock"
+    ],
+    "domain": "design",
+    "category": "components",
+    "subcategory": "navigation",
+    "short": "Thumb-reachable mobile bar holding 3–5 top-level app destinations",
+    "definition": "A persistent horizontal bar anchored to the bottom safe area on mobile apps letting users switch rapidly between 3–5 core destinations with icons and concise labels.",
+    "prompt_snippet": "Use a 64px bottom tab bar (+ safe-area inset) with 4 icon+label destinations (11px label, 24px icon), clear active fill/indicator.",
+    "avoid": "Avoid crowding 6+ destinations into a mobile tab bar or hiding labels behind cryptic icon-only tabs.",
+    "related": [
+      "safe-area",
+      "fitts-law",
+      "drawer-component"
+    ],
+    "tags": [
+      "component",
+      "mobile",
+      "navigation"
+    ],
+    "sources": [
+      "https://m3.material.io/components/navigation-bar/overview",
+      "https://developer.apple.com/design/human-interface-guidelines/tab-bars"
+    ]
+  },
+  {
+    "id": "drawer-component",
+    "term": "Navigation Drawer",
+    "aliases": [
+      "slide-over panel",
+      "sheet menu"
+    ],
+    "domain": "design",
+    "category": "components",
+    "subcategory": "navigation",
+    "short": "Edge-anchored panel sliding in for secondary navigation or details",
+    "definition": "A panel sliding over or pushing content from the left, right, or bottom edge (bottom sheet on mobile) to house navigation trees, filters, carts, or item details without losing page context.",
+    "prompt_snippet": "Render a 320px–420px right slide-over drawer with dim backdrop (rgba(0,0,0,0.4)), Esc-to-close, focus trap, and smooth 240ms ease-out slide.",
+    "avoid": "Avoid stacking drawers on top of modals inside drawers, which confuses back-navigation deeply.",
+    "related": [
+      "modal-dialog",
+      "sidebar-layout",
+      "focus-trap"
+    ],
+    "tags": [
+      "component",
+      "overlay",
+      "navigation"
+    ],
+    "sources": [
+      "https://m3.material.io/components/navigation-drawer/overview"
+    ]
+  },
+  {
+    "id": "bottom-sheet",
+    "term": "Bottom Sheet",
+    "aliases": [
+      "mobile sheet",
+      "action sheet"
+    ],
+    "domain": "design",
+    "category": "components",
+    "subcategory": "overlays",
+    "short": "Draggable panel rising from bottom edge of mobile screens",
+    "definition": "A mobile-native overlay sliding upward from the bottom edge with a small grab handle (detent) for contextual actions, filters, or pickers right inside comfortable thumb reach.",
+    "prompt_snippet": "Style bottom sheet with 24px top corner radius, 36x4px centered grab handle, safe-area bottom padding, and swipe-to-dismiss detent.",
+    "avoid": "Avoid tiny desktop-style centered popups on mobile phones for multi-option filter lists.",
+    "related": [
+      "drawer-component",
+      "modal-dialog",
+      "fitts-law"
+    ],
+    "tags": [
+      "component",
+      "mobile",
+      "overlay"
+    ],
+    "sources": [
+      "https://m3.material.io/components/bottom-sheets/overview",
+      "https://developer.apple.com/design/human-interface-guidelines/sheets"
+    ]
+  },
+  {
+    "id": "mega-menu",
+    "term": "Mega Menu",
+    "aliases": [
+      "multi-column dropdown"
+    ],
+    "domain": "design",
+    "category": "components",
+    "subcategory": "navigation",
+    "short": "Expanded multi-column popover exposing broad site hierarchy at once",
+    "definition": "A large structured dropdown panel triggered from a top navbar item, organizing dozens of product categories, icons, and short descriptions cleanly across columns without nested hover flyouts.",
+    "prompt_snippet": "Open a crisp 3-column mega menu (max-width 840px, 24px padding, subtle shadow + 1px border) with icon+title+1-line subtitle rows.",
+    "avoid": "Avoid twitchy hover-only opening with zero delay that slams shut whenever the cursor cuts diagonally.",
+    "related": [
+      "navbar",
+      "dropdown-menu",
+      "information-architecture"
+    ],
+    "tags": [
+      "component",
+      "navigation",
+      "web"
+    ],
+    "sources": [
+      "https://www.nngroup.com/articles/mega-menus-work-well/"
+    ]
+  },
+  {
+    "id": "breadcrumb",
+    "term": "Breadcrumb",
+    "aliases": [
+      "breadcrumb trail"
+    ],
+    "domain": "design",
+    "category": "components",
+    "subcategory": "navigation",
+    "short": "Compact trail displaying current page path within site hierarchy",
+    "definition": "A secondary horizontal navigation aid (e.g. `Home / Settings / Billing`) helping users orient themselves inside deep hierarchies and jump directly up to parent levels in one click.",
+    "prompt_snippet": "Render breadcrumbs at 13px muted text with '/' or chevron separators, current page non-clickable in primary text color, semantic nav aria-label='Breadcrumb'.",
+    "avoid": "Avoid breadcrumbs on flat single-level marketing sites where they add noise with no structural value.",
+    "related": [
+      "information-architecture",
+      "navbar",
+      "semantic-html"
+    ],
+    "tags": [
+      "component",
+      "navigation",
+      "ux"
+    ],
+    "sources": [
+      "https://www.nngroup.com/articles/breadcrumbs/"
+    ]
+  },
+  {
+    "id": "tabs-component",
+    "term": "Tabs",
+    "aliases": [
+      "tabbed interface",
+      "segmented control"
+    ],
+    "domain": "design",
+    "category": "components",
+    "subcategory": "navigation",
+    "short": "Horizontal switches swapping sibling views inside one shared panel",
+    "definition": "A group of peer view selectors keeping users on the same page while switching between closely related categories (e.g., Overview, Activity, Settings). Supports arrow-key keyboard navigation.",
+    "prompt_snippet": "Use underline tabs (2px bottom accent indicator on active tab, 14px medium, gap 24px) or pill segmented control for 2–4 compact toggles.",
+    "avoid": "Avoid wrapping tabs onto multiple rows or using tabs for sequential multi-step wizards (use a stepper).",
+    "related": [
+      "stepper-component",
+      "roving-tabindex",
+      "aria-roles"
+    ],
+    "tags": [
+      "component",
+      "navigation",
+      "ui"
+    ],
+    "sources": [
+      "https://m3.material.io/components/tabs/overview"
+    ]
+  },
+  {
+    "id": "stepper-component",
+    "term": "Stepper / Wizard Progress",
+    "aliases": [
+      "multi-step indicator"
+    ],
+    "domain": "design",
+    "category": "components",
+    "subcategory": "navigation",
+    "short": "Sequential numbered bar guiding users through multi-step flows",
+    "definition": "A visual progress tracker breaking long workflows (checkout, onboarding, setup) into ordered discrete steps showing completed, current, and upcoming stages.",
+    "prompt_snippet": "Display 3–5 numbered circles (28px) joined by 2px connector lines: check icon for done, accent ring for current, muted gray for upcoming.",
+    "avoid": "Avoid forcing 9+ micro-steps when grouping related fields cleanly reduces completion fatigue.",
+    "related": [
+      "progress-bar",
+      "law-of-uniform-connectedness",
+      "onboarding"
+    ],
+    "tags": [
+      "component",
+      "forms",
+      "workflow"
+    ],
+    "sources": [
+      "https://www.nngroup.com/articles/"
+    ]
+  },
+  {
+    "id": "hero-section",
+    "term": "Hero Section",
+    "aliases": [
+      "above-the-fold banner"
+    ],
+    "domain": "design",
+    "category": "components",
+    "subcategory": "marketing",
+    "short": "Opening full-width showcase stating value proposition and primary CTA",
+    "definition": "The prominent introductory band of a webpage combining headline, concise value subhead, primary/secondary CTA buttons, and compelling visual proof inside the initial viewport.",
+    "prompt_snippet": "Compose hero with eyebrow badge, 48px–64px tight headline (-0.03em tracking), 18px muted subhead (max-width 56ch), primary CTA + ghost link, and crisp UI preview.",
+    "avoid": "Avoid vague buzzword headlines or hiding the primary CTA below an oversized decorative illustration.",
+    "related": [
+      "above-the-fold",
+      "split-screen-layout",
+      "cta-button"
+    ],
+    "tags": [
+      "component",
+      "landing-page",
+      "marketing"
+    ],
+    "sources": [
+      "https://www.nngroup.com/articles/"
+    ]
+  },
+  {
+    "id": "card-component",
+    "term": "Card",
+    "aliases": [
+      "content tile"
+    ],
+    "domain": "design",
+    "category": "components",
+    "subcategory": "containers",
+    "short": "Self-contained bounded box grouping one coherent topic and actions",
+    "definition": "A flexible surface container displaying summary media, title, metadata, and 1–2 actions for a single entity. Should maintain consistent internal padding and clean visual hierarchy.",
+    "prompt_snippet": "Style card with 12px–16px radius, 20px–24px padding, 1px subtle border (#E4E4E7 light / rgba(255,255,255,0.08) dark), and crisp hover elevation.",
+    "avoid": "Avoid stuffing entire multi-tabbed pages or 15 unrelated controls into one cluttered card.",
+    "related": [
+      "bento-grid",
+      "concentric-border-radius",
+      "law-of-common-region"
+    ],
+    "tags": [
+      "component",
+      "container",
+      "ui"
+    ],
+    "sources": [
+      "https://m3.material.io/components/cards/overview"
+    ]
+  },
+  {
+    "id": "modal-dialog",
+    "term": "Modal Dialog",
+    "aliases": [
+      "dialog",
+      "popup modal"
+    ],
+    "domain": "design",
+    "category": "components",
+    "subcategory": "overlays",
+    "short": "Blocking overlay demanding focused user decision before continuing",
+    "definition": "A high-priority overlay floating above a dimmed backdrop (`scrim`) that pauses background interaction until dismissed or completed—best reserved for destructive confirmations, focused forms, or critical alerts.",
+    "prompt_snippet": "Center modal (max-width 480px–560px, 24px padding, 16px radius) over rgba(0,0,0,0.45) scrim; trap focus, return focus on close, bind Esc key.",
+    "avoid": "Avoid throwing promotional newsletter modals 2 seconds after landing or nesting modals inside modals.",
+    "related": [
+      "scrim",
+      "focus-trap",
+      "confirmation-dialog",
+      "popover"
+    ],
+    "tags": [
+      "component",
+      "overlay",
+      "accessibility"
+    ],
+    "sources": [
+      "https://m3.material.io/components/dialogs/overview",
+      "https://www.w3.org/WAI/ARIA/apg/patterns/dialog-modal/"
+    ]
+  },
+  {
+    "id": "popover",
+    "term": "Popover",
+    "aliases": [
+      "anchored floating panel"
+    ],
+    "domain": "design",
+    "category": "components",
+    "subcategory": "overlays",
+    "short": "Non-blocking floating box anchored beside its trigger button",
+    "definition": "A lightweight interactive panel anchored directly to the element that opened it—hosting filters, quick pickers, or rich previews—without dimming the full screen like a modal.",
+    "prompt_snippet": "Position popover 8px below trigger with auto collision flipping, 12px radius, subtle 1px border, soft shadow, and light-dismiss on outside click.",
+    "avoid": "Avoid cramming long multi-section forms into narrow floating popovers (use a drawer or modal).",
+    "related": [
+      "tooltip",
+      "modal-dialog",
+      "dropdown-menu"
+    ],
+    "tags": [
+      "component",
+      "overlay",
+      "interactive"
+    ],
+    "sources": [
+      "https://developer.mozilla.org/en-US/docs/Web/API/Popover_API"
+    ]
+  },
+  {
+    "id": "tooltip",
+    "term": "Tooltip",
+    "aliases": [
+      "hover tip"
+    ],
+    "domain": "design",
+    "category": "components",
+    "subcategory": "overlays",
+    "short": "Brief non-interactive label appearing on hover or focus",
+    "definition": "A tiny contextual hint explaining an icon-only button or truncated label on pointer hover or keyboard focus, appearing after a brief delay (~300–500ms) and vanishing immediately on blur.",
+    "prompt_snippet": "Style tooltip compactly (12px text, 6px 10px padding, 6px radius, dark bg #18181B, white ink, max-width 240px, 350ms open delay).",
+    "avoid": "Avoid putting essential instructions, clickable links, or mobile-only hints inside hover tooltips.",
+    "related": [
+      "popover",
+      "accessible-name",
+      "icon-button"
+    ],
+    "tags": [
+      "component",
+      "overlay",
+      "accessibility"
+    ],
+    "sources": [
+      "https://m3.material.io/components/tooltips/overview",
+      "https://www.w3.org/WAI/ARIA/apg/patterns/tooltip/"
+    ]
+  },
+  {
+    "id": "toast-notification",
+    "term": "Toast / Snackbar",
+    "aliases": [
+      "snackbar",
+      "ephemeral notification"
+    ],
+    "domain": "design",
+    "category": "components",
+    "subcategory": "feedback",
+    "short": "Brief auto-dismissing status banner confirming recent user action",
+    "definition": "A non-blocking temporary pill or card appearing in a screen corner (commonly bottom-right or bottom-center) acknowledging completed actions like 'Saved' or 'Deleted'—optionally with an Undo action.",
+    "prompt_snippet": "Anchor toast 24px from bottom-right with concise 1-line message, optional Undo button, 4000–5000ms auto-dismiss (pause on hover), aria-live='polite'.",
+    "avoid": "Avoid hiding critical blocking errors or multi-sentence legal messages inside disappearing toasts.",
+    "related": [
+      "banner-alert",
+      "undo-redo",
+      "aria-live"
+    ],
+    "tags": [
+      "component",
+      "feedback",
+      "notifications"
+    ],
+    "sources": [
+      "https://m3.material.io/components/snackbar/overview"
+    ]
+  },
+  {
+    "id": "banner-alert",
+    "term": "Banner / Callout Alert",
+    "aliases": [
+      "inline alert",
+      "callout box"
+    ],
+    "domain": "design",
+    "category": "components",
+    "subcategory": "feedback",
+    "short": "Persistent contextual strip surfacing important status or warnings",
+    "definition": "An embedded horizontal message box highlighting system status, billing alerts, or inline guidance using semantic icon + tint + optional action button. Stays visible until resolved or dismissed.",
+    "prompt_snippet": "Style inline alert with semantic icon, 10% tinted background, 1px subtle matching border (or 3px left bar), 12px 16px padding, and clear next action.",
+    "avoid": "Avoid stacking 4 colorful banners at the top of a dashboard simultaneously.",
+    "related": [
+      "toast-notification",
+      "semantic-colors",
+      "error-state"
+    ],
+    "tags": [
+      "component",
+      "feedback",
+      "status"
+    ],
+    "sources": [
+      "https://m3.material.io/components/banner/overview"
+    ]
+  },
+  {
+    "id": "skeleton-loader",
+    "term": "Skeleton Loader",
+    "aliases": [
+      "shimmer placeholder",
+      "content placeholder"
+    ],
+    "domain": "design",
+    "category": "components",
+    "subcategory": "feedback",
+    "short": "Low-contrast wireframe placeholder matching final content layout",
+    "definition": "Gray rounded shapes mirroring the exact dimensions of incoming avatars, headlines, and rows during asynchronous loading—reducing perceived wait time and preventing jarring layout jumps.",
+    "prompt_snippet": "Match skeleton block heights/radii to final layout with gentle 1.6s shimmer sweep (#E4E4E7 -> #F4F4F5 light / #27272A -> #3F3F46 dark).",
+    "avoid": "Avoid flashing skeleton loaders on fast (<150ms) cached responses, which feels flicker-prone.",
+    "related": [
+      "spinner-loader",
+      "cumulative-layout-shift",
+      "aspect-ratio-box"
+    ],
+    "tags": [
+      "component",
+      "loading",
+      "ux",
+      "performance"
+    ],
+    "sources": [
+      "https://www.nngroup.com/articles/skeleton-screens/"
+    ]
+  },
+  {
+    "id": "spinner-loader",
+    "term": "Spinner (Indeterminate Loader)",
+    "aliases": [
+      "activity indicator",
+      "loading ring"
+    ],
+    "domain": "design",
+    "category": "components",
+    "subcategory": "feedback",
+    "short": "Circular rotating indicator for brief actions with unknown duration",
+    "definition": "A compact animated ring communicating ongoing work when exact completion percentage is unavailable—ideal inline inside submitted buttons or short 0.5–3s operations.",
+    "prompt_snippet": "Swap button label with 16px inline spinner while preserving original button width so layout does not jitter during submit.",
+    "avoid": "Avoid giant blank-screen spinners for multi-second full page loads where skeleton screens feel far faster.",
+    "related": [
+      "skeleton-loader",
+      "progress-bar",
+      "doherty-threshold"
+    ],
+    "tags": [
+      "component",
+      "loading",
+      "feedback"
+    ],
+    "sources": [
+      "https://m3.material.io/components/progress-indicators/overview"
+    ]
+  },
+  {
+    "id": "progress-bar",
+    "term": "Progress Bar",
+    "aliases": [
+      "linear progress",
+      "determinate bar"
+    ],
+    "domain": "design",
+    "category": "components",
+    "subcategory": "feedback",
+    "short": "Horizontal fill track visualizing measurable task completion",
+    "definition": "A bounded horizontal bar filling left-to-right to show real percentage progress for uploads, imports, storage quotas, or multi-step checklists.",
+    "prompt_snippet": "Render 6px–8px rounded-full track (#E4E4E7) with smooth accent fill transition (width 200ms ease-out) and tabular percentage readout.",
+    "avoid": "Avoid fake progress bars that jump instantly to 99% and stall indefinitely.",
+    "related": [
+      "spinner-loader",
+      "stepper-component",
+      "tabular-figures"
+    ],
+    "tags": [
+      "component",
+      "feedback",
+      "loading"
+    ],
+    "sources": [
+      "https://m3.material.io/components/progress-indicators/overview"
+    ]
+  },
+  {
+    "id": "empty-state",
+    "term": "Empty State",
+    "aliases": [
+      "zero state",
+      "blank slate"
+    ],
+    "domain": "design",
+    "category": "components",
+    "subcategory": "states",
+    "short": "Helpful placeholder shown when a list or view has zero data",
+    "definition": "A purposeful view guiding users when tables, searches, or new projects have no items yet—explaining *why* it is empty and offering one clear primary action (create, import, or reset filters).",
+    "prompt_snippet": "Center a calm 40px muted icon, concise title ('No projects yet'), 1-line description, and one clear primary button ('Create project').",
+    "avoid": "Avoid dumping bare 'No data' text in an empty table with zero explanation or action.",
+    "related": [
+      "error-state",
+      "onboarding",
+      "skeleton-loader"
+    ],
+    "tags": [
+      "component",
+      "ux",
+      "states"
+    ],
+    "sources": [
+      "https://www.nngroup.com/articles/empty-states/"
+    ]
+  },
+  {
+    "id": "error-state",
+    "term": "Error State",
+    "aliases": [
+      "failure UI"
+    ],
+    "domain": "design",
+    "category": "components",
+    "subcategory": "states",
+    "short": "Clear, blame-free explanation and recovery action when things fail",
+    "definition": "A helpful interface state communicating what went wrong in plain human language, preserving user input whenever possible, and supplying a direct recovery step (retry, edit, or support link).",
+    "prompt_snippet": "Show human-readable error message (no raw stack trace), red border + icon indicator, keep entered form values, and offer a Retry button.",
+    "avoid": "Avoid cryptic 'Error 500: Something went wrong' walls that wipe out unsaved user input.",
+    "related": [
+      "empty-state",
+      "inline-validation",
+      "banner-alert"
+    ],
+    "tags": [
+      "component",
+      "ux",
+      "states",
+      "errors"
+    ],
+    "sources": [
+      "https://www.nngroup.com/articles/error-message-guidelines/"
+    ]
+  },
+  {
+    "id": "command-palette",
+    "term": "Command Palette (Cmd+K)",
+    "aliases": [
+      "quick switcher",
+      "launcher modal"
+    ],
+    "domain": "design",
+    "category": "components",
+    "subcategory": "overlays",
+    "short": "Keyboard-first fuzzy search dialog for instant navigation and actions",
+    "definition": "A fast modal search box summoned via `Cmd/Ctrl+K` letting power users jump to pages, run actions, toggle themes, or search records without touching the mouse.",
+    "prompt_snippet": "Open centered 560px–640px Cmd+K palette with autofocused search input, grouped result rows, keyboard shortcut badges, and active row highlight.",
+    "avoid": "Avoid exposing commands in Cmd+K with no visible discoverable button hint in the top bar for mouse users.",
+    "related": [
+      "combobox",
+      "modal-dialog",
+      "keyboard-navigation"
+    ],
+    "tags": [
+      "component",
+      "power-user",
+      "keyboard",
+      "saas"
+    ],
+    "sources": [
+      "https://www.nngroup.com/articles/"
+    ]
+  },
+  {
+    "id": "combobox",
+    "term": "Combobox / Autocomplete",
+    "aliases": [
+      "searchable select",
+      "typeahead"
+    ],
+    "domain": "design",
+    "category": "components",
+    "subcategory": "inputs",
+    "short": "Text input paired with live filtered dropdown suggestions",
+    "definition": "A hybrid control combining a text field and a listbox popover so users can filter dozens or hundreds of options rapidly by typing instead of scrolling endlessly.",
+    "prompt_snippet": "Provide autofocused filter input, keyboard Up/Down/Enter selection, bolded matching substrings, clear button, and empty-search message.",
+    "avoid": "Avoid forcing a plain native dropdown for 150+ country or timezone items without search filtering.",
+    "related": [
+      "dropdown-menu",
+      "command-palette",
+      "select-input"
+    ],
+    "tags": [
+      "component",
+      "forms",
+      "input"
+    ],
+    "sources": [
+      "https://www.w3.org/WAI/ARIA/apg/patterns/combobox/"
+    ]
+  },
+  {
+    "id": "dropdown-menu",
+    "term": "Dropdown Menu",
+    "aliases": [
+      "action menu",
+      "context menu"
+    ],
+    "domain": "design",
+    "category": "components",
+    "subcategory": "overlays",
+    "short": "Compact anchored list revealing grouped actions or choices",
+    "definition": "A floating vertical menu triggered by a button or right-click containing secondary actions (Edit, Duplicate, Export, Delete) cleanly grouped with dividers and separated destructive items.",
+    "prompt_snippet": "Render 200px–240px min-width menu with 32px–36px row height, 16px leading icons, keyboard shortcuts right-aligned, and red Delete separated at bottom.",
+    "avoid": "Avoid hiding the single most important primary action of a card inside a three-dot overflow menu.",
+    "related": [
+      "popover",
+      "combobox",
+      "mega-menu"
+    ],
+    "tags": [
+      "component",
+      "menu",
+      "overlay"
+    ],
+    "sources": [
+      "https://www.w3.org/WAI/ARIA/apg/patterns/menu-button/"
+    ]
+  },
+  {
+    "id": "cta-button",
+    "term": "Button Hierarchy (Primary/Secondary/Ghost)",
+    "aliases": [
+      "CTA button",
+      "action button"
+    ],
+    "domain": "design",
+    "category": "components",
+    "subcategory": "actions",
+    "short": "Visual tiers separating main action from supporting and subtle actions",
+    "definition": "Differentiating action urgency using style: Primary (solid accent fill, max 1 per section), Secondary (outlined/tinted), Ghost/Tertiary (transparent hover fill), and Destructive (red for irreversible deletes).",
+    "prompt_snippet": "Size buttons: sm 32px, md 40px, lg 48px; padding 0 16px; 8px–10px radius; font 14px medium; max one solid primary button per view.",
+    "avoid": "Avoid placing three solid primary-colored buttons side by side fighting for the user's decision.",
+    "related": [
+      "icon-button",
+      "fab-button",
+      "visual-hierarchy"
+    ],
+    "tags": [
+      "component",
+      "actions",
+      "buttons"
+    ],
+    "sources": [
+      "https://m3.material.io/components/buttons/overview"
+    ]
+  },
+  {
+    "id": "icon-button",
+    "term": "Icon Button",
+    "aliases": [
+      "glyph button"
+    ],
+    "domain": "design",
+    "category": "components",
+    "subcategory": "actions",
+    "short": "Square or circular button containing a single recognizable icon",
+    "definition": "A compact control (close, edit, search, copy) using a universally recognized symbol without visible text—always requiring an `aria-label`, adequate hit target, and optional hover tooltip.",
+    "prompt_snippet": "Give icon buttons >=36px–44px clickable target (even for 16px–20px glyph), clear aria-label, and hover tooltip describing the verb.",
+    "avoid": "Avoid ambiguous custom icons with zero tooltip or accessible label.",
+    "related": [
+      "tooltip",
+      "target-size",
+      "accessible-name"
+    ],
+    "tags": [
+      "component",
+      "actions",
+      "accessibility"
+    ],
+    "sources": [
+      "https://m3.material.io/components/icon-buttons/overview"
+    ]
+  },
+  {
+    "id": "fab-button",
+    "term": "Floating Action Button (FAB)",
+    "aliases": [
+      "FAB"
+    ],
+    "domain": "design",
+    "category": "components",
+    "subcategory": "actions",
+    "short": "Elevated floating button anchoring mobile app's primary creation action",
+    "definition": "A prominent floating button anchored in the lower-right safe area of mobile apps representing the screen's single most constructive action (e.g., Compose, New Note, Add Task).",
+    "prompt_snippet": "Place 56x56px FAB (16px radius) 16px above bottom nav and right edge with clear elevation shadow and single '+' or icon.",
+    "avoid": "Avoid stacking two or three floating circular buttons in the corner covering list items.",
+    "related": [
+      "bottom-nav",
+      "cta-button",
+      "safe-area"
+    ],
+    "tags": [
+      "component",
+      "mobile",
+      "material"
+    ],
+    "sources": [
+      "https://m3.material.io/components/floating-action-button/overview"
+    ]
+  },
+  {
+    "id": "badge-chip-tag",
+    "term": "Badge / Chip / Tag",
+    "aliases": [
+      "pill",
+      "status pill"
+    ],
+    "domain": "design",
+    "category": "components",
+    "subcategory": "indicators",
+    "short": "Compact pill highlighting status, category labels, or active filters",
+    "definition": "Badges are non-interactive status or count indicators (e.g. 'Active', 'Beta', '3'); Chips/Tags are compact interactive tokens for multi-select filters, recipients, or dismissible labels.",
+    "prompt_snippet": "Style status badges compactly: 11px–12px medium, padding 2px 8px, rounded-full, 10–12% semantic tint bg + dark semantic ink + optional 6px dot.",
+    "avoid": "Avoid making non-clickable status badges look identical to loud primary action buttons.",
+    "related": [
+      "semantic-colors",
+      "cta-button"
+    ],
+    "tags": [
+      "component",
+      "status",
+      "filters"
+    ],
+    "sources": [
+      "https://m3.material.io/components/chips/overview",
+      "https://m3.material.io/components/badges/overview"
+    ]
+  },
+  {
+    "id": "avatar-component",
+    "term": "Avatar & Avatar Stack",
+    "aliases": [
+      "user avatar",
+      "facepile"
+    ],
+    "domain": "design",
+    "category": "components",
+    "subcategory": "indicators",
+    "short": "Circular portrait, initials fallback, or overlapping collaborator cluster",
+    "definition": "A small framed representation of a person or organization supporting crisp photo cropping (`object-cover`), monogram initials fallback on subtle color tint, optional online dot, and stacked '+N' overflow.",
+    "prompt_snippet": "Use 24/32/40px circular avatars with object-cover, initials fallback, and 2px surface-colored ring when stacked with -8px overlap.",
+    "avoid": "Avoid stretching non-square portraits out of aspect ratio or skipping alt text/initials fallback.",
+    "related": [
+      "overlapping-elements",
+      "alt-text"
+    ],
+    "tags": [
+      "component",
+      "identity",
+      "social"
+    ],
+    "sources": [
+      "https://fluent2.microsoft.design/"
+    ]
+  },
+  {
+    "id": "text-input",
+    "term": "Text Input",
+    "aliases": [
+      "form field",
+      "text box"
+    ],
+    "domain": "design",
+    "category": "components",
+    "subcategory": "inputs",
+    "short": "Single-line editable field with persistent label, helper, and error slots",
+    "definition": "The foundational form control combining an always-visible label above the box, input surface with clear focus ring, optional leading icon/prefix, helper text, and inline validation message.",
+    "prompt_snippet": "Style input at 40px height, 8px radius, 1px border (#D4D4D8), 2px visible accent focus ring, persistent label 6px above (never placeholder-only).",
+    "avoid": "Avoid replacing `<label>` with disappearing placeholder text, which wrecks memory and accessibility.",
+    "related": [
+      "inline-validation",
+      "focus-visible",
+      "select-input"
+    ],
+    "tags": [
+      "component",
+      "forms",
+      "input"
+    ],
+    "sources": [
+      "https://m3.material.io/components/text-fields/overview"
+    ]
+  },
+  {
+    "id": "select-input",
+    "term": "Select Dropdown",
+    "aliases": [
+      "picker"
+    ],
+    "domain": "design",
+    "category": "components",
+    "subcategory": "inputs",
+    "short": "Compact form field choosing one option from a small fixed list",
+    "definition": "A form control letting users choose one value from roughly 5–12 known options cleanly. For 2–4 visible options, radio buttons or segmented controls reduce clicks; for 15+, prefer a combobox.",
+    "prompt_snippet": "Match select height (40px), radius, and focus ring exactly to text inputs with a crisp trailing chevron-down icon.",
+    "avoid": "Avoid using a select dropdown for a simple binary Yes/No choice.",
+    "related": [
+      "combobox",
+      "radio-checkbox-toggle",
+      "text-input"
+    ],
+    "tags": [
+      "component",
+      "forms",
+      "input"
+    ],
+    "sources": [
+      "https://www.nngroup.com/articles/"
+    ]
+  },
+  {
+    "id": "radio-checkbox-toggle",
+    "term": "Radio vs Checkbox vs Toggle",
+    "aliases": [
+      "selection controls"
+    ],
+    "domain": "design",
+    "category": "components",
+    "subcategory": "inputs",
+    "short": "Exclusive pick, multi-select batch, and instant on/off switch",
+    "definition": "Radios choose exactly one option from a visible list; Checkboxes select zero or more items (usually submitted later); Toggles/Switches flip a single binary setting immediately without a Save button.",
+    "prompt_snippet": "Use Toggle only for instant state changes (e.g. Dark Mode), Checkbox for multi-select or consent before Submit, Radio for 2–5 exclusive choices.",
+    "avoid": "Avoid placing a toggle switch inside a form that does nothing until the user clicks Submit.",
+    "related": [
+      "select-input",
+      "target-size"
+    ],
+    "tags": [
+      "component",
+      "forms",
+      "ux"
+    ],
+    "sources": [
+      "https://www.nngroup.com/articles/toggle-switch-guidelines/"
+    ]
+  },
+  {
+    "id": "slider-input",
+    "term": "Slider / Range Input",
+    "aliases": [
+      "range scrubber"
+    ],
+    "domain": "design",
+    "category": "components",
+    "subcategory": "inputs",
+    "short": "Draggable thumb picking approximate or continuous numeric values",
+    "definition": "A horizontal track with draggable thumb ideal for volume, opacity, blur, or price-range filters. Pair with a live numeric readout or editable input when exact numbers matter.",
+    "prompt_snippet": "Style 4px track, accent active range, 16px circular thumb (expanded 28px+ hit area), and adjacent numeric input readout.",
+    "avoid": "Avoid forcing slider-only selection for exact phone numbers, years, or large dollar budgets.",
+    "related": [
+      "target-size",
+      "text-input"
+    ],
+    "tags": [
+      "component",
+      "forms",
+      "editor"
+    ],
+    "sources": [
+      "https://m3.material.io/components/sliders/overview"
+    ]
+  },
+  {
+    "id": "data-grid",
+    "term": "Data Table / Data Grid",
+    "aliases": [
+      "table",
+      "sortable grid"
+    ],
+    "domain": "design",
+    "category": "components",
+    "subcategory": "data-display",
+    "short": "Structured sortable rows and columns for high-volume comparison",
+    "definition": "A dense tabular component enabling rapid scanning, sorting, filtering, row selection, sticky headers, and inline actions across structured records.",
+    "prompt_snippet": "Left-align text columns, right-align numeric columns with tabular-nums, sticky 40px header, 44px–48px row height, subtle hover tint, horizontal scroll wrapper.",
+    "avoid": "Avoid centering every column header and cell or squeezing 12 columns unreadably onto a phone without scroll/card mode.",
+    "related": [
+      "tabular-figures",
+      "density-compact",
+      "pagination-component"
+    ],
+    "tags": [
+      "component",
+      "enterprise",
+      "data"
+    ],
+    "sources": [
+      "https://www.nngroup.com/articles/data-tables/"
+    ]
+  },
+  {
+    "id": "pagination-component",
+    "term": "Pagination Controls",
+    "aliases": [
+      "page switcher"
+    ],
+    "domain": "design",
+    "category": "components",
+    "subcategory": "navigation",
+    "short": "Numbered or prev/next controls slicing large datasets into pages",
+    "definition": "A predictable navigation footer for tables and search results allowing direct jumps between discrete pages, showing total context (`1–25 of 340`) and page-size selector.",
+    "prompt_snippet": "Render 'Showing 1–20 of 184' left, page controls (Prev, 1, 2, ..., 10, Next) right, keeping current page strongly highlighted.",
+    "avoid": "Avoid pagination inside casual discovery feeds where infinite scroll or Load More feels smoother.",
+    "related": [
+      "infinite-scroll",
+      "data-grid",
+      "keyset-pagination"
+    ],
+    "tags": [
+      "component",
+      "data",
+      "navigation"
+    ],
+    "sources": [
+      "https://www.nngroup.com/articles/"
+    ]
+  },
+  {
+    "id": "infinite-scroll",
+    "term": "Infinite Scroll / Load More",
+    "aliases": [
+      "endless feed"
+    ],
+    "domain": "design",
+    "category": "components",
+    "subcategory": "navigation",
+    "short": "Appending new feed items continuously as user scrolls downward",
+    "definition": "A browsing pattern loading subsequent batches seamlessly near the bottom edge. Ideal for open-ended social or image feeds; pair with an explicit 'Load more' button if users need to reach a footer.",
+    "prompt_snippet": "Use Load More button on catalogs/docs so footers stay reachable; use infinite scroll with skeleton tail strictly on discovery feeds.",
+    "avoid": "Avoid infinite scroll on enterprise admin tables where users need stable bookmarks, totals, and footer links.",
+    "related": [
+      "pagination-component",
+      "skeleton-loader",
+      "keyset-pagination"
+    ],
+    "tags": [
+      "component",
+      "feed",
+      "ux"
+    ],
+    "sources": [
+      "https://www.nngroup.com/articles/infinite-scrolling-tips/"
+    ]
+  },
+  {
+    "id": "accordion",
+    "term": "Accordion",
+    "aliases": [
+      "collapsible panel",
+      "disclosure"
+    ],
+    "domain": "design",
+    "category": "components",
+    "subcategory": "containers",
+    "short": "Vertically stacked headings expanding to reveal hidden details",
+    "definition": "A progressive disclosure container collapsing long FAQs, filters, or settings groups behind clickable headers with rotating chevron indicators to keep long pages concise.",
+    "prompt_snippet": "Use semantic button headers with aria-expanded, crisp 1px bottom dividers, rotating chevron (200ms ease-out), and generous 16px vertical padding.",
+    "avoid": "Avoid hiding critical primary product information or short 2-line intros inside collapsed accordions.",
+    "related": [
+      "progressive-disclosure",
+      "aria-roles"
+    ],
+    "tags": [
+      "component",
+      "disclosure",
+      "faq"
+    ],
+    "sources": [
+      "https://www.w3.org/WAI/ARIA/apg/patterns/accordion/"
+    ]
+  },
+  {
+    "id": "carousel-component",
+    "term": "UI Carousel",
+    "aliases": [
+      "image slider",
+      "slideshow"
+    ],
+    "domain": "design",
+    "category": "components",
+    "subcategory": "containers",
+    "short": "Horizontally paging gallery displaying one or few items at a time",
+    "definition": "A swipeable or button-stepped strip showing slides, testimonials, or media previews with clear pagination dots and prev/next controls. Never auto-advance critical reading copy aggressively.",
+    "prompt_snippet": "Show explicit prev/next buttons, subtle dot indicators, next-card edge peek, keyboard arrow support, and disable aggressive auto-play.",
+    "avoid": "Avoid hiding crucial homepage value propositions inside slide 2–5 of an auto-rotating hero banner.",
+    "related": [
+      "horizontal-scroll-rail",
+      "social-carousel"
+    ],
+    "tags": [
+      "component",
+      "media",
+      "ux"
+    ],
+    "sources": [
+      "https://www.nngroup.com/articles/auto-forwarding/"
+    ]
+  },
+  {
+    "id": "timeline-component",
+    "term": "Timeline / Activity Feed",
+    "aliases": [
+      "audit feed",
+      "chronological log"
+    ],
+    "domain": "design",
+    "category": "components",
+    "subcategory": "data-display",
+    "short": "Vertical chronological spine displaying ordered events and milestones",
+    "definition": "A visual history connecting timestamped events along a thin vertical line with semantic node icons—used in order tracking, CRM logs, changelogs, and issue history.",
+    "prompt_snippet": "Connect 24px circular icon nodes with a 2px vertical rail (#E4E4E7), showing bold event summary left and relative timestamp right.",
+    "avoid": "Avoid omitting exact dates on hover/detail when using relative labels like '3 days ago'.",
+    "related": [
+      "law-of-uniform-connectedness",
+      "audit-log"
+    ],
+    "tags": [
+      "component",
+      "history",
+      "saas"
+    ],
+    "sources": [
+      "https://www.nngroup.com/articles/"
+    ]
+  },
+  {
+    "id": "kanban-board",
+    "term": "Kanban Board",
+    "aliases": [
+      "column workflow board"
+    ],
+    "domain": "design",
+    "category": "components",
+    "subcategory": "data-display",
+    "short": "Horizontal workflow columns organizing draggable status cards",
+    "definition": "A visual task management layout grouping cards across ordered stage columns (e.g. Backlog, In Progress, Review, Done) with column counts, WIP limits, and clear drag-and-drop targets.",
+    "prompt_snippet": "Use 280px–320px fixed-width scrollable status columns (gap 16px), subtle column tint bg, count badge in header, and compact draggable cards.",
+    "avoid": "Avoid ignoring keyboard/dropdown status change alternatives alongside drag-and-drop.",
+    "related": [
+      "card-component",
+      "overflow-handling",
+      "keyboard-navigation"
+    ],
+    "tags": [
+      "component",
+      "productivity",
+      "workflow"
+    ],
+    "sources": [
+      "https://www.nngroup.com/articles/"
+    ]
+  },
+  {
+    "id": "pricing-table",
+    "term": "Pricing Table",
+    "aliases": [
+      "plan comparison cards"
+    ],
+    "domain": "design",
+    "category": "components",
+    "subcategory": "marketing",
+    "short": "Side-by-side tier cards highlighting recommended plan and billing toggle",
+    "definition": "A conversion-critical layout presenting 2–4 subscription plans with monthly/annual toggle, bold tabular pricing, crisp checkmarked feature lists, and one visually elevated recommended tier.",
+    "prompt_snippet": "Display 3 plans in 3-col grid: monthly/annual switch above, elevate middle 'Pro' card with accent ring + 'Popular' badge, tabular-nums price, aligned CTAs.",
+    "avoid": "Avoid hiding billing cadence or burying key usage limits behind tiny footnotes.",
+    "related": [
+      "rule-of-odds",
+      "tabular-figures",
+      "emphasis"
+    ],
+    "tags": [
+      "component",
+      "saas",
+      "conversion"
+    ],
+    "sources": [
+      "https://www.nngroup.com/articles/"
+    ]
+  },
+  {
+    "id": "dock-component",
+    "term": "Floating Dock / Toolbar",
+    "aliases": [
+      "tool palette",
+      "action bar"
+    ],
+    "domain": "design",
+    "category": "components",
+    "subcategory": "navigation",
+    "short": "Compact floating pill clustering contextual tools over a canvas",
+    "definition": "A streamlined floating container holding primary creation tools, zoom controls, or bulk-selection actions hovered gracefully above canvas workspaces or selected data rows.",
+    "prompt_snippet": "Float bottom-center pill dock (padding 6px, 14px radius, subtle backdrop blur, hairline border, soft shadow) with 36px icon tools and active fill.",
+    "avoid": "Avoid floating docks with 15 tiny unlabeled icons obscuring active canvas artwork.",
+    "related": [
+      "canvas-zoom-shell",
+      "glassmorphism",
+      "tooltip"
+    ],
+    "tags": [
+      "component",
+      "editor",
+      "design-tool"
+    ],
+    "sources": [
+      "https://developer.apple.com/design/human-interface-guidelines/toolbars"
+    ]
+  },
+  {
+    "id": "code-block",
+    "term": "Code Block",
+    "aliases": [
+      "syntax snippet"
+    ],
+    "domain": "design",
+    "category": "components",
+    "subcategory": "data-display",
+    "short": "Monospace snippet panel with syntax highlighting and copy button",
+    "definition": "A developer-oriented display block pairing crisp dark/tinted background, syntax-colored tokens, optional filename tab/line numbers, horizontal scroll, and a one-click copy action.",
+    "prompt_snippet": "Render monospace 13px/1.6 inside rounded-xl container, subtle top filename bar, right-aligned Copy button turning to checkmark for 2s.",
+    "avoid": "Avoid wrapping long code lines awkwardly without horizontal scroll on CLI commands.",
+    "related": [
+      "monospace",
+      "toast-notification"
+    ],
+    "tags": [
+      "component",
+      "developer-ui",
+      "docs"
+    ],
+    "sources": [
+      "https://developer.mozilla.org/en-US/docs/Web/HTML/Element/pre"
+    ]
+  },
+  {
+    "id": "footer-component",
+    "term": "Footer",
+    "aliases": [
+      "site footer"
+    ],
+    "domain": "design",
+    "category": "components",
+    "subcategory": "navigation",
+    "short": "Bottom page landmark organizing secondary links, legal, and brand",
+    "definition": "The grounding end region of a website providing sitemap navigation columns, social links, copyright notice, status links, and locale switchers with calm understated contrast.",
+    "prompt_snippet": "Arrange 4–5 balanced link columns (brand statement widest on left), top hairline divider, 64px vertical padding, and compact bottom legal row.",
+    "avoid": "Avoid stuffing urgent primary product navigation exclusively into the footer.",
+    "related": [
+      "navbar",
+      "landmark-regions",
+      "sticky-footer"
+    ],
+    "tags": [
+      "component",
+      "navigation",
+      "web"
+    ],
+    "sources": [
+      "https://developer.mozilla.org/en-US/docs/Web/HTML/Element/footer"
+    ]
+  },
+  {
+    "id": "sticky-footer",
+    "term": "Sticky Action Bar / Footer",
+    "aliases": [
+      "pinned save bar"
+    ],
+    "domain": "design",
+    "category": "components",
+    "subcategory": "actions",
+    "short": "Bottom pinned bar surfacing Save/Cancel whenever changes occur",
+    "definition": "A contextual bar anchored to the bottom of long settings forms or mobile checkout screens so the primary commit CTA remains immediately reachable without scrolling.",
+    "prompt_snippet": "Reveal sticky bottom bar on dirty form state with 'Unsaved changes' left, Ghost 'Discard' and Primary 'Save changes' buttons right, respecting safe-area bottom.",
+    "avoid": "Avoid pinning an oversized opaque bar permanently when no unsaved state or checkout action applies.",
+    "related": [
+      "safe-area",
+      "fixed-positioning",
+      "cta-button"
+    ],
+    "tags": [
+      "component",
+      "forms",
+      "mobile"
+    ],
+    "sources": [
+      "https://developer.apple.com/design/human-interface-guidelines/layout"
+    ]
+  },
+  {
+    "id": "date-picker",
+    "term": "Date & Range Picker",
+    "aliases": [
+      "calendar input"
+    ],
+    "domain": "design",
+    "category": "components",
+    "subcategory": "patterns",
+    "short": "Calendar popover supporting single dates, presets, and typed input",
+    "definition": "Pairs a direct text input (for known birthdates) with a crisp visual calendar grid, quick presets (`Last 7 days`, `This month`), and keyboard navigation.",
+    "prompt_snippet": "Combine typed ISO input with popover calendar, clear range highlight strip, and quick relative presets on analytics views.",
+    "avoid": "Avoid forcing calendar-clicking 400 times backward just to pick a birth year.",
+    "related": [
+      "popover",
+      "text-input",
+      "forgiving-format"
+    ],
+    "tags": [
+      "component",
+      "forms",
+      "data"
+    ],
+    "sources": [
+      "https://m3.material.io/components"
+    ]
+  },
+  {
+    "id": "file-dropzone",
+    "term": "File Upload Dropzone",
+    "aliases": [
+      "drag drop uploader"
+    ],
+    "domain": "design",
+    "category": "components",
+    "subcategory": "patterns",
+    "short": "Clear dashed target zone supporting drag-and-drop plus click-to-browse",
+    "definition": "Invites file uploads visually with accepted formats, size ceiling, hover highlight, live progress bar, thumbnail previews, and remove/retry actions.",
+    "prompt_snippet": "Show dashed 1.5px dropzone with upload icon, explicit type/size limits (\"PNG/SVG up to 10MB\"), browse button, and per-file progress.",
+    "avoid": "Avoid drag-only upload zones with zero click button fallback.",
+    "related": [
+      "dragging-alternative",
+      "progress-bar",
+      "error-state"
+    ],
+    "tags": [
+      "component",
+      "forms"
+    ],
+    "sources": [
+      "https://m3.material.io/components"
+    ]
+  },
+  {
+    "id": "search-input",
+    "term": "Search Bar / Filter Input",
+    "aliases": [
+      "global search"
+    ],
+    "domain": "design",
+    "category": "components",
+    "subcategory": "patterns",
+    "short": "Compact input with leading magnifying glass, clear X, and shortcut badge",
+    "definition": "Fast entry point for filtering catalogs or jumping globally—featuring clear icon affordance, instant clear button when non-empty, and subtle `Cmd+K` hint.",
+    "prompt_snippet": "Include leading 16px search icon, placeholder naming searchable fields (\"Search projects...\"), clear button, and optional ⌘K keycap.",
+    "avoid": "Avoid submitting search silently with zero loading/result-count feedback.",
+    "related": [
+      "command-palette",
+      "combobox",
+      "text-input"
+    ],
+    "tags": [
+      "component",
+      "navigation",
+      "forms"
+    ],
+    "sources": [
+      "https://m3.material.io/components"
+    ]
+  },
+  {
+    "id": "segmented-control",
+    "term": "Segmented Control",
+    "aliases": [
+      "pill toggle group"
+    ],
+    "domain": "design",
+    "category": "components",
+    "subcategory": "patterns",
+    "short": "Compact connected pill bar switching 2–5 mutually exclusive views",
+    "definition": "A tactile horizontal selector (e.g., `Day | Week | Month` or `Grid | List`) sliding an elevated active pill cleanly inside a muted track.",
+    "prompt_snippet": "Use segmented control for 2–4 concise peer view toggles with sliding 200ms shared-element pill indicator.",
+    "avoid": "Avoid squeezing 8 long wordy labels into one narrow segmented control.",
+    "related": [
+      "tabs-component",
+      "shared-element-transition"
+    ],
+    "tags": [
+      "component",
+      "navigation",
+      "ui"
+    ],
+    "sources": [
+      "https://m3.material.io/components"
+    ]
+  },
+  {
+    "id": "split-button",
+    "term": "Split Button",
+    "aliases": [
+      "action + dropdown"
+    ],
+    "domain": "design",
+    "category": "components",
+    "subcategory": "patterns",
+    "short": "Primary button paired seamlessly with chevron revealing secondary variants",
+    "definition": "Lets users fire the most common action in one click (e.g., `Publish`) while tucking alternate modes (`Schedule`, `Save draft`) right beside it.",
+    "prompt_snippet": "Separate main verb and chevron icon with subtle 1px inner translucent divider matching button height.",
+    "avoid": "Avoid split buttons when all options have equal frequency (use plain menu).",
+    "related": [
+      "cta-button",
+      "dropdown-menu"
+    ],
+    "tags": [
+      "component",
+      "actions"
+    ],
+    "sources": [
+      "https://m3.material.io/components"
+    ]
+  },
+  {
+    "id": "stat-kpi-card",
+    "term": "KPI / Stat Card",
+    "aliases": [
+      "metric tile"
+    ],
+    "domain": "design",
+    "category": "components",
+    "subcategory": "patterns",
+    "short": "Compact card surfacing one headline number, label, and trend delta",
+    "definition": "Anchors dashboards with large tabular figure, concise muted label, subtle directional trend badge (`+12.4% vs last mo`), and optional mini sparkline.",
+    "prompt_snippet": "Render label (13px muted), value (28px–36px semibold tabular-nums), and crisp semantic delta pill; keep max 1 sparkline.",
+    "avoid": "Avoid overloading a tiny stat tile with 5 metrics and heavy rainbow borders.",
+    "related": [
+      "card-component",
+      "tabular-figures",
+      "sparkline"
+    ],
+    "tags": [
+      "component",
+      "dashboard",
+      "data"
+    ],
+    "sources": [
+      "https://m3.material.io/components"
+    ]
+  },
+  {
+    "id": "sparkline",
+    "term": "Sparkline",
+    "aliases": [
+      "inline mini chart"
+    ],
+    "domain": "design",
+    "category": "components",
+    "subcategory": "patterns",
+    "short": "Tiny axis-free trend curve nestled beside numeric metrics or table rows",
+    "definition": "Edward Tufte word-sized graphic showing rapid directional momentum (up, flat, spiky) at a glance with subtle hover tooltip showing exact points.",
+    "prompt_snippet": "Use crisp 1.5–2px SVG polyline (no axes/gridlines, soft 10% bottom area gradient) alongside KPI value.",
+    "avoid": "Avoid claiming precision comparisons without shared Y-scale context.",
+    "related": [
+      "information-density-ratio",
+      "stat-kpi-card"
+    ],
+    "tags": [
+      "component",
+      "data-viz",
+      "dashboard"
+    ],
+    "sources": [
+      "https://m3.material.io/components"
+    ]
+  },
+  {
+    "id": "filter-bar",
+    "term": "Filter Bar & Active Chips",
+    "aliases": [
+      "faceted filter row"
+    ],
+    "domain": "design",
+    "category": "components",
+    "subcategory": "patterns",
+    "short": "Toolbar combining search, dropdown facets, active pill tags, and Clear All",
+    "definition": "Lets users narrow complex tables progressively while keeping active filter chips clearly visible and individually dismissible right above results.",
+    "prompt_snippet": "Keep common 3–4 filters inline, overflow rare filters into \"More filters\" popover, display active removable chips + Reset all.",
+    "avoid": "Avoid hiding active applied filters silently inside a closed modal leaving users wondering why data vanished.",
+    "related": [
+      "badge-chip-tag",
+      "data-grid",
+      "empty-state"
+    ],
+    "tags": [
+      "component",
+      "data",
+      "ux"
+    ],
+    "sources": [
+      "https://m3.material.io/components"
+    ]
+  },
+  {
+    "id": "tree-view",
+    "term": "Tree View / File Explorer",
+    "aliases": [
+      "collapsible hierarchy"
+    ],
+    "domain": "design",
+    "category": "components",
+    "subcategory": "patterns",
+    "short": "Indented expandable folder/node outline with keyboard arrow support",
+    "definition": "Classic hierarchical browser used in IDEs, docs sidebars, and CMS libraries—supporting indent guides, disclosure chevrons, active selection, and drag targets.",
+    "prompt_snippet": "Indent child levels 16px with faint vertical guide lines, crisp chevron rotation, and arrow-key expand/collapse.",
+    "avoid": "Avoid deeply nested 10-level trees without horizontal scroll or search jump.",
+    "related": [
+      "sidebar-layout",
+      "accordion",
+      "keyboard-navigation"
+    ],
+    "tags": [
+      "component",
+      "navigation",
+      "editor"
+    ],
+    "sources": [
+      "https://m3.material.io/components"
+    ]
+  },
+  {
+    "id": "hover-card",
+    "term": "Hover Card (Preview Popover)",
+    "aliases": [
+      "link preview card"
+    ],
+    "domain": "design",
+    "category": "components",
+    "subcategory": "patterns",
+    "short": "Rich mini preview card appearing briefly when hovering entity links",
+    "definition": "Displays quick user bio, ticket summary, or glossary snippet on intentional pointer hover/focus without forcing a full page navigation.",
+    "prompt_snippet": "Open after 300ms hover intent, keep concise non-critical summary, support Esc/blur close.",
+    "avoid": "Avoid stuffing essential primary edit forms inside fleeting hover cards.",
+    "related": [
+      "popover",
+      "tooltip"
+    ],
+    "tags": [
+      "component",
+      "overlay"
+    ],
+    "sources": [
+      "https://m3.material.io/components"
+    ]
+  },
+  {
+    "id": "alert-dialog",
+    "term": "Alert Dialog (Interruptive)",
+    "aliases": [
+      "blocking warning"
+    ],
+    "domain": "design",
+    "category": "components",
+    "subcategory": "patterns",
+    "short": "High-urgency modal variant requiring explicit button choice to dismiss",
+    "definition": "Unlike ordinary modals, alert dialogs ignore casual outside-backdrop clicks so users cannot accidentally dismiss critical destructive warnings.",
+    "prompt_snippet": "Use role=\"alertdialog\" for irreversible wipes, billing failures, or unsaved-exit guards; never close on stray backdrop tap.",
+    "avoid": "Avoid using alertdialog for harmless read-only info previews.",
+    "related": [
+      "modal-dialog",
+      "confirmation-dialog",
+      "aria-roles"
+    ],
+    "tags": [
+      "component",
+      "overlay",
+      "safety"
+    ],
+    "sources": [
+      "https://m3.material.io/components"
+    ]
+  },
+  {
+    "id": "rating-input",
+    "term": "Star / Rating Control",
+    "aliases": [
+      "feedback scale"
+    ],
+    "domain": "design",
+    "category": "components",
+    "subcategory": "patterns",
+    "short": "Accessible interactive icon scale capturing quick qualitative scores",
+    "definition": "Supports hover previews, crisp selected fill, keyboard arrow stepping, and clear ARIA text value (\"4 out of 5 stars\").",
+    "prompt_snippet": "Use radio-group semantics behind star buttons with clear 32px+ hit areas and visible numeric summary.",
+    "avoid": "Avoid unlabeled plain SVG stars clickable only by mouse.",
+    "related": [
+      "radio-checkbox-toggle",
+      "accessible-name"
+    ],
+    "tags": [
+      "component",
+      "forms"
+    ],
+    "sources": [
+      "https://m3.material.io/components"
+    ]
+  },
+  {
+    "id": "color-picker",
+    "term": "Color Picker / Swatch Grid",
+    "aliases": [
+      "palette selector"
+    ],
+    "domain": "design",
+    "category": "components",
+    "subcategory": "patterns",
+    "short": "Curated swatches plus optional HSL/Hex/OKLCH precision inputs",
+    "definition": "Pairs fast one-click brand/preset swatches with an optional spectrum gradient, eyedropper, opacity slider, and editable hex/OKLCH readout.",
+    "prompt_snippet": "Show curated preset swatches first with hex copy/input field and subtle contrast preview chip.",
+    "avoid": "Avoid exposing raw naked RGB sliders alone when users just want brand colors.",
+    "related": [
+      "hex-color",
+      "oklch",
+      "hsv"
+    ],
+    "tags": [
+      "component",
+      "editor",
+      "design-tool"
+    ],
+    "sources": [
+      "https://m3.material.io/components"
+    ]
+  },
+  {
+    "id": "notification-center",
+    "term": "Notification Center / Inbox",
+    "aliases": [
+      "bell feed"
+    ],
+    "domain": "design",
+    "category": "components",
+    "subcategory": "patterns",
+    "short": "Popover/drawer aggregating unread mentions, alerts, and system updates",
+    "definition": "Consolidates asynchronous updates with unread badge dot, Unread/All filter tabs, mark-all-read action, and direct jump links.",
+    "prompt_snippet": "Group notifications chronologically with crisp unread indicator dot, clear action verb, and \"Mark all read\" utility.",
+    "avoid": "Avoid blasting loud unread red count badges for trivial promotional tips.",
+    "related": [
+      "popover",
+      "toast-notification",
+      "badge-chip-tag"
+    ],
+    "tags": [
+      "component",
+      "saas",
+      "feedback"
+    ],
+    "sources": [
+      "https://m3.material.io/components"
+    ]
+  },
+  {
+    "id": "toggle-group",
+    "term": "Toggle / Toolbar Group",
+    "aliases": [
+      "formatting buttons"
+    ],
+    "domain": "design",
+    "category": "components",
+    "subcategory": "patterns",
+    "short": "Connected icon buttons reflecting active formatting states",
+    "definition": "Compact formatting or alignment controls sharing a cohesive border container with unmistakable `aria-pressed=\"true\"` active highlight.",
+    "prompt_snippet": "Use 32px–36px square buttons inside connected 8px-radius group with crisp active surface tint + tooltip.",
+    "avoid": "Avoid ambiguous icon toggle groups lacking clear contrast between active and inactive states.",
+    "related": [
+      "icon-button",
+      "segmented-control",
+      "aria-roles"
+    ],
+    "tags": [
+      "component",
+      "editor",
+      "actions"
+    ],
+    "sources": [
+      "https://m3.material.io/components"
+    ]
+  },
+  {
+    "id": "cookie-banner",
+    "term": "Consent Banner (Non-Deceptive)",
+    "aliases": [
+      "privacy bar"
+    ],
+    "domain": "design",
+    "category": "components",
+    "subcategory": "patterns",
+    "short": "Calm bottom privacy banner offering equal-weight Accept and Reject actions",
+    "definition": "Respects privacy ethics by placing concise notice, clear preferences link, and visually balanced Accept / Reject choices without blocking the full page.",
+    "prompt_snippet": "Anchor unobtrusive bottom bar with equal visual prominence for \"Reject non-essential\" and \"Accept all\" plus Customize link.",
+    "avoid": "Avoid dark-pattern full-screen cookie walls hiding Reject inside 3 nested menus.",
+    "related": [
+      "dark-patterns",
+      "banner-alert"
+    ],
+    "tags": [
+      "component",
+      "ethics",
+      "web"
+    ],
+    "sources": [
+      "https://m3.material.io/components"
+    ]
+  },
+  {
+    "id": "empty-search-state",
+    "term": "Zero-Results Search State",
+    "aliases": [
+      "no matches view"
+    ],
+    "domain": "design",
+    "category": "components",
+    "subcategory": "patterns",
+    "short": "Explains empty filter results clearly with one-click reset button",
+    "definition": "Distinguishes \"no records exist yet\" from \"your search/filters hid everything\", displaying the query and a prominent Clear Filters CTA.",
+    "prompt_snippet": "Echo the search term (\"No results for xyz\"), suggest broadening query, and offer one-click \"Reset filters\" button.",
+    "avoid": "Avoid showing \"Create your first project\" when filters merely hid 50 existing projects.",
+    "related": [
+      "empty-state",
+      "filter-bar"
+    ],
+    "tags": [
+      "component",
+      "ux",
+      "search"
+    ],
+    "sources": [
+      "https://m3.material.io/components"
+    ]
+  },
+  {
+    "id": "multi-select-chips",
+    "term": "Multi-Select with Removable Pills",
+    "aliases": [
+      "token input"
+    ],
+    "domain": "design",
+    "category": "components",
+    "subcategory": "patterns",
+    "short": "Displays chosen options cleanly as dismissible chips inside field",
+    "definition": "Lets users pick multiple tags, assignees, or emails while keeping selected items immediately scannable and individually removable.",
+    "prompt_snippet": "Wrap chosen options as compact chips inside the input with × remove icon and \"+N more\" collapse above 3 rows.",
+    "avoid": "Avoid plain native `<select multiple>` scrolling boxes requiring Ctrl+click.",
+    "related": [
+      "badge-chip-tag",
+      "combobox"
+    ],
+    "tags": [
+      "component",
+      "forms"
+    ],
+    "sources": [
+      "https://m3.material.io/components"
+    ]
+  },
+  {
+    "id": "inline-edit-field",
+    "term": "Click-to-Edit Inline Field",
+    "aliases": [
+      "seamless inline input"
+    ],
+    "domain": "design",
+    "category": "components",
+    "subcategory": "patterns",
+    "short": "Static readable text morphing directly into an input on click",
+    "definition": "Removes clunky \"Edit -> Modal -> Save\" detours for quick title, note, or status tweaks inside Notion/Linear-style workspaces.",
+    "prompt_snippet": "Show subtle hover tint pencil cue, morph smoothly on click, commit on Enter/blur, cancel cleanly on Esc.",
+    "avoid": "Avoid accidental silent inline saves on critical financial values with no confirm/undo.",
+    "related": [
+      "undo-redo",
+      "text-input"
+    ],
+    "tags": [
+      "component",
+      "editor",
+      "saas"
+    ],
+    "sources": [
+      "https://m3.material.io/components"
+    ]
+  },
+  {
+    "id": "copy-button-inline",
+    "term": "One-Click Copy Button",
+    "aliases": [
+      "clipboard action"
+    ],
+    "domain": "design",
+    "category": "components",
+    "subcategory": "patterns",
+    "short": "Compact copy icon flipping briefly to green checkmark on success",
+    "definition": "Eliminates manual drag-highlighting on API keys, hex codes, commands, and glossary prompt snippets with instant micro-confirmation.",
+    "prompt_snippet": "Morph copy icon to Checkmark (#16A34A) for 2000ms with aria-live=\"polite\" \"Copied\" confirmation.",
+    "avoid": "Avoid firing giant modal alerts just to say \"Copied to clipboard\".",
+    "related": [
+      "microinteraction",
+      "code-block"
+    ],
+    "tags": [
+      "component",
+      "developer-ui"
+    ],
+    "sources": [
+      "https://m3.material.io/components"
+    ]
+  },
+  {
+    "id": "progress-ring",
+    "term": "Circular Progress Ring / Gauge",
+    "aliases": [
+      "radial meter"
+    ],
+    "domain": "design",
+    "category": "components",
+    "subcategory": "patterns",
+    "short": "Compact ring summarizing quota, score, or upload percent in tight space",
+    "definition": "Uses SVG stroke-dashoffset or CSS conic-gradient to present compact 0–100% metrics inside dashboards and onboarding cards.",
+    "prompt_snippet": "Render 48px–64px ring with rounded stroke caps, muted track, accent arc, and centered tabular-nums percentage.",
+    "avoid": "Avoid stuffing 3 nested concentric rainbow rings with unlabeled colors.",
+    "related": [
+      "progress-bar",
+      "conic-gradient",
+      "tabular-figures"
+    ],
+    "tags": [
+      "component",
+      "data-viz"
+    ],
+    "sources": [
+      "https://m3.material.io/components"
+    ]
+  },
+  {
+    "id": "comparison-matrix",
+    "term": "Feature Comparison Matrix",
+    "aliases": [
+      "plan matrix table"
+    ],
+    "domain": "design",
+    "category": "components",
+    "subcategory": "patterns",
+    "short": "Structured check/dash grid comparing capabilities across tiers clearly",
+    "definition": "Follows pricing cards to help analytical buyers verify exact limits, SSO, support SLAs, and quotas without guessing.",
+    "prompt_snippet": "Keep row headers sticky left, column plan names sticky top, use crisp check/dash icons + concise limit numbers.",
+    "avoid": "Avoid 60 ungrouped rows with no collapsible category headers.",
+    "related": [
+      "pricing-table",
+      "data-grid"
+    ],
+    "tags": [
+      "component",
+      "saas",
+      "conversion"
+    ],
+    "sources": [
+      "https://m3.material.io/components"
+    ]
+  },
+  {
+    "id": "kbd-keycap",
+    "term": "Keyboard Shortcut Keycap (<kbd>)",
+    "aliases": [
+      "hotkey badge"
+    ],
+    "domain": "design",
+    "category": "components",
+    "subcategory": "patterns",
+    "short": "Tiny tactile pill hinting power-user hotkeys inside menus and palettes",
+    "definition": "Visually distinguishes shortcuts (`⌘K`, `Ctrl+S`, `Esc`) cleanly right-aligned inside dropdown items and search triggers.",
+    "prompt_snippet": "Style <kbd> at 11px monospace, 1px subtle border, tiny bottom inner shadow, muted ink, 4px radius.",
+    "avoid": "Avoid showing macOS ⌘ symbols exclusively to Windows users without OS detection.",
+    "related": [
+      "command-palette",
+      "dropdown-menu"
+    ],
+    "tags": [
+      "component",
+      "developer-ui"
+    ],
+    "sources": [
+      "https://m3.material.io/components"
+    ]
+  },
+  {
+    "id": "bulk-action-bar",
+    "term": "Bulk Selection Action Bar",
+    "aliases": [
+      "contextual multi-bar"
+    ],
+    "domain": "design",
+    "category": "components",
+    "subcategory": "patterns",
+    "short": "Floating bar appearing when table rows are checked for batch actions",
+    "definition": "Surfaces contextual Archive, Tag, Export, or Delete verbs cleanly while rows stay selected—keeping normal headers calm.",
+    "prompt_snippet": "Slide bottom-center dark/accent pill showing \"3 selected\", primary batch actions, and Clear selection link.",
+    "avoid": "Avoid crowding every row toolbar with duplicate batch buttons permanently.",
+    "related": [
+      "data-grid",
+      "dock-component"
+    ],
+    "tags": [
+      "component",
+      "enterprise",
+      "tables"
+    ],
+    "sources": [
+      "https://m3.material.io/components"
+    ]
+  }
+]

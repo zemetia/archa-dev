@@ -1,13 +1,22 @@
+import type { GlossaryEntry } from '@archa/platform';
 import type { ChatImage } from '@archa/protocol';
+import { formatGlossaryExpansion, type GlossaryExpandMode } from '../glossary';
 
-/* Pure logic for the inline-badge chat composer (image badges, component badges, serialization, rules). */
+/* Pure logic for the inline-badge chat composer (image, component, and glossary badges, serialization, rules). */
 
-export type BadgeKind = 'image' | 'component';
+export type BadgeKind = 'image' | 'component' | 'glossary';
 
 export type ComposerToken =
   | { kind: 'text'; text: string }
   | { kind: 'image'; id: string; image: ChatImage }
-  | { kind: 'component'; id: string; nodeIds: string[]; label: string };
+  | { kind: 'component'; id: string; nodeIds: string[]; label: string }
+  | {
+      kind: 'glossary';
+      id: string;
+      entry: GlossaryEntry;
+      label: string;
+      expandMode: GlossaryExpandMode;
+    };
 
 export interface SerializedComposer {
   prompt: string;
@@ -56,9 +65,11 @@ export function serializeComposerTokens(tokens: readonly ComposerToken[]): Seria
     } else if (token.kind === 'image') {
       images.push(token.image);
       parts.push(formatImageBadgeLabel(images.length));
-    } else {
+    } else if (token.kind === 'component') {
       for (const id of token.nodeIds) focusSet.add(id);
       parts.push(`[${token.label}]`);
+    } else {
+      parts.push(formatGlossaryExpansion(token.entry, token.expandMode));
     }
   }
 
@@ -72,7 +83,7 @@ export function serializeComposerTokens(tokens: readonly ComposerToken[]): Seria
 /** True when a token list contains no meaningful text or badges. */
 export function isTokensEmpty(tokens: readonly ComposerToken[]): boolean {
   for (const t of tokens) {
-    if (t.kind === 'image' || t.kind === 'component') return false;
+    if (t.kind === 'image' || t.kind === 'component' || t.kind === 'glossary') return false;
     if (t.text.trim().length > 0) return false;
   }
   return true;

@@ -1,0 +1,862 @@
+[
+  {
+    "id": "replication",
+    "term": "Replication (Sync vs Async)",
+    "aliases": [
+      "primary-replica",
+      "leader-follower"
+    ],
+    "domain": "database",
+    "category": "scaling",
+    "subcategory": "replication",
+    "short": "Copying primary writes continuously to replicas for safety and read scale",
+    "definition": "Maintains copies of data across separate servers. **Synchronous** waits for replica confirmation (zero data loss, higher write latency); **Asynchronous** commits immediately on primary (fast writes, tiny lag window on crash).",
+    "prompt_snippet": "Use primary + async read replicas for scalable reads, plus one sync standby only when strict zero-data-loss RPO=0 is mandated.",
+    "avoid": "Avoid sending immediate read-your-writes profile queries straight to a lagging async replica.",
+    "related": [
+      "read-replica",
+      "replication-lag",
+      "failover"
+    ],
+    "tags": [
+      "database",
+      "scaling",
+      "availability"
+    ],
+    "sources": [
+      "https://www.postgresql.org/docs/current/high-availability.html",
+      "https://dataintensive.net/"
+    ]
+  },
+  {
+    "id": "read-replica",
+    "term": "Read Replica",
+    "aliases": [
+      "hot standby",
+      "read-only follower"
+    ],
+    "domain": "database",
+    "category": "scaling",
+    "subcategory": "replication",
+    "short": "Standby copy absorbing read traffic and heavy reporting queries",
+    "definition": "An asynchronously replicated database instance serving read-only SELECTs—offloading BI dashboards, search exports, and high-traffic read APIs cleanly off the primary writer.",
+    "prompt_snippet": "Route heavy analytics, exports, and stale-tolerant list views to read replicas while keeping mutations and checkout reads on primary.",
+    "avoid": "Avoid breaking checkout flows by reading freshly inserted orders off an async replica 10ms after write.",
+    "related": [
+      "replication",
+      "replication-lag",
+      "oltp-vs-olap"
+    ],
+    "tags": [
+      "database",
+      "scaling",
+      "performance"
+    ],
+    "sources": [
+      "https://www.postgresql.org/docs/current/warm-standby.html"
+    ]
+  },
+  {
+    "id": "replication-lag",
+    "term": "Replication Lag & Read-Your-Writes",
+    "aliases": [
+      "replica staleness"
+    ],
+    "domain": "database",
+    "category": "scaling",
+    "subcategory": "replication",
+    "short": "Delay between primary commit and replica visibility",
+    "definition": "The milliseconds-to-seconds gap before async replicas catch up with primary writes. **Read-your-writes** routes a user's own reads briefly to primary (or waits for LSN) so they never watch their just-saved edit vanish.",
+    "prompt_snippet": "Monitor replica lag alerts and route reads for recently mutated records back to primary for a few seconds.",
+    "avoid": "Avoid assuming async replica lag is always <5ms during giant batch backfills or index builds.",
+    "related": [
+      "replication",
+      "read-replica",
+      "eventual-consistency"
+    ],
+    "tags": [
+      "database",
+      "distributed",
+      "ddia"
+    ],
+    "sources": [
+      "https://dataintensive.net/"
+    ]
+  },
+  {
+    "id": "sharding",
+    "term": "Sharding (Horizontal Partitioning Across Nodes)",
+    "aliases": [
+      "horizontal scaling"
+    ],
+    "domain": "database",
+    "category": "scaling",
+    "subcategory": "partitioning",
+    "short": "Splitting huge datasets across independent database servers by shard key",
+    "definition": "Distributes disjoint subsets of rows across separate physical database machines so writes and storage scale beyond a single server. Dramatically complicates cross-shard joins and distributed transactions—adopt only when vertical scaling + read replicas + partitioning max out.",
+    "prompt_snippet": "Shard only after vertical scale + indexing + partitioning saturate; choose a high-cardinality, evenly distributed shard key (e.g. tenant_id).",
+    "avoid": "Avoid prematurely sharding a 20GB app database that fits effortlessly inside one modern Postgres instance.",
+    "related": [
+      "declarative-partitioning",
+      "shard-key",
+      "consistent-hashing"
+    ],
+    "tags": [
+      "database",
+      "scaling",
+      "distributed"
+    ],
+    "sources": [
+      "https://dataintensive.net/"
+    ]
+  },
+  {
+    "id": "shard-key",
+    "term": "Shard Key & Hotspots",
+    "aliases": [
+      "partition key skew"
+    ],
+    "domain": "database",
+    "category": "scaling",
+    "subcategory": "partitioning",
+    "short": "Column dictating data placement—poor choice overloads one hot node",
+    "definition": "The key hashed or ranged to route each row to its owning shard. Low-cardinality or monotonic keys (like `created_at` alone) funnel 100% of current writes into one melting shard (**hotspot**).",
+    "prompt_snippet": "Pick shard keys that co-locate common queries (tenant_id / account_id) without creating hot single-shard bottlenecks.",
+    "avoid": "Avoid sharding high-write logs purely by current date range, concentrating all live writes on one shard.",
+    "related": [
+      "sharding",
+      "consistent-hashing"
+    ],
+    "tags": [
+      "database",
+      "scaling",
+      "distributed"
+    ],
+    "sources": [
+      "https://dataintensive.net/"
+    ]
+  },
+  {
+    "id": "declarative-partitioning",
+    "term": "Declarative Table Partitioning",
+    "aliases": [
+      "Range / List / Hash partitioning"
+    ],
+    "domain": "database",
+    "category": "scaling",
+    "subcategory": "partitioning",
+    "short": "Splitting one logical table into smaller child tables on same DB",
+    "definition": "PostgreSQL/MySQL feature slicing giant tables (100M+ rows) into smaller physical partitions by **Range** (monthly timestamps), **List** (region), or **Hash**. Enables instant `DROP TABLE` archival and **partition pruning**.",
+    "prompt_snippet": "Range-partition high-volume event/log tables by month (`PARTITION BY RANGE (created_at)`) to prune scans and drop expired months instantly.",
+    "avoid": "Avoid creating 10,000 tiny daily partitions on a small 2GB table, which slows query planning overhead.",
+    "related": [
+      "partition-pruning",
+      "brin-index",
+      "sharding"
+    ],
+    "tags": [
+      "database",
+      "postgresql",
+      "scaling"
+    ],
+    "sources": [
+      "https://www.postgresql.org/docs/current/ddl-partitioning.html"
+    ]
+  },
+  {
+    "id": "partition-pruning",
+    "term": "Partition Pruning",
+    "aliases": [
+      "partition elimination"
+    ],
+    "domain": "database",
+    "category": "scaling",
+    "subcategory": "partitioning",
+    "short": "Planner skips irrelevant partitions automatically based on WHERE filter",
+    "definition": "An optimization where the query engine inspects WHERE bounds against partition definitions and never touches historical/unrelated child partitions.",
+    "prompt_snippet": "Always include the partition key (`created_at >= ...`) in queries on partitioned tables so EXPLAIN confirms irrelevant partitions are pruned.",
+    "avoid": "Avoid filtering partitioned tables exclusively on non-partition columns when latency matters.",
+    "related": [
+      "declarative-partitioning",
+      "explain-analyze"
+    ],
+    "tags": [
+      "database",
+      "performance",
+      "partitioning"
+    ],
+    "sources": [
+      "https://www.postgresql.org/docs/current/ddl-partitioning.html#DDL-PARTITION-PRUNING"
+    ]
+  },
+  {
+    "id": "cap-theorem",
+    "term": "CAP Theorem",
+    "aliases": [
+      "Brewer's theorem",
+      "CP vs AP"
+    ],
+    "domain": "database",
+    "category": "scaling",
+    "subcategory": "theory",
+    "short": "Under network partition, choose strong Consistency or high Availability",
+    "definition": "During a real network partition (P), a distributed data store must choose either **CP** (reject writes/reads to stay strictly consistent—e.g. bank ledgers) or **AP** (serve potentially stale data to stay online—e.g. shopping carts/likes).",
+    "prompt_snippet": "State explicitly whether each subsystem needs CP (balances, unique reservations) or AP (analytics feeds, caches) during outages.",
+    "avoid": "Avoid treating CAP as 'pick any 2 forever'—network partitions are unavoidable in distributed systems.",
+    "related": [
+      "eventual-consistency",
+      "linearizability",
+      "quorum"
+    ],
+    "tags": [
+      "database",
+      "distributed",
+      "theory"
+    ],
+    "sources": [
+      "https://en.wikipedia.org/wiki/CAP_theorem",
+      "https://dataintensive.net/"
+    ]
+  },
+  {
+    "id": "eventual-consistency",
+    "term": "Eventual Consistency",
+    "aliases": [
+      "BASE model"
+    ],
+    "domain": "database",
+    "category": "scaling",
+    "subcategory": "consistency",
+    "short": "Replicas converge to identical values asynchronously after writes stop",
+    "definition": "A relaxed consistency guarantee prioritizing low latency and availability: stale reads are temporarily possible across nodes, caches, or search indexes, but every node converges over time.",
+    "prompt_snippet": "Accept eventual consistency for read-heavy search indexes, notification badges, and analytics rollups synced via outbox/CDC.",
+    "avoid": "Avoid eventual consistency for wallet withdrawals, double-spend checks, or seat bookings.",
+    "related": [
+      "cap-theorem",
+      "replication-lag",
+      "cdc-pattern"
+    ],
+    "tags": [
+      "database",
+      "distributed",
+      "consistency"
+    ],
+    "sources": [
+      "https://en.wikipedia.org/wiki/Eventual_consistency"
+    ]
+  },
+  {
+    "id": "linearizability",
+    "term": "Linearizability (Strong Consistency)",
+    "aliases": [
+      "atomic consistency"
+    ],
+    "domain": "database",
+    "category": "scaling",
+    "subcategory": "consistency",
+    "short": "All clients observe writes globally as if one single up-to-date copy",
+    "definition": "The strongest single-object consistency model: once a write completes, every subsequent read anywhere sees that value or newer—essential for leader election, distributed locks, and uniqueness checks.",
+    "prompt_snippet": "Require linearizable consensus stores (etcd, ZooKeeper, Raft) for leader locks and fencing tokens.",
+    "avoid": "Avoid paying global linearizable latency for trivial view counters or ephemeral caches.",
+    "related": [
+      "cap-theorem",
+      "quorum",
+      "fencing-token"
+    ],
+    "tags": [
+      "database",
+      "distributed",
+      "consistency"
+    ],
+    "sources": [
+      "https://dataintensive.net/"
+    ]
+  },
+  {
+    "id": "quorum",
+    "term": "Quorum (W + R > N)",
+    "aliases": [
+      "strict quorum"
+    ],
+    "domain": "database",
+    "category": "scaling",
+    "subcategory": "distributed",
+    "short": "Write and read majorities overlap so readers observe latest version",
+    "definition": "In leaderless replication across `N` replicas, choosing write acks `W` and read acks `R` such that `W + R > N` ensures read and write sets overlap by at least one up-to-date node.",
+    "prompt_snippet": "Configure typical N=3, W=2, R=2 quorum to survive one crashed node while keeping reads intersecting latest writes.",
+    "avoid": "Avoid assuming naive W+R>N alone handles concurrent conflicting writes without version vectors/timestamps.",
+    "related": [
+      "cap-theorem",
+      "linearizability",
+      "failover"
+    ],
+    "tags": [
+      "database",
+      "distributed",
+      "ddia"
+    ],
+    "sources": [
+      "https://dataintensive.net/"
+    ]
+  },
+  {
+    "id": "consistent-hashing",
+    "term": "Consistent Hashing",
+    "aliases": [
+      "hash ring"
+    ],
+    "domain": "database",
+    "category": "scaling",
+    "subcategory": "distributed",
+    "short": "Minimizes key reshuffling dramatically when nodes join or leave",
+    "definition": "Maps both keys and nodes onto a circular hash ring (with virtual nodes) so adding or removing a cache/shard node moves only ~`1/N` of keys instead of invalidating the entire cluster.",
+    "prompt_snippet": "Use consistent hashing with virtual nodes when sharding distributed caches or leaderless key-value rings.",
+    "avoid": "Avoid plain `hash(key) % node_count` in elastic clusters where resizing causes massive cache stampedes.",
+    "related": [
+      "sharding",
+      "shard-key"
+    ],
+    "tags": [
+      "database",
+      "distributed",
+      "caching"
+    ],
+    "sources": [
+      "https://en.wikipedia.org/wiki/Consistent_hashing"
+    ]
+  },
+  {
+    "id": "failover",
+    "term": "Failover & Split-Brain Prevention",
+    "aliases": [
+      "leader promotion",
+      "fencing"
+    ],
+    "domain": "database",
+    "category": "scaling",
+    "subcategory": "availability",
+    "short": "Promoting healthy standby automatically without creating two competing primaries",
+    "definition": "Automated promotion of a healthy replica when primary stops responding. **Split-brain** (two nodes both accepting writes) corrupts data catastrophically—prevented using consensus quorums and STONITH/fencing tokens.",
+    "prompt_snippet": "Back automated failover with odd-node consensus (Raft/Patroni) and fencing to make dual-primary split-brain impossible.",
+    "avoid": "Avoid naive 2-node auto-failover with no external witness/quorum.",
+    "related": [
+      "replication",
+      "fencing-token",
+      "linearizability"
+    ],
+    "tags": [
+      "database",
+      "ops",
+      "ha"
+    ],
+    "sources": [
+      "https://dataintensive.net/"
+    ]
+  },
+  {
+    "id": "fencing-token",
+    "term": "Fencing Token",
+    "aliases": [
+      "monotonic lease epoch"
+    ],
+    "domain": "database",
+    "category": "scaling",
+    "subcategory": "distributed",
+    "short": "Monotonically rising token rejecting stale paused lock-holder writes",
+    "definition": "A strictly increasing number issued with every distributed lock/lease. Storage rejects writes carrying an older token so a garbage-collected zombie worker can never corrupt newer state.",
+    "prompt_snippet": "Guard distributed leases with monotonic fencing tokens verified directly by the database on every write.",
+    "avoid": "Avoid trusting client-side TTL timeouts alone as mutually exclusive distributed locks.",
+    "related": [
+      "failover",
+      "linearizability"
+    ],
+    "tags": [
+      "database",
+      "distributed",
+      "ddia"
+    ],
+    "sources": [
+      "https://dataintensive.net/"
+    ]
+  },
+  {
+    "id": "lsm-tree",
+    "term": "LSM-Tree (Log-Structured Merge Tree)",
+    "aliases": [
+      "SSTable engine",
+      "memtable"
+    ],
+    "domain": "database",
+    "category": "scaling",
+    "subcategory": "storage",
+    "short": "Append-only write-optimized storage engine powering RocksDB and Cassandra",
+    "definition": "Buffers incoming writes in an in-memory **memtable**, flushes immutable sorted **SSTable** files sequentially to disk, and merges them later via background **compaction**—delivering blazing write throughput with **Bloom filters** accelerating misses.",
+    "prompt_snippet": "Pick LSM-tree engines (RocksDB, Cassandra, ScyllaDB, ClickHouse) for massive write-heavy ingestion and time-series streams.",
+    "avoid": "Avoid ignoring compaction disk headroom—unbounded SSTables stall writes under sustained peak load.",
+    "related": [
+      "btree-index",
+      "wide-column-db",
+      "time-series-db"
+    ],
+    "tags": [
+      "database",
+      "internals",
+      "storage",
+      "ddia"
+    ],
+    "sources": [
+      "https://dataintensive.net/"
+    ]
+  },
+  {
+    "id": "vertical-scaling",
+    "term": "Vertical Scaling (Scale Up)",
+    "aliases": [
+      "bigger primary box"
+    ],
+    "domain": "database",
+    "category": "scaling",
+    "subcategory": "distributed",
+    "short": "Upgrading CPU, RAM, and NVMe SSD on one node—simplest huge win first",
+    "definition": "Modern cloud instances pack 128+ vCPUs and TB of RAM, taking most SaaS databases effortlessly into millions of users before distributed complexity is warranted.",
+    "prompt_snippet": "Scale vertically + optimize queries/indexes first before introducing sharding complexity.",
+    "avoid": "Avoid jumping straight to complex multi-region sharding on an unoptimized 4GB VM.",
+    "related": [
+      "horizontal-scaling",
+      "sharding"
+    ],
+    "tags": [
+      "database",
+      "scaling",
+      "strategy"
+    ],
+    "sources": [
+      "https://dataintensive.net/"
+    ]
+  },
+  {
+    "id": "horizontal-scaling",
+    "term": "Horizontal Scaling (Scale Out)",
+    "aliases": [
+      "multi-node fleet"
+    ],
+    "domain": "database",
+    "category": "scaling",
+    "subcategory": "distributed",
+    "short": "Adding more database nodes for read throughput, HA, or sharded writes",
+    "definition": "Distributes load across multiple machines—straightforward for reads (replicas), operationally demanding for writes (sharding).",
+    "prompt_snippet": "Scale reads horizontally early with replicas; delay horizontal write sharding until vertical limits near.",
+    "avoid": "Avoid assuming horizontal scaling is free—latency and consistency get harder.",
+    "related": [
+      "vertical-scaling",
+      "read-replica",
+      "sharding"
+    ],
+    "tags": [
+      "database",
+      "scaling",
+      "strategy"
+    ],
+    "sources": [
+      "https://dataintensive.net/"
+    ]
+  },
+  {
+    "id": "multi-leader-replication",
+    "term": "Multi-Leader Replication",
+    "aliases": [
+      "active-active"
+    ],
+    "domain": "database",
+    "category": "scaling",
+    "subcategory": "distributed",
+    "short": "Accepts writes at multiple regional primaries syncing asynchronously",
+    "definition": "Delivers snappy local writes across continents and offline-first sync—at the cost of conflict resolution (CRDTs, LWW, merge prompts).",
+    "prompt_snippet": "Use multi-leader only for multi-region low-latency writes or offline-first local apps with explicit conflict rules.",
+    "avoid": "Avoid accidental multi-leader writes without conflict resolution strategy.",
+    "related": [
+      "replication",
+      "eventual-consistency"
+    ],
+    "tags": [
+      "database",
+      "distributed",
+      "ddia"
+    ],
+    "sources": [
+      "https://dataintensive.net/"
+    ]
+  },
+  {
+    "id": "leaderless-replication",
+    "term": "Leaderless Replication",
+    "aliases": [
+      "Dynamo-style ring"
+    ],
+    "domain": "database",
+    "category": "scaling",
+    "subcategory": "distributed",
+    "short": "Any replica accepts writes/reads directly using W+R>N quorums",
+    "definition": "Eliminates single-leader failover downtime (Cassandra, DynamoDB, Riak); relies on read repair and anti-entropy syncing.",
+    "prompt_snippet": "Use leaderless stores with clear quorum tuning (N=3, W=2, R=2) for ultra-available regional writes.",
+    "avoid": "Avoid leaderless replication for complex multi-row ACID financial transactions.",
+    "related": [
+      "quorum",
+      "cap-theorem",
+      "wide-column-db"
+    ],
+    "tags": [
+      "database",
+      "distributed",
+      "ddia"
+    ],
+    "sources": [
+      "https://dataintensive.net/"
+    ]
+  },
+  {
+    "id": "pacelc-theorem",
+    "term": "PACELC Theorem",
+    "aliases": [
+      "latency vs consistency"
+    ],
+    "domain": "database",
+    "category": "scaling",
+    "subcategory": "distributed",
+    "short": "Extends CAP: even without partitions, trade Latency against Consistency",
+    "definition": "Explains real-world normal operation: if Partition -> A or C; Else -> trade lower Latency (async) against stronger Consistency (sync).",
+    "prompt_snippet": "Classify every replica read path honestly on the latency-vs-consistency slider.",
+    "avoid": "Avoid thinking CAP tradeoffs only matter during rare network outages.",
+    "related": [
+      "cap-theorem",
+      "eventual-consistency",
+      "linearizability"
+    ],
+    "tags": [
+      "database",
+      "distributed",
+      "theory"
+    ],
+    "sources": [
+      "https://dataintensive.net/"
+    ]
+  },
+  {
+    "id": "causal-consistency",
+    "term": "Causal Consistency",
+    "aliases": [
+      "happens-before order"
+    ],
+    "domain": "database",
+    "category": "scaling",
+    "subcategory": "distributed",
+    "short": "Guarantees causally related events appear everywhere in exact order",
+    "definition": "Preserves natural chains (question always appears before answer!) without paying global linearizability coordination cost.",
+    "prompt_snippet": "Respect causal order on comments, chats, and collaborative edits using logical/version timestamps.",
+    "avoid": "Avoid rendering replies before the parent message exists due to unordered async workers.",
+    "related": [
+      "linearizability",
+      "eventual-consistency"
+    ],
+    "tags": [
+      "database",
+      "distributed",
+      "consistency"
+    ],
+    "sources": [
+      "https://dataintensive.net/"
+    ]
+  },
+  {
+    "id": "raft-paxos",
+    "term": "Consensus (Raft / Paxos)",
+    "aliases": [
+      "replicated state machine"
+    ],
+    "domain": "database",
+    "category": "scaling",
+    "subcategory": "distributed",
+    "short": "Fault-tolerant agreement electing leaders and ordering logs safely",
+    "definition": "Powers etcd, CockroachDB, TiDB, Patroni, and Spanner—ensuring odd-node clusters (`3` or `5`) agree on one single history despite crashes.",
+    "prompt_snippet": "Deploy consensus clusters strictly with odd node counts (3 or 5 across failure zones).",
+    "avoid": "Avoid 2-node or 4-node consensus quorums that waste fault tolerance.",
+    "related": [
+      "failover",
+      "linearizability",
+      "quorum"
+    ],
+    "tags": [
+      "database",
+      "distributed",
+      "ddia"
+    ],
+    "sources": [
+      "https://dataintensive.net/"
+    ]
+  },
+  {
+    "id": "bloom-filter",
+    "term": "Bloom Filter",
+    "aliases": [
+      "probabilistic set check"
+    ],
+    "domain": "database",
+    "category": "scaling",
+    "subcategory": "distributed",
+    "short": "Ultra-compact bitset answering \"definitely not present\" vs \"maybe present\"",
+    "definition": "Saves expensive disk reads in LSM-trees (RocksDB, Cassandra) and caching layers by rejecting missing keys immediately in RAM with zero false negatives.",
+    "prompt_snippet": "Use Bloom filters inside read-heavy LSM engines and cache negative lookups cleanly.",
+    "avoid": "Avoid using Bloom filters where false positives cannot be double-checked against ground truth.",
+    "related": [
+      "lsm-tree",
+      "wide-column-db"
+    ],
+    "tags": [
+      "database",
+      "internals",
+      "ddia"
+    ],
+    "sources": [
+      "https://dataintensive.net/"
+    ]
+  },
+  {
+    "id": "range-list-hash-part",
+    "term": "Range vs List vs Hash Partitioning",
+    "aliases": [
+      "partition strategies"
+    ],
+    "domain": "database",
+    "category": "scaling",
+    "subcategory": "distributed",
+    "short": "Pick partition axis matching deletes, isolation, or even distribution",
+    "definition": "**Range**: time-series logs/instant drops; **List**: regions/countries/statuses; **Hash**: evenly scattering hot write traffic across fixed buckets.",
+    "prompt_snippet": "Choose Range for time retention, List for legal region pinning, Hash for evenly balancing big non-range tables.",
+    "avoid": "Avoid Range partitioning by random UUIDs.",
+    "related": [
+      "declarative-partitioning",
+      "partition-pruning"
+    ],
+    "tags": [
+      "database",
+      "partitioning",
+      "postgresql"
+    ],
+    "sources": [
+      "https://dataintensive.net/"
+    ]
+  },
+  {
+    "id": "resharding",
+    "term": "Resharding / Rebalancing",
+    "aliases": [
+      "live shard split"
+    ],
+    "domain": "database",
+    "category": "scaling",
+    "subcategory": "distributed",
+    "short": "Migrating hot shard ranges onto added servers with minimal downtime",
+    "definition": "Complex operational procedure transferring chunks asynchronously while dual-tracking delta writes before atomic routing cutover.",
+    "prompt_snippet": "Plan shard key granularity generously upfront (virtual shards/buckets) so rebalancing stays lightweight.",
+    "avoid": "Avoid hardcoding `modulo 4` physical server mappings inside client apps.",
+    "related": [
+      "sharding",
+      "consistent-hashing",
+      "shard-key"
+    ],
+    "tags": [
+      "database",
+      "scaling",
+      "ops"
+    ],
+    "sources": [
+      "https://dataintensive.net/"
+    ]
+  },
+  {
+    "id": "read-your-writes",
+    "term": "Read-Your-Writes Consistency",
+    "aliases": [
+      "session stickiness"
+    ],
+    "domain": "database",
+    "category": "scaling",
+    "subcategory": "distributed",
+    "short": "Users immediately see their own just-committed writes after refresh",
+    "definition": "Essential UX guarantee hiding async replica lag by pinning a user's reads to primary briefly (`2–5s`) or comparing replica WAL LSN.",
+    "prompt_snippet": "Track last-write LSN per session/request so reads always hit a replica at least as fresh as the user's last write.",
+    "avoid": "Avoid frustrating \"I saved my profile and it reverted!\" race bugs.",
+    "related": [
+      "replication-lag",
+      "read-replica"
+    ],
+    "tags": [
+      "database",
+      "distributed",
+      "ux"
+    ],
+    "sources": [
+      "https://dataintensive.net/"
+    ]
+  },
+  {
+    "id": "monotonic-reads",
+    "term": "Monotonic Reads",
+    "aliases": [
+      "no time travel backward"
+    ],
+    "domain": "database",
+    "category": "scaling",
+    "subcategory": "distributed",
+    "short": "Once a user sees fresh data, later refreshes never revert older",
+    "definition": "Prevents bouncing between an up-to-date replica and a lagging replica on consecutive requests via consistent user-to-replica routing.",
+    "prompt_snippet": "Pin read-replica routing per user/session when running multiple async replicas.",
+    "avoid": "Avoid blind round-robin load balancing across unequally lagging replicas.",
+    "related": [
+      "replication-lag",
+      "read-your-writes"
+    ],
+    "tags": [
+      "database",
+      "distributed",
+      "consistency"
+    ],
+    "sources": [
+      "https://dataintensive.net/"
+    ]
+  },
+  {
+    "id": "sync-vs-async-standby",
+    "term": "Synchronous Standby Commit",
+    "aliases": [
+      "RPO=0 standby"
+    ],
+    "domain": "database",
+    "category": "scaling",
+    "subcategory": "distributed",
+    "short": "Waits for replica WAL flush before acknowledging commit to client",
+    "definition": "Guarantees zero lost committed transactions during sudden primary hardware death at the cost of extra cross-AZ round-trip latency.",
+    "prompt_snippet": "Pair one sync standby inside the same region for critical financial ledgers; keep cross-region replicas async.",
+    "avoid": "Avoid synchronous replication across oceans adding 150ms to every single INSERT.",
+    "related": [
+      "replication",
+      "rpo-rto",
+      "pacelc-theorem"
+    ],
+    "tags": [
+      "database",
+      "ha",
+      "distributed"
+    ],
+    "sources": [
+      "https://dataintensive.net/"
+    ]
+  },
+  {
+    "id": "split-brain",
+    "term": "Split-Brain Syndrome",
+    "aliases": [
+      "dual primary disaster"
+    ],
+    "domain": "database",
+    "category": "scaling",
+    "subcategory": "distributed",
+    "short": "Network partition tricks two nodes into both accepting diverging writes",
+    "definition": "Catastrophic distributed failure causing irreconcilable conflicting commits on two \"leaders\"—eliminated with odd-node consensus + fencing.",
+    "prompt_snippet": "Use Raft/Patroni consensus with external fencing before ever enabling automatic failover.",
+    "avoid": "Avoid naive ping-timeout scripts promoting standbys blindly.",
+    "related": [
+      "failover",
+      "raft-paxos",
+      "fencing-token"
+    ],
+    "tags": [
+      "database",
+      "distributed",
+      "ha"
+    ],
+    "sources": [
+      "https://dataintensive.net/"
+    ]
+  },
+  {
+    "id": "sstable-memtable",
+    "term": "Memtable & SSTable",
+    "aliases": [
+      "LSM internals"
+    ],
+    "domain": "database",
+    "category": "scaling",
+    "subcategory": "distributed",
+    "short": "In-memory sorted write buffer flushing immutable sorted disk segments",
+    "definition": "Core building blocks of RocksDB, Cassandra, LevelDB, and Pebble—turning random writes into blazing sequential disk flushes.",
+    "prompt_snippet": "Monitor memtable flush frequency and SSTable read amplification on read-heavy workloads.",
+    "avoid": "Avoid expecting single random lookups in LSM engines to match shallow cached B-trees without Bloom filters.",
+    "related": [
+      "lsm-tree",
+      "bloom-filter",
+      "compaction"
+    ],
+    "tags": [
+      "database",
+      "internals",
+      "storage"
+    ],
+    "sources": [
+      "https://dataintensive.net/"
+    ]
+  },
+  {
+    "id": "compaction",
+    "term": "LSM Compaction",
+    "aliases": [
+      "segment merging"
+    ],
+    "domain": "database",
+    "category": "scaling",
+    "subcategory": "distributed",
+    "short": "Background process merging SSTable files and purging overwritten tombstones",
+    "definition": "Keeps read latency crisp and reclaims disk space from updates/deletes—requires extra CPU/SSD headroom during bursts.",
+    "prompt_snippet": "Leave 30–50% free disk headroom on LSM databases so leveled/size-tiered compaction never stalls.",
+    "avoid": "Avoid running LSM disks at 92% full capacity.",
+    "related": [
+      "lsm-tree",
+      "sstable-memtable"
+    ],
+    "tags": [
+      "database",
+      "internals",
+      "ops"
+    ],
+    "sources": [
+      "https://dataintensive.net/"
+    ]
+  },
+  {
+    "id": "serializability",
+    "term": "Serializability vs Linearizability",
+    "aliases": [
+      "strictness comparison"
+    ],
+    "domain": "database",
+    "category": "scaling",
+    "subcategory": "distributed",
+    "short": "Serializability orders multi-row transactions; linearizability orders single objects",
+    "definition": "Often confused: **Serializability** guarantees multi-row transactions match *some* serial order; **Linearizability** enforces real-time recency across clients; **Strict Serializability** combines both.",
+    "prompt_snippet": "Specify exact required guarantee when designing distributed ledgers or global consensus stores.",
+    "avoid": "Avoid using \"strong consistency\" vaguely without naming which guarantee is needed.",
+    "related": [
+      "linearizability",
+      "ssi",
+      "cap-theorem"
+    ],
+    "tags": [
+      "database",
+      "distributed",
+      "theory"
+    ],
+    "sources": [
+      "https://dataintensive.net/"
+    ]
+  }
+]

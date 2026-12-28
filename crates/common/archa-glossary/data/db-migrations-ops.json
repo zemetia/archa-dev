@@ -1,0 +1,730 @@
+[
+  {
+    "id": "expand-and-contract",
+    "term": "Expand and Contract (Parallel Change)",
+    "aliases": [
+      "parallel change migration",
+      "split deploy migration"
+    ],
+    "domain": "database",
+    "category": "migrations-ops",
+    "subcategory": "migrations",
+    "short": "Three-phase safe schema evolution: add new, backfill/migrate, drop old",
+    "definition": "Martin Fowler and Pramod Sadalage's zero-downtime pattern for breaking column renames/splits during rolling deploys: (1) **Expand**—add new nullable column + dual-write; (2) **Migrate**—batched idempotent backfill + switch reads; (3) **Contract**—drop old column after old code stops running.",
+    "prompt_snippet": "Never rename/drop active columns in one deploy: Expand (add nullable) -> dual-write & backfill -> switch reads -> Contract (drop old).",
+    "avoid": "Avoid single-step `ALTER TABLE RENAME COLUMN` while older app pods are still serving live traffic.",
+    "related": [
+      "zero-downtime-migration",
+      "backfill-pattern",
+      "dual-write"
+    ],
+    "tags": [
+      "database",
+      "migrations",
+      "zero-downtime",
+      "ops"
+    ],
+    "sources": [
+      "https://martinfowler.com/bliki/ParallelChange.html"
+    ]
+  },
+  {
+    "id": "zero-downtime-migration",
+    "term": "Zero-Downtime Migration",
+    "aliases": [
+      "backward-compatible migration"
+    ],
+    "domain": "database",
+    "category": "migrations-ops",
+    "subcategory": "migrations",
+    "short": "Schema changes deployed live without locking tables or failing requests",
+    "definition": "Disciplined migration sequencing ensuring both the previous and newly deploying application versions work cleanly against the database simultaneously—avoiding long `ACCESS EXCLUSIVE` locks.",
+    "prompt_snippet": "Guard production migrations with lock_timeout = '2s', statement_timeout = '30s', CREATE INDEX CONCURRENTLY, and NOT VALID + VALIDATE CONSTRAINT.",
+    "avoid": "Avoid adding `NOT NULL` with expensive table rewrites or bare `CREATE INDEX` during peak traffic.",
+    "related": [
+      "expand-and-contract",
+      "concurrent-index-creation",
+      "lock-timeout",
+      "online-ddl"
+    ],
+    "tags": [
+      "database",
+      "migrations",
+      "ops",
+      "reliability"
+    ],
+    "sources": [
+      "https://www.postgresql.org/docs/current/sql-altertable.html"
+    ]
+  },
+  {
+    "id": "dual-write",
+    "term": "Dual Write",
+    "aliases": [
+      "shadow write"
+    ],
+    "domain": "database",
+    "category": "migrations-ops",
+    "subcategory": "migrations",
+    "short": "Temporarily writing mutations to both old and new columns during rollout",
+    "definition": "During the Expand phase of a migration, application code (or a lightweight trigger) populates both legacy and replacement columns atomically until historical backfill finishes and reads flip over.",
+    "prompt_snippet": "Dual-write old and new columns inside the same DB transaction during migration rollout; verify parity with shadow read checks before contracting.",
+    "avoid": "Avoid dual-writing across two separate network systems (DB + Kafka) without an outbox—partial failures drift permanently.",
+    "related": [
+      "expand-and-contract",
+      "backfill-pattern",
+      "transactional-outbox"
+    ],
+    "tags": [
+      "database",
+      "migrations",
+      "patterns"
+    ],
+    "sources": [
+      "https://martinfowler.com/bliki/ParallelChange.html"
+    ]
+  },
+  {
+    "id": "backfill-pattern",
+    "term": "Batched Idempotent Backfill",
+    "aliases": [
+      "chunked data migration"
+    ],
+    "domain": "database",
+    "category": "migrations-ops",
+    "subcategory": "migrations",
+    "short": "Migrating old rows in small throttled keyset chunks safely",
+    "definition": "Rewriting millions of legacy rows in modest batches (e.g. 1,000–5,000 rows by PK range with short pauses) so replication lag, locks, and autovacuum stay calm and crashes resume cleanly.",
+    "prompt_snippet": "Backfill in throttled 1,000-row keyset batches (`WHERE id > $last AND new_col IS NULL`) so jobs stay resumable and safe under live traffic.",
+    "avoid": "Avoid running one giant `UPDATE giant_table SET new_col = ...;` touching 50M rows in a single transaction.",
+    "related": [
+      "expand-and-contract",
+      "keyset-pagination",
+      "vacuum-autovacuum"
+    ],
+    "tags": [
+      "database",
+      "migrations",
+      "ops",
+      "performance"
+    ],
+    "sources": [
+      "https://www.postgresql.org/docs/current/"
+    ]
+  },
+  {
+    "id": "lock-timeout",
+    "term": "Lock Timeout & NOT VALID Constraints",
+    "aliases": [
+      "safe ALTER guard"
+    ],
+    "domain": "database",
+    "category": "migrations-ops",
+    "subcategory": "migrations",
+    "short": "Failing migrations fast instead of queuing behind live queries",
+    "definition": "Setting `SET lock_timeout = '2s'` prevents an `ALTER TABLE` waiting for a lock from piling up every incoming web query behind it into a full outage. Adding checks/FKs `NOT VALID` first then `VALIDATE CONSTRAINT` avoids blocking writes.",
+    "prompt_snippet": "Prefix DDL migrations with SET lock_timeout = '2s'; add new CHECK/FKs with NOT VALID, then VALIDATE CONSTRAINT in a separate step.",
+    "avoid": "Avoid running unbounded `ALTER TABLE` migrations on hot tables with no lock_timeout.",
+    "related": [
+      "zero-downtime-migration",
+      "online-ddl"
+    ],
+    "tags": [
+      "database",
+      "postgresql",
+      "ops",
+      "safety"
+    ],
+    "sources": [
+      "https://www.postgresql.org/docs/current/sql-altertable.html"
+    ]
+  },
+  {
+    "id": "online-ddl",
+    "term": "Online DDL (Shadow Table Tools)",
+    "aliases": [
+      "gh-ost",
+      "pt-online-schema-change"
+    ],
+    "domain": "database",
+    "category": "migrations-ops",
+    "subcategory": "migrations",
+    "short": "Copies schema changes to shadow table and swaps atomically live",
+    "definition": "Techniques and tools (`gh-ost`, `pg_repack`, InnoDB `ALGORITHM=INPLACE`) performing heavy structural table changes in a background shadow copy while replaying live changes before an instant atomic rename swap.",
+    "prompt_snippet": "Use shadow-table online DDL tools (e.g. gh-ost on MySQL, pg_repack on Postgres) for massive table rewrites without lock outages.",
+    "avoid": "Avoid blindly invoking blocking table-copy ALTERs on multi-hundred-GB production tables.",
+    "related": [
+      "zero-downtime-migration",
+      "concurrent-index-creation"
+    ],
+    "tags": [
+      "database",
+      "ops",
+      "mysql",
+      "postgresql"
+    ],
+    "sources": [
+      "https://dev.mysql.com/doc/refman/8.4/en/innodb-online-ddl.html"
+    ]
+  },
+  {
+    "id": "pitr",
+    "term": "Point-in-Time Recovery (PITR)",
+    "aliases": [
+      "continuous archiving recovery"
+    ],
+    "domain": "database",
+    "category": "migrations-ops",
+    "subcategory": "backups",
+    "short": "Restoring database cleanly to any exact second before an accident",
+    "definition": "Combines a periodic base physical backup with continuous archived WAL/binlog segments so operators can rewind the entire database precisely to `2026-12-28 14:22:05 UTC`—right before an accidental `DELETE` without `WHERE`.",
+    "prompt_snippet": "Enable base backups + continuous WAL archiving for PITR and rehearse automated recovery to an isolated instance quarterly.",
+    "avoid": "Avoid relying solely on nightly `pg_dump` when losing 23 hours of live orders is unacceptable.",
+    "related": [
+      "wal-logging",
+      "rpo-rto",
+      "restore-drill"
+    ],
+    "tags": [
+      "database",
+      "backups",
+      "ops",
+      "recovery"
+    ],
+    "sources": [
+      "https://www.postgresql.org/docs/current/continuous-archiving.html"
+    ]
+  },
+  {
+    "id": "rpo-rto",
+    "term": "RPO & RTO",
+    "aliases": [
+      "Recovery Point Objective",
+      "Recovery Time Objective"
+    ],
+    "domain": "database",
+    "category": "migrations-ops",
+    "subcategory": "backups",
+    "short": "Maximum tolerable data loss window and maximum acceptable downtime",
+    "definition": "**RPO** defines the oldest acceptable loss of recent committed data (e.g., 5 minutes = WAL every 5m; 0 = sync replica). **RTO** defines how fast service must return online after total failure (e.g., 15 minutes).",
+    "prompt_snippet": "Document explicit RPO and RTO targets per environment and verify backup frequency + restore speed actually satisfy both.",
+    "avoid": "Avoid promising 'zero downtime and zero data loss' without funding synchronous standbys and rehearsed failover.",
+    "related": [
+      "pitr",
+      "replication",
+      "restore-drill"
+    ],
+    "tags": [
+      "database",
+      "backups",
+      "ops",
+      "reliability"
+    ],
+    "sources": [
+      "https://en.wikipedia.org/wiki/Disaster_recovery"
+    ]
+  },
+  {
+    "id": "restore-drill",
+    "term": "Backup Restore Drill",
+    "aliases": [
+      "recovery testing"
+    ],
+    "domain": "database",
+    "category": "migrations-ops",
+    "subcategory": "backups",
+    "short": "Regularly testing real restores because untested backups silently fail",
+    "definition": "Scheduled automated or manual restoration of production backups into an isolated sandbox, verifying checksum integrity, row counts, and real elapsed restore duration against RTO targets.",
+    "prompt_snippet": "Automate regular restore drills verifying table counts, sample invariants, and measured restore duration—untested backups don't exist.",
+    "avoid": "Avoid assuming green backup upload cron logs prove backups are actually restorable.",
+    "related": [
+      "pitr",
+      "rpo-rto"
+    ],
+    "tags": [
+      "database",
+      "backups",
+      "ops"
+    ],
+    "sources": [
+      "https://www.postgresql.org/docs/current/backup.html"
+    ]
+  },
+  {
+    "id": "schema-drift",
+    "term": "Schema Drift",
+    "aliases": [
+      "environment mismatch"
+    ],
+    "domain": "database",
+    "category": "migrations-ops",
+    "subcategory": "migrations",
+    "short": "Unwanted divergence between versioned migrations and live DB schema",
+    "definition": "Occurs when manual hotfixes, console clicks, or skipped scripts leave staging, dev, and production schemas out of sync with git-tracked migration files—causing baffling deploy failures.",
+    "prompt_snippet": "Treat migrations strictly as append-only versioned artifacts applied via CI/CD; forbid manual ad-hoc console ALTERs in production.",
+    "avoid": "Avoid editing already-applied historical migration files in place.",
+    "related": [
+      "zero-downtime-migration",
+      "expand-and-contract"
+    ],
+    "tags": [
+      "database",
+      "migrations",
+      "ops",
+      "ci-cd"
+    ],
+    "sources": [
+      "https://en.wikipedia.org/wiki/Schema_migration"
+    ]
+  },
+  {
+    "id": "pg-stat-statements",
+    "term": "Query Observability (pg_stat_statements)",
+    "aliases": [
+      "slow query tracking"
+    ],
+    "domain": "database",
+    "category": "migrations-ops",
+    "subcategory": "observability",
+    "short": "Aggregates normalized SQL latency, calls, and I/O to pinpoint bottlenecks",
+    "definition": "PostgreSQL's essential built-in extension grouping every executed query by normalized fingerprint to rank top total execution time, mean latency, calls/sec, rows, and temp disk spills.",
+    "prompt_snippet": "Enable pg_stat_statements in every staging/prod Postgres instance and inspect top 10 queries by total_exec_time before optimizing.",
+    "avoid": "Avoid guessing which query needs an index by intuition without checking real pg_stat_statements stats.",
+    "related": [
+      "explain-analyze",
+      "over-indexing"
+    ],
+    "tags": [
+      "database",
+      "postgresql",
+      "ops",
+      "monitoring"
+    ],
+    "sources": [
+      "https://www.postgresql.org/docs/current/pgstatstatements.html"
+    ]
+  },
+  {
+    "id": "statement-timeout",
+    "term": "Statement Timeout Guard",
+    "aliases": [
+      "query time ceiling"
+    ],
+    "domain": "database",
+    "category": "migrations-ops",
+    "subcategory": "ops",
+    "short": "Kills runaway queries or migrations automatically after max allowed duration",
+    "definition": "Protects connection pools and CPU from unindexed accidental cross-joins hanging indefinitely in production.",
+    "prompt_snippet": "Configure sensible statement_timeout per role (e.g. 15s web API, 60s reports, explicit cap on migrations).",
+    "avoid": "Avoid leaving unlimited infinite query runtime on public-facing API roles.",
+    "related": [
+      "lock-timeout",
+      "zero-downtime-migration"
+    ],
+    "tags": [
+      "database",
+      "ops",
+      "safety"
+    ],
+    "sources": [
+      "https://www.postgresql.org/docs/current/backup.html"
+    ]
+  },
+  {
+    "id": "idempotent-migration",
+    "term": "Idempotent Migration",
+    "aliases": [
+      "safe re-run DDL"
+    ],
+    "domain": "database",
+    "category": "migrations-ops",
+    "subcategory": "ops",
+    "short": "SQL scripts safe to execute again cleanly without corrupting state",
+    "definition": "Useful for bootstrap seeds, repair scripts, and partial-failure retries using `IF NOT EXISTS` / `ON CONFLICT DO NOTHING`.",
+    "prompt_snippet": "Write seed scripts and reference lookups idempotently via `ON CONFLICT DO NOTHING`.",
+    "avoid": "Avoid destructive unguarded duplicate seed INSERTs crashing repeat deployments.",
+    "related": [
+      "upsert-on-conflict",
+      "schema-drift"
+    ],
+    "tags": [
+      "database",
+      "migrations",
+      "ops"
+    ],
+    "sources": [
+      "https://www.postgresql.org/docs/current/backup.html"
+    ]
+  },
+  {
+    "id": "forward-only-migration",
+    "term": "Forward-Only vs Down Migrations",
+    "aliases": [
+      "roll-forward strategy"
+    ],
+    "domain": "database",
+    "category": "migrations-ops",
+    "subcategory": "ops",
+    "short": "Favoring new corrective migrations over risky untested down-scripts",
+    "definition": "Many teams treat production schemas as forward-only because untested `DROP` rollbacks lose data silently—rely on backward-compatible expands + PITR instead.",
+    "prompt_snippet": "Ensure every migration deploys safely with the prior app version rather than trusting untested `down()` rollbacks.",
+    "avoid": "Avoid writing irreversible destructive down-migrations that wipe real user data.",
+    "related": [
+      "expand-and-contract",
+      "zero-downtime-migration"
+    ],
+    "tags": [
+      "database",
+      "migrations",
+      "ops"
+    ],
+    "sources": [
+      "https://www.postgresql.org/docs/current/backup.html"
+    ]
+  },
+  {
+    "id": "seed-data",
+    "term": "Seed Data vs Test Fixtures",
+    "aliases": [
+      "reference vs sample data"
+    ],
+    "domain": "database",
+    "category": "migrations-ops",
+    "subcategory": "ops",
+    "short": "Idempotent baseline lookup rows versus ephemeral isolated test records",
+    "definition": "Separates real production required reference tables (countries, currencies, permissions) cleanly from randomized dev/test fixtures.",
+    "prompt_snippet": "Keep production seeds tiny, deterministic, and idempotent; isolate test fixtures strictly to test runs.",
+    "avoid": "Avoid dumping fake \"John Doe\" sample users inside production migrations.",
+    "related": [
+      "idempotent-migration",
+      "lookup-reference-table"
+    ],
+    "tags": [
+      "database",
+      "migrations",
+      "testing"
+    ],
+    "sources": [
+      "https://www.postgresql.org/docs/current/backup.html"
+    ]
+  },
+  {
+    "id": "full-backup",
+    "term": "Full Backup",
+    "aliases": [
+      "complete DB snapshot"
+    ],
+    "domain": "database",
+    "category": "migrations-ops",
+    "subcategory": "ops",
+    "short": "Self-contained copy of every database file or table at one moment",
+    "definition": "Baseline anchor for incremental chains and fast standalone disaster recovery.",
+    "prompt_snippet": "Run automated scheduled full snapshots encrypted off-region alongside WAL archiving.",
+    "avoid": "Avoid keeping backups solely on the exact same server disk as the primary database.",
+    "related": [
+      "incremental-backup",
+      "pitr",
+      "restore-drill"
+    ],
+    "tags": [
+      "database",
+      "backups",
+      "ops"
+    ],
+    "sources": [
+      "https://www.postgresql.org/docs/current/backup.html"
+    ]
+  },
+  {
+    "id": "incremental-backup",
+    "term": "Incremental Backup",
+    "aliases": [
+      "delta-only backup"
+    ],
+    "domain": "database",
+    "category": "migrations-ops",
+    "subcategory": "ops",
+    "short": "Saves only blocks changed since the previous backup to cut time/cost",
+    "definition": "Tiny fast daily backups chained back to a periodic full base backup—balance chain depth carefully against restore speed.",
+    "prompt_snippet": "Pair weekly full backups with frequent incremental/WAL archiving for fast compact recovery.",
+    "avoid": "Avoid endless 90-link fragile incremental chains with zero periodic full anchor.",
+    "related": [
+      "full-backup",
+      "pitr",
+      "rpo-rto"
+    ],
+    "tags": [
+      "database",
+      "backups",
+      "ops"
+    ],
+    "sources": [
+      "https://www.postgresql.org/docs/current/backup.html"
+    ]
+  },
+  {
+    "id": "logical-vs-physical-backup",
+    "term": "Logical Dump (pg_dump) vs Physical Backup",
+    "aliases": [
+      "SQL dump vs file copy"
+    ],
+    "domain": "database",
+    "category": "migrations-ops",
+    "subcategory": "ops",
+    "short": "Portable SQL export versus fast byte-level clone supporting PITR",
+    "definition": "Logical dumps (`pg_dump`) migrate across PG major versions cleanly and export single tables; physical backups (`pgBackRest`) clone multi-TB clusters far faster.",
+    "prompt_snippet": "Use physical backups + WAL for large production DR/PITR; use pg_dump for small exports and cross-version upgrades.",
+    "avoid": "Avoid relying solely on slow single-threaded pg_dump for 500GB+ live production recovery.",
+    "related": [
+      "pitr",
+      "full-backup",
+      "restore-drill"
+    ],
+    "tags": [
+      "database",
+      "backups",
+      "ops"
+    ],
+    "sources": [
+      "https://www.postgresql.org/docs/current/backup.html"
+    ]
+  },
+  {
+    "id": "wal-archiving",
+    "term": "WAL Archiving",
+    "aliases": [
+      "continuous log shipping"
+    ],
+    "domain": "database",
+    "category": "migrations-ops",
+    "subcategory": "ops",
+    "short": "Ships every completed WAL segment continuously to durable object storage",
+    "definition": "Enables Point-in-Time Recovery down to the exact second by replaying archived segments atop base backups.",
+    "prompt_snippet": "Ship WAL segments compressed and encrypted to versioned S3/R2 buckets with alerting on archive lag.",
+    "avoid": "Avoid silent broken `archive_command` failures piling WAL files until primary disk hits 100%.",
+    "related": [
+      "wal-logging",
+      "pitr",
+      "rpo-rto"
+    ],
+    "tags": [
+      "database",
+      "backups",
+      "postgresql"
+    ],
+    "sources": [
+      "https://www.postgresql.org/docs/current/backup.html"
+    ]
+  },
+  {
+    "id": "data-masking",
+    "term": "Data Masking & Anonymization",
+    "aliases": [
+      "PII scrubbing"
+    ],
+    "domain": "database",
+    "category": "migrations-ops",
+    "subcategory": "ops",
+    "short": "Replacing real customer emails, phones, and cards before staging clones",
+    "definition": "Protects user privacy and compliance when refreshing dev/staging environments from production snapshots.",
+    "prompt_snippet": "Scrub emails, tokens, phones, and PII deterministically during staging backup restore pipelines.",
+    "avoid": "Avoid copying unmasked raw production customer databases straight onto developer laptops.",
+    "related": [
+      "restore-drill",
+      "data-dictionary"
+    ],
+    "tags": [
+      "database",
+      "security",
+      "privacy"
+    ],
+    "sources": [
+      "https://www.postgresql.org/docs/current/backup.html"
+    ]
+  },
+  {
+    "id": "connection-limits",
+    "term": "Connection Budget & Idle Timeout",
+    "aliases": [
+      "max_connections hygiene"
+    ],
+    "domain": "database",
+    "category": "migrations-ops",
+    "subcategory": "ops",
+    "short": "Bounding app pools cleanly below DB memory limits + killing zombies",
+    "definition": "Prevents sudden traffic spikes from exhausting Postgres memory and closes forgotten `idle in transaction` sessions that halt vacuum.",
+    "prompt_snippet": "Set `idle_in_transaction_session_timeout = 30s` and size pooler connections to match CPU cores cleanly.",
+    "avoid": "Avoid cranking `max_connections = 5000` on a small 4-core Postgres server.",
+    "related": [
+      "connection-pooling",
+      "mvcc",
+      "vacuum-autovacuum"
+    ],
+    "tags": [
+      "database",
+      "ops",
+      "postgresql"
+    ],
+    "sources": [
+      "https://www.postgresql.org/docs/current/backup.html"
+    ]
+  },
+  {
+    "id": "shadow-table-migration",
+    "term": "Shadow Table Cutover",
+    "aliases": [
+      "dual-table swap"
+    ],
+    "domain": "database",
+    "category": "migrations-ops",
+    "subcategory": "ops",
+    "short": "Rebuilds giant altered table silently alongside live table before atomic swap",
+    "definition": "Replicates live inserts/updates via trigger or binlog until caught up, then flips table names inside one brief metadata lock.",
+    "prompt_snippet": "Verify row checksums between live and shadow tables before executing the atomic rename swap.",
+    "avoid": "Avoid leaving stale forgotten `_old` shadow tables bloating disk forever after cutover.",
+    "related": [
+      "online-ddl",
+      "zero-downtime-migration"
+    ],
+    "tags": [
+      "database",
+      "migrations",
+      "ops"
+    ],
+    "sources": [
+      "https://www.postgresql.org/docs/current/"
+    ]
+  },
+  {
+    "id": "migration-versioning",
+    "term": "Linear Versioned Migration History",
+    "aliases": [
+      "monotonic migration log"
+    ],
+    "domain": "database",
+    "category": "migrations-ops",
+    "subcategory": "ops",
+    "short": "Tracks applied schema versions in a `schema_migrations` table strictly in order",
+    "definition": "Prevents accidental re-execution, documents exact schema evolution in Git, and lets CI test fresh-DB bootstrap cleanly every PR.",
+    "prompt_snippet": "Run migrations automatically from CI/deploy pipeline against fresh empty DB + prod-like snapshot.",
+    "avoid": "Avoid emailing manual `.sql` patches around on Slack.",
+    "related": [
+      "schema-drift",
+      "forward-only-migration"
+    ],
+    "tags": [
+      "database",
+      "migrations",
+      "ci-cd"
+    ],
+    "sources": [
+      "https://www.postgresql.org/docs/current/"
+    ]
+  },
+  {
+    "id": "differential-backup",
+    "term": "Differential Backup",
+    "aliases": [
+      "since-last-full backup"
+    ],
+    "domain": "database",
+    "category": "migrations-ops",
+    "subcategory": "ops",
+    "short": "Captures all changes since the last full backup (faster restore than incremental)",
+    "definition": "Sits cleanly between full and incremental: needs only the last Full + latest Differential to restore, eliminating long multi-step chains.",
+    "prompt_snippet": "Pick differential when fast predictable RTO matters more than minimal daily backup storage.",
+    "avoid": "Avoid confusing differential (since full) with incremental (since previous).",
+    "related": [
+      "full-backup",
+      "incremental-backup",
+      "rpo-rto"
+    ],
+    "tags": [
+      "database",
+      "backups",
+      "ops"
+    ],
+    "sources": [
+      "https://www.postgresql.org/docs/current/"
+    ]
+  },
+  {
+    "id": "pg-repack",
+    "term": "Online Bloat Reclamation (pg_repack)",
+    "aliases": [
+      "no-lock vacuum full"
+    ],
+    "domain": "database",
+    "category": "migrations-ops",
+    "subcategory": "ops",
+    "short": "Reclaims bloated PostgreSQL table/index disk space without blocking traffic",
+    "definition": "Unlike `VACUUM FULL` (which takes an `ACCESS EXCLUSIVE` outage lock), `pg_repack` clones, syncs, and swaps tables online.",
+    "prompt_snippet": "Prefer `pg_repack` over `VACUUM FULL` whenever reclaiming gigabytes of bloat on live production tables.",
+    "avoid": "Avoid running `VACUUM FULL` on hot customer tables during business hours.",
+    "related": [
+      "vacuum-autovacuum",
+      "index-bloat",
+      "online-ddl"
+    ],
+    "tags": [
+      "database",
+      "postgresql",
+      "ops"
+    ],
+    "sources": [
+      "https://www.postgresql.org/docs/current/"
+    ]
+  },
+  {
+    "id": "schema-only-backup",
+    "term": "Schema-Only Dump & Diff",
+    "aliases": [
+      "pg_dump --schema-only"
+    ],
+    "domain": "database",
+    "category": "migrations-ops",
+    "subcategory": "backups",
+    "short": "Exports pure DDL structure without rows for audits and diffs",
+    "definition": "Captures tables, constraints, indexes, policies, and functions minus customer data—ideal for comparing staging vs production drift, seeding fresh CI tests, and reviewing schema PRs safely.",
+    "prompt_snippet": "Run `pg_dump --schema-only` in CI checks to verify committed schema snapshots match applied migrations with zero drift.",
+    "avoid": "Avoid mistaking a schema-only backup for a disaster-recovery data backup.",
+    "related": [
+      "schema-drift",
+      "logical-vs-physical-backup"
+    ],
+    "tags": [
+      "database",
+      "backups",
+      "ci-cd"
+    ],
+    "sources": [
+      "https://www.postgresql.org/docs/current/app-pgdump.html"
+    ]
+  },
+  {
+    "id": "blue-green-db-upgrade",
+    "term": "Blue-Green Database Upgrade",
+    "aliases": [
+      "logical replica cutover"
+    ],
+    "domain": "database",
+    "category": "migrations-ops",
+    "subcategory": "migrations",
+    "short": "Clones major upgrade beside live primary for instant low-downtime cutover",
+    "definition": "Provisions a parallel database running the newer major engine version (e.g. PostgreSQL 15 -> 17) synced continuously via logical replication, validates queries safely, then switches traffic over in seconds.",
+    "prompt_snippet": "Use blue-green logical replication cutovers for major engine upgrades with fast rollback readiness.",
+    "avoid": "Avoid running untested in-place major upgrades on production without rehearsed rollback snapshots.",
+    "related": [
+      "zero-downtime-migration",
+      "replication"
+    ],
+    "tags": [
+      "database",
+      "ops",
+      "ha"
+    ],
+    "sources": [
+      "https://www.postgresql.org/docs/current/logical-replication.html"
+    ]
+  }
+]

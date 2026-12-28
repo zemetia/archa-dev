@@ -595,3 +595,43 @@ fn stdio_bin_accepts_doc_agent_thread_flags_and_env() {
     assert!(a_str.contains("FlagFrame") && !a_str.contains("EnvFrame"));
     assert!(b_str.contains("EnvFrame") && !b_str.contains("FlagFrame"));
 }
+
+#[test]
+fn glossary_tools_work_over_mcp() {
+    let srv = server();
+    let list_res = srv
+        .handle(&json!({"jsonrpc":"2.0","id":1,"method":"tools/list"}))
+        .unwrap();
+    let tools = list_res["result"]["tools"].as_array().unwrap();
+    for name in ["glossary_search", "glossary_get", "glossary_list"] {
+        assert!(
+            tools.iter().any(|t| t["name"] == name),
+            "missing tool {name}"
+        );
+    }
+
+    let cats = call(&srv, "glossary_list", &json!({ "domain": "database" }));
+    assert_eq!(cats["isError"], false);
+    let cats_json: Value =
+        serde_json::from_str(cats["content"][0]["text"].as_str().unwrap()).unwrap();
+    assert_eq!(cats_json["total"], 351);
+
+    let hits = call(
+        &srv,
+        "glossary_search",
+        &json!({ "query": "b-tree index", "domain": "database", "limit": 3 }),
+    );
+    assert_eq!(hits["isError"], false);
+    let hits_json: Value =
+        serde_json::from_str(hits["content"][0]["text"].as_str().unwrap()).unwrap();
+    let first_id = hits_json[0]["id"].as_str().unwrap();
+    assert_eq!(first_id, "btree-index");
+    assert!(hits_json[0].get("definition").is_none());
+
+    let full = call(&srv, "glossary_get", &json!({ "ids": [first_id] }));
+    assert_eq!(full["isError"], false);
+    let full_json: Value =
+        serde_json::from_str(full["content"][0]["text"].as_str().unwrap()).unwrap();
+    assert_eq!(full_json[0]["id"], "btree-index");
+    assert!(full_json[0]["prompt_snippet"].is_string());
+}

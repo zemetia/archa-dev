@@ -447,6 +447,7 @@ impl Api {
         tools.extend(crate::imaging_tools::list());
         tools.extend(crate::ai_tools::list());
         tools.extend(crate::skills::list_tools());
+        tools.extend(crate::glossary::list_tools());
         tools.extend(self.tools.list());
         tools
     }
@@ -468,6 +469,9 @@ impl Api {
         }
         if crate::skills::is_skills_tool(name) {
             return self.call_skills_tool(name, &input);
+        }
+        if crate::glossary::is_glossary_tool(name) {
+            return self.call_glossary_tool(name, &input);
         }
         // Unify MCP `import_capture` with the UI path so both download remote images safely.
         if name == "import_capture" {

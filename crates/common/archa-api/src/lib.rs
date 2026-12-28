@@ -11,11 +11,15 @@ mod imaging_tools;
 pub mod safe_fetch;
 
 pub mod dto;
+pub mod glossary;
 pub mod ipc;
 pub mod plugins;
 pub mod skills;
 
 pub use api::{Api, WorkerRunner};
+pub use archa_glossary::{
+    GlossaryCategoryCount, GlossaryDomain, GlossaryEntry, GlossaryListResult, GlossarySummary,
+};
 pub use error::{ApiError, Result};
 pub use imaging_tools::{
     ChromaKeyRequest, ChromaKeyResponse, ProcessImageRequest, ProcessImageResponse,

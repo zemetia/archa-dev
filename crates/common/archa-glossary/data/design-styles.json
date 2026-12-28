@@ -1,0 +1,1236 @@
+[
+  {
+    "id": "brutalism",
+    "term": "Brutalism (Digital)",
+    "aliases": [
+      "web brutalism",
+      "raw web"
+    ],
+    "domain": "design",
+    "category": "styles",
+    "subcategory": "expressive",
+    "short": "Raw, unpolished, high-contrast honesty rejecting glossy UI tropes",
+    "definition": "Inspired by mid-century raw concrete architecture, digital brutalism embraces stark monochrome contrast, blunt system/monospace typography, visible gridlines, harsh zero-blur edges, and anti-corporate honesty.",
+    "prompt_snippet": "Design with stark raw brutalism: #FFFFFF/#000000 high contrast, 2px solid borders, 0px border-radius, visible gridlines, bold grotesque + mono type.",
+    "avoid": "Avoid brutalist rawness on trust-sensitive banking/medical checkout flows where polish signals safety.",
+    "related": [
+      "neubrutalism",
+      "swiss-style",
+      "monospace"
+    ],
+    "tags": [
+      "style",
+      "editorial",
+      "bold"
+    ],
+    "sources": [
+      "https://www.nngroup.com/articles/"
+    ]
+  },
+  {
+    "id": "neubrutalism",
+    "term": "Neubrutalism (Neo-Brutalism)",
+    "aliases": [
+      "neo-brutalism",
+      "pop brutalism"
+    ],
+    "domain": "design",
+    "category": "styles",
+    "subcategory": "expressive",
+    "short": "Bold black borders, hard offset shadows, and vibrant pop colors",
+    "definition": "A playful contemporary cousin of brutalism mixing crisp thick black outlines (2–3px), zero-blur solid offset drop shadows, chunky geometric/grotesque type, and vivid pastel-neon fills (like Gumroad/Figma indie kits).",
+    "prompt_snippet": "Style cards in neubrutalism: vibrant accent fill (#FACC15 / #A3E635 / #F472B6), 2.5px solid #000 border, hard shadow 4px 4px 0 #000, crisp hover shift.",
+    "avoid": "Avoid piling 6 competing neon fills simultaneously with low-contrast white text.",
+    "related": [
+      "brutalism",
+      "maximalist-style",
+      "contrast-ratio"
+    ],
+    "tags": [
+      "style",
+      "ui",
+      "playful",
+      "modern"
+    ],
+    "sources": [
+      "https://www.nngroup.com/articles/neobrutalism/"
+    ]
+  },
+  {
+    "id": "glassmorphism",
+    "term": "Glassmorphism",
+    "aliases": [
+      "frosted glass UI",
+      "acrylic blur"
+    ],
+    "domain": "design",
+    "category": "styles",
+    "subcategory": "tactile",
+    "short": "Translucent frosted panels floating over rich colorful backdrops",
+    "definition": "A layered modern aesthetic built with semi-transparent fills, CSS `backdrop-filter: blur(...)`, delicate bright hairline edges, and soft shadows so underlying gradients or imagery shine softly through.",
+    "prompt_snippet": "Apply glassmorphism: background rgba(255,255,255,0.12) dark / rgba(255,255,255,0.68) light, backdrop-filter: blur(16px) saturate(160%), 1px rim border.",
+    "avoid": "Avoid stacking frosted glass panels over flat solid gray (blur disappears) or busy high-contrast text (kills WCAG contrast).",
+    "related": [
+      "aurora-gradient",
+      "alpha-opacity",
+      "dock-component"
+    ],
+    "tags": [
+      "style",
+      "modern",
+      "apple",
+      "css"
+    ],
+    "sources": [
+      "https://developer.apple.com/design/human-interface-guidelines/materials"
+    ]
+  },
+  {
+    "id": "neumorphism",
+    "term": "Neumorphism (Soft UI)",
+    "aliases": [
+      "soft UI",
+      "new skeuomorphism"
+    ],
+    "domain": "design",
+    "category": "styles",
+    "subcategory": "tactile",
+    "short": "Monochrome extruded shapes carved with dual light and dark shadows",
+    "definition": "A tactile trend mimicking soft molded plastic pushed out from or pressed into an identical-hue background using paired opposite light/dark shadows.",
+    "prompt_snippet": "Render subtle soft-UI surface on #E0E5EC with paired outer shadows (-6px -6px 12px #FFFFFF, 6px 6px 12px #A3B1C6)—use sparingly for decorative dials only.",
+    "avoid": "Avoid neumorphism for primary buttons, inputs, or enterprise UIs because low contrast fails WCAG accessibility badly.",
+    "related": [
+      "skeuomorphism",
+      "claymorphism",
+      "contrast-ratio"
+    ],
+    "tags": [
+      "style",
+      "tactile",
+      "caution"
+    ],
+    "sources": [
+      "https://www.nngroup.com/articles/"
+    ]
+  },
+  {
+    "id": "skeuomorphism",
+    "term": "Skeuomorphism",
+    "aliases": [
+      "realistic tactile UI"
+    ],
+    "domain": "design",
+    "category": "styles",
+    "subcategory": "tactile",
+    "short": "Digital controls mimicking physical leather, metal, paper, and dials",
+    "definition": "An iconic aesthetic translating real-world textures, specular highlights, stitched edges, and mechanical knobs onto screens (e.g., classic audio plugins, synthesizers, and early iOS) to make controls intuitively familiar.",
+    "prompt_snippet": "Model tactile audio knob/fader controls with brushed-metal radial grain, subtle beveled highlight, recessed track, and soft directional shadow.",
+    "avoid": "Avoid heavy photorealistic stitched-leather chrome cluttering everyday modern text-heavy SaaS workflows.",
+    "related": [
+      "flat-design",
+      "neumorphism",
+      "claymorphism"
+    ],
+    "tags": [
+      "style",
+      "tactile",
+      "audio",
+      "classic"
+    ],
+    "sources": [
+      "https://www.nngroup.com/articles/flat-design/"
+    ]
+  },
+  {
+    "id": "claymorphism",
+    "term": "Claymorphism",
+    "aliases": [
+      "inflated 3D UI",
+      "matte clay style"
+    ],
+    "domain": "design",
+    "category": "styles",
+    "subcategory": "tactile",
+    "short": "Fluffy rounded matte 3D shapes with soft inner and drop shadows",
+    "definition": "A friendly, buoyant aesthetic giving cards and illustrations puffy rounded geometry, pastel matte hues, and dual inner highlight/shadow modeling reminiscent of sculpted modeling clay.",
+    "prompt_snippet": "Use fluffy matte clay 3D icon renders (soft rounded edges, pastel palette, warm rim light, subtle inner bottom shadow) on clean airy canvas.",
+    "avoid": "Avoid claymorphism for dense serious analytics dashboards or legal documentation.",
+    "related": [
+      "neumorphism",
+      "skeuomorphism",
+      "isometric-3d"
+    ],
+    "tags": [
+      "style",
+      "3d",
+      "playful"
+    ],
+    "sources": [
+      "https://www.nngroup.com/articles/"
+    ]
+  },
+  {
+    "id": "flat-design",
+    "term": "Flat Design (1.0 & 2.0)",
+    "aliases": [
+      "flat 2.0",
+      "semi-flat"
+    ],
+    "domain": "design",
+    "category": "styles",
+    "subcategory": "modern-ui",
+    "short": "Crisp minimalist 2D geometry using color and subtle elevation hierarchy",
+    "definition": "Strips away ornate bevels and faux textures in favor of clean vector shapes, bold color, and crisp typography. Flat 2.0 adds gentle shadows, borders, and hover shifts to restore clickability signifiers.",
+    "prompt_snippet": "Apply clean Flat 2.0 UI: crisp solid fills, clear typographic hierarchy, 1px hairline borders, and subtle 1-layer hover shadow.",
+    "avoid": "Avoid ultra-flat 1.0 UIs where buttons, badges, and static labels look completely indistinguishable.",
+    "related": [
+      "material-design",
+      "skeuomorphism",
+      "signifier"
+    ],
+    "tags": [
+      "style",
+      "ui",
+      "clean"
+    ],
+    "sources": [
+      "https://www.nngroup.com/articles/flat-design/"
+    ]
+  },
+  {
+    "id": "material-design",
+    "term": "Material Design (M3 / Material You)",
+    "aliases": [
+      "Material 3",
+      "M3"
+    ],
+    "domain": "design",
+    "category": "styles",
+    "subcategory": "design-languages",
+    "short": "Google's tactile token-driven language with dynamic color and elevation",
+    "definition": "Google's comprehensive open design system combining surface tonal elevation, pill-shaped buttons, dynamic wallpaper-derived color roles, adaptive window layouts, and physics-based motion tokens.",
+    "prompt_snippet": "Follow Material 3 cues: tonal container elevation (no harsh shadows), rounded-full pills/chips, 48dp touch targets, dynamic semantic color roles.",
+    "avoid": "Avoid mixing legacy M2 hard elevation drops blindly with modern M3 tonal surfaces.",
+    "related": [
+      "dynamic-color",
+      "surface-on-surface",
+      "fluent-design"
+    ],
+    "tags": [
+      "style",
+      "android",
+      "google",
+      "system"
+    ],
+    "sources": [
+      "https://m3.material.io/"
+    ]
+  },
+  {
+    "id": "fluent-design",
+    "term": "Fluent Design (Fluent 2)",
+    "aliases": [
+      "Microsoft Fluent",
+      "Mica material"
+    ],
+    "domain": "design",
+    "category": "styles",
+    "subcategory": "design-languages",
+    "short": "Microsoft's calm desktop-first language using subtle depth and Mica",
+    "definition": "Microsoft's cross-platform system emphasizing light, depth, subtle translucency (`Mica` / `Acrylic`), crisp iconography, and dense productivity ergonomics for desktop and web apps.",
+    "prompt_snippet": "Apply Fluent-style desktop clarity: subtle translucent Mica sidebar, crisp neutral surfaces, hairline dividers, 32px compact controls.",
+    "avoid": "Avoid overwhelming content with heavy blurry Acrylic layers stacked behind dense tabular text.",
+    "related": [
+      "glassmorphism",
+      "material-design",
+      "density-compact"
+    ],
+    "tags": [
+      "style",
+      "windows",
+      "microsoft",
+      "system"
+    ],
+    "sources": [
+      "https://fluent2.microsoft.design/"
+    ]
+  },
+  {
+    "id": "minimalist-style",
+    "term": "Minimalism",
+    "aliases": [
+      "less is more UI"
+    ],
+    "domain": "design",
+    "category": "styles",
+    "subcategory": "modern-ui",
+    "short": "Stripping non-essential decoration so core content dominates cleanly",
+    "definition": "A disciplined philosophy removing redundant lines, ornaments, and extra colors until only purposeful typography, imagery, space, and primary actions remain.",
+    "prompt_snippet": "Use austere minimalism: generous 40% whitespace, restrained monochrome palette + 1 muted accent, clean sans typography, zero decorative clutter.",
+    "avoid": "Avoid confusing minimalism with empty unlabeled mystery controls that hurt usability.",
+    "related": [
+      "negative-space",
+      "monochrome-style",
+      "maximalist-style"
+    ],
+    "tags": [
+      "style",
+      "clean",
+      "modern"
+    ],
+    "sources": [
+      "https://www.nngroup.com/articles/"
+    ]
+  },
+  {
+    "id": "maximalist-style",
+    "term": "Maximalism",
+    "aliases": [
+      "expressive dense style"
+    ],
+    "domain": "design",
+    "category": "styles",
+    "subcategory": "expressive",
+    "short": "Rich layered visual abundance celebrating bold color, type, and texture",
+    "definition": "The energetic opposite of minimalism—layering vibrant contrasting palettes, oversized display fonts, collage cutouts, stickers, and rich patterns with confident intentional rhythm.",
+    "prompt_snippet": "Craft bold controlled maximalism: vivid layered poster palette, expressive mixed serif/display type, tactile stickers, disciplined underlying grid.",
+    "avoid": "Avoid chaotic ungridded visual noise where primary headlines become unreadable.",
+    "related": [
+      "minimalist-style",
+      "y2k-style",
+      "risograph-style"
+    ],
+    "tags": [
+      "style",
+      "poster",
+      "editorial",
+      "bold"
+    ],
+    "sources": [
+      "https://www.adobe.com/creativecloud/design/discover/"
+    ]
+  },
+  {
+    "id": "swiss-style",
+    "term": "Swiss / International Typographic Style",
+    "aliases": [
+      "International Style",
+      "Swiss grid"
+    ],
+    "domain": "design",
+    "category": "styles",
+    "subcategory": "historical",
+    "short": "Objective mathematical grids, flush-left sans-serifs, bold asymmetry",
+    "definition": "Born in 1950s Switzerland (Josef Müller-Brockmann), this iconic movement champions strict mathematical grids, clean neo-grotesque typography, asymmetrical balance, abundant negative space, and objective clarity.",
+    "prompt_snippet": "Apply Swiss International Style: strict 12-column mathematical grid, bold neo-grotesque headline flush-left, high-contrast black/white + one stark signal red accent (#E11D48).",
+    "avoid": "Avoid centering every heading or introducing soft pastel decorative swirls inside a Swiss poster.",
+    "related": [
+      "neo-grotesque",
+      "asymmetric-balance",
+      "modular-grid"
+    ],
+    "tags": [
+      "style",
+      "swiss",
+      "grid",
+      "editorial"
+    ],
+    "sources": [
+      "https://www.nngroup.com/articles/"
+    ]
+  },
+  {
+    "id": "bauhaus",
+    "term": "Bauhaus",
+    "aliases": [
+      "form follows function"
+    ],
+    "domain": "design",
+    "category": "styles",
+    "subcategory": "historical",
+    "short": "Pure geometric primitives (circle, square, triangle) and primary colors",
+    "definition": "Inspired by the pioneering German art school (1919–1933), Bauhaus unites art and industrial function through elemental geometric shapes, clean horizontal/vertical construction, and bold red/yellow/blue accents.",
+    "prompt_snippet": "Compose with Bauhaus geometry: bold primary red (#D93829), cobalt (#1D4ED8), yellow (#FACC15) on warm off-white (#F5F2EB) with crisp circles, squares, and geometric sans.",
+    "avoid": "Avoid gradients, drop shadows, or organic sketchy clutter on Bauhaus layouts.",
+    "related": [
+      "geometric-sans",
+      "swiss-style",
+      "de-stijl"
+    ],
+    "tags": [
+      "style",
+      "historical",
+      "geometric",
+      "poster"
+    ],
+    "sources": [
+      "https://www.bauhaus-dessau.de/"
+    ]
+  },
+  {
+    "id": "de-stijl",
+    "term": "De Stijl (Neoplasticism)",
+    "aliases": [
+      "Mondrian grid"
+    ],
+    "domain": "design",
+    "category": "styles",
+    "subcategory": "historical",
+    "short": "Rectilinear black rules framing stark white and primary color blocks",
+    "definition": "A Dutch modernist movement (Piet Mondrian) distilling compositions strictly into crisp horizontal and vertical black lines enclosing balanced fields of primary red, blue, yellow, white, and black.",
+    "prompt_snippet": "Frame content inside crisp intersecting 2px–4px black gridlines separating solid primary color blocks and stark white panels.",
+    "avoid": "Avoid diagonal lines or soft rounded corners in authentic De Stijl tributes.",
+    "related": [
+      "bauhaus",
+      "bento-grid"
+    ],
+    "tags": [
+      "style",
+      "historical",
+      "grid"
+    ],
+    "sources": [
+      "https://www.adobe.com/creativecloud/design/discover/"
+    ]
+  },
+  {
+    "id": "editorial-style",
+    "term": "Editorial / Magazine Style",
+    "aliases": [
+      "print-inspired web"
+    ],
+    "domain": "design",
+    "category": "styles",
+    "subcategory": "editorial",
+    "short": "Dramatic serif headlines, refined pacing, asymmetric story spreads",
+    "definition": "Translates prestigious print magazines (Kinfolk, NYT Magazine, Monocle) to digital screens via high-contrast serif/sans pairings, generous whitespace, drop caps, pull quotes, and art-directed photography.",
+    "prompt_snippet": "Craft editorial magazine spread: oversized refined serif H1 (56px–72px), warm paper canvas (#FAF9F6), crisp thin hairlines, muted earth tones, generous margins.",
+    "avoid": "Avoid generic glowing neon SaaS buttons crashing onto warm literary editorial spreads.",
+    "related": [
+      "serif",
+      "drop-cap",
+      "manuscript-grid",
+      "font-pairing"
+    ],
+    "tags": [
+      "style",
+      "editorial",
+      "magazine",
+      "branding"
+    ],
+    "sources": [
+      "https://fonts.google.com/knowledge"
+    ]
+  },
+  {
+    "id": "y2k-style",
+    "term": "Y2K Aesthetic",
+    "aliases": [
+      "early 2000s chrome"
+    ],
+    "domain": "design",
+    "category": "styles",
+    "subcategory": "retro",
+    "short": "Glossy liquid chrome, acid-pastel hues, futuristic early-2000s tech vibe",
+    "definition": "A nostalgic revival of turn-of-the-millennium optimism featuring metallic 3D chrome emblems, bubbly futuristic display fonts, translucent plastic gloss, starbursts, and cool cyber-blue/silver palettes.",
+    "prompt_snippet": "Blend Y2K styling: liquid silver chrome 3D accent, iridescent cyan/lilac highlights, crisp thin wireframe UI badges, bold futuristic display font.",
+    "avoid": "Avoid sacrificing readable body contrast beneath shiny metallic textures.",
+    "related": [
+      "vaporwave-style",
+      "maximalist-style"
+    ],
+    "tags": [
+      "style",
+      "retro",
+      "social",
+      "branding"
+    ],
+    "sources": [
+      "https://www.adobe.com/creativecloud/design/discover/"
+    ]
+  },
+  {
+    "id": "vaporwave-style",
+    "term": "Vaporwave / Synthwave",
+    "aliases": [
+      "retrowave",
+      "outrun"
+    ],
+    "domain": "design",
+    "category": "styles",
+    "subcategory": "retro",
+    "short": "Retro 80s–90s neon magenta/cyan grids, sunsets, and CRT glow",
+    "definition": "Nostalgic neon-drenched aesthetics pairing perspective wireframe grids, twilight horizon suns, electric magenta/violet/cyan gradients, and subtle scanlines/VHS grain.",
+    "prompt_snippet": "Apply synthwave palette: deep indigo night (#0D0221), glowing magenta (#FF2E93) + cyan (#00F0FF) perspective grid, subtle CRT scanline texture.",
+    "avoid": "Avoid using neon synthwave palettes for corporate healthcare or accounting dashboards.",
+    "related": [
+      "y2k-style",
+      "aurora-gradient",
+      "cyberpunk-style"
+    ],
+    "tags": [
+      "style",
+      "retro",
+      "neon",
+      "graphics"
+    ],
+    "sources": [
+      "https://www.adobe.com/creativecloud/design/discover/"
+    ]
+  },
+  {
+    "id": "cyberpunk-style",
+    "term": "Cyberpunk / Sci-Fi HUD",
+    "aliases": [
+      "tech noir",
+      "HUD UI"
+    ],
+    "domain": "design",
+    "category": "styles",
+    "subcategory": "expressive",
+    "short": "High-tech dark noir with chamfered corners, telemetry, neon accents",
+    "definition": "A futuristic dystopian UI language merging deep obsidian surfaces, clipped 45° chamfered corners, monospace coordinate readouts, subtle grid overlays, and sharp electric acid-yellow/cyan highlights.",
+    "prompt_snippet": "Build dark sci-fi HUD feel: #0A0C10 base, 1px crisp #22D3EE/40% borders, chamfered corners, monospace telemetry labels, restrained acid-yellow (#FACC15) callouts.",
+    "avoid": "Avoid blinding continuous text glow blur that destroys crisp readability.",
+    "related": [
+      "dark-mode",
+      "monospace",
+      "vaporwave-style"
+    ],
+    "tags": [
+      "style",
+      "gaming",
+      "dark",
+      "futuristic"
+    ],
+    "sources": [
+      "https://www.adobe.com/creativecloud/design/discover/"
+    ]
+  },
+  {
+    "id": "risograph-style",
+    "term": "Risograph Print Style",
+    "aliases": [
+      "riso print",
+      "spot-ink grain"
+    ],
+    "domain": "design",
+    "category": "styles",
+    "subcategory": "print",
+    "short": "Tactile grainy soy-ink overprints with slight intentional color misregistration",
+    "definition": "Emulates vintage Japanese stencil duplicators using 2–3 vibrant translucent spot inks (fluorescent pink, teal, sunflower, cobalt), halftone speckles, textured uncoated paper, and tiny 1–2px offset misregistration.",
+    "prompt_snippet": "Style poster like risograph print: textured warm paper (#F7F3E8), 2 spot inks (fluorescent coral #FF5A79 + deep teal #0F766E) with multiply overlap, coarse grain, 2px misregistration.",
+    "avoid": "Avoid clean digital smooth gradients inside a risograph illustration—stippled grain is the signature.",
+    "related": [
+      "halftone",
+      "grain-texture",
+      "duotone-style"
+    ],
+    "tags": [
+      "style",
+      "print",
+      "illustration",
+      "carousel"
+    ],
+    "sources": [
+      "https://www.adobe.com/creativecloud/design/discover/"
+    ]
+  },
+  {
+    "id": "aurora-gradient",
+    "term": "Aurora Gradient",
+    "aliases": [
+      "northern lights glow"
+    ],
+    "domain": "design",
+    "category": "styles",
+    "subcategory": "textures",
+    "short": "Soft overlapping blurred color orbs resembling glowing aurora skies",
+    "definition": "Organic atmospheric backdrops constructed by layering 3–4 oversized heavily blurred radial color ellipses across deep dark or crisp light canvases—popularized in modern AI and SaaS hero sections.",
+    "prompt_snippet": "Create soft aurora backdrop with 3 overlapping blurred blobs (filter: blur(80px–120px), opacity 35–45%) in indigo, cyan, and soft violet over #09090B.",
+    "avoid": "Avoid leaving garish oversaturated rainbow blobs clashing directly behind dense body text.",
+    "related": [
+      "mesh-gradient",
+      "radial-gradient",
+      "grain-texture"
+    ],
+    "tags": [
+      "style",
+      "gradient",
+      "hero",
+      "modern"
+    ],
+    "sources": [
+      "https://developer.mozilla.org/en-US/docs/Web/CSS/gradient/radial-gradient"
+    ]
+  },
+  {
+    "id": "mesh-gradient",
+    "term": "Mesh Gradient",
+    "aliases": [
+      "organic fluid gradient"
+    ],
+    "domain": "design",
+    "category": "styles",
+    "subcategory": "textures",
+    "short": "Multi-point fluid color warp blending smoothly across a 2D mesh",
+    "definition": "A silky painterly backdrop interpolating 4–9 draggable color control points inside a grid mesh (or layered SVG/CSS radial fields) producing richer organic curves than linear or single radial gradients.",
+    "prompt_snippet": "Use soft pastel mesh gradient background blending #E0E7FF, #FCE7F3, #CCFBF1, and #FEF3C7 with 2% subtle noise overlay.",
+    "avoid": "Avoid excessive muddy color stops (>8) that blend toward flat gray.",
+    "related": [
+      "aurora-gradient",
+      "linear-gradient",
+      "grain-texture"
+    ],
+    "tags": [
+      "style",
+      "gradient",
+      "background"
+    ],
+    "sources": [
+      "https://developer.mozilla.org/en-US/docs/Web/CSS/gradient/radial-gradient"
+    ]
+  },
+  {
+    "id": "grain-texture",
+    "term": "Film Grain / Noise Overlay",
+    "aliases": [
+      "subtle noise",
+      "analog texture"
+    ],
+    "domain": "design",
+    "category": "styles",
+    "subcategory": "textures",
+    "short": "Fine tactile speckle adding analog warmth and curing gradient banding",
+    "definition": "A whisper-light monochromatic fractal noise overlay (typically 1.5–4% opacity) laid over flat colors, gradients, or hero posters to bring tactile print warmth and eliminate 8-bit color banding.",
+    "prompt_snippet": "Overlay subtle SVG feTurbulence monochrome grain at 2–3% opacity (mix-blend-mode: overlay/soft-light) across flat hero gradients.",
+    "avoid": "Avoid heavy 15–25% crunchy noise directly over tiny UI body copy.",
+    "related": [
+      "color-banding",
+      "risograph-style",
+      "aurora-gradient"
+    ],
+    "tags": [
+      "style",
+      "texture",
+      "polish"
+    ],
+    "sources": [
+      "https://developer.mozilla.org/en-US/docs/Web/SVG/Element/feTurbulence"
+    ]
+  },
+  {
+    "id": "halftone",
+    "term": "Halftone Pattern",
+    "aliases": [
+      "dot matrix shading"
+    ],
+    "domain": "design",
+    "category": "styles",
+    "subcategory": "textures",
+    "short": "Graded dot grids simulating continuous shading in print aesthetics",
+    "definition": "A classic print reproduction method transforming smooth tonal values into varying-size dot matrices—widely reused in pop-art posters, retro comics, editorial badges, and risograph treatments.",
+    "prompt_snippet": "Apply crisp 45°-angled halftone dot shading subtly along poster shadows or editorial portrait backgrounds.",
+    "avoid": "Avoid loud heavy moiré dot grids behind thin small body text.",
+    "related": [
+      "risograph-style",
+      "duotone-style"
+    ],
+    "tags": [
+      "style",
+      "print",
+      "texture"
+    ],
+    "sources": [
+      "https://www.adobe.com/creativecloud/design/discover/"
+    ]
+  },
+  {
+    "id": "duotone-style",
+    "term": "Duotone",
+    "aliases": [
+      "two-tone image treatment"
+    ],
+    "domain": "design",
+    "category": "styles",
+    "subcategory": "textures",
+    "short": "Mapping image shadows and highlights onto exactly two brand hues",
+    "definition": "Replacing a photograph's full color spectrum with a cohesive two-color ramp—dark shadows mapped to one bold hue (e.g. deep navy) and bright highlights mapped to a vibrant accent (e.g. mint/coral)—instantly unifying mixed photos.",
+    "prompt_snippet": "Treat heterogeneous cover photos with duotone mapping: shadows #0F172A, highlights #38BDF8 (Spotify-style brand cohesion).",
+    "avoid": "Avoid low-contrast duotone pairs (medium orange + medium pink) where photographic silhouettes dissolve.",
+    "related": [
+      "monochrome-style",
+      "risograph-style",
+      "unity"
+    ],
+    "tags": [
+      "style",
+      "photography",
+      "branding"
+    ],
+    "sources": [
+      "https://www.adobe.com/creativecloud/photography/discover/"
+    ]
+  },
+  {
+    "id": "monochrome-style",
+    "term": "Monochrome / Achromatic",
+    "aliases": [
+      "black & white minimal"
+    ],
+    "domain": "design",
+    "category": "styles",
+    "subcategory": "modern-ui",
+    "short": "Single-hue or grayscale design relying purely on luminance and form",
+    "definition": "A timeless disciplined look built strictly from blacks, whites, and finely stepped grays (or tints/shades of one hue), forcing hierarchy, typography, and spacing to carry the entire experience.",
+    "prompt_snippet": "Use stark monochrome palette (#09090B, #18181B, #52525B, #E4E4E7, #FAFAFA) letting typographic scale and hairlines drive all focus.",
+    "avoid": "Avoid stripping away semantic red/green clarity on critical financial warnings or form errors.",
+    "related": [
+      "monochromatic-colors",
+      "minimalist-style",
+      "neutral-palette"
+    ],
+    "tags": [
+      "style",
+      "minimalism",
+      "editorial"
+    ],
+    "sources": [
+      "https://www.adobe.com/creativecloud/design/discover/color-theory.html"
+    ]
+  },
+  {
+    "id": "dark-mode",
+    "term": "Dark Mode (OLED & Elevated Dark)",
+    "aliases": [
+      "dark theme"
+    ],
+    "domain": "design",
+    "category": "styles",
+    "subcategory": "modern-ui",
+    "short": "Low-luminance dark UI using surface lightness steps for depth",
+    "definition": "A dark interface theme reducing glare in dim environments. Because black drop shadows vanish on dark backgrounds, elevation uses progressively lighter surface grays (`#09090B -> #111114 -> #18181B`) plus crisp hairline borders.",
+    "prompt_snippet": "Build dark mode with #09090B canvas, #121215 elevated cards, #1E1E24 modals, rgba(255,255,255,0.08) borders, off-white #F4F4F5 text, desaturated accents.",
+    "avoid": "Avoid blinding pure #FFFFFF text over pure #000000 everywhere, which triggers halation eye strain.",
+    "related": [
+      "light-dark-mapping",
+      "elevation-scale",
+      "saturation"
+    ],
+    "tags": [
+      "style",
+      "dark",
+      "theming",
+      "accessibility"
+    ],
+    "sources": [
+      "https://m3.material.io/styles/color/roles",
+      "https://developer.apple.com/design/human-interface-guidelines/dark-mode"
+    ]
+  },
+  {
+    "id": "linear-dark-aesthetic",
+    "term": "Craft Dark SaaS Aesthetic",
+    "aliases": [
+      "Linear style",
+      "Vercel dark style"
+    ],
+    "domain": "design",
+    "category": "styles",
+    "subcategory": "modern-ui",
+    "short": "Precision dark canvas, subtle specular hairlines, tight Inter type",
+    "definition": "A crisp contemporary developer-tool aesthetic featuring deep charcoal canvases, razor 1px translucent borders, tight-tracked neo-grotesque headings, radial top spotlight glows, and razor-fast micro-interactions.",
+    "prompt_snippet": "Apply refined dark SaaS polish: #0A0A0C ground, 1px white/8% borders, subtle radial top glow, tight -0.025em Inter/Geist headings, crisp muted metadata.",
+    "avoid": "Avoid slapping heavy rainbow neon glows onto every single card border.",
+    "related": [
+      "dark-mode",
+      "neo-grotesque",
+      "radial-gradient"
+    ],
+    "tags": [
+      "style",
+      "saas",
+      "developer-ui",
+      "modern"
+    ],
+    "sources": [
+      "https://fluent2.microsoft.design/"
+    ]
+  },
+  {
+    "id": "memphis-style",
+    "term": "Memphis Design",
+    "aliases": [
+      "80s geometric pop"
+    ],
+    "domain": "design",
+    "category": "styles",
+    "subcategory": "aesthetic",
+    "short": "Playful 80s squiggles, confetti shapes, bold clashes, terrazzo patterns",
+    "definition": "Born in 1981 Milan, Memphis celebrates exuberant asymmetry, zigzags, polka dots, squiggles, and vibrant color clashes—ideal for youthful campaigns and playful event posters.",
+    "prompt_snippet": "Combine crisp pastel grounds with playful geometric squiggles, black dot clusters, and bold teal/coral/yellow accents.",
+    "avoid": "Avoid busy Memphis confetti behind serious fintech numbers or long legal forms.",
+    "related": [
+      "neubrutalism",
+      "maximalist-style",
+      "bauhaus"
+    ],
+    "tags": [
+      "style",
+      "retro",
+      "playful"
+    ],
+    "sources": [
+      "https://www.adobe.com/creativecloud/design/discover/"
+    ]
+  },
+  {
+    "id": "art-deco",
+    "term": "Art Deco",
+    "aliases": [
+      "1920s geometric luxury"
+    ],
+    "domain": "design",
+    "category": "styles",
+    "subcategory": "aesthetic",
+    "short": "Symmetrical gold hairlines, stepped chevrons, glamour serif elegance",
+    "definition": "1920s–30s luxury aesthetic defined by bilateral symmetry, sunburst rays, stepped ziggurat borders, metallic gold on deep emerald/obsidian, and refined tall geometric display type.",
+    "prompt_snippet": "Frame dark obsidian/emerald poster with crisp 1px metallic gold double-border corners, radial fan motif, and spaced tall display serif.",
+    "avoid": "Avoid cramped chaotic layouts inside formal Art Deco symmetry.",
+    "related": [
+      "symmetric-balance",
+      "editorial-style"
+    ],
+    "tags": [
+      "style",
+      "historical",
+      "luxury"
+    ],
+    "sources": [
+      "https://www.adobe.com/creativecloud/design/discover/"
+    ]
+  },
+  {
+    "id": "mid-century-modern",
+    "term": "Mid-Century Modern",
+    "aliases": [
+      "1950s atomic retro"
+    ],
+    "domain": "design",
+    "category": "styles",
+    "subcategory": "aesthetic",
+    "short": "Warm muted retro hues, organic kidney shapes, clean optimistic lines",
+    "definition": "1950s–60s Scandinavian-American style uniting warm mustard/olive/terracotta/teal palettes, playful organic blobs, clean geometric sans, and uncluttered optimism.",
+    "prompt_snippet": "Use warm cream paper ground, muted terracotta (#C2410C) + olive (#4D7C0F) + mustard (#CA8A04), crisp flat shapes, gentle grain.",
+    "avoid": "Avoid cold glowing neon gradients in mid-century palettes.",
+    "related": [
+      "bauhaus",
+      "swiss-style",
+      "grain-texture"
+    ],
+    "tags": [
+      "style",
+      "historical",
+      "editorial"
+    ],
+    "sources": [
+      "https://www.adobe.com/creativecloud/design/discover/"
+    ]
+  },
+  {
+    "id": "solarpunk",
+    "term": "Solarpunk",
+    "aliases": [
+      "eco-futurism"
+    ],
+    "domain": "design",
+    "category": "styles",
+    "subcategory": "aesthetic",
+    "short": "Optimistic lush greenery fused harmoniously with clean glass architecture",
+    "definition": "A sunlit hopeful sci-fi aesthetic marrying Art Nouveau curves, terraced solar architecture, warm daylight, and vibrant botanical greens with turquoise skies.",
+    "prompt_snippet": "Render bright sunlit terraced glass towers overflowing with lush gardens, warm golden-hour skies, sustainable clean materials.",
+    "avoid": "Avoid gritty smoky neon darkness when aiming for hopeful solarpunk.",
+    "related": [
+      "cyberpunk-style",
+      "golden-hour"
+    ],
+    "tags": [
+      "style",
+      "futuristic",
+      "image-gen"
+    ],
+    "sources": [
+      "https://www.adobe.com/creativecloud/design/discover/"
+    ]
+  },
+  {
+    "id": "retrofuturism",
+    "term": "Retrofuturism (Atompunk)",
+    "aliases": [
+      "vintage sci-fi"
+    ],
+    "domain": "design",
+    "category": "styles",
+    "subcategory": "aesthetic",
+    "short": "Past visions of the future—rayguns, chrome fins, optimistic space age",
+    "definition": "Combines nostalgic mid-century typography and halftone print charm with vintage optimistic rockets, sweeping chrome curves, and pastel space-age horizons.",
+    "prompt_snippet": "Pair vintage distressed paper grain with atomic-age starbursts, rounded rocket silhouettes, and faded turquoise/coral inks.",
+    "avoid": "Avoid ultra-clean sterile flat corporate vectors.",
+    "related": [
+      "y2k-style",
+      "mid-century-modern",
+      "halftone"
+    ],
+    "tags": [
+      "style",
+      "retro",
+      "illustration"
+    ],
+    "sources": [
+      "https://www.adobe.com/creativecloud/design/discover/"
+    ]
+  },
+  {
+    "id": "grunge-style",
+    "term": "Grunge / Distressed Print",
+    "aliases": [
+      "zine texture"
+    ],
+    "domain": "design",
+    "category": "styles",
+    "subcategory": "aesthetic",
+    "short": "Raw torn paper, scratched ink stamps, photocopy grit, DIY energy",
+    "definition": "90s underground zine and punk poster aesthetic featuring torn edges, heavy distressed textures, crooked stamped headlines, and raw monochrome contrast.",
+    "prompt_snippet": "Layer rough photocopy grain, halftone textures, bold condensed caps, and subtle torn-paper divider masks.",
+    "avoid": "Avoid distressed grit inside crisp medical or accessibility-first product forms.",
+    "related": [
+      "risograph-style",
+      "brutalism",
+      "halftone"
+    ],
+    "tags": [
+      "style",
+      "print",
+      "retro"
+    ],
+    "sources": [
+      "https://www.adobe.com/creativecloud/design/discover/"
+    ]
+  },
+  {
+    "id": "corporate-memphis",
+    "term": "Corporate Memphis (Flat Illustration)",
+    "aliases": [
+      "alegria style"
+    ],
+    "domain": "design",
+    "category": "styles",
+    "subcategory": "aesthetic",
+    "short": "Oversized flat-colored geometric characters common in tech marketing",
+    "definition": "Playful flat vector illustration style with bold solid colors and exaggerated friendly proportions popularized across SaaS onboarding—now best modernized with richer texture and restrained uniqueness.",
+    "prompt_snippet": "If using flat editorial illustration, add subtle grain texture and distinctive brand palette to stand apart from generic stock art.",
+    "avoid": "Avoid generic identical blue-purple faceless stock humans everywhere.",
+    "related": [
+      "flat-design",
+      "vector-vs-raster"
+    ],
+    "tags": [
+      "style",
+      "illustration",
+      "caution"
+    ],
+    "sources": [
+      "https://www.adobe.com/creativecloud/design/discover/"
+    ]
+  },
+  {
+    "id": "liquid-glass",
+    "term": "Liquid Glass (Refractive UI)",
+    "aliases": [
+      "optical glass UI"
+    ],
+    "domain": "design",
+    "category": "styles",
+    "subcategory": "aesthetic",
+    "short": "Apple-inspired refractive translucent chrome bending light dynamically",
+    "definition": "A next-generation material evolution beyond static frosted blur adding subtle specular edge highlights, lensing distortion, and lively ambient color adaptation across floating toolbars.",
+    "prompt_snippet": "Use delicate translucent capsule bars with inner top specular highlight, subtle edge refraction, and adaptive contrast scrim.",
+    "avoid": "Avoid layering refractive glass directly over dense multi-column spreadsheets.",
+    "related": [
+      "glassmorphism",
+      "dock-component"
+    ],
+    "tags": [
+      "style",
+      "apple",
+      "modern"
+    ],
+    "sources": [
+      "https://www.adobe.com/creativecloud/design/discover/"
+    ]
+  },
+  {
+    "id": "bento-style",
+    "term": "Bento Showcase Aesthetic",
+    "aliases": [
+      "modular showcase style"
+    ],
+    "domain": "design",
+    "category": "styles",
+    "subcategory": "aesthetic",
+    "short": "Crisp rounded modular grid balancing big product visuals and tight stats",
+    "definition": "A clean modern product-launch aesthetic pairing rounded neutral tiles, tight uniform gaps, bold concise copy, subtle borders, and rich cropped UI previews per compartment.",
+    "prompt_snippet": "Pair soft off-white/obsidian canvas with 16px-radius tiles, 1px hairline borders, crisp 1-line captions, and rich cropped screenshots.",
+    "avoid": "Avoid cramming tiny unreadable paragraphs inside every tile.",
+    "related": [
+      "bento-grid",
+      "linear-dark-aesthetic"
+    ],
+    "tags": [
+      "style",
+      "marketing",
+      "modern"
+    ],
+    "sources": [
+      "https://www.adobe.com/creativecloud/design/discover/"
+    ]
+  },
+  {
+    "id": "warm-minimalism",
+    "term": "Warm Minimalism",
+    "aliases": [
+      "Scandi/Kinfolk minimal"
+    ],
+    "domain": "design",
+    "category": "styles",
+    "subcategory": "aesthetic",
+    "short": "Calm airy layouts using cream, linen, stone, and quiet serif warmth",
+    "definition": "Replaces cold sterile pure-white/blue tech minimalism with soft parchment neutrals (`#FAF7F2`), warm charcoal ink (`#272522`), natural textures, and unhurried editorial spacing.",
+    "prompt_snippet": "Use warm linen canvas (#FAF7F2), espresso ink (#292524), muted clay/sage accent, generous whitespace, and understated serif titles.",
+    "avoid": "Avoid glaring #000000/#0066FF tech accents crashing on warm linen.",
+    "related": [
+      "minimalist-style",
+      "editorial-style",
+      "color-temperature"
+    ],
+    "tags": [
+      "style",
+      "editorial",
+      "branding"
+    ],
+    "sources": [
+      "https://www.adobe.com/creativecloud/design/discover/"
+    ]
+  },
+  {
+    "id": "blueprint-style",
+    "term": "Blueprint / Technical Schematic",
+    "aliases": [
+      "CAD wireframe"
+    ],
+    "domain": "design",
+    "category": "styles",
+    "subcategory": "aesthetic",
+    "short": "Crisp technical line art, coordinate ticks, dimension arrows on grid",
+    "definition": "Inspired by engineering drafts and architectural CAD sheets—thin monoline vectors, dashed projection guides, exact numeric callouts, and subtle square grid backgrounds.",
+    "prompt_snippet": "Draw clean 1px monoline diagrams over subtle 24px engineering grid (#1E3A8A blue or crisp light slate) with mono callout labels.",
+    "avoid": "Avoid noisy messy crosshatching that obscures key labels.",
+    "related": [
+      "monospace",
+      "swiss-style"
+    ],
+    "tags": [
+      "style",
+      "technical",
+      "diagram"
+    ],
+    "sources": [
+      "https://www.adobe.com/creativecloud/design/discover/"
+    ]
+  },
+  {
+    "id": "paper-cutout",
+    "term": "Paper Cutout / Layered Craft",
+    "aliases": [
+      "layered paper art"
+    ],
+    "domain": "design",
+    "category": "styles",
+    "subcategory": "aesthetic",
+    "short": "Stacked matte paper planes casting soft realistic contact shadows",
+    "definition": "Tactile illustration style slicing hills, letters, or icons into stacked construction-paper layers separated by soft vertical drop shadows.",
+    "prompt_snippet": "Layer matte textured pastel paper silhouettes with soft 4px–8px downward contact shadows and subtle fibrous grain.",
+    "avoid": "Avoid glossy plastic reflections on matte paper layers.",
+    "related": [
+      "claymorphism",
+      "depth-layering"
+    ],
+    "tags": [
+      "style",
+      "illustration",
+      "tactile"
+    ],
+    "sources": [
+      "https://www.adobe.com/creativecloud/design/discover/"
+    ]
+  },
+  {
+    "id": "kinetic-poster",
+    "term": "Kinetic Typographic Poster",
+    "aliases": [
+      "type-as-image"
+    ],
+    "domain": "design",
+    "category": "styles",
+    "subcategory": "aesthetic",
+    "short": "Massive cropped expressive letterforms dominating the entire canvas",
+    "definition": "Treats giant distorted, repeated, or edge-cropped typography as the primary visual artwork—minimal photography needed for unmistakable poster impact.",
+    "prompt_snippet": "Fill 70%+ of canvas with oversized tight-tracked display typography (-0.04em) paired with tiny crisp metadata corners.",
+    "avoid": "Avoid illegible tangled letter overlaps on informational slides.",
+    "related": [
+      "swiss-style",
+      "visual-tension",
+      "display-type"
+    ],
+    "tags": [
+      "style",
+      "poster",
+      "typography"
+    ],
+    "sources": [
+      "https://www.adobe.com/creativecloud/design/discover/"
+    ]
+  },
+  {
+    "id": "high-contrast-theme",
+    "term": "High-Contrast Mode Aesthetic",
+    "aliases": [
+      "maximum contrast UI"
+    ],
+    "domain": "design",
+    "category": "styles",
+    "subcategory": "aesthetic",
+    "short": "Stark AAA-compliant monochrome with thick distinct outlines and focus",
+    "definition": "Purposefully engineered ultra-legible theme maximizing luminance separation (`>=7:1`), solid crisp outlines, unambiguous hover/focus indicators, and zero subtle low-opacity gray wash.",
+    "prompt_snippet": "Offer an accessible high-contrast theme option pairing >=7:1 inks, 2px crisp borders, and bold unmistakable active highlights.",
+    "avoid": "Avoid faint hairline grays or blurry low-contrast glass overlays.",
+    "related": [
+      "wcag-levels",
+      "forced-colors",
+      "contrast-ratio"
+    ],
+    "tags": [
+      "style",
+      "accessibility"
+    ],
+    "sources": [
+      "https://www.adobe.com/creativecloud/design/discover/"
+    ]
+  },
+  {
+    "id": "stipple-illustration",
+    "term": "Stipple / Engraving Style",
+    "aliases": [
+      "pointillism ink"
+    ],
+    "domain": "design",
+    "category": "styles",
+    "subcategory": "aesthetic",
+    "short": "Fine dotted ink shading recreating vintage editorial book engravings",
+    "definition": "Timeless scientific/editorial illustration look building subtle light and shadow exclusively from tightly clustered stipple dots or fine crosshatched pen lines.",
+    "prompt_snippet": "Render monochrome editorial spot illustrations using delicate fine ink stipple shading on warm cream uncoated paper.",
+    "avoid": "Avoid heavy blurred airbrush gradients mixed into crisp engraving art.",
+    "related": [
+      "halftone",
+      "risograph-style"
+    ],
+    "tags": [
+      "style",
+      "illustration",
+      "editorial"
+    ],
+    "sources": [
+      "https://www.adobe.com/creativecloud/design/discover/"
+    ]
+  },
+  {
+    "id": "neo-skeuomorphism",
+    "term": "Modern Tactile (Neo-Skeuomorphism)",
+    "aliases": [
+      "craft hardware UI"
+    ],
+    "domain": "design",
+    "category": "styles",
+    "subcategory": "aesthetic",
+    "short": "Restrained realistic lighting, recessed tracks, machined dials without clutter",
+    "definition": "A tasteful contemporary return of physical warmth—subtle inner bevel highlights, soft matte aluminum surfaces, and crisp tactile toggle feedback inspired by Teenage Engineering and modern audio hardware.",
+    "prompt_snippet": "Use subtle 1px top inner highlight + delicate recessed track shadows + crisp monochrome labels for physical-feeling controls.",
+    "avoid": "Avoid bloated fake leather stitching and busy brushed-metal textures everywhere.",
+    "related": [
+      "skeuomorphism",
+      "linear-dark-aesthetic"
+    ],
+    "tags": [
+      "style",
+      "hardware",
+      "modern"
+    ],
+    "sources": [
+      "https://www.adobe.com/creativecloud/design/discover/"
+    ]
+  },
+  {
+    "id": "brutalist-editorial",
+    "term": "Brutalist Editorial",
+    "aliases": [
+      "raw magazine web"
+    ],
+    "domain": "design",
+    "category": "styles",
+    "subcategory": "aesthetic",
+    "short": "Exposed hairline grid rules meeting bold serif headlines and stark photography",
+    "definition": "Fuses Swiss/brutalist visible structural rules with prestige editorial photography and oversized serif headlines for arresting contemporary culture/design websites.",
+    "prompt_snippet": "Combine full-bleed 1px structural dividers, raw unrounded 0px photo crops, oversized serif masthead, and tight sans metadata.",
+    "avoid": "Avoid excessive bouncy card shadows that fight the razor-flat structural grid.",
+    "related": [
+      "brutalism",
+      "editorial-style",
+      "swiss-style"
+    ],
+    "tags": [
+      "style",
+      "editorial",
+      "modern"
+    ],
+    "sources": [
+      "https://www.adobe.com/creativecloud/design/discover/"
+    ]
+  },
+  {
+    "id": "monoline-editorial",
+    "term": "Monoline Iconographic Style",
+    "aliases": [
+      "single-weight vector"
+    ],
+    "domain": "design",
+    "category": "styles",
+    "subcategory": "aesthetic",
+    "short": "Uniform crisp stroke weight linking icons, dividers, and diagrams",
+    "definition": "Ultra-clean cohesive vector aesthetic drawing every icon, arrow, frame, and spot graphic at one identical stroke thickness (e.g. `1.5px` or `1.75px`).",
+    "prompt_snippet": "Standardize icons, diagram connectors, and dividers on identical 1.5px round-cap monoline strokes.",
+    "avoid": "Avoid pairing ultra-thin 0.75px icons alongside chunky 4px solid illustrations.",
+    "related": [
+      "svg-format",
+      "unity",
+      "repetition"
+    ],
+    "tags": [
+      "style",
+      "icons",
+      "vector"
+    ],
+    "sources": [
+      "https://www.adobe.com/creativecloud/design/discover/"
+    ]
+  }
+]

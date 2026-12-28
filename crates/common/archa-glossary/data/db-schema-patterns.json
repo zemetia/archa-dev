@@ -1,0 +1,1158 @@
+[
+  {
+    "id": "junction-table",
+    "term": "Junction Table (Bridge / Join Table)",
+    "aliases": [
+      "associative entity",
+      "many-to-many table",
+      "pivot table"
+    ],
+    "domain": "database",
+    "category": "schema-patterns",
+    "subcategory": "relationships",
+    "short": "Intermediate table resolving many-to-many relationships cleanly",
+    "definition": "A dedicated table holding two foreign keys referencing parent entities (often composite PK `(a_id, b_id)`) plus optional relationship metadata (`role`, `joined_at`).",
+    "prompt_snippet": "Create a junction table (e.g. project_members) with PK (project_id, user_id), FK indexes on both columns, role column, and created_at.",
+    "avoid": "Avoid skipping the junction table via comma-separated ID strings or unindexed JSON ID arrays.",
+    "related": [
+      "cardinality",
+      "composite-key",
+      "foreign-key"
+    ],
+    "tags": [
+      "database",
+      "pattern",
+      "relationships"
+    ],
+    "sources": [
+      "https://en.wikipedia.org/wiki/Associative_entity"
+    ]
+  },
+  {
+    "id": "soft-delete",
+    "term": "Soft Delete (deleted_at)",
+    "aliases": [
+      "logical delete",
+      "tombstone"
+    ],
+    "domain": "database",
+    "category": "schema-patterns",
+    "subcategory": "lifecycle",
+    "short": "Marking rows deleted via timestamp instead of removing physically",
+    "definition": "Setting a nullable `deleted_at timestamptz` column so rows stay recoverable and auditable while queries exclude them. Always pair with partial unique indexes (`WHERE deleted_at IS NULL`) so deleted emails/slugs can be reused.",
+    "prompt_snippet": "Add deleted_at TIMESTAMPTZ NULL plus partial unique index UNIQUE (email) WHERE deleted_at IS NULL and partial active-row indexes.",
+    "avoid": "Avoid adding deleted_at without partial unique indexes (users cannot re-register deleted emails) or forgetting filters in joins.",
+    "related": [
+      "partial-index",
+      "audit-log",
+      "undo-redo"
+    ],
+    "tags": [
+      "database",
+      "pattern",
+      "lifecycle"
+    ],
+    "sources": [
+      "https://www.postgresql.org/docs/current/indexes-partial.html"
+    ]
+  },
+  {
+    "id": "polymorphic-association",
+    "term": "Polymorphic Association",
+    "aliases": [
+      "entity_type + entity_id pattern"
+    ],
+    "domain": "database",
+    "category": "schema-patterns",
+    "subcategory": "relationships",
+    "short": "Single child table referencing multiple parent types via type/id pair",
+    "definition": "Storing `commentable_type` + `commentable_id` so one `comments` or `attachments` table links to posts, tasks, or invoices—flexible, but sacrifices database-enforced foreign key integrity.",
+    "prompt_snippet": "Prefer explicit exclusive-arc nullable FKs (or per-entity join tables) over entity_type/entity_id when strong FK integrity matters.",
+    "avoid": "Avoid raw polymorphic pairs on critical financial records where orphan dangling IDs corrupt reporting.",
+    "related": [
+      "exclusive-arc",
+      "referential-integrity",
+      "supertype-subtype"
+    ],
+    "tags": [
+      "database",
+      "pattern",
+      "caution"
+    ],
+    "sources": [
+      "https://en.wikipedia.org/wiki/Polymorphic_association"
+    ]
+  },
+  {
+    "id": "exclusive-arc",
+    "term": "Exclusive Arc (Mutually Exclusive FKs)",
+    "aliases": [
+      "arc constraint"
+    ],
+    "domain": "database",
+    "category": "schema-patterns",
+    "subcategory": "relationships",
+    "short": "Nullable FK columns guarded by CHECK ensuring exactly one is set",
+    "definition": "A clean FK-safe alternative to polymorphic associations: place separate nullable FK columns (`post_id`, `task_id`, `invoice_id`) plus a `CHECK (num_nonnulls(post_id, task_id, invoice_id) = 1)` constraint.",
+    "prompt_snippet": "Use nullable FK columns with CHECK (num_nonnulls(order_id, subscription_id) = 1) to keep true database referential integrity.",
+    "avoid": "Avoid adding 20 nullable FK columns on one mega-table; use Class Table Inheritance or join tables instead.",
+    "related": [
+      "polymorphic-association",
+      "check-constraint",
+      "supertype-subtype"
+    ],
+    "tags": [
+      "database",
+      "pattern",
+      "integrity"
+    ],
+    "sources": [
+      "https://www.postgresql.org/docs/current/ddl-constraints.html"
+    ]
+  },
+  {
+    "id": "single-table-inheritance",
+    "term": "Single Table Inheritance (STI)",
+    "aliases": [
+      "table-per-hierarchy"
+    ],
+    "domain": "database",
+    "category": "schema-patterns",
+    "subcategory": "inheritance",
+    "short": "All subtype variants stored together inside one wide discriminated table",
+    "definition": "Stores supertype and every subtype in one table distinguished by a `type` discriminator column, with subtype-only columns nullable. Fast zero-join reads, best when subtypes share 80%+ fields.",
+    "prompt_snippet": "Apply STI when subtypes differ by only 2–4 columns, enforcing NOT NULL per type using conditional CHECK constraints.",
+    "avoid": "Avoid STI when 8 subtypes leave 60 sparse mostly-NULL columns across every row.",
+    "related": [
+      "class-table-inheritance",
+      "supertype-subtype",
+      "check-constraint"
+    ],
+    "tags": [
+      "database",
+      "pattern",
+      "inheritance"
+    ],
+    "sources": [
+      "https://martinfowler.com/eaaCatalog/singleTableInheritance.html"
+    ]
+  },
+  {
+    "id": "class-table-inheritance",
+    "term": "Class Table Inheritance (CTI)",
+    "aliases": [
+      "table-per-type"
+    ],
+    "domain": "database",
+    "category": "schema-patterns",
+    "subcategory": "inheritance",
+    "short": "Shared base table plus dedicated subtype tables sharing identical PK",
+    "definition": "Stores common attributes in a supertype table (`accounts`) and specialized NOT NULL fields in subtype tables (`personal_accounts`, `org_accounts`) whose PK is also an FK to the base table.",
+    "prompt_snippet": "Use CTI with PK-as-FK child tables when subtypes have distinct strict NOT NULL columns and independent validation rules.",
+    "avoid": "Avoid deep 5-level CTI hierarchies that require 5 joins just to hydrate one record.",
+    "related": [
+      "single-table-inheritance",
+      "supertype-subtype"
+    ],
+    "tags": [
+      "database",
+      "pattern",
+      "inheritance"
+    ],
+    "sources": [
+      "https://martinfowler.com/eaaCatalog/classTableInheritance.html"
+    ]
+  },
+  {
+    "id": "eav-pattern",
+    "term": "EAV (Entity-Attribute-Value)",
+    "aliases": [
+      "open schema",
+      "key-value attribute table"
+    ],
+    "domain": "database",
+    "category": "schema-patterns",
+    "subcategory": "extensibility",
+    "short": "Flexible rows storing dynamic user-defined attribute name/value pairs",
+    "definition": "Models wildly varying user-defined fields as `(entity_id, attribute_name, typed_value)` rows. Flexible for CMS custom fields, but sacrifices strong typing, NOT NULL checks, and fast multi-attribute filtering—often superseded by PostgreSQL `JSONB`.",
+    "prompt_snippet": "Prefer JSONB with validation schema over classic EAV unless attributes need per-attribute relational metadata and sparse cross-row analytics.",
+    "avoid": "Avoid building an entire core SaaS schema inside EAV—multi-field filters degenerate into 8 self-joins.",
+    "related": [
+      "jsonb-column",
+      "gin-index"
+    ],
+    "tags": [
+      "database",
+      "pattern",
+      "anti-pattern"
+    ],
+    "sources": [
+      "https://en.wikipedia.org/wiki/Entity%E2%80%93attribute%E2%80%93value_model"
+    ]
+  },
+  {
+    "id": "adjacency-list",
+    "term": "Adjacency List",
+    "aliases": [
+      "parent_id tree"
+    ],
+    "domain": "database",
+    "category": "schema-patterns",
+    "subcategory": "hierarchies",
+    "short": "Simple tree pattern where each row stores its immediate parent_id",
+    "definition": "The simplest hierarchical model: a single nullable `parent_id` FK referencing the table's own PK. Writes/re-parenting are trivial O(1); reading deep subtrees requires recursive CTEs.",
+    "prompt_snippet": "Use adjacency list (parent_id FK) indexed for small/moderate trees queried with PostgreSQL WITH RECURSIVE CTEs.",
+    "avoid": "Avoid N+1 recursive app loops fetching one child level at a time.",
+    "related": [
+      "closure-table",
+      "materialized-path",
+      "nested-set",
+      "recursive-cte"
+    ],
+    "tags": [
+      "database",
+      "pattern",
+      "hierarchy"
+    ],
+    "sources": [
+      "https://en.wikipedia.org/wiki/Adjacency_list"
+    ]
+  },
+  {
+    "id": "closure-table",
+    "term": "Closure Table",
+    "aliases": [
+      "ancestor-descendant table"
+    ],
+    "domain": "database",
+    "category": "schema-patterns",
+    "subcategory": "hierarchies",
+    "short": "Stores every ancestor-descendant path pair with depth for fast queries",
+    "definition": "A dedicated companion table `(ancestor_id, descendant_id, depth)` materializing every path (including self-depth 0). Delivers blazing non-recursive subtree/ancestor lookups with full FK integrity at the cost of extra insert rows.",
+    "prompt_snippet": "Use a closure table when deep org charts, comment threads, or folder permissions demand fast ancestor/descendant reads + FK integrity.",
+    "avoid": "Avoid closure tables if your tree is 100k nodes deep per branch with constant high-frequency reparenting.",
+    "related": [
+      "adjacency-list",
+      "materialized-path",
+      "nested-set"
+    ],
+    "tags": [
+      "database",
+      "pattern",
+      "hierarchy"
+    ],
+    "sources": [
+      "https://en.wikipedia.org/wiki/Transitive_closure"
+    ]
+  },
+  {
+    "id": "materialized-path",
+    "term": "Materialized Path (ltree)",
+    "aliases": [
+      "path enumeration"
+    ],
+    "domain": "database",
+    "category": "schema-patterns",
+    "subcategory": "hierarchies",
+    "short": "Encodes full root-to-node ancestry string like '1.4.12' for prefix queries",
+    "definition": "Stores the complete ancestor path directly inside each node (e.g. PostgreSQL `ltree` extension `'root.design.color'`). Fast indexed subtree lookups with minimal joins, though moving subtrees rewrites descendant paths.",
+    "prompt_snippet": "Use PostgreSQL ltree with a GiST index for fast subtree queries (path <@ 'org.eng') on moderately static folder/category trees.",
+    "avoid": "Avoid naive string LIKE '%/12/%' without anchored prefix boundaries where ID 12 matches 120.",
+    "related": [
+      "adjacency-list",
+      "closure-table",
+      "gist-index"
+    ],
+    "tags": [
+      "database",
+      "pattern",
+      "hierarchy",
+      "postgresql"
+    ],
+    "sources": [
+      "https://www.postgresql.org/docs/current/ltree.html"
+    ]
+  },
+  {
+    "id": "nested-set",
+    "term": "Nested Set Model",
+    "aliases": [
+      "lft/rgt intervals"
+    ],
+    "domain": "database",
+    "category": "schema-patterns",
+    "subcategory": "hierarchies",
+    "short": "Encodes tree nodes with left/right numbering for instant range reads",
+    "definition": "Assigns preorder `lft` and `rgt` integers to each node so any subtree query becomes a simple `WHERE lft BETWEEN p.lft AND p.rgt`. Lightning-fast reads, but inserting a single node forces rewriting half the table.",
+    "prompt_snippet": "Reserve nested sets strictly for nearly static read-heavy category taxonomies; prefer closure tables or ltree for editable trees.",
+    "avoid": "Avoid nested sets on high-concurrency editable comment threads or user folders.",
+    "related": [
+      "adjacency-list",
+      "closure-table",
+      "materialized-path"
+    ],
+    "tags": [
+      "database",
+      "pattern",
+      "hierarchy"
+    ],
+    "sources": [
+      "https://en.wikipedia.org/wiki/Nested_set_model"
+    ]
+  },
+  {
+    "id": "audit-log",
+    "term": "Audit Log / History Table",
+    "aliases": [
+      "change log",
+      "append-only trail"
+    ],
+    "domain": "database",
+    "category": "schema-patterns",
+    "subcategory": "history",
+    "short": "Append-only record capturing who changed what, when, and diff",
+    "definition": "An immutable log storing `actor_id`, `action`, `entity_type`, `entity_id`, `before/after JSONB diff`, `request_id`, and `created_at` for security compliance, debugging, and customer timelines.",
+    "prompt_snippet": "Log sensitive mutations append-only inside the same transaction with actor_id, entity_id, action, JSONB changed fields, and timestamptz.",
+    "avoid": "Avoid storing raw plaintext passwords, API keys, or unmasked card numbers inside JSONB audit diffs.",
+    "related": [
+      "scd-type-2",
+      "transactional-outbox",
+      "timeline-component"
+    ],
+    "tags": [
+      "database",
+      "pattern",
+      "security",
+      "compliance"
+    ],
+    "sources": [
+      "https://www.postgresql.org/docs/current/"
+    ]
+  },
+  {
+    "id": "scd-type-1",
+    "term": "SCD Type 1 (Overwrite)",
+    "aliases": [
+      "Slowly Changing Dimension Type 1"
+    ],
+    "domain": "database",
+    "category": "schema-patterns",
+    "subcategory": "history",
+    "short": "Overwrites old attribute values in place without keeping prior history",
+    "definition": "The simplest Kimball dimension update strategy: correcting typos or non-historical attributes by updating the row directly. Zero history preserved, smallest storage footprint.",
+    "prompt_snippet": "Use SCD Type 1 for spelling fixes or attributes where historical point-in-time reporting is never required.",
+    "avoid": "Avoid SCD Type 1 on customer billing tier or sales territory when past quarters must report historical assignments.",
+    "related": [
+      "scd-type-2",
+      "fact-dimension-tables"
+    ],
+    "tags": [
+      "database",
+      "pattern",
+      "warehouse",
+      "history"
+    ],
+    "sources": [
+      "https://en.wikipedia.org/wiki/Slowly_changing_dimension"
+    ]
+  },
+  {
+    "id": "scd-type-2",
+    "term": "SCD Type 2 (Full Row History)",
+    "aliases": [
+      "effective dating",
+      "temporal versioning"
+    ],
+    "domain": "database",
+    "category": "schema-patterns",
+    "subcategory": "history",
+    "short": "Appends new row version with valid_from/valid_to dates for full history",
+    "definition": "Preserves complete attribute history by expiring the current row (`valid_to = now`, `is_current = false`) and inserting a new row with updated values and `is_current = true`.",
+    "prompt_snippet": "Track pricing/tier history with valid_from, valid_to (or tstzrange), is_current boolean, and partial unique index WHERE is_current = true.",
+    "avoid": "Avoid overlapping valid_from/valid_to date gaps or forgetting a partial index for fast current-row lookups.",
+    "related": [
+      "scd-type-1",
+      "exclusion-constraint",
+      "audit-log"
+    ],
+    "tags": [
+      "database",
+      "pattern",
+      "history",
+      "warehouse"
+    ],
+    "sources": [
+      "https://en.wikipedia.org/wiki/Slowly_changing_dimension"
+    ]
+  },
+  {
+    "id": "multitenancy-patterns",
+    "term": "Multitenancy (RLS / Schema / DB-per-Tenant)",
+    "aliases": [
+      "tenant isolation",
+      "row-level security"
+    ],
+    "domain": "database",
+    "category": "schema-patterns",
+    "subcategory": "saas",
+    "short": "Isolating customer data via tenant_id + RLS, schemas, or separate DBs",
+    "definition": "Three SaaS isolation models: **Shared DB + `tenant_id` + PostgreSQL RLS** (cheapest, scales to 100k tenants), **Schema-per-tenant** (moderate isolation, migration fan-out overhead), **DB-per-tenant** (strongest compliance isolation, highest ops cost).",
+    "prompt_snippet": "Default SaaS apps to shared tables with NOT NULL tenant_id leading composite indexes + PostgreSQL Row-Level Security (RLS) policy.",
+    "avoid": "Avoid omitting tenant_id from composite indexes or relying solely on developers never forgetting WHERE tenant_id = ?.",
+    "related": [
+      "composite-index",
+      "currency-representation"
+    ],
+    "tags": [
+      "database",
+      "pattern",
+      "saas",
+      "security"
+    ],
+    "sources": [
+      "https://www.postgresql.org/docs/current/ddl-rowsecurity.html"
+    ]
+  },
+  {
+    "id": "transactional-outbox",
+    "term": "Transactional Outbox Pattern",
+    "aliases": [
+      "outbox table"
+    ],
+    "domain": "database",
+    "category": "schema-patterns",
+    "subcategory": "messaging",
+    "short": "Writes business changes and outbound events atomically in one transaction",
+    "definition": "Prevents dual-write inconsistency between database and message broker (Kafka, SQS, webhooks) by inserting an `outbox_events` row inside the exact same DB transaction, then relaying asynchronously with `SKIP LOCKED` or CDC.",
+    "prompt_snippet": "Insert domain mutation + outbox_events(id, topic, payload, published_at) inside one ACID commit; relay worker polls using FOR UPDATE SKIP LOCKED.",
+    "avoid": "Avoid publishing Kafka/webhook messages directly inside a DB transaction before commit succeeds.",
+    "related": [
+      "idempotency",
+      "select-for-update-skip-locked",
+      "cdc-pattern"
+    ],
+    "tags": [
+      "database",
+      "pattern",
+      "distributed",
+      "reliability"
+    ],
+    "sources": [
+      "https://microservices.io/patterns/data/transactional-outbox.html"
+    ]
+  },
+  {
+    "id": "cdc-pattern",
+    "term": "Change Data Capture (CDC)",
+    "aliases": [
+      "Debezium WAL streaming"
+    ],
+    "domain": "database",
+    "category": "schema-patterns",
+    "subcategory": "messaging",
+    "short": "Streaming committed DB row changes directly from WAL to consumers",
+    "definition": "Reads PostgreSQL logical replication slots or MySQL binlogs to emit every committed insert/update/delete reliably into search indexes, analytics warehouses, or caches without intrusive app polling.",
+    "prompt_snippet": "Stream committed changes via WAL logical replication (e.g. Debezium) to keep Elasticsearch/OLAP replicas eventually consistent.",
+    "avoid": "Avoid unmonitored abandoned logical replication slots that prevent WAL cleanup and fill disk to 100%.",
+    "related": [
+      "wal-logging",
+      "transactional-outbox",
+      "eventual-consistency"
+    ],
+    "tags": [
+      "database",
+      "pattern",
+      "streaming"
+    ],
+    "sources": [
+      "https://www.postgresql.org/docs/current/logical-replication.html"
+    ]
+  },
+  {
+    "id": "jsonb-column",
+    "term": "JSONB Column",
+    "aliases": [
+      "binary JSON",
+      "hybrid schema"
+    ],
+    "domain": "database",
+    "category": "schema-patterns",
+    "subcategory": "extensibility",
+    "short": "Indexed binary JSON storing flexible sparse metadata beside relational columns",
+    "definition": "PostgreSQL's decomposed binary JSON type supporting fast key/containment lookups (`@>`, `?`), GIN indexing, and zero-migration flexibility for sparse preferences, webhook payloads, or plugin settings.",
+    "prompt_snippet": "Keep core queryable/FK fields as real typed SQL columns; store sparse dynamic settings/metadata in JSONB with a GIN index.",
+    "avoid": "Avoid dumping the entire relational data model into a single giant JSONB blob with no constraints.",
+    "related": [
+      "gin-index",
+      "eav-pattern",
+      "schema-on-read"
+    ],
+    "tags": [
+      "database",
+      "postgresql",
+      "jsonb",
+      "pattern"
+    ],
+    "sources": [
+      "https://www.postgresql.org/docs/current/datatype-json.html"
+    ]
+  },
+  {
+    "id": "currency-representation",
+    "term": "Money / Currency Storage",
+    "aliases": [
+      "minor units + ISO code"
+    ],
+    "domain": "database",
+    "category": "schema-patterns",
+    "subcategory": "data-types",
+    "short": "Store exact integer minor units or NUMERIC paired with ISO-4217 code",
+    "definition": "Never store money in floating-point (`FLOAT`/`DOUBLE`) where `0.1 + 0.2 != 0.3`. Store `BIGINT` minor units (e.g. cents) or exact `NUMERIC(19, 4)` paired with an explicit `CHAR(3)` ISO currency code (`'USD'`, `'IDR'`).",
+    "prompt_snippet": "Represent prices as amount_cents BIGINT (or NUMERIC(19,4) for FX/crypto) plus currency_code CHAR(3) NOT NULL CHECK (amount_cents >= 0).",
+    "avoid": "Avoid FLOAT/REAL/DOUBLE for invoices, balances, or tax calculations—binary rounding bugs compound rapidly.",
+    "related": [
+      "check-constraint",
+      "timestamptz"
+    ],
+    "tags": [
+      "database",
+      "data-types",
+      "finance"
+    ],
+    "sources": [
+      "https://www.postgresql.org/docs/current/datatype-numeric.html"
+    ]
+  },
+  {
+    "id": "timestamptz",
+    "term": "Timezone-Aware Timestamp (timestamptz)",
+    "aliases": [
+      "UTC timestamp"
+    ],
+    "domain": "database",
+    "category": "schema-patterns",
+    "subcategory": "data-types",
+    "short": "Always store instants as UTC-normalized timestamptz, convert only in UI",
+    "definition": "PostgreSQL's `TIMESTAMPTZ` stores exact absolute instants in UTC regardless of server/session timezone. Reserve `DATE` for calendar dates (birthdays) and store an explicit IANA zone (`Asia/Jakarta`) for recurring future local schedules.",
+    "prompt_snippet": "Use TIMESTAMPTZ (not naive TIMESTAMP) for all created_at/updated_at instants; store explicit IANA timezone name for future scheduled meetings.",
+    "avoid": "Avoid naive TIMESTAMP without timezone where DST shifts and server migrations silently warp event times.",
+    "related": [
+      "currency-representation",
+      "timestamp-naming"
+    ],
+    "tags": [
+      "database",
+      "data-types",
+      "timezones"
+    ],
+    "sources": [
+      "https://www.postgresql.org/docs/current/datatype-datetime.html"
+    ]
+  },
+  {
+    "id": "optimistic-version-column",
+    "term": "Optimistic Version Column",
+    "aliases": [
+      "row version",
+      "CAS column"
+    ],
+    "domain": "database",
+    "category": "schema-patterns",
+    "subcategory": "concurrency",
+    "short": "Integer version column preventing silent lost updates on concurrent edits",
+    "definition": "Adds `version INT NOT NULL DEFAULT 1` updated atomically via `WHERE id = $1 AND version = $2`. Zero rows updated signals a concurrent modification conflict instead of silently clobbering another user's save.",
+    "prompt_snippet": "Include version INT NOT NULL DEFAULT 1; execute UPDATE ... SET version = version + 1 WHERE id = $1 AND version = $2 and return 409 Conflict on 0 rows.",
+    "avoid": "Avoid blind last-write-wins overwrites on collaborative forms, balances, or inventory counts.",
+    "related": [
+      "optimistic-locking",
+      "lost-update"
+    ],
+    "tags": [
+      "database",
+      "concurrency",
+      "pattern"
+    ],
+    "sources": [
+      "https://martinfowler.com/eaaCatalog/optimisticOfflineLock.html"
+    ]
+  },
+  {
+    "id": "concrete-table-inheritance",
+    "term": "Concrete Table Inheritance (CTC)",
+    "aliases": [
+      "table-per-class"
+    ],
+    "domain": "database",
+    "category": "schema-patterns",
+    "subcategory": "patterns",
+    "short": "Each subtype owns a complete standalone table duplicating base columns",
+    "definition": "Zero joins needed to query one subtype, but cross-subtype queries require `UNION ALL` and shared foreign keys become tricky.",
+    "prompt_snippet": "Use CTC only when subtypes rarely appear together in shared lists or joins.",
+    "avoid": "Avoid CTC when dashboards constantly paginate all subtypes mixed chronologically.",
+    "related": [
+      "single-table-inheritance",
+      "class-table-inheritance"
+    ],
+    "tags": [
+      "database",
+      "pattern",
+      "inheritance"
+    ],
+    "sources": [
+      "https://www.postgresql.org/docs/current/"
+    ]
+  },
+  {
+    "id": "bitemporal-table",
+    "term": "Bitemporal Data Modeling",
+    "aliases": [
+      "valid time vs tx time"
+    ],
+    "domain": "database",
+    "category": "schema-patterns",
+    "subcategory": "patterns",
+    "short": "Tracks both real-world valid time and database recorded time",
+    "definition": "Pairs **Valid Time** (`valid_range`, real-world effective period) with **System/Transaction Time** (`recorded_range`, when DB recorded it)—crucial for banking, insurance, and retroactive payroll corrections.",
+    "prompt_snippet": "Use PostgreSQL tstzrange pairs for valid_time and system_time when retroactive audit corrections must never erase what was known earlier.",
+    "avoid": "Avoid bitemporal overhead on ordinary CRUD blogs or marketing apps.",
+    "related": [
+      "scd-type-2",
+      "audit-log",
+      "exclusion-constraint"
+    ],
+    "tags": [
+      "database",
+      "pattern",
+      "temporal",
+      "finance"
+    ],
+    "sources": [
+      "https://www.postgresql.org/docs/current/"
+    ]
+  },
+  {
+    "id": "scd-type-3",
+    "term": "SCD Type 3 (Previous Value Column)",
+    "aliases": [
+      "limited history"
+    ],
+    "domain": "database",
+    "category": "schema-patterns",
+    "subcategory": "patterns",
+    "short": "Adds a single `previous_<attr>` column tracking only one prior change",
+    "definition": "Simple ultra-compact way to compare current vs immediately previous region/tier without appending historical rows.",
+    "prompt_snippet": "Use SCD Type 3 only when business cares strictly about comparing current vs one prior value.",
+    "avoid": "Avoid chaining `prev_1, prev_2, prev_3` columns—use SCD Type 2 instead.",
+    "related": [
+      "scd-type-1",
+      "scd-type-2"
+    ],
+    "tags": [
+      "database",
+      "pattern",
+      "warehouse"
+    ],
+    "sources": [
+      "https://www.postgresql.org/docs/current/"
+    ]
+  },
+  {
+    "id": "scd-type-4",
+    "term": "SCD Type 4 (Mini-Dimension / History Table)",
+    "aliases": [
+      "current + archive"
+    ],
+    "domain": "database",
+    "category": "schema-patterns",
+    "subcategory": "patterns",
+    "short": "Keeps live table lean while archiving all old versions in companion table",
+    "definition": "Separates blazing-fast current dimension lookups from large append-only history tables without scanning expired rows.",
+    "prompt_snippet": "Pair a compact live table with a trigger-populated `_history` table for hot OLTP entities needing full audit trails.",
+    "avoid": "Avoid bloating active OLTP rows with 50 historical versions per record.",
+    "related": [
+      "scd-type-2",
+      "audit-log"
+    ],
+    "tags": [
+      "database",
+      "pattern",
+      "history"
+    ],
+    "sources": [
+      "https://www.postgresql.org/docs/current/"
+    ]
+  },
+  {
+    "id": "scd-type-6",
+    "term": "SCD Type 6 (Hybrid 1+2+3)",
+    "aliases": [
+      "complete + current view"
+    ],
+    "domain": "database",
+    "category": "schema-patterns",
+    "subcategory": "patterns",
+    "short": "Combines Type 1 overwrite, Type 2 rows, and Type 3 current-value pointer",
+    "definition": "Stores full historical versions while stamping every row with the *current* latest attribute value—supporting both \"as-was\" and \"as-is\" BI queries effortlessly.",
+    "prompt_snippet": "Adopt SCD Type 6 in mature warehouses requiring instant side-by-side historical and current slicing.",
+    "avoid": "Avoid complex SCD Type 6 sync logic in small early-stage projects.",
+    "related": [
+      "scd-type-1",
+      "scd-type-2",
+      "scd-type-3"
+    ],
+    "tags": [
+      "database",
+      "pattern",
+      "warehouse"
+    ],
+    "sources": [
+      "https://www.postgresql.org/docs/current/"
+    ]
+  },
+  {
+    "id": "inbox-pattern",
+    "term": "Transactional Inbox Pattern",
+    "aliases": [
+      "dedup consumer"
+    ],
+    "domain": "database",
+    "category": "schema-patterns",
+    "subcategory": "patterns",
+    "short": "Stores processed message IDs atomically to achieve exact-once consumption",
+    "definition": "Companion to Outbox: consumer records incoming `message_id` inside a UNIQUE table within the same transaction as its domain mutation—discarding duplicate retries safely.",
+    "prompt_snippet": "Insert event_id into `processed_events` PK table atomically alongside handler writes for idempotent webhook/queue consumers.",
+    "avoid": "Avoid processing at-least-once webhooks blindly with zero deduplication table.",
+    "related": [
+      "transactional-outbox",
+      "idempotency"
+    ],
+    "tags": [
+      "database",
+      "pattern",
+      "messaging"
+    ],
+    "sources": [
+      "https://www.postgresql.org/docs/current/"
+    ]
+  },
+  {
+    "id": "event-sourcing",
+    "term": "Event Sourcing",
+    "aliases": [
+      "append-only event store"
+    ],
+    "domain": "database",
+    "category": "schema-patterns",
+    "subcategory": "patterns",
+    "short": "Persists ordered immutable domain events as sole source of truth",
+    "definition": "Rebuilds current aggregate state by replaying committed events (`OrderPlaced`, `Paid`, `Shipped`)—unlocking total auditability, time travel, and flexible projections.",
+    "prompt_snippet": "Apply event sourcing selectively to complex ledgers, workflows, or audit-heavy domains—not ordinary profile CRUD.",
+    "avoid": "Avoid forcing full event sourcing across trivial settings tables.",
+    "related": [
+      "event-table",
+      "cqrs-pattern",
+      "audit-log"
+    ],
+    "tags": [
+      "database",
+      "pattern",
+      "architecture"
+    ],
+    "sources": [
+      "https://www.postgresql.org/docs/current/"
+    ]
+  },
+  {
+    "id": "cqrs-pattern",
+    "term": "CQRS (Command Query Responsibility Segregation)",
+    "aliases": [
+      "separate write/read models"
+    ],
+    "domain": "database",
+    "category": "schema-patterns",
+    "subcategory": "patterns",
+    "short": "Splits transactional write schema cleanly from optimized read projections",
+    "definition": "Allows normalized ACID tables to guard writes while materialized views, Redis, or denormalized tables serve blazing fast custom reads.",
+    "prompt_snippet": "Start with lightweight read projections/materialized views on Postgres before splitting separate read clusters.",
+    "avoid": "Avoid spinning up two separate databases with async sync before write/read shapes genuinely diverge.",
+    "related": [
+      "event-sourcing",
+      "read-replica",
+      "denormalization"
+    ],
+    "tags": [
+      "database",
+      "pattern",
+      "architecture"
+    ],
+    "sources": [
+      "https://www.postgresql.org/docs/current/"
+    ]
+  },
+  {
+    "id": "saga-log",
+    "term": "Saga Execution Log",
+    "aliases": [
+      "distributed workflow state"
+    ],
+    "domain": "database",
+    "category": "schema-patterns",
+    "subcategory": "patterns",
+    "short": "Persists multi-step workflow states and compensating rollback actions",
+    "definition": "Coordinates long-running cross-service workflows (Reserve stock -> Charge card -> Book courier) with persistent step tracking and compensating reversals when step 3 fails.",
+    "prompt_snippet": "Track saga step state persistently in Postgres so crashes resume cleanly with idempotent compensating actions.",
+    "avoid": "Avoid fragile 2-phase commits spanning external third-party HTTP APIs.",
+    "related": [
+      "transactional-outbox",
+      "idempotency",
+      "two-phase-commit"
+    ],
+    "tags": [
+      "database",
+      "pattern",
+      "distributed"
+    ],
+    "sources": [
+      "https://www.postgresql.org/docs/current/"
+    ]
+  },
+  {
+    "id": "state-machine-table",
+    "term": "State Machine Transition Table",
+    "aliases": [
+      "allowed status transitions"
+    ],
+    "domain": "database",
+    "category": "schema-patterns",
+    "subcategory": "patterns",
+    "short": "Stores valid `(from_status, to_status)` rules preventing illegal workflow jumps",
+    "definition": "Replaces scattered `if status == ...` app checks with explicit database-verified status transitions (e.g., `draft -> sent -> paid`, never `paid -> draft`).",
+    "prompt_snippet": "Validate workflow transitions atomically using `WHERE id = $1 AND status = $2` checking affected row count.",
+    "avoid": "Avoid blind `UPDATE orders SET status = $1` accepting arbitrary backward status skips.",
+    "related": [
+      "check-constraint",
+      "optimistic-version-column"
+    ],
+    "tags": [
+      "database",
+      "pattern",
+      "workflow"
+    ],
+    "sources": [
+      "https://www.postgresql.org/docs/current/"
+    ]
+  },
+  {
+    "id": "slug-history",
+    "term": "Slug History & Redirect Table",
+    "aliases": [
+      "SEO URL permanence"
+    ],
+    "domain": "database",
+    "category": "schema-patterns",
+    "subcategory": "patterns",
+    "short": "Preserves renamed URL slugs so old bookmarks/links 301 cleanly",
+    "definition": "Tracks `(entity_id, slug UNIQUE, is_current)` so renaming a blog post or product never breaks inbound SEO links or shared URLs.",
+    "prompt_snippet": "Keep retired slugs in `slug_history` returning HTTP 301 to the current canonical slug.",
+    "avoid": "Avoid overwriting `slug` in place leaving external links broken with 404s.",
+    "related": [
+      "soft-delete",
+      "partial-unique-index"
+    ],
+    "tags": [
+      "database",
+      "pattern",
+      "web"
+    ],
+    "sources": [
+      "https://www.postgresql.org/docs/current/"
+    ]
+  },
+  {
+    "id": "i18n-translation-table",
+    "term": "i18n Translation Table",
+    "aliases": [
+      "localized content rows"
+    ],
+    "domain": "database",
+    "category": "schema-patterns",
+    "subcategory": "patterns",
+    "short": "Cleanly stores multi-language entity fields keyed by `(entity_id, locale)`",
+    "definition": "Avoids bloating rows with `title_en`, `title_id`, `title_ja` columns—adds new languages with zero schema migrations.",
+    "prompt_snippet": "Create `<entity>_translations(entity_id, locale, title, body, PK(entity_id, locale))` with fallback locale lookup.",
+    "avoid": "Avoid altering tables every time the product expands to a new language.",
+    "related": [
+      "composite-key",
+      "junction-table"
+    ],
+    "tags": [
+      "database",
+      "pattern",
+      "i18n"
+    ],
+    "sources": [
+      "https://www.postgresql.org/docs/current/"
+    ]
+  },
+  {
+    "id": "feature-flag-table",
+    "term": "Feature Flag Targeting Schema",
+    "aliases": [
+      "gradual rollout table"
+    ],
+    "domain": "database",
+    "category": "schema-patterns",
+    "subcategory": "patterns",
+    "short": "Stores boolean/percentage flags and per-tenant overrides cleanly in DB",
+    "definition": "Enables safe dark-launches, beta access, and emergency kill-switches persisted with audit trail and cached aggressively in memory.",
+    "prompt_snippet": "Model flags with key UNIQUE, default_enabled, rollout_pct CHECK(0..100), and per-tenant override join table.",
+    "avoid": "Avoid scattering magic hardcoded tenant IDs inside application `if` blocks.",
+    "related": [
+      "multitenancy-patterns",
+      "audit-log"
+    ],
+    "tags": [
+      "database",
+      "pattern",
+      "ops"
+    ],
+    "sources": [
+      "https://www.postgresql.org/docs/current/"
+    ]
+  },
+  {
+    "id": "tagging-schema",
+    "term": "Normalized Tagging Schema",
+    "aliases": [
+      "tags + taggings"
+    ],
+    "domain": "database",
+    "category": "schema-patterns",
+    "subcategory": "patterns",
+    "short": "Canonical `tags` table linked via composite-PK junction table",
+    "definition": "Prevents typo fragmentation (`React` vs `react` vs `reactjs`) via lowercased unique slug, fast indexed filter joins, and zero comma-separated text.",
+    "prompt_snippet": "Use `tags(id, slug UNIQUE, label)` + `item_tags(item_id, tag_id, PK)` with reverse index on `tag_id`.",
+    "avoid": "Avoid comma-delimited tag strings inside a single text column.",
+    "related": [
+      "junction-table",
+      "first-normal-form"
+    ],
+    "tags": [
+      "database",
+      "pattern",
+      "relationships"
+    ],
+    "sources": [
+      "https://www.postgresql.org/docs/current/"
+    ]
+  },
+  {
+    "id": "schema-per-tenant",
+    "term": "Schema-per-Tenant Isolation",
+    "aliases": [
+      "PostgreSQL namespace"
+    ],
+    "domain": "database",
+    "category": "schema-patterns",
+    "subcategory": "patterns",
+    "short": "Gives each customer an isolated SQL schema inside one shared DB cluster",
+    "definition": "Offers clean table boundaries and simple per-tenant backup exports, though migrations must fan out safely across thousands of schemas.",
+    "prompt_snippet": "Reserve schema-per-tenant for moderate counts (<500–1,000 tenants) needing clean namespace separation.",
+    "avoid": "Avoid 50,000 separate Postgres schemas bloating catalog caches and slowing migrations.",
+    "related": [
+      "multitenancy-patterns",
+      "db-per-tenant"
+    ],
+    "tags": [
+      "database",
+      "pattern",
+      "saas"
+    ],
+    "sources": [
+      "https://www.postgresql.org/docs/current/"
+    ]
+  },
+  {
+    "id": "db-per-tenant",
+    "term": "Database-per-Tenant Isolation",
+    "aliases": [
+      "physical silo"
+    ],
+    "domain": "database",
+    "category": "schema-patterns",
+    "subcategory": "patterns",
+    "short": "Dedicated physical database per customer for strict enterprise compliance",
+    "definition": "Strongest noisy-neighbor isolation, independent region residency, and instant per-customer encryption/restore at highest ops and connection-pool cost.",
+    "prompt_snippet": "Offer DB-per-tenant specifically for regulated enterprise tiers paying for dedicated silos.",
+    "avoid": "Avoid provisioning dedicated DB instances for free-tier trial signups.",
+    "related": [
+      "multitenancy-patterns",
+      "schema-per-tenant"
+    ],
+    "tags": [
+      "database",
+      "pattern",
+      "saas"
+    ],
+    "sources": [
+      "https://www.postgresql.org/docs/current/"
+    ]
+  },
+  {
+    "id": "double-entry-ledger",
+    "term": "Double-Entry Ledger Pattern",
+    "aliases": [
+      "balanced debit/credit"
+    ],
+    "domain": "database",
+    "category": "schema-patterns",
+    "subcategory": "patterns",
+    "short": "Every financial move writes matching balanced entries summing to zero",
+    "definition": "Gold standard for wallets, credits, billing, and payouts: zero mutable balances, ironclad auditability, instant reconciliation checks.",
+    "prompt_snippet": "Record ledger_entries (account_id, amount_cents signed, currency, transaction_id) enforcing sum(amount_cents) = 0 per tx.",
+    "avoid": "Avoid updating `users.balance = balance - 10` with zero immutable journal entries.",
+    "related": [
+      "event-table",
+      "currency-representation",
+      "audit-log"
+    ],
+    "tags": [
+      "database",
+      "finance",
+      "pattern"
+    ],
+    "sources": [
+      "https://www.postgresql.org/docs/current/"
+    ]
+  },
+  {
+    "id": "tombstone-record",
+    "term": "Tombstone Record (Replication Delete)",
+    "aliases": [
+      "distributed delete marker"
+    ],
+    "domain": "database",
+    "category": "schema-patterns",
+    "subcategory": "patterns",
+    "short": "Retains lightweight deleted marker briefly so offline/sync peers delete cleanly",
+    "definition": "Essential for offline-first desktop/mobile apps and distributed replication so a deleted item does not mysteriously resurrect during reconnect sync.",
+    "prompt_snippet": "Store minimal `(id, deleted_at, sync_version)` tombstones long enough for offline clients to catch up before pruning.",
+    "avoid": "Avoid hard-deleting synced rows immediately on multi-device offline apps.",
+    "related": [
+      "soft-delete",
+      "multi-leader-replication"
+    ],
+    "tags": [
+      "database",
+      "pattern",
+      "sync"
+    ],
+    "sources": [
+      "https://www.postgresql.org/docs/current/"
+    ]
+  },
+  {
+    "id": "scd-type-0",
+    "term": "SCD Type 0 (Retain Original)",
+    "aliases": [
+      "immutable attribute"
+    ],
+    "domain": "database",
+    "category": "schema-patterns",
+    "subcategory": "patterns",
+    "short": "Locks initial recorded attribute permanently—never updates after insert",
+    "definition": "Used for birthdates, original signup channel, or cohort month where retroactive edits corrupt cohort retention analysis.",
+    "prompt_snippet": "Mark original attribution columns immutable (signup_source, cohort_month) and reject accidental overwrites.",
+    "avoid": "Avoid letting CRM syncs overwrite a customer's original acquisition date.",
+    "related": [
+      "scd-type-1",
+      "scd-type-2"
+    ],
+    "tags": [
+      "database",
+      "warehouse",
+      "history"
+    ],
+    "sources": [
+      "https://www.postgresql.org/docs/current/"
+    ]
+  },
+  {
+    "id": "outbox-relay-polling",
+    "term": "Shared DB + RLS Pattern",
+    "aliases": [
+      "PostgreSQL Row-Level Security"
+    ],
+    "domain": "database",
+    "category": "schema-patterns",
+    "subcategory": "patterns",
+    "short": "Database automatically appends tenant isolation filter to every SQL query",
+    "definition": "Attaches `USING (tenant_id = current_setting('app.tenant_id')::uuid)` policies directly on tables so even an omitted WHERE clause cannot leak cross-tenant rows.",
+    "prompt_snippet": "Enable RLS + FORCE ROW LEVEL SECURITY on shared multi-tenant tables, running app queries under a non-superuser role.",
+    "avoid": "Avoid forgetting that table owners/superusers bypass PostgreSQL RLS by default.",
+    "related": [
+      "multitenancy-patterns",
+      "composite-foreign-key"
+    ],
+    "tags": [
+      "database",
+      "postgresql",
+      "security"
+    ],
+    "sources": [
+      "https://www.postgresql.org/docs/current/"
+    ]
+  },
+  {
+    "id": "configuration-kv-table",
+    "term": "Settings / Metadata Hybrid Schema",
+    "aliases": [
+      "typed columns + JSONB"
+    ],
+    "domain": "database",
+    "category": "schema-patterns",
+    "subcategory": "patterns",
+    "short": "Promotes hot filtered keys to real columns; leaves sparse extras in JSONB",
+    "definition": "Combines strict SQL typing, FKs, and constraints for core attributes with effortless schema agility for custom user preferences.",
+    "prompt_snippet": "Keep indexed/FK/status fields as typed SQL columns and overflow sparse plugin settings into JSONB.",
+    "avoid": "Avoid oscillating blindly between ultra-rigid 200-column tables and typeless raw blobs.",
+    "related": [
+      "jsonb-column",
+      "eav-pattern"
+    ],
+    "tags": [
+      "database",
+      "pattern",
+      "schema"
+    ],
+    "sources": [
+      "https://www.postgresql.org/docs/current/"
+    ]
+  },
+  {
+    "id": "hierarchical-sort-order",
+    "term": "Fractional Indexing (Reorder Lists)",
+    "aliases": [
+      "float/lexorank position"
+    ],
+    "domain": "database",
+    "category": "schema-patterns",
+    "subcategory": "patterns",
+    "short": "Inserts items between neighbors in O(1) without renumbering whole list",
+    "definition": "Stores lexicographical strings (LexoRank) or midpoint floats so dragging a Kanban card to position 2 touches *only one row* instead of updating 500 sibling positions.",
+    "prompt_snippet": "Use LexoRank/fractional string keys for drag-and-drop Kanban/todo ordering with rare rebalance fallback.",
+    "avoid": "Avoid naive `position INT` updates rewriting every subsequent row on drag.",
+    "related": [
+      "kanban-board",
+      "deferrable-constraint"
+    ],
+    "tags": [
+      "database",
+      "pattern",
+      "ui"
+    ],
+    "sources": [
+      "https://www.postgresql.org/docs/current/"
+    ]
+  }
+]
