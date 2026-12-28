@@ -24,14 +24,20 @@ function setup() {
     chatList: vi.fn(async () => []),
     chatAppend: vi.fn(async () => {}),
   } as unknown as AgentApi;
-  const docsApi = { list: vi.fn(async () => []), onChanged: vi.fn(() => () => {}) } as unknown as DocumentsApi;
+  const docsApi = {
+    list: vi.fn(async () => []),
+    onChanged: vi.fn(() => () => {}),
+  } as unknown as DocumentsApi;
   const client = new RpcClient(createTauriCore(docsApi, agentApi));
   const queues: Array<{ threadId: string; texts: string[]; paused?: boolean }> = [];
   const runs: Array<{ runId: string; status: string }> = [];
-  client.on('chat.queue', (q) => queues.push({ threadId: q.threadId, texts: q.items.map((i) => i.text), paused: q.paused }));
+  client.on('chat.queue', (q) =>
+    queues.push({ threadId: q.threadId, texts: q.items.map((i) => i.text), paused: q.paused }),
+  );
   client.on('chat.run', (r) => runs.push({ runId: r.runId, status: r.status }));
   const finish = (runId: string, o: Outcome = {}) => settle.get(runId)?.(o);
-  const lastQueue = (threadId: string) => [...queues].reverse().find((q) => q.threadId === threadId);
+  const lastQueue = (threadId: string) =>
+    [...queues].reverse().find((q) => q.threadId === threadId);
   return { client, agentApi, prompts, finish, queues, runs, lastQueue };
 }
 const tick = () => new Promise((r) => setTimeout(r, 0));
@@ -124,7 +130,11 @@ describe('chat queue through the core', () => {
     await send(t, 'B', a.threadId);
     await send(t, 'C', a.threadId);
     const [b, c] = await t.client.call('chat.queued', { threadId: a.threadId });
-    await t.client.call('chat.editQueued', { threadId: a.threadId, id: b?.id ?? '', text: 'B edited' });
+    await t.client.call('chat.editQueued', {
+      threadId: a.threadId,
+      id: b?.id ?? '',
+      text: 'B edited',
+    });
     await t.client.call('chat.unqueue', { threadId: a.threadId, id: c?.id ?? '' });
     t.finish(a.runId);
     await tick();

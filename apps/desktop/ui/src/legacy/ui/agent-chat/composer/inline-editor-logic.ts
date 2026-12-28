@@ -1,6 +1,6 @@
 import type { GlossaryEntry } from '@archa/platform';
 import type { ChatImage } from '@archa/protocol';
-import { formatGlossaryExpansion, type GlossaryExpandMode } from '../glossary';
+import { formatGlossaryBlock, formatGlossaryInlineRef, type GlossaryExpandMode } from '../glossary';
 
 /* Pure logic for the inline-badge chat composer (image, component, and glossary badges, serialization, rules). */
 
@@ -53,11 +53,14 @@ export function shouldReplaceAutoComponentBadge(
 /**
  * Serializes inline composer tokens into the ordered prompt string, ordered image list, and focus IDs.
  * Text and badge order is preserved verbatim so the model sees each image/component in context.
+ * A glossary badge stays inline as `[Term]`; its definition and guidance go to one
+ * "Glossary terms" block after the text, so the sentence around the badge stays readable.
  */
 export function serializeComposerTokens(tokens: readonly ComposerToken[]): SerializedComposer {
   const images: ChatImage[] = [];
   const focusSet = new Set<string>();
   const parts: string[] = [];
+  const glossary: { entry: GlossaryEntry; expandMode: GlossaryExpandMode }[] = [];
 
   for (const token of tokens) {
     if (token.kind === 'text') {
@@ -69,12 +72,15 @@ export function serializeComposerTokens(tokens: readonly ComposerToken[]): Seria
       for (const id of token.nodeIds) focusSet.add(id);
       parts.push(`[${token.label}]`);
     } else {
-      parts.push(formatGlossaryExpansion(token.entry, token.expandMode));
+      glossary.push(token);
+      parts.push(formatGlossaryInlineRef(token.label));
     }
   }
 
+  const text = parts.join('');
+  const block = formatGlossaryBlock(glossary);
   return {
-    prompt: parts.join(''),
+    prompt: block ? `${text.trimEnd()}\n\n${block}` : text,
     images,
     focus: [...focusSet],
   };

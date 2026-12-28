@@ -1,5 +1,16 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowUp, BookOpen, FileText, ImagePlus, ListX, Loader2, Settings, Square, UserRound, Zap } from 'lucide-react';
+import {
+  ArrowUp,
+  BookOpen,
+  FileText,
+  ImagePlus,
+  ListX,
+  Loader2,
+  Settings,
+  Square,
+  UserRound,
+  Zap,
+} from 'lucide-react';
 import { GUIDES, threadOf, type ChatMode, type ModelCatalog } from '@archa/protocol';
 import { imageFiles } from '../../../lib/chatImages';
 import { loadSkills, runOfThread, toast, useStore } from '../../../lib/store';
@@ -41,7 +52,9 @@ export function ChatComposer({
   const thread = useStore((s) => s.chatThread);
   const running = useStore((s) => runOfThread(s.runs, s.chatThread));
   const draft = useStore((s) => s.chatDraft);
-  const queuedCount = useStore((s) => (s.chatThread ? (s.chatQueue[s.chatThread]?.length ?? 0) : 0));
+  const queuedCount = useStore((s) =>
+    s.chatThread ? (s.chatQueue[s.chatThread]?.length ?? 0) : 0,
+  );
 
   const chatMode = useStore((s) => s.chatMode);
   const threadRole = useStore((s) => (s.chatThread ? s.chat.find((m) => threadOf(m) === s.chatThread && m.orchestra)?.orchestra : undefined));
@@ -294,8 +307,16 @@ export function ChatComposer({
   };
 
   const canSend = !editorEmpty && !!available?.available && !sending;
-  const action = primaryAction({ running: !!running, hasContent: !editorEmpty, queued: queuedCount });
-  const clearQueue = offersClearQueue({ running: !!running, hasContent: !editorEmpty, queued: queuedCount });
+  const action = primaryAction({
+    running: !!running,
+    hasContent: !editorEmpty,
+    queued: queuedCount,
+  });
+  const clearQueue = offersClearQueue({
+    running: !!running,
+    hasContent: !editorEmpty,
+    queued: queuedCount,
+  });
   const placeholder = running
     ? `${running.persona} is working — Enter queues a follow-up, Ctrl+Enter sends it now`
     : mode === 'orchestrate'
@@ -344,7 +365,9 @@ export function ChatComposer({
       <GlossaryModal
         open={glossaryOpen}
         onClose={() => setGlossaryOpen(false)}
-        onInsert={(entries, expandMode) => editorRef.current?.insertGlossaryEntries(entries, expandMode)}
+        onInsert={(entries, expandMode) =>
+          editorRef.current?.insertGlossaryEntries(entries, expandMode)
+        }
       />
       <InlineBadgeEditor
         ref={editorRef}

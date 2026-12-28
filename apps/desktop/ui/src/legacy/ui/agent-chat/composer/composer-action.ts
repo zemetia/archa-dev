@@ -20,11 +20,15 @@ export function primaryAction({ running, hasContent }: ComposerInput): PrimaryAc
 export type EnterAction = 'send' | 'queue' | 'send-now' | 'none';
 
 /** Enter sends (idle) or queues (running); Ctrl/Cmd+Enter during a run interrupts and sends now. */
-export function enterAction({ running, hasContent }: ComposerInput, modifier: boolean): EnterAction {
+export function enterAction(
+  { running, hasContent }: ComposerInput,
+  modifier: boolean,
+): EnterAction {
   if (!hasContent) return 'none';
   if (!running) return 'send';
   return modifier ? 'send-now' : 'queue';
 }
 
 /** Stop comes with "clear queue" only when something waits. */
-export const offersClearQueue = ({ running, queued }: ComposerInput): boolean => running && queued > 0;
+export const offersClearQueue = ({ running, queued }: ComposerInput): boolean =>
+  running && queued > 0;

@@ -48,7 +48,7 @@ const BADGE_BASE_CLASS =
   'mx-0.5 inline-flex select-none items-center gap-1 rounded-md border px-1.5 py-px align-baseline text-[11px] font-medium leading-[16px]';
 const IMAGE_BADGE_CLASS = `${BADGE_BASE_CLASS} border-line bg-panel-2 font-mono text-fg-muted`;
 const COMPONENT_BADGE_CLASS = `${BADGE_BASE_CLASS} border-accent/40 bg-accent-soft text-accent-fg`;
-const GLOSSARY_BADGE_CLASS = `${BADGE_BASE_CLASS} border-emerald-500/40 bg-emerald-500/10 text-emerald-300`;
+const GLOSSARY_BADGE_CLASS = `${BADGE_BASE_CLASS} border-ok/40 bg-ok/10 text-ok`;
 
 let badgeSeq = 1;
 const nextBadgeId = (prefix: string) => `${prefix}-${badgeSeq++}`;
@@ -442,7 +442,15 @@ export const InlineBadgeEditor = forwardRef<InlineBadgeEditorHandle, InlineBadge
         serialize: () => serializeComposerTokens(readTokens()),
         isEmpty: () => isTokensEmpty(readTokens()),
       }),
-      [addImageFiles, applyComponentSelection, insertGlossaryEntries, onEmptyChange, onSlashText, readTokens, syncState],
+      [
+        addImageFiles,
+        applyComponentSelection,
+        insertGlossaryEntries,
+        onEmptyChange,
+        onSlashText,
+        readTokens,
+        syncState,
+      ],
     );
 
     useEffect(() => {

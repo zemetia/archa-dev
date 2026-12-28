@@ -9,10 +9,13 @@ export function formatGlossaryBadgeLabel(
   return entry.term.trim();
 }
 
+/** Heading of the block appended to a sent message; the agent prompt refers to it. */
+export const GLOSSARY_BLOCK_HEADING = 'Glossary terms:';
+
 /**
- * Expands a glossary badge into model-ready text when sending a message.
- * - `compact` (default): term + definition + prompt_snippet
- * - `full`: adds avoid guidance, aliases, and category metadata
+ * Expands one glossary entry into model-ready text.
+ * - `compact` (default): term + definition + prompt_snippet (the usage example)
+ * - `full`: adds avoid guidance, aliases, and tags
  */
 export function formatGlossaryExpansion(
   entry: GlossaryEntry,
@@ -33,6 +36,29 @@ export function formatGlossaryExpansion(
     }
   }
   return lines.join('\n');
+}
+
+/** Inline text a glossary badge leaves in the sentence; the details go to the block. */
+export const formatGlossaryInlineRef = (label: string): string => `[${label}]`;
+
+/**
+ * Builds the block appended after the message text: one expansion per distinct entry in
+ * first-seen order. An entry picked twice is expanded once, `full` winning over `compact`.
+ * Returns `''` when there are no entries.
+ */
+export function formatGlossaryBlock(
+  items: readonly { entry: GlossaryEntry; expandMode: GlossaryExpandMode }[],
+): string {
+  const byId = new Map<string, { entry: GlossaryEntry; mode: GlossaryExpandMode }>();
+  for (const { entry, expandMode } of items) {
+    const prev = byId.get(entry.id);
+    byId.set(entry.id, { entry, mode: prev?.mode === 'full' ? 'full' : expandMode });
+  }
+  if (byId.size === 0) return '';
+  const expansions = [...byId.values()].map(({ entry, mode }) =>
+    formatGlossaryExpansion(entry, mode),
+  );
+  return [GLOSSARY_BLOCK_HEADING, ...expansions].join('\n\n');
 }
 
 /** Toggles an ID inside an ordered selection list without mutating the input. */
@@ -96,4 +122,41 @@ export function clampFocusIndex(index: number, total: number): number {
   if (index < 0) return 0;
   if (index >= total) return total - 1;
   return index;
+}
+
+/** What a key press inside the glossary dialog should do. */
+export type GlossaryKeyAction = 'close' | 'next' | 'prev' | 'first' | 'last' | 'toggle' | null;
+
+/**
+ * Maps a key press to a dialog action. `inSearch`: focus is in the search field;
+ * `inList`: focus is on the result list. Keys elsewhere (buttons, chips) keep their native
+ * behaviour, so Enter/Space on "Sisipkan" activates that button instead of toggling a card.
+ */
+export function glossaryKeyAction(
+  key: string,
+  where: { inSearch: boolean; inList: boolean },
+): GlossaryKeyAction {
+  if (key === 'Escape') return 'close';
+  if (!where.inSearch && !where.inList) return null;
+  if (key === 'ArrowDown') return 'next';
+  if (key === 'ArrowUp') return 'prev';
+  if (key === 'Enter') return 'toggle';
+  // In the search field these keys edit text.
+  if (where.inSearch) return null;
+  if (key === ' ') return 'toggle';
+  if (key === 'Home') return 'first';
+  if (key === 'End') return 'last';
+  return null;
+}
+
+/**
+ * Focus trap for Tab: the index to move focus to, or `null` to let the browser move it.
+ * `current` is the index of the focused element among `count` focusables (-1 if none).
+ */
+export function trapTabIndex(current: number, count: number, shift: boolean): number | null {
+  if (count <= 0) return null;
+  if (current < 0) return shift ? count - 1 : 0;
+  if (shift && current === 0) return count - 1;
+  if (!shift && current === count - 1) return 0;
+  return null;
 }

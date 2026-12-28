@@ -6,7 +6,13 @@ import type { ImagePreview } from './inline-editor-logic';
  * Thumbnails of the pasted images, above the input. Each one matches an `[Image #n]` badge in the
  * text: removing a thumbnail removes its badge (and the other way round). Click opens a larger view.
  */
-export function ImagePreviews({ items, onRemove }: { items: ImagePreview[]; onRemove: (id: string) => void }) {
+export function ImagePreviews({
+  items,
+  onRemove,
+}: {
+  items: ImagePreview[];
+  onRemove: (id: string) => void;
+}) {
   const [open, setOpen] = useState<string | null>(null);
   const shown = items.find((p) => p.id === open);
 

@@ -13,6 +13,11 @@ const TOOL_SEARCH: &str = "glossary_search";
 const TOOL_GET: &str = "glossary_get";
 const TOOL_LIST: &str = "glossary_list";
 
+/// Most summaries one `glossary_search` call hands the model (keeps the reply token-light).
+const MAX_TOOL_SEARCH_LIMIT: usize = 50;
+/// Most full entries one `glossary_get` call returns (each is a few hundred tokens).
+const MAX_TOOL_GET_IDS: usize = 20;
+
 pub(crate) fn is_glossary_tool(name: &str) -> bool {
     matches!(name, TOOL_SEARCH | TOOL_GET | TOOL_LIST)
 }
@@ -41,8 +46,8 @@ pub(crate) fn list_tools() -> Vec<ToolInfo> {
                     "limit": {
                         "type": "integer",
                         "minimum": 1,
-                        "maximum": 200,
-                        "description": "Maximum number of results to return (default 20)"
+                        "maximum": MAX_TOOL_SEARCH_LIMIT,
+                        "description": "Maximum number of results to return (default 20, max 50)"
                     }
                 },
                 "required": ["query"]
@@ -51,13 +56,15 @@ pub(crate) fn list_tools() -> Vec<ToolInfo> {
         },
         ToolInfo {
             name: TOOL_GET,
-            description: "Fetch full glossary entries (definition, prompt_snippet, avoid, aliases, related, tags, sources) for one or more term IDs returned by glossary_search.",
+            description: "Fetch full glossary entries (definition, prompt_snippet, avoid, aliases, related, tags, sources) for up to 20 term IDs returned by glossary_search. Unknown IDs are skipped.",
             input_schema: json!({
                 "type": "object",
                 "properties": {
                     "ids": {
                         "type": "array",
                         "items": { "type": "string" },
+                        "minItems": 1,
+                        "maxItems": MAX_TOOL_GET_IDS,
                         "description": "Glossary term IDs to fetch"
                     }
                 },
@@ -123,13 +130,14 @@ impl Api {
                     .get("query")
                     .and_then(Value::as_str)
                     .unwrap_or_default();
-                let domain = input.get("domain").and_then(Value::as_str);
+                let domain = tool_domain(TOOL_SEARCH, input)?;
                 let category = input.get("category").and_then(Value::as_str);
                 let limit = input
                     .get("limit")
                     .and_then(Value::as_u64)
-                    .and_then(|n| usize::try_from(n).ok());
-                let results = self.glossary_search(query, domain, category, limit);
+                    .map_or(20, |n| usize::try_from(n).unwrap_or(usize::MAX))
+                    .clamp(1, MAX_TOOL_SEARCH_LIMIT);
+                let results = Glossary::builtin().search(query, domain, category, Some(limit));
                 Ok(serde_json::to_value(results)?)
             }
             TOOL_GET => {
@@ -144,22 +152,58 @@ impl Api {
                     })
                     .unwrap_or_default();
                 if ids.is_empty() {
-                    return Err(ToolError::BadInput {
-                        tool: TOOL_GET,
-                        reason: "argument `ids` must be a non-empty array of strings".to_owned(),
-                    }
-                    .into());
+                    return Err(bad_input(
+                        TOOL_GET,
+                        "argument `ids` must be a non-empty array of strings".to_owned(),
+                    ));
+                }
+                if ids.len() > MAX_TOOL_GET_IDS {
+                    return Err(bad_input(
+                        TOOL_GET,
+                        format!(
+                            "at most {MAX_TOOL_GET_IDS} ids per call (got {}); split the request",
+                            ids.len()
+                        ),
+                    ));
                 }
                 let entries = self.glossary_get(&ids);
+                if entries.is_empty() {
+                    return Err(bad_input(
+                        TOOL_GET,
+                        format!(
+                            "no glossary entry for {}; find ids with glossary_search first",
+                            ids.join(", ")
+                        ),
+                    ));
+                }
                 Ok(serde_json::to_value(entries)?)
             }
             TOOL_LIST => {
-                let domain = input.get("domain").and_then(Value::as_str);
-                let list = self.glossary_list(domain);
-                Ok(serde_json::to_value(list)?)
+                let domain = tool_domain(TOOL_LIST, input)?;
+                Ok(serde_json::to_value(Glossary::builtin().list(domain))?)
             }
             other => Err(ToolError::Unknown(other.to_owned()).into()),
         }
+    }
+}
+
+fn bad_input(tool: &'static str, reason: String) -> crate::ApiError {
+    ToolError::BadInput { tool, reason }.into()
+}
+
+/// Reads the optional `domain` argument; an unknown value is an error so the model learns
+/// the valid ones instead of silently getting unfiltered results.
+fn tool_domain(tool: &'static str, input: &Value) -> Result<Option<GlossaryDomain>> {
+    match input.get("domain") {
+        None | Some(Value::Null) => Ok(None),
+        Some(Value::String(raw)) if raw.trim().is_empty() => Ok(None),
+        Some(Value::String(raw)) => GlossaryDomain::parse(raw).map(Some).ok_or_else(|| {
+            bad_input(
+                tool,
+                format!("unknown domain `{raw}`; use \"design\" or \"database\""),
+            )
+        }),
+        Some(_) => Err(bad_input(tool, "`domain` must be a string".to_owned())),
     }
 }
 
@@ -204,5 +248,66 @@ mod tests {
         let full_arr = full.as_array().unwrap();
         assert_eq!(full_arr.len(), 1);
         assert!(full_arr[0].get("prompt_snippet").is_some());
+    }
+
+    #[test]
+    fn search_tool_caps_results_for_the_model() {
+        let api = Api::in_memory().unwrap();
+        let res = api
+            .call_tool(
+                None,
+                "glossary_search",
+                json!({ "query": "", "limit": 1000 }),
+            )
+            .unwrap();
+        assert_eq!(res.as_array().unwrap().len(), MAX_TOOL_SEARCH_LIMIT);
+        // The desktop path is not capped: the modal lists a whole domain.
+        assert_eq!(
+            api.glossary_search("", Some("design"), None, Some(5000))
+                .len(),
+            749
+        );
+    }
+
+    #[test]
+    fn tools_reject_unknown_domain() {
+        let api = Api::in_memory().unwrap();
+        for tool in ["glossary_search", "glossary_list"] {
+            let err = api
+                .call_tool(None, tool, json!({ "query": "wave", "domain": "art" }))
+                .unwrap_err();
+            assert!(
+                err.to_string().contains("unknown domain `art`"),
+                "{tool}: {err}"
+            );
+        }
+        let ok = api
+            .call_tool(None, "glossary_list", json!({ "domain": "Database" }))
+            .unwrap();
+        assert_eq!(ok.get("total").and_then(Value::as_u64), Some(351));
+    }
+
+    #[test]
+    fn get_tool_bounds_and_reports_unknown_ids() {
+        let api = Api::in_memory().unwrap();
+        let too_many: Vec<String> = (0..=MAX_TOOL_GET_IDS).map(|i| format!("x-{i}")).collect();
+        let err = api
+            .call_tool(None, "glossary_get", json!({ "ids": too_many }))
+            .unwrap_err();
+        assert!(err.to_string().contains("at most 20 ids"), "{err}");
+
+        let err = api
+            .call_tool(None, "glossary_get", json!({ "ids": ["nope-term"] }))
+            .unwrap_err();
+        assert!(err.to_string().contains("nope-term"), "{err}");
+
+        let partial = api
+            .call_tool(
+                None,
+                "glossary_get",
+                json!({ "ids": ["nope-term", "btree-index"] }),
+            )
+            .unwrap();
+        assert_eq!(partial.as_array().unwrap().len(), 1);
     }
 }

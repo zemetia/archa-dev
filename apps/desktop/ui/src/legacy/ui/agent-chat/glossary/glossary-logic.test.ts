@@ -5,8 +5,12 @@ import {
   computeVirtualWindow,
   formatCategoryLabel,
   formatGlossaryBadgeLabel,
+  formatGlossaryBlock,
   formatGlossaryExpansion,
+  GLOSSARY_BLOCK_HEADING,
+  glossaryKeyAction,
   toggleSelectedId,
+  trapTabIndex,
 } from './glossary-logic';
 
 const sampleEntry: GlossaryEntry = {
@@ -73,5 +77,46 @@ describe('glossary-logic', () => {
     expect(clampFocusIndex(-3, 5)).toBe(0);
     expect(clampFocusIndex(10, 5)).toBe(4);
     expect(clampFocusIndex(2, 5)).toBe(2);
+  });
+
+  it('builds one glossary block per distinct entry, full mode winning', () => {
+    expect(formatGlossaryBlock([])).toBe('');
+    const other: GlossaryEntry = { ...sampleEntry, id: 'svg-defs', term: 'SVG <defs>' };
+    const block = formatGlossaryBlock([
+      { entry: sampleEntry, expandMode: 'compact' },
+      { entry: other, expandMode: 'compact' },
+      { entry: sampleEntry, expandMode: 'full' },
+    ]);
+    expect(block.startsWith(GLOSSARY_BLOCK_HEADING)).toBe(true);
+    expect(block.split('**SVG <linearGradient>**')).toHaveLength(2);
+    expect(block).toContain('Avoid: Avoid colliding');
+    expect(block.indexOf('linearGradient')).toBeLessThan(block.indexOf('SVG <defs>'));
+  });
+
+  it('maps keys to dialog actions without hijacking buttons', () => {
+    const search = { inSearch: true, inList: false };
+    const list = { inSearch: false, inList: true };
+    const button = { inSearch: false, inList: false };
+    expect(glossaryKeyAction('Escape', button)).toBe('close');
+    expect(glossaryKeyAction('Enter', button)).toBeNull();
+    expect(glossaryKeyAction(' ', button)).toBeNull();
+    expect(glossaryKeyAction('ArrowDown', button)).toBeNull();
+    expect(glossaryKeyAction('ArrowDown', search)).toBe('next');
+    expect(glossaryKeyAction('ArrowUp', search)).toBe('prev');
+    expect(glossaryKeyAction('Enter', search)).toBe('toggle');
+    expect(glossaryKeyAction(' ', search)).toBeNull();
+    expect(glossaryKeyAction('Home', search)).toBeNull();
+    expect(glossaryKeyAction(' ', list)).toBe('toggle');
+    expect(glossaryKeyAction('Home', list)).toBe('first');
+    expect(glossaryKeyAction('End', list)).toBe('last');
+  });
+
+  it('wraps Tab focus inside the dialog', () => {
+    expect(trapTabIndex(4, 5, false)).toBe(0);
+    expect(trapTabIndex(0, 5, true)).toBe(4);
+    expect(trapTabIndex(2, 5, false)).toBeNull();
+    expect(trapTabIndex(-1, 5, false)).toBe(0);
+    expect(trapTabIndex(-1, 5, true)).toBe(4);
+    expect(trapTabIndex(0, 0, false)).toBeNull();
   });
 });

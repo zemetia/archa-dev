@@ -39,7 +39,8 @@ export function QueuedMessages({ threadId, persona }: { threadId: string; person
   const fail = (e: Error) => toast(e.message, 'error');
   const act = (method: 'chat.sendQueued' | 'chat.unqueue', id: string) =>
     client?.call(method, { threadId, id }).catch(fail);
-  const thread = (method: 'chat.resumeQueue' | 'chat.clearQueue') => client?.call(method, { threadId }).catch(fail);
+  const thread = (method: 'chat.resumeQueue' | 'chat.clearQueue') =>
+    client?.call(method, { threadId }).catch(fail);
   const saveEdit = () => {
     if (!editing) return;
     const text = editing.text.trim();
@@ -96,8 +97,14 @@ export function QueuedMessages({ threadId, persona }: { threadId: string; person
               <span className="line-clamp-2 text-[12px] leading-snug text-fg-muted">{q.text}</span>
             )}
             <span className="text-[10.5px] text-fg-subtle">
-              {paused ? `${i + 1} in line` : i === 0 ? `Runs when ${persona} finishes` : `Waiting · ${i + 1} in line`}
-              {q.images?.length ? ` · ${q.images.length} image${q.images.length > 1 ? 's' : ''}` : ''}
+              {paused
+                ? `${i + 1} in line`
+                : i === 0
+                  ? `Runs when ${persona} finishes`
+                  : `Waiting · ${i + 1} in line`}
+              {q.images?.length
+                ? ` · ${q.images.length} image${q.images.length > 1 ? 's' : ''}`
+                : ''}
             </span>
           </span>
           {editing?.id === q.id ? (

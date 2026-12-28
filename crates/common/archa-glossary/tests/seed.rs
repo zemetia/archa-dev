@@ -1,4 +1,5 @@
 use archa_glossary::{Glossary, GlossaryDomain};
+use serde_json::json;
 
 #[test]
 fn embedded_seed_is_valid_and_complete() {
@@ -116,4 +117,63 @@ fn validation_catches_duplicate_and_dangling_related() {
     assert!(msg.contains("duplicate id"), "got: {msg}");
     assert!(msg.contains("dangling related id"), "got: {msg}");
     assert!(msg.contains("self-referencing related id"), "got: {msg}");
+}
+
+/// A valid entry with `patch` fields replaced.
+fn entry_json(id: &str, patch: &serde_json::Value) -> String {
+    let mut entry = serde_json::json!({
+        "id": id, "term": "Term", "aliases": [], "domain": "design",
+        "category": "color", "subcategory": "base", "short": "Short text",
+        "definition": "Def", "prompt_snippet": "Use it", "avoid": "Avoid it",
+        "related": [], "tags": ["t"], "sources": ["https://example.com"]
+    });
+    if let (Some(obj), Some(over)) = (entry.as_object_mut(), patch.as_object()) {
+        for (k, v) in over {
+            obj.insert(k.clone(), v.clone());
+        }
+    }
+    entry.to_string()
+}
+
+fn validation_errors(entries: &[String]) -> String {
+    let json = format!("[{}]", entries.join(","));
+    Glossary::from_files(&[("t.json", &json)])
+        .unwrap_err()
+        .to_string()
+}
+
+#[test]
+fn validation_reports_field_rules() {
+    let msg = validation_errors(&[
+        entry_json("Bad_Id", &json!({})),
+        entry_json(
+            "long-short",
+            &json!({ "short": "one two three four five six seven eight nine ten eleven twelve thirteen" }),
+        ),
+        entry_json("bad-source", &json!({ "sources": ["ftp://x"] })),
+        entry_json("no-source", &json!({ "sources": [] })),
+        entry_json("blank-def", &json!({ "definition": "  " })),
+        entry_json("bad-conf", &json!({ "confidence": "certain" })),
+        entry_json("bad-cat", &json!({ "category": "Color Theory" })),
+        entry_json("dup-tag", &json!({ "tags": ["a", "a", " "] })),
+    ]);
+    for needle in [
+        "id `Bad_Id` is not valid kebab-case",
+        "`short` has 13 words",
+        "invalid source URL `ftp://x`",
+        "`sources` must contain at least one URL",
+        "missing or empty field `definition`",
+        "invalid confidence `certain`",
+        "category `Color Theory` is not valid kebab-case",
+        "`tags` repeats `a`",
+        "`tags` contains an empty item",
+    ] {
+        assert!(msg.contains(needle), "missing `{needle}` in:\n{msg}");
+    }
+}
+
+#[test]
+fn parse_error_names_the_file() {
+    let err = Glossary::from_files(&[("broken.json", "[{")]).unwrap_err();
+    assert!(err.to_string().contains("broken.json"), "got: {err}");
 }

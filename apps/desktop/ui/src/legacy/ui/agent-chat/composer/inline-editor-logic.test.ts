@@ -87,7 +87,9 @@ describe('inline-editor-logic', () => {
     ]);
     expect(previews[1]?.full).toBe('data:image/png;base64,img-2');
     // Removing the first badge renumbers the rest, like the badge labels.
-    expect(imagePreviews(tokens.filter((t) => !(t.kind === 'image' && t.id === 'a'))).map((p) => p.n)).toEqual([1]);
+    expect(
+      imagePreviews(tokens.filter((t) => !(t.kind === 'image' && t.id === 'a'))).map((p) => p.n),
+    ).toEqual([1]);
   });
 
   it('detects unchanged previews', () => {
@@ -119,9 +121,21 @@ describe('inline-editor-logic', () => {
       },
     };
     expect(isTokensEmpty([glossaryToken])).toBe(false);
-    const out = serializeComposerTokens([{ kind: 'text', text: 'Use ' }, glossaryToken]);
-    expect(out.prompt).toContain('**B-Tree Index** (btree-index)');
+    const out = serializeComposerTokens([
+      { kind: 'text', text: 'Use ' },
+      glossaryToken,
+      { kind: 'text', text: ' for the orders table ' },
+      { ...glossaryToken, id: 'g2' },
+    ]);
+    // The sentence keeps reading naturally; details follow once, after the text.
+    expect(
+      out.prompt.startsWith('Use [B-Tree Index] for the orders table [B-Tree Index]\n\n'),
+    ).toBe(true);
+    expect(out.prompt).toContain('Glossary terms:');
+    expect(out.prompt.split('**B-Tree Index** (btree-index)')).toHaveLength(2);
+    expect(out.prompt).toContain('Definition: Keeps keys sorted in balanced leaf pages.');
     expect(out.prompt).toContain('Guidance: Use default B-tree indexes for equality and ranges.');
     expect(out.prompt).not.toContain('Avoid:');
+    expect(serializeComposerTokens([{ kind: 'text', text: 'plain' }]).prompt).toBe('plain');
   });
 });

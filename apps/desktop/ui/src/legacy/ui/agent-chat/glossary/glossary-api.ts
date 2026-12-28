@@ -6,11 +6,14 @@ import {
   getPlatform,
 } from '@archa/platform';
 
+/** Enough for every entry: the modal virtualizes the list, so it shows a whole domain. */
+export const GLOSSARY_LIST_LIMIT = 2000;
+
 export function searchGlossary(
   query: string,
   domain?: GlossaryDomain,
   category?: string,
-  limit = 200,
+  limit = GLOSSARY_LIST_LIMIT,
 ): Promise<GlossarySummary[]> {
   return getPlatform().glossary.search(query, domain, category, limit);
 }

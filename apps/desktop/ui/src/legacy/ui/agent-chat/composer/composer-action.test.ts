@@ -1,7 +1,17 @@
 import { describe, expect, it } from 'vitest';
-import { enterAction, offersClearQueue, primaryAction, type ComposerInput } from './composer-action';
+import {
+  enterAction,
+  offersClearQueue,
+  primaryAction,
+  type ComposerInput,
+} from './composer-action';
 
-const state = (over: Partial<ComposerInput>): ComposerInput => ({ running: false, hasContent: false, queued: 0, ...over });
+const state = (over: Partial<ComposerInput>): ComposerInput => ({
+  running: false,
+  hasContent: false,
+  queued: 0,
+  ...over,
+});
 
 describe('composer actions', () => {
   it('idle: send', () => {
