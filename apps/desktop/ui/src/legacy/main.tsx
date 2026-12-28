@@ -4,8 +4,10 @@ import { ErrorBoundary } from './ui/ErrorBoundary';
 import { installImageResolver } from './lib/asset-urls';
 import './styles.css';
 import { registerBundledFonts } from './lib/bundled-fonts';
+import { installBrowserZoomGuard } from './lib/zoom-guard';
 
 registerBundledFonts();
+installBrowserZoomGuard();
 
 installImageResolver();
 

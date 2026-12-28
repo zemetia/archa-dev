@@ -70,9 +70,35 @@ pub fn disable_browser_zoom<R: Runtime>(webview: &Webview<R>) -> Result<()> {
                 if let Ok(settings5) = settings.cast::<ICoreWebView2Settings5>() {
                     let _ = settings5.SetIsPinchZoomEnabled(false);
                 }
+                if std::env::var_os("ARCHA_DIAG").is_some() {
+                    report_zoom_settings(&settings);
+                }
             }
         })
         .map_err(cdp)
+}
+
+/// Diagnostics (`ARCHA_DIAG=1`): prints the zoom settings WebView2 actually reports after they were applied.
+///
+/// # Safety
+/// `settings` must be a live WebView2 settings object, used on the UI thread.
+// SAFETY: contract is documented above; the only caller passes the live settings object on the UI thread.
+unsafe fn report_zoom_settings(
+    settings: &webview2_com::Microsoft::Web::WebView2::Win32::ICoreWebView2Settings,
+) {
+    let mut zoom_control = windows_core::BOOL(-1);
+    let mut pinch = windows_core::BOOL(-1);
+    // SAFETY: the caller guarantees `settings` is live and on the UI thread; the out-pointers outlive the calls.
+    unsafe {
+        let _ = settings.IsZoomControlEnabled(&raw mut zoom_control);
+        if let Ok(s5) = settings.cast::<ICoreWebView2Settings5>() {
+            let _ = s5.IsPinchZoomEnabled(&raw mut pinch);
+        }
+    }
+    eprintln!(
+        "[archa-diag] webview2 IsZoomControlEnabled={} IsPinchZoomEnabled={}",
+        zoom_control.0, pinch.0
+    );
 }
 
 /// One CDP call. `session` addresses an attached target (see `Target.setAutoAttach`), `None` the page itself.

@@ -17,6 +17,8 @@ const MAX_RPC_LINE_BYTES: usize = 16 * 1024 * 1024;
 /// Callback fired when a mutating IPC/MCP call changes or opens a document in the live workspace.
 /// Arguments: the document id, and the id of the agent run that made the call (when it said so).
 pub type DocumentChangedNotifier = Arc<dyn Fn(&str, Option<&str>) + Send + Sync>;
+/// Borrowed form of [`DocumentChangedNotifier`] for call sites that do not need ownership.
+type DocumentChangedRef<'a> = &'a (dyn Fn(&str, Option<&str>) + Send + Sync);
 
 /// Callback fired when the number of connected local IPC clients changes.
 pub type ClientsChangedNotifier = Arc<dyn Fn(usize) + Send + Sync>;
@@ -521,7 +523,7 @@ fn execute_method(
     api: &Api,
     method: &str,
     params: &Value,
-    on_change: Option<&(dyn Fn(&str, Option<&str>) + Send + Sync)>,
+    on_change: Option<DocumentChangedRef<'_>>,
 ) -> std::result::Result<Value, Value> {
     match method {
         "ping" => Ok(json!({})),

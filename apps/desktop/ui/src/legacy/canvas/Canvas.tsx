@@ -4,6 +4,7 @@ import { drawNode, drawPage, FrameBitmapCache, type DrawQuality } from '@archa/r
 import { isContainer, type ConnectorEnd, type ConnectorNode, type Node, type NodeInput, type Op } from '@archa/schema';
 import { commit, resync, select, setTool, useStore, type Camera, type Tool } from '../lib/store';
 import { foldWheelSteps, type WheelStep } from './wheel';
+import { usePinchZoom } from './usePinchZoom';
 import { applyMat, selectionBounds, connectorEnds, containerAt, fitCamera, handlesFor, hitPath, nodeHandlePoint, nodeMatrix, normalizeAngle, originOf, pageRoot, pageRotation, pickFromPath, resizedBox, resizeFrame, rotateHandlePoint, toWorld, turnedCursor, type Handle, type ResizeFrame } from '../lib/geometry';
 import { drawOverlay, type OverlayExtras } from './overlay';
 import { AgentCursorOverlay } from './agent-cursor';
@@ -424,6 +425,8 @@ export function Canvas() {
       redraw,
     });
   };
+
+  usePinchZoom(wrap, () => cancelGesture());
 
   // Esc abandons a drag in progress (the pen has its own Esc handling).
   useEffect(() => {

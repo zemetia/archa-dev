@@ -48,7 +48,7 @@ describe('trail-synth', () => {
       after.nodes.set('new1', rect('new1', 500) as never);
       after.nodes.set('new2', rect('new2', 600) as never);
       (after.nodes.get('page-1') as { children: string[] }).children.push('new1', 'new2');
-      after.nodes.set('n1', { ...after.nodes.get('n1')!, x: 130 } as never);
+      after.nodes.set('n1', { ...(after.nodes.get('n1') as object), x: 130 } as never);
       before.nodes.set('gone', rect('gone', 10) as never);
 
       const steps = trailStepsFromDiff(before, after);

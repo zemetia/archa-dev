@@ -1,9 +1,30 @@
 import { describe, expect, it } from 'vitest';
-import { applyPinchStep, applyWheelStep, foldWheelSteps, type WheelStep } from './wheel';
+import {
+  applyPinchMove,
+  applyPinchStep,
+  applyWheelStep,
+  createPinchTracker,
+  foldWheelSteps,
+  type WheelStep,
+} from './wheel';
 
 const cam = { x: 40, y: 80, zoom: 0.5 };
-const pan = (dx: number, dy: number): WheelStep => ({ zoom: false, dx, dy, deltaMode: 0, sx: 300, sy: 200 });
-const zoom = (dy: number, sx = 300, sy = 200): WheelStep => ({ zoom: true, dx: 0, dy, deltaMode: 0, sx, sy });
+const pan = (dx: number, dy: number): WheelStep => ({
+  zoom: false,
+  dx,
+  dy,
+  deltaMode: 0,
+  sx: 300,
+  sy: 200,
+});
+const zoom = (dy: number, sx = 300, sy = 200): WheelStep => ({
+  zoom: true,
+  dx: 0,
+  dy,
+  deltaMode: 0,
+  sx,
+  sy,
+});
 
 describe('wheel steps', () => {
   it('pans by the wheel delta', () => {
@@ -46,5 +67,51 @@ describe('wheel steps', () => {
     expect(applyPinchStep({ ...cam, zoom: 50 }, 100, 300, 0, 0).zoom).toBe(64);
     expect(applyPinchStep({ ...cam, zoom: 0.05 }, 300, 10, 0, 0).zoom).toBe(0.02);
     expect(applyPinchStep(cam, 0, 100, 0, 0)).toEqual(cam);
+  });
+});
+
+describe('two-finger touch pinch', () => {
+  it('reports nothing for one finger, a step per move for two', () => {
+    const t = createPinchTracker();
+    expect(t.down(1, 100, 100)).toBe(false);
+    expect(t.move(1, 110, 100)).toBeNull();
+    expect(t.down(2, 200, 100)).toBe(true);
+    expect(t.active).toBe(true);
+    const step = t.move(2, 300, 100);
+    expect(step).toEqual({
+      prevDist: 90,
+      nextDist: 190,
+      prevMid: { x: 155, y: 100 },
+      nextMid: { x: 205, y: 100 },
+    });
+  });
+
+  it('stops being a pinch when a finger lifts, and ignores unknown pointers', () => {
+    const t = createPinchTracker();
+    t.down(1, 0, 0);
+    t.down(2, 10, 0);
+    t.up(2);
+    expect(t.active).toBe(false);
+    expect(t.move(1, 5, 5)).toBeNull();
+    expect(t.move(99, 1, 1)).toBeNull();
+  });
+
+  it('zooms about the fingers and follows their midpoint', () => {
+    const c = { x: 40, y: 80, zoom: 1 };
+    const spread = applyPinchMove(c, {
+      prevDist: 100,
+      nextDist: 200,
+      prevMid: { x: 300, y: 200 },
+      nextMid: { x: 300, y: 200 },
+    });
+    expect(spread.zoom).toBe(2);
+    expect((300 - spread.x) / spread.zoom).toBeCloseTo((300 - c.x) / c.zoom, 6);
+    const dragged = applyPinchMove(c, {
+      prevDist: 100,
+      nextDist: 100,
+      prevMid: { x: 300, y: 200 },
+      nextMid: { x: 320, y: 190 },
+    });
+    expect(dragged).toEqual({ x: 60, y: 70, zoom: 1 });
   });
 });
