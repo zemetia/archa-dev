@@ -168,7 +168,7 @@ fn mutating_ipc_calls_notify_document_changed() {
     let api = Arc::new(Api::open_in_dir(dir.path()).unwrap());
     let changed = Arc::new(Mutex::new(Vec::<String>::new()));
     let changed_cb = changed.clone();
-    let _server = IpcServer::start_in_dir_with_notifier(api, dir.path(), move |id| {
+    let _server = IpcServer::start_in_dir_with_notifier(api, dir.path(), move |id, _origin| {
         changed_cb.lock().unwrap().push(id.to_owned());
     })
     .unwrap();
@@ -202,10 +202,11 @@ fn canvas_tools_round_trip_undo_redo_and_errors_over_pipe() {
     let api = Arc::new(Api::open_in_dir(dir.path()).unwrap());
     let changed = Arc::new(Mutex::new(Vec::<String>::new()));
     let changed_cb = changed.clone();
-    let _server = IpcServer::start_in_dir_with_notifier(api.clone(), dir.path(), move |id| {
-        changed_cb.lock().unwrap().push(id.to_owned());
-    })
-    .unwrap();
+    let _server =
+        IpcServer::start_in_dir_with_notifier(api.clone(), dir.path(), move |id, _origin| {
+            changed_cb.lock().unwrap().push(id.to_owned());
+        })
+        .unwrap();
 
     let client = IpcClient::connect_data_dir(dir.path()).unwrap().unwrap();
     let _ = client

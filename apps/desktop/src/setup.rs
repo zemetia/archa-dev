@@ -33,8 +33,8 @@ pub fn init(app: &mut App) -> Result<(), Box<dyn Error>> {
     let ipc = match IpcServer::start_in_dir_with_notifiers(
         api.clone(),
         &data_dir,
-        move |id| {
-            events::emit_document_changed(&app_handle, id);
+        move |id, origin| {
+            events::emit_document_changed_by(&app_handle, id, origin);
         },
         move |count| {
             events::emit_agents_changed(&app_handle_clients, count);

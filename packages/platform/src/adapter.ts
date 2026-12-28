@@ -51,6 +51,8 @@ export interface DocumentChangedPayload {
   ops?: unknown[];
   touched?: string[];
   dirty?: boolean;
+  /** Id of the agent run that made the change (MCP calls carry it), when known. */
+  origin?: string;
 }
 
 /** Document CRUD. Electron: core RPC over MessagePort. Tauri: `archa-api` commands. */

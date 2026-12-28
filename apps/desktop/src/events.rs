@@ -53,15 +53,24 @@ pub struct DocumentChangedEvent {
     pub touched: Option<Vec<String>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub dirty: Option<bool>,
+    /// Id of the agent run that caused the change, when known (lets the UI pick the right cursor).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub origin: Option<String>,
 }
 
 pub fn emit_document_changed(app: &AppHandle, id: &str) {
+    emit_document_changed_by(app, id, None);
+}
+
+/// Like [`emit_document_changed`], naming the agent run behind the change.
+pub fn emit_document_changed_by(app: &AppHandle, id: &str, origin: Option<&str>) {
     let payload = DocumentChangedEvent {
         id: id.to_owned(),
         revision: None,
         ops: None,
         touched: None,
         dirty: None,
+        origin: origin.map(str::to_owned),
     };
     if let Err(e) = app.emit(DOCUMENT_CHANGED, &payload) {
         tracing::warn!(error = %e, "failed to emit {DOCUMENT_CHANGED}");
@@ -81,6 +90,7 @@ pub fn emit_document_changed_delta(app: &AppHandle, applied: &AppliedOps) {
                 .collect(),
         ),
         dirty: Some(applied.dirty),
+        origin: None,
     };
     if let Err(e) = app.emit(DOCUMENT_CHANGED, &payload) {
         tracing::warn!(error = %e, "failed to emit {DOCUMENT_CHANGED}");
@@ -165,6 +175,23 @@ mod tests {
     use super::DocumentChangedEvent;
 
     #[test]
+    fn document_changed_names_the_run_that_caused_it() {
+        let ev = DocumentChangedEvent {
+            id: "doc-1".to_owned(),
+            revision: None,
+            ops: None,
+            touched: None,
+            dirty: None,
+            origin: Some("run-7".to_owned()),
+        };
+        let json = serde_json::to_value(&ev).expect("serialize event");
+        assert_eq!(
+            json,
+            serde_json::json!({ "id": "doc-1", "origin": "run-7" })
+        );
+    }
+
+    #[test]
     fn document_changed_id_only_omits_delta_fields() {
         let ev = DocumentChangedEvent {
             id: "doc-1".to_owned(),
@@ -172,6 +199,7 @@ mod tests {
             ops: None,
             touched: None,
             dirty: None,
+            origin: None,
         };
         let json = serde_json::to_value(&ev).expect("serialize id-only event");
         assert_eq!(json, serde_json::json!({ "id": "doc-1" }));
@@ -185,6 +213,7 @@ mod tests {
             ops: Some(vec![]),
             touched: Some(vec!["node-a".to_owned()]),
             dirty: Some(true),
+            origin: None,
         };
         let json = serde_json::to_value(&ev).expect("serialize delta event");
         assert_eq!(

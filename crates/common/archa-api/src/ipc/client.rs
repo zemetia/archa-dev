@@ -101,9 +101,14 @@ impl IpcClient {
         {
             obj.entry("doc").or_insert_with(|| json!(doc_ref));
         }
+        // The agent run this MCP server belongs to (set by the desktop when it launches the CLI), so
+        // the desktop can show the change under the right agent's cursor.
+        let origin = std::env::var("ARCHA_RUN_ID")
+            .ok()
+            .filter(|s| !s.trim().is_empty());
         self.request(
             "tools/call",
-            &json!({ "name": name, "arguments": arguments }),
+            &json!({ "name": name, "arguments": arguments, "origin": origin }),
         )
     }
 

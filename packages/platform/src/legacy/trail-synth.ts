@@ -79,3 +79,43 @@ export function trailStepsFromOps(
   }
   return steps;
 }
+
+type Rect = { x: number; y: number; width: number; height: number };
+const nodeBounds = (doc: ArchaDocument, id: string): Rect | null => {
+  const node = doc.get(id);
+  if (!node) return null;
+  try {
+    return doc.worldBounds(id);
+  } catch {
+    return { x: node.x, y: node.y, width: node.width, height: node.height };
+  }
+};
+/** A node's own content: `children` is left out so adding a child does not look like editing its parent. */
+const fingerprint = (node: object): string => {
+  const { children: _children, ...own } = node as { children?: unknown };
+  return JSON.stringify(own);
+};
+
+/**
+ * Trail steps for a change we only learned about as "the document changed" (no ops): compares the
+ * document before and after, so the cursor still travels to what was created, edited or deleted.
+ */
+export function trailStepsFromDiff(before: ArchaDocument, after: ArchaDocument): TrailStep[] {
+  const steps: TrailStep[] = [];
+  const add = (action: TrailAction, nodeId: string, name: string, bounds: Rect | null) => {
+    if (bounds && (bounds.width > 0 || bounds.height > 0)) steps.push({ action, nodeId, name, bounds });
+  };
+  for (const [id, node] of after.nodes) {
+    if (node.type === 'page') continue;
+    const old = before.get(id);
+    if (!old) add('create', id, node.name || node.type, nodeBounds(after, id));
+    else if (fingerprint(old) !== fingerprint(node)) add('edit', id, node.name || node.type, nodeBounds(after, id));
+    if (steps.length >= MAX_TRAIL_STEPS) return steps;
+  }
+  for (const [id, node] of before.nodes) {
+    if (node.type === 'page' || after.get(id)) continue;
+    add('delete', id, node.name || node.type, nodeBounds(before, id));
+    if (steps.length >= MAX_TRAIL_STEPS) break;
+  }
+  return steps;
+}

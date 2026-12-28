@@ -641,6 +641,7 @@ impl Api {
         adapter: AdapterId,
         doc_id: Option<&str>,
         thread_id: Option<&str>,
+        run_id: Option<&str>,
         allowed_tools: Vec<String>,
     ) -> Result<McpRunConfig> {
         let Some(command) = find_mcp_bin() else {
@@ -674,6 +675,10 @@ impl Api {
             args.push("--thread".to_owned());
             args.push(tid.to_owned());
             env.push(("ARCHA_THREAD_ID".to_owned(), tid.to_owned()));
+        }
+        if let Some(run) = run_id.map(str::trim).filter(|s| !s.is_empty()) {
+            // Lets the desktop attribute this server's document changes to this run's cursor.
+            env.push(("ARCHA_RUN_ID".to_owned(), run.to_owned()));
         }
         Ok(McpRunConfig {
             command,
@@ -720,6 +725,7 @@ impl Api {
             req.adapter,
             req.doc_id.as_deref(),
             None,
+            req.run_id.as_deref(),
             allowed_tools,
         )?);
         let run = req.run_id.as_deref().map(|id| self.agent_runs.register(id));
@@ -772,6 +778,7 @@ impl Api {
                     adapter,
                     None,
                     Some(wid),
+                    None,
                     allowed_tools.clone(),
                 )
                 .map_err(|e| e.to_string())?;

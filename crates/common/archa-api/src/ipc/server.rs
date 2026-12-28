@@ -15,7 +15,8 @@ use crate::{Api, ApiError, Result};
 const MAX_RPC_LINE_BYTES: usize = 16 * 1024 * 1024;
 
 /// Callback fired when a mutating IPC/MCP call changes or opens a document in the live workspace.
-pub type DocumentChangedNotifier = Arc<dyn Fn(&str) + Send + Sync>;
+/// Arguments: the document id, and the id of the agent run that made the call (when it said so).
+pub type DocumentChangedNotifier = Arc<dyn Fn(&str, Option<&str>) + Send + Sync>;
 
 /// Callback fired when the number of connected local IPC clients changes.
 pub type ClientsChangedNotifier = Arc<dyn Fn(usize) + Send + Sync>;
@@ -43,7 +44,7 @@ impl IpcServer {
     pub fn start_in_dir_with_notifier(
         api: Arc<Api>,
         data_dir: &Path,
-        on_change: impl Fn(&str) + Send + Sync + 'static,
+        on_change: impl Fn(&str, Option<&str>) + Send + Sync + 'static,
     ) -> Result<Self> {
         let endpoint = endpoint_for_dir(data_dir);
         let discovery = discovery_path(data_dir);
@@ -60,7 +61,7 @@ impl IpcServer {
     pub fn start_in_dir_with_notifiers(
         api: Arc<Api>,
         data_dir: &Path,
-        on_change: impl Fn(&str) + Send + Sync + 'static,
+        on_change: impl Fn(&str, Option<&str>) + Send + Sync + 'static,
         on_clients: impl Fn(usize) + Send + Sync + 'static,
     ) -> Result<Self> {
         let endpoint = endpoint_for_dir(data_dir);
@@ -520,7 +521,7 @@ fn execute_method(
     api: &Api,
     method: &str,
     params: &Value,
-    on_change: Option<&(dyn Fn(&str) + Send + Sync)>,
+    on_change: Option<&(dyn Fn(&str, Option<&str>) + Send + Sync)>,
 ) -> std::result::Result<Value, Value> {
     match method {
         "ping" => Ok(json!({})),
@@ -540,6 +541,7 @@ fn execute_method(
                 .or_else(|| args.get("document"))
                 .and_then(Value::as_str)
                 .map(str::to_owned);
+            let origin = params.get("origin").and_then(Value::as_str);
             let result = api
                 .call_tool(doc.as_deref(), &name, args)
                 .map_err(|e| api_error_json(&e))?;
@@ -564,7 +566,7 @@ fn execute_method(
                     doc.as_deref()
                 };
                 if let Ok(changed_id) = api.resolve_document(target) {
-                    notify(changed_id.as_str());
+                    notify(changed_id.as_str(), origin);
                 }
             }
             Ok(result)
@@ -580,7 +582,7 @@ fn execute_method(
                 .unwrap_or_default();
             let opened = api.open_document(path).map_err(|e| api_error_json(&e))?;
             if let Some(notify) = on_change {
-                notify(opened.summary.id.as_str());
+                notify(opened.summary.id.as_str(), None);
             }
             serde_json::to_value(opened)
                 .map_err(ApiError::from)

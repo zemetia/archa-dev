@@ -1,7 +1,7 @@
 import { ArchaDocument } from '@archa/core';
 import type { DocumentData, Op } from '@archa/schema';
 import { describe, expect, it } from 'vitest';
-import { startTrailStep, trailStepsFromOps } from './trail-synth';
+import { startTrailStep, trailStepsFromDiff, trailStepsFromOps } from './trail-synth';
 
 function makeDoc(): ArchaDocument {
   const data = {
@@ -36,5 +36,38 @@ describe('trail-synth', () => {
     expect(steps).toHaveLength(2);
     expect(steps[0]).toMatchObject({ action: 'edit', nodeId: 'n1', name: 'Hero Card' });
     expect(steps[1]).toMatchObject({ action: 'delete', nodeId: 'gone', name: 'Old Box' });
+  });
+
+  describe('trailStepsFromDiff (changes known only as "the document changed")', () => {
+    const rect = (id: string, x: number) =>
+      ({ id, type: 'rect', name: id, parentId: 'page-1', visible: true, locked: false, opacity: 1, x, y: 0, width: 50, height: 40, rotation: 0, sizing: { horizontal: 'fixed', vertical: 'fixed' }, fills: [], strokes: [], effects: [] });
+
+    it('visits created nodes, edited nodes and deleted nodes', () => {
+      const before = makeDoc();
+      const after = makeDoc();
+      after.nodes.set('new1', rect('new1', 500) as never);
+      after.nodes.set('new2', rect('new2', 600) as never);
+      (after.nodes.get('page-1') as { children: string[] }).children.push('new1', 'new2');
+      after.nodes.set('n1', { ...after.nodes.get('n1')!, x: 130 } as never);
+      before.nodes.set('gone', rect('gone', 10) as never);
+
+      const steps = trailStepsFromDiff(before, after);
+      expect(steps.map((s) => [s.action, s.nodeId])).toEqual([
+        ['edit', 'n1'],
+        ['create', 'new1'],
+        ['create', 'new2'],
+        ['delete', 'gone'],
+      ]);
+      expect(steps.find((s) => s.nodeId === 'n1')?.bounds.x).toBe(130);
+    });
+
+    it('does not count a new child as an edit of its parent, and ignores identical documents', () => {
+      const before = makeDoc();
+      const after = makeDoc();
+      expect(trailStepsFromDiff(before, after)).toEqual([]);
+      after.nodes.set('c', rect('c', 1) as never);
+      (after.nodes.get('page-1') as { children: string[] }).children.push('c');
+      expect(trailStepsFromDiff(before, after).map((s) => s.nodeId)).toEqual(['c']);
+    });
   });
 });

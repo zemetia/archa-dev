@@ -60,6 +60,7 @@ const ALLOWED_MCP_ENV_KEYS: &[&str] = &[
     "ARCHA_DOC_ID",
     "ARCHA_AGENT",
     "ARCHA_THREAD_ID",
+    "ARCHA_RUN_ID",
     "NO_COLOR",
 ];
 

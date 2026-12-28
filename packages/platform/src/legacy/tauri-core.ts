@@ -9,13 +9,14 @@ import type {
   Message,
   ModelCatalog,
   ProjectFile,
+  TrailStep,
 } from '@archa/protocol';
 import type { DocumentData, Op } from '@archa/schema';
 import type { AgentApi, DocumentChangedPayload, DocumentsApi } from '../adapter';
 import type { CoreTransport } from './bridge';
 import { createStubCore, STUB_ACCOUNTS, STUB_INFO } from './stub-core';
 import { type ChatRun, createChatRuns, runAuthor } from './chat-runs';
-import { startTrailStep, trailStepsFromOps } from './trail-synth';
+import { startTrailStep, trailStepsFromDiff, trailStepsFromOps } from './trail-synth';
 
 interface LocalSlot {
   doc: ArchaDocument;
@@ -155,6 +156,24 @@ export function createTauriCore(docsApi: DocumentsApi, agentApi: AgentApi): Core
   let msgSeq = 1;
   let subscribed = false;
   const chatRuns = createChatRuns();
+
+  /**
+   * Shows where an agent just worked. The run named by `origin` owns the change; when the change
+   * carries no origin it belongs to the only run on that document, or (unknown) to all of them.
+   */
+  const emitTrail = (docId: string, steps: TrailStep[], origin?: string) => {
+    if (steps.length === 0) return;
+    const docRuns = chatRuns.forDoc(docId);
+    const owner = origin ? docRuns.filter((r) => r.runId === origin) : [];
+    const runs = owner.length > 0 ? owner : docRuns;
+    if (runs.length === 0) {
+      emitEvent('agent.trail', { docId, author: { kind: 'agent', id: 'mcp:external', name: 'MCP' }, steps });
+      return;
+    }
+    for (const r of runs) {
+      emitEvent('agent.trail', { docId, author: runAuthor(r), runId: r.runId, threadId: r.threadId, steps });
+    }
+  };
 
   /** What `run_agent_cli` reports when a turn ends. */
   interface RunOutcome {
@@ -340,24 +359,7 @@ export function createTauriCore(docsApi: DocumentsApi, agentApi: AgentApi): Core
                   });
                   const steps = trailStepsFromOps(existing.doc, delta.ops as Op[], deletedBounds);
                   if (steps.length > 0) {
-                    const docRuns = chatRuns.forDoc(changedId);
-                    if (docRuns.length > 0) {
-                      for (const r of docRuns) {
-                        emitEvent('agent.trail', {
-                          docId: changedId,
-                          author: runAuthor(r),
-                          runId: r.runId,
-                          threadId: r.threadId,
-                          steps,
-                        });
-                      }
-                    } else {
-                      emitEvent('agent.trail', {
-                        docId: changedId,
-                        author: { kind: 'agent', id: 'mcp:external', name: 'MCP' },
-                        steps,
-                      });
-                    }
+                    emitTrail(changedId, steps, delta.origin);
                   }
                 }
                 emitEvent('workspace.changed', buildSummaries());
@@ -376,6 +378,7 @@ export function createTauriCore(docsApi: DocumentsApi, agentApi: AgentApi): Core
           if (summary && !closedIds.has(changedId)) {
             const fresh = await docsApi.get(changedId);
             const prevSlot = slots.get(changedId);
+            const before = prevSlot?.doc;
             const slot = cacheDocument(fresh, summary, Boolean(prevSlot), null);
             if (activeDocId === changedId) {
               emitEvent('doc.applied', {
@@ -387,6 +390,8 @@ export function createTauriCore(docsApi: DocumentsApi, agentApi: AgentApi): Core
                 ops: [],
                 touched: [],
               });
+              // Without ops, compare before/after so the agent's cursor still travels to what changed.
+              if (before) emitTrail(changedId, trailStepsFromDiff(before, slot.doc), delta?.origin);
             }
           }
           emitEvent('workspace.changed', list);
