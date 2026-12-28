@@ -461,6 +461,41 @@ describe('createTauriCore', () => {
     expect(statuses).toContain('failed');
   });
 
+  it('forwards pasted images (mime + data, without UI-only thumb) to runCli in badge order', async () => {
+    const docsApi = {
+      list: vi.fn(async () => []),
+      onChanged: vi.fn(() => () => {}),
+    } as unknown as DocumentsApi;
+    const agentApi = {
+      runCli: vi.fn(async () => ({ failed: false, finalText: 'ok' })),
+      stopRun: vi.fn(async () => true),
+      onEvent: vi.fn(() => () => {}),
+      onChanged: vi.fn(() => () => {}),
+      getIpcStatus: vi.fn(async () => ({ listening: true, connectedAgents: 0 })),
+    } as unknown as AgentApi;
+    const client = new RpcClient(createTauriCore(docsApi, agentApi));
+    const sent = await client.call('chat.send', {
+      docId: 'doc-1',
+      agent: 'agy',
+      prompt: 'Compare [Image #1] and [Image #2]',
+      images: [
+        { mime: 'image/png', data: 'cG5nMQ==', thumb: 'data:image/jpeg;base64,t1' },
+        { mime: 'image/jpeg', data: 'anBnMg==', thumb: 'data:image/jpeg;base64,t2' },
+      ],
+    });
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(agentApi.runCli).toHaveBeenCalledWith({
+      adapter: 'agy',
+      prompt: 'Compare [Image #1] and [Image #2]',
+      runId: sent.runId,
+      docId: 'doc-1',
+      images: [
+        { mime: 'image/png', data: 'cG5nMQ==' },
+        { mime: 'image/jpeg', data: 'anBnMg==' },
+      ],
+    });
+  });
+
   it('applies sequential document:changed deltas without full refetch, respects suppressEcho, and falls back on gaps/errors', async () => {
     const storeDocs = new Map<string, Document>([['doc-1', makeDoc('doc-1', 'Deck')]]);
     const summaries = new Map<string, DocumentSummary>([

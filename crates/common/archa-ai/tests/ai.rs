@@ -467,6 +467,7 @@ fn cli_command_builder_is_injection_safe() {
         include_designer_prompt: false,
         research: false,
         fast_mode: false,
+        images: Vec::new(),
     })
     .unwrap();
     assert_eq!(claude.bin, claude_bin);
@@ -490,6 +491,7 @@ fn cli_command_builder_is_injection_safe() {
         include_designer_prompt: false,
         research: false,
         fast_mode: false,
+        images: Vec::new(),
     })
     .unwrap();
     assert!(!agy.args.iter().any(|a| a.contains("%PATH%")));
@@ -511,6 +513,7 @@ fn cli_command_builder_is_injection_safe() {
         include_designer_prompt: false,
         research: false,
         fast_mode: false,
+        images: Vec::new(),
     })
     .unwrap();
     assert_eq!(codex.stdin.as_deref(), Some(malicious));
@@ -558,6 +561,7 @@ fn cli_request_security_validations_reject_unsafe_inputs() {
             include_designer_prompt: false,
             research: false,
             fast_mode: false,
+            images: Vec::new(),
         })
         .is_err()
     );
@@ -583,6 +587,7 @@ fn cli_request_security_validations_reject_unsafe_inputs() {
                 fast_mode: false,
                 doc_id: None,
                 timeout_ms: None,
+                images: Vec::new(),
             },
             Some(root.path()),
             Some(root.path()),
@@ -857,6 +862,7 @@ fn build_cli_command_wires_mcp_and_designer_prompt_for_all_adapters() {
         include_designer_prompt: true,
         research: false,
         fast_mode: false,
+        images: Vec::new(),
     })
     .unwrap();
     assert!(claude.args.contains(&"--mcp-config".to_owned()));
@@ -896,6 +902,7 @@ fn build_cli_command_wires_mcp_and_designer_prompt_for_all_adapters() {
         include_designer_prompt: true,
         research: false,
         fast_mode: false,
+        images: Vec::new(),
     })
     .unwrap();
     let fresh_json: serde_json::Value =
@@ -928,6 +935,7 @@ fn build_cli_command_wires_mcp_and_designer_prompt_for_all_adapters() {
         include_designer_prompt: true,
         research: false,
         fast_mode: false,
+        images: Vec::new(),
     })
     .unwrap();
     let resume_json: serde_json::Value =
@@ -953,6 +961,7 @@ fn build_cli_command_wires_mcp_and_designer_prompt_for_all_adapters() {
         include_designer_prompt: true,
         research: false,
         fast_mode: false,
+        images: Vec::new(),
     })
     .unwrap();
     assert!(
@@ -1240,6 +1249,7 @@ fn claude_fast_mode_is_a_fixed_settings_argument() {
         include_designer_prompt: false,
         research: false,
         fast_mode,
+        images: Vec::new(),
     };
     let on = build_cli_command(&mk(true)).unwrap().args;
     let i = on
@@ -1538,6 +1548,7 @@ fn live_claude_replies() {
         include_designer_prompt: true,
         research: false,
         fast_mode: false,
+        images: Vec::new(),
     };
     let out = archa_ai::agent::spawn_and_stream(&cfg, |_| {}).expect("spawn Claude Code");
     println!("final_text={:?} stderr={:?}", out.final_text, out.stderr);

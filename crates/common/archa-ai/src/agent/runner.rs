@@ -29,6 +29,10 @@ use uuid::Uuid;
 use super::adapters::{AdapterId, parser_for};
 use super::bin_resolve::find_bin;
 use super::events::AgentEvent;
+use super::images::{
+    ChatImageInput, TempImageFiles, claude_multimodal_stdin, cleanup_orphan_image_files,
+    format_image_paths_note, image_temp_dir, validate_chat_images, write_temp_images,
+};
 use super::prompts::{CORE_GUIDES, DESIGNER_PROMPT, agy_tools_note, claude_design_system};
 use super::watchdog::{CancelToken, Watchdog, expiry_message, total_from_env};
 use crate::{AiError, Result};
@@ -88,6 +92,9 @@ pub struct AgentCliRequest {
     pub doc_id: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub timeout_ms: Option<u64>,
+    /// Images pasted into the chat composer (in 1-based `[Image #N]` badge order).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub images: Vec<ChatImageInput>,
 }
 
 /// MCP server registration config for a CLI run (resolved strictly on the Rust side).
@@ -163,6 +170,10 @@ pub struct CliRunConfig {
     /// to align with `DESIGNER_PROMPT`'s no-research rule unless the user explicitly requested research.
     #[serde(default)]
     pub research: bool,
+    /// Optional pasted chat images (forwarded as multimodal stream-json for Claude, or temp files
+    /// deleted on drop for `agy` and `codex`).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub images: Vec<ChatImageInput>,
 }
 
 /// Constructed command invocation (argv + optional stdin). Exposed so unit tests can verify injection safety.
@@ -587,13 +598,21 @@ pub fn resolve_cli_request(
         include_designer_prompt: true,
         fast_mode: req.fast_mode,
         research: false,
+        images: req.images.clone(),
     })
 }
 
 /// Builds the exact argv and stdin payload for an adapter without involving any shell.
 /// All three adapters receive the prompt over **stdin** (never argv).
-#[allow(clippy::too_many_lines)]
 pub fn build_cli_command(cfg: &CliRunConfig) -> Result<BuiltCliCommand> {
+    build_cli_command_with_image_paths(cfg, &[])
+}
+
+#[allow(clippy::too_many_lines)]
+pub(super) fn build_cli_command_with_image_paths(
+    cfg: &CliRunConfig,
+    image_paths: &[PathBuf],
+) -> Result<BuiltCliCommand> {
     let bin = match &cfg.bin {
         Some(p) => {
             validate_bin_for_adapter(cfg.adapter, p)?;
@@ -689,7 +708,14 @@ pub fn build_cli_command(cfg: &CliRunConfig) -> Result<BuiltCliCommand> {
                 args.push("--settings".to_owned());
                 args.push(r#"{"fastMode":true}"#.to_owned());
             }
-            Some(cfg.prompt.clone())
+            if cfg.images.is_empty() {
+                Some(cfg.prompt.clone())
+            } else {
+                let validated = validate_chat_images(&cfg.images)?;
+                args.push("--input-format".to_owned());
+                args.push("stream-json".to_owned());
+                Some(claude_multimodal_stdin(&cfg.prompt, &validated))
+            }
         }
         AdapterId::Agy => {
             // Stream-json stdin avoids Windows `.cmd` shim `%VAR%` expansion and argv length limits.
@@ -716,6 +742,12 @@ pub fn build_cli_command(cfg: &CliRunConfig) -> Result<BuiltCliCommand> {
                 args.push(validate_identifier("session_id", sid)?);
             }
             args.push("-p=".to_owned());
+            let image_note = format_image_paths_note(AdapterId::Agy, image_paths);
+            let prompt_with_images = if image_note.is_empty() {
+                cfg.prompt.clone()
+            } else {
+                format!("{}\n\n{image_note}", cfg.prompt)
+            };
             let content = if cfg.include_designer_prompt {
                 let tool_names = cfg
                     .mcp
@@ -724,14 +756,13 @@ pub fn build_cli_command(cfg: &CliRunConfig) -> Result<BuiltCliCommand> {
                 let note = agy_tools_note(cfg.research, tool_names);
                 if clean_opt(cfg.session_id.as_deref()).is_none() {
                     format!(
-                        "{DESIGNER_PROMPT}\n\n{CORE_GUIDES}\n\n{note}\n\n---\n{}",
-                        cfg.prompt
+                        "{DESIGNER_PROMPT}\n\n{CORE_GUIDES}\n\n{note}\n\n---\n{prompt_with_images}"
                     )
                 } else {
-                    format!("{note}\n\n---\n{}", cfg.prompt)
+                    format!("{note}\n\n---\n{prompt_with_images}")
                 }
             } else {
-                cfg.prompt.clone()
+                prompt_with_images
             };
             let ndjson = json!({ "event": "user", "message": { "content": content } });
             Some(format!("{ndjson}\n"))
@@ -773,12 +804,22 @@ pub fn build_cli_command(cfg: &CliRunConfig) -> Result<BuiltCliCommand> {
                 args.push("resume".to_owned());
                 args.push(validate_identifier("session_id", sid)?);
             }
+            for path in image_paths {
+                args.push("--image".to_owned());
+                args.push(path.to_string_lossy().into_owned());
+            }
             args.push("-".to_owned());
+            let image_note = format_image_paths_note(AdapterId::Codex, image_paths);
+            let prompt_with_images = if image_note.is_empty() {
+                cfg.prompt.clone()
+            } else {
+                format!("{}\n\n{image_note}", cfg.prompt)
+            };
             let prompt =
                 if cfg.include_designer_prompt && clean_opt(cfg.session_id.as_deref()).is_none() {
-                    format!("{DESIGNER_PROMPT}\n\n{CORE_GUIDES}\n\n---\n{}", cfg.prompt)
+                    format!("{DESIGNER_PROMPT}\n\n{CORE_GUIDES}\n\n---\n{prompt_with_images}")
                 } else {
-                    cfg.prompt.clone()
+                    prompt_with_images
                 };
             Some(prompt)
         }
@@ -876,6 +917,17 @@ where
 {
     let mut effective_cfg = cfg.clone();
     let mut _temp_mcp: Option<TempMcpConfig> = None;
+    let temp_images: Option<TempImageFiles> = match cfg.adapter {
+        AdapterId::Agy | AdapterId::Codex if !cfg.images.is_empty() => {
+            let validated = validate_chat_images(&cfg.images)?;
+            let dir = image_temp_dir();
+            cleanup_orphan_image_files(&dir);
+            let run_id = Uuid::new_v4().simple().to_string();
+            Some(write_temp_images(&dir, &run_id, &validated)?)
+        }
+        _ => None,
+    };
+    let image_paths: &[PathBuf] = temp_images.as_ref().map_or(&[], TempImageFiles::paths);
 
     if let Some(mcp) = &cfg.mcp {
         match cfg.adapter {
@@ -913,7 +965,7 @@ where
                     .lock()
                     .unwrap_or_else(PoisonError::into_inner);
                 prepare_agy_mcp_locked(&mut agy_guard, &bin, mcp)?;
-                let built = build_cli_command(&effective_cfg)?;
+                let built = build_cli_command_with_image_paths(&effective_cfg, image_paths)?;
                 return spawn_built_and_stream_with_guard(
                     effective_cfg.adapter,
                     &built,
@@ -929,7 +981,7 @@ where
         }
     }
 
-    let mut built = build_cli_command(&effective_cfg)?;
+    let mut built = build_cli_command_with_image_paths(&effective_cfg, image_paths)?;
     let _prompt_file = if effective_cfg.adapter == AdapterId::Claude {
         let run_id = Uuid::new_v4().simple().to_string();
         super::prompt_file::externalize_system_prompt(&mut built, &mcp_temp_dir(), &run_id)?

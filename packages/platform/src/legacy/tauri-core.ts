@@ -532,6 +532,10 @@ export function createTauriCore(docsApi: DocumentsApi, agentApi: AgentApi): Core
   });
 
   /** What one `chat.send` needs to start a turn; a queued message keeps it until its turn comes. */
+  interface SendImage {
+    mime: string;
+    data: string;
+  }
   interface SendParams {
     docId: string;
     agent: string;
@@ -540,12 +544,23 @@ export function createTauriCore(docsApi: DocumentsApi, agentApi: AgentApi): Core
     model?: string;
     effort?: string;
     fastMode: boolean;
+    images?: SendImage[];
     thumbs?: string[];
   }
   const parseSend = (params: Record<string, unknown>, fallbackDoc: string | null): SendParams => {
     const text = (v: unknown) => (typeof v === 'string' && v.trim() ? v : undefined);
-    const images = Array.isArray(params.images) ? (params.images as Array<{ thumb?: unknown }>) : [];
-    const thumbs = images.map((i) => (typeof i.thumb === 'string' ? i.thumb : '')).filter(Boolean);
+    const rawImages = Array.isArray(params.images)
+      ? (params.images as Array<{ mime?: unknown; data?: unknown; thumb?: unknown }>)
+      : [];
+    const images: SendImage[] = [];
+    const thumbs: string[] = [];
+    for (const img of rawImages) {
+      if (!img || typeof img !== 'object') continue;
+      if (typeof img.mime === 'string' && typeof img.data === 'string' && img.mime.trim() && img.data.trim()) {
+        images.push({ mime: img.mime.trim(), data: img.data.trim() });
+      }
+      if (typeof img.thumb === 'string' && img.thumb) thumbs.push(img.thumb);
+    }
     const threadId = text(params.threadId);
     const model = text(params.model);
     const effort = text(params.effort);
@@ -557,6 +572,7 @@ export function createTauriCore(docsApi: DocumentsApi, agentApi: AgentApi): Core
       ...(threadId ? { threadId } : {}),
       ...(model ? { model } : {}),
       ...(effort ? { effort } : {}),
+      ...(images.length ? { images } : {}),
       ...(thumbs.length ? { thumbs } : {}),
     };
   };
@@ -568,7 +584,16 @@ export function createTauriCore(docsApi: DocumentsApi, agentApi: AgentApi): Core
   };
 
   /** Starts an agent turn: shows the user's message, announces the run, spawns the CLI. */
-  const startTurn = ({ docId, agent: adapter, prompt, threadId: askedThread, model, effort, fastMode }: SendParams) => {
+  const startTurn = ({
+    docId,
+    agent: adapter,
+    prompt,
+    threadId: askedThread,
+    model,
+    effort,
+    fastMode,
+    images,
+  }: SendParams) => {
     const run = chatRuns.start({
       docId,
       agent: adapter,
@@ -605,6 +630,7 @@ export function createTauriCore(docsApi: DocumentsApi, agentApi: AgentApi): Core
         ...(effort ? { effort } : {}),
         ...(fastMode ? { fastMode } : {}),
         ...(docId ? { docId } : {}),
+        ...(images?.length ? { images } : {}),
       })
       .then(
         (res) => settleRun(run, (res ?? {}) as RunOutcome),

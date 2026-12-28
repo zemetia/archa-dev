@@ -6,6 +6,7 @@ mod agent_loop;
 mod bin_resolve;
 mod chat_store;
 mod events;
+mod images;
 mod mcp_call;
 mod memory;
 mod models;
@@ -29,6 +30,11 @@ pub use chat_store::{ChatMessage, ChatRole, ChatStore, ChatThreadFile};
 pub use events::{
     AgentEvent, Phase, StepMeta, TaskProfile, TaskSize, ToolImage, classify_task,
     extract_step_meta, normalize_plan_steps, tool_summary,
+};
+pub use images::{
+    ChatImageInput, MAX_CHAT_IMAGE_BYTES, MAX_CHAT_IMAGES, MAX_CHAT_IMAGES_TOTAL_BYTES,
+    TempImageFiles, ValidatedChatImage, claude_multimodal_stdin, cleanup_orphan_image_files,
+    format_image_paths_note, image_temp_dir, validate_chat_images, write_temp_images,
 };
 pub use memory::{MemoryEntry, MemoryStore};
 pub use models::{

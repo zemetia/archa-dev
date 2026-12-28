@@ -801,6 +801,7 @@ impl Api {
                     include_designer_prompt: true,
                     research: false,
                     fast_mode: false,
+                    images: Vec::new(),
                 };
                 match spawn_and_stream(&cfg, |_| {}) {
                     Ok(out) if !out.failed => return Ok(out.final_text),
