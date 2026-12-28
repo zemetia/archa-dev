@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { applyWheelStep, foldWheelSteps, type WheelStep } from './wheel';
+import { applyPinchStep, applyWheelStep, foldWheelSteps, type WheelStep } from './wheel';
 
 const cam = { x: 40, y: 80, zoom: 0.5 };
 const pan = (dx: number, dy: number): WheelStep => ({ zoom: false, dx, dy, deltaMode: 0, sx: 300, sy: 200 });
@@ -34,5 +34,17 @@ describe('wheel steps', () => {
   it('supports trackpad 2-finger diagonal and negative delta panning', () => {
     expect(applyWheelStep(cam, pan(-18.5, 14.25))).toEqual({ x: 58.5, y: 65.75, zoom: 0.5 });
     expect(applyWheelStep(cam, pan(24, 0))).toEqual({ x: 16, y: 80, zoom: 0.5 });
+  });
+
+  it('pinch-zooms about the gesture midpoint and clamps zoom', () => {
+    const zoomedIn = applyPinchStep(cam, 100, 200, 300, 200);
+    expect(zoomedIn.zoom).toBeCloseTo(1.0, 6);
+    const before = { x: (300 - cam.x) / cam.zoom, y: (200 - cam.y) / cam.zoom };
+    const after = { x: (300 - zoomedIn.x) / zoomedIn.zoom, y: (200 - zoomedIn.y) / zoomedIn.zoom };
+    expect(after.x).toBeCloseTo(before.x, 6);
+    expect(after.y).toBeCloseTo(before.y, 6);
+    expect(applyPinchStep({ ...cam, zoom: 50 }, 100, 300, 0, 0).zoom).toBe(64);
+    expect(applyPinchStep({ ...cam, zoom: 0.05 }, 300, 10, 0, 0).zoom).toBe(0.02);
+    expect(applyPinchStep(cam, 0, 100, 0, 0)).toEqual(cam);
   });
 });

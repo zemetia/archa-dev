@@ -20,6 +20,12 @@ mod webview;
 pub use control::CdpBrowser;
 pub use error::{BrowserError, Result};
 pub use events::{CdpEvent, EventLog};
+#[cfg(windows)]
+pub use native::disable_browser_zoom;
+#[cfg(not(windows))]
+pub fn disable_browser_zoom<R: tauri::Runtime>(_webview: &tauri::Webview<R>) -> Result<()> {
+    Ok(())
+}
 pub use panel::{
     BrowserAgentBanner, BrowserEmulatedViewport, BrowserPanel, BrowserPanelState, BrowserTabState,
     NativeTabEvent, PanelBounds,

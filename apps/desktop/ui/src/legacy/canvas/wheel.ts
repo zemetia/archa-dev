@@ -25,3 +25,14 @@ export function foldWheelSteps(cam: Cam, steps: readonly WheelStep[]): Cam {
   for (const s of steps) c = applyWheelStep(c, s);
   return c;
 }
+
+/**
+ * Camera after a two-finger pinch gesture: scales zoom by `nextDist / prevDist` while keeping
+ * the world point under the midpoint `(sx, sy)` anchored.
+ */
+export function applyPinchStep(cam: Cam, prevDist: number, nextDist: number, sx: number, sy: number): Cam {
+  if (!(prevDist > 0) || !(nextDist > 0) || !Number.isFinite(prevDist) || !Number.isFinite(nextDist)) return cam;
+  const zoom = Math.min(64, Math.max(0.02, cam.zoom * (nextDist / prevDist)));
+  const w = toWorld(cam, sx, sy);
+  return { zoom, x: sx - w.x * zoom, y: sy - w.y * zoom };
+}

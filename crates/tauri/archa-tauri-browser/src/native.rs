@@ -15,7 +15,7 @@ use webview2_com::Microsoft::Web::WebView2::Win32::{
     COREWEBVIEW2_PERMISSION_KIND, COREWEBVIEW2_PERMISSION_STATE,
     COREWEBVIEW2_PERMISSION_STATE_DENY, ICoreWebView2_11, ICoreWebView2Controller3,
     ICoreWebView2DevToolsProtocolEventReceivedEventArgs2,
-    ICoreWebView2PermissionRequestedEventArgs2,
+    ICoreWebView2PermissionRequestedEventArgs2, ICoreWebView2Settings5,
 };
 use webview2_com::{
     CallDevToolsProtocolMethodCompletedHandler, DevToolsProtocolEventReceivedEventHandler,
@@ -50,6 +50,29 @@ fn on_ui_thread<R: Runtime, T: Send + 'static>(
             "no answer from WebView2 in time (never call this from the UI thread)".to_owned(),
         )
     })?
+}
+
+/// Disables WebView2's built-in browser zoom controls and native pinch-to-zoom so the canvas
+/// receives zoom gestures without scaling the entire app UI.
+pub fn disable_browser_zoom<R: Runtime>(webview: &Webview<R>) -> Result<()> {
+    webview
+        .with_webview(|platform| {
+            // SAFETY: UI thread (inside `with_webview`); controller and core pointers are valid
+            // for the duration of this closure.
+            unsafe {
+                let Ok(core) = platform.controller().CoreWebView2() else {
+                    return;
+                };
+                let Ok(settings) = core.Settings() else {
+                    return;
+                };
+                let _ = settings.SetIsZoomControlEnabled(false);
+                if let Ok(settings5) = settings.cast::<ICoreWebView2Settings5>() {
+                    let _ = settings5.SetIsPinchZoomEnabled(false);
+                }
+            }
+        })
+        .map_err(cdp)
 }
 
 /// One CDP call. `session` addresses an attached target (see `Target.setAutoAttach`), `None` the page itself.

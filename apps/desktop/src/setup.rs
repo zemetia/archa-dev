@@ -82,6 +82,11 @@ pub fn init(app: &mut App) -> Result<(), Box<dyn Error>> {
     });
     app.manage(OpenIntentBuffer::default());
     enqueue_startup_intent(app.handle());
+    if let Some(main_win) = app.get_webview_window(windows::MAIN)
+        && let Err(e) = archa_tauri_browser::disable_browser_zoom(main_win.as_ref())
+    {
+        tracing::warn!(error = %e, "failed to disable native WebView2 zoom/pinch");
+    }
     updater::init(app);
     windows::focus_main(app.handle());
     #[cfg(feature = "cdp-spike")]
