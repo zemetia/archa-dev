@@ -29,6 +29,7 @@ const COMMANDS: &[&str] = &[
     "pick_folder",
     "run_agent",
     "run_agent_cli",
+    "stop_agent_run",
     "ipc_status",
     "providers_overview",
     "providers_set_key",

@@ -30,9 +30,12 @@ use super::adapters::{AdapterId, parser_for};
 use super::bin_resolve::find_bin;
 use super::events::AgentEvent;
 use super::prompts::{CORE_GUIDES, DESIGNER_PROMPT, agy_tools_note, claude_design_system};
+use super::watchdog::{CancelToken, Watchdog, expiry_message, total_from_env};
 use crate::{AiError, Result};
 
 const PIPE_JOIN_TIMEOUT: Duration = Duration::from_secs(2);
+/// How often the runner wakes to check the stop flag and the watchdog.
+const POLL: Duration = Duration::from_millis(100);
 const AGY_PREPARE_TIMEOUT: Duration = Duration::from_secs(30);
 const AGY_CONFIG_READ_GRACE: Duration = Duration::from_secs(2);
 const AGY_OUTPUT_CAPTURE_LIMIT: usize = 64 * 1024;
@@ -178,6 +181,9 @@ pub struct CliRunOutcome {
     pub final_text: String,
     pub failed: bool,
     pub timed_out: bool,
+    /// The user stopped the run (not a failure).
+    #[serde(default)]
+    pub stopped: bool,
     pub stderr: String,
     pub events: Vec<AgentEvent>,
 }
@@ -564,7 +570,7 @@ pub fn resolve_cli_request(
         (Some(d), Some(root)) if d.exists() && root.exists() => Some(validate_cwd(d, root)?),
         _ => None,
     };
-    let timeout_ms = req.timeout_ms.map(|ms| ms.clamp(1_000, 600_000));
+    let timeout_ms = req.timeout_ms.map(|ms| ms.clamp(1_000, 3_600_000));
     Ok(CliRunConfig {
         adapter: req.adapter,
         bin: None,
@@ -851,7 +857,19 @@ fn silent_exit_message(adapter: AdapterId, exit_code: Option<i32>, stderr: &str)
 
 /// Spawns the configured CLI, registers/writes per-run MCP config if configured,
 /// streams parsed [`AgentEvent`] items live via `on_event`, and enforces timeout.
-pub fn spawn_and_stream<F>(cfg: &CliRunConfig, mut on_event: F) -> Result<CliRunOutcome>
+pub fn spawn_and_stream<F>(cfg: &CliRunConfig, on_event: F) -> Result<CliRunOutcome>
+where
+    F: FnMut(&AgentEvent),
+{
+    spawn_and_stream_cancellable(cfg, &CancelToken::new(), on_event)
+}
+
+/// Like [`spawn_and_stream`], but `cancel` ends the run (whole process tree) when set.
+pub fn spawn_and_stream_cancellable<F>(
+    cfg: &CliRunConfig,
+    cancel: &CancelToken,
+    mut on_event: F,
+) -> Result<CliRunOutcome>
 where
     F: FnMut(&AgentEvent),
 {
@@ -901,6 +919,7 @@ where
                     effective_cfg.cwd.as_deref(),
                     &effective_cfg.env,
                     effective_cfg.timeout_ms,
+                    cancel,
                     &mut on_event,
                     Some(agy_guard),
                 );
@@ -916,12 +935,13 @@ where
     } else {
         None
     };
-    spawn_built_and_stream(
+    spawn_built_and_stream_cancellable(
         effective_cfg.adapter,
         &built,
         effective_cfg.cwd.as_deref(),
         &effective_cfg.env,
         effective_cfg.timeout_ms,
+        cancel,
         &mut on_event,
     )
 }
@@ -939,16 +959,39 @@ pub fn spawn_built_and_stream(
     timeout_ms: Option<u64>,
     on_event: &mut dyn FnMut(&AgentEvent),
 ) -> Result<CliRunOutcome> {
-    spawn_built_and_stream_with_guard(adapter, built, cwd, env, timeout_ms, on_event, None)
+    spawn_built_and_stream_cancellable(
+        adapter,
+        built,
+        cwd,
+        env,
+        timeout_ms,
+        &CancelToken::new(),
+        on_event,
+    )
 }
 
-#[allow(clippy::too_many_lines)]
+/// [`spawn_built_and_stream`] with a stop flag. `timeout_ms` is the **idle** limit (silence);
+/// the hard total cap comes from [`total_from_env`].
+pub fn spawn_built_and_stream_cancellable(
+    adapter: AdapterId,
+    built: &BuiltCliCommand,
+    cwd: Option<&Path>,
+    env: &[(String, String)],
+    timeout_ms: Option<u64>,
+    cancel: &CancelToken,
+    on_event: &mut dyn FnMut(&AgentEvent),
+) -> Result<CliRunOutcome> {
+    spawn_built_and_stream_with_guard(adapter, built, cwd, env, timeout_ms, cancel, on_event, None)
+}
+
+#[allow(clippy::too_many_lines, clippy::too_many_arguments)]
 fn spawn_built_and_stream_with_guard(
     adapter: AdapterId,
     built: &BuiltCliCommand,
     cwd: Option<&Path>,
     env: &[(String, String)],
     timeout_ms: Option<u64>,
+    cancel: &CancelToken,
     on_event: &mut dyn FnMut(&AgentEvent),
     spawn_lock: Option<std::sync::MutexGuard<'static, Option<String>>>,
 ) -> Result<CliRunOutcome> {
@@ -1043,7 +1086,13 @@ fn spawn_built_and_stream_with_guard(
     let mut saw_reply = false;
     let mut saw_activity = false;
     let mut saw_error = false;
-    let deadline = timeout_ms.map(|ms| Instant::now() + Duration::from_millis(ms));
+    let mut watchdog = Watchdog::new(
+        timeout_ms.map(Duration::from_millis),
+        total_from_env(),
+        Instant::now(),
+    );
+    let mut last_step: Option<String> = None;
+    let mut stopped = false;
     let mut child_exit: Option<std::process::ExitStatus> = None;
     let mut exit_grace_deadline: Option<Instant> = None;
 
@@ -1065,7 +1114,11 @@ fn spawn_built_and_stream_with_guard(
                 }
                 AgentEvent::Turn { ok: false, .. } => failed = true,
                 // Tool work and a successful turn prove a legitimate run even without closing text.
-                AgentEvent::Tool { .. } | AgentEvent::Result { .. } | AgentEvent::Turn { .. } => {
+                AgentEvent::Tool { text, .. } => {
+                    saw_activity = true;
+                    last_step = Some(text.clone());
+                }
+                AgentEvent::Result { .. } | AgentEvent::Turn { .. } => {
                     saw_activity = true;
                 }
                 _ => {}
@@ -1100,37 +1153,36 @@ fn spawn_built_and_stream_with_guard(
                 }
                 break;
             }
-        } else if let Some(d) = deadline {
-            if let Some(rem) = d.checked_duration_since(Instant::now()) {
-                rem.min(Duration::from_millis(100))
-            } else {
-                // Re-check exit one last time right before declaring timeout.
-                if let Ok(Some(status)) = child.try_wait() {
-                    child_exit = Some(status);
-                    exit_grace_deadline = Some(Instant::now() + PIPE_JOIN_TIMEOUT);
-                    continue;
-                }
-                timed_out = true;
-                failed = true;
-                kill_process_tree(&mut child);
-                let ev = AgentEvent::Error {
-                    text: format!(
-                        "{} CLI timed out after {} ms",
-                        adapter.label(),
-                        timeout_ms.unwrap_or(0)
-                    ),
-                };
-                on_event(&ev);
-                events.push(ev);
-                break;
+        } else if cancel.is_cancelled() {
+            stopped = true;
+            kill_process_tree(&mut child);
+            break;
+        } else if let Some(why) = watchdog.expired(Instant::now()) {
+            // Re-check exit one last time right before declaring a hang.
+            if let Ok(Some(status)) = child.try_wait() {
+                child_exit = Some(status);
+                exit_grace_deadline = Some(Instant::now() + PIPE_JOIN_TIMEOUT);
+                continue;
             }
+            timed_out = true;
+            failed = true;
+            kill_process_tree(&mut child);
+            let ev = AgentEvent::Error {
+                text: expiry_message(adapter.label(), why, last_step.as_deref()),
+            };
+            on_event(&ev);
+            events.push(ev);
+            break;
         } else {
-            Duration::from_millis(100)
+            watchdog
+                .next_check(Instant::now())
+                .map_or(POLL, |d| d.min(POLL))
         };
 
         match rx.recv_timeout(wait) {
             Ok(line) => {
                 spawn_lock = None;
+                watchdog.touch(Instant::now());
                 handle_line(&line);
             }
             Err(mpsc::RecvTimeoutError::Timeout) => {}
@@ -1155,7 +1207,7 @@ fn spawn_built_and_stream_with_guard(
             .unwrap_or_default(),
     );
 
-    if !timed_out && status.is_some_and(|s| !s.success()) {
+    if !timed_out && !stopped && status.is_some_and(|s| !s.success()) {
         failed = true;
     }
     if final_text.is_empty() {
@@ -1163,7 +1215,7 @@ fn spawn_built_and_stream_with_guard(
     }
     // A run must never end silently: without a reply and without the CLI's own error, say why.
     let clean_exit = exit_code == Some(0);
-    if !timed_out && !saw_error && !saw_reply && (!saw_activity || !clean_exit) {
+    if !timed_out && !stopped && !saw_error && !saw_reply && (!saw_activity || !clean_exit) {
         failed = true;
         let ev = AgentEvent::Error {
             text: silent_exit_message(adapter, exit_code, &stderr_text),
@@ -1178,6 +1230,7 @@ fn spawn_built_and_stream_with_guard(
         final_text,
         failed,
         timed_out,
+        stopped,
         stderr: stderr_text,
         events,
     })

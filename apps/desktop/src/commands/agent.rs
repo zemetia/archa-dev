@@ -40,6 +40,12 @@ pub fn run_agent_cli(
     })?)
 }
 
+/// Stops one agent run by id (its whole process tree). `false`: it was not running.
+#[tauri::command]
+pub fn stop_agent_run(state: State<'_, AppState>, run_id: String) -> bool {
+    state.api.stop_agent_run(&run_id)
+}
+
 #[tauri::command]
 pub fn ipc_status(state: State<'_, AppState>) -> IpcStatus {
     match &state.ipc {

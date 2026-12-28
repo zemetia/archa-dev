@@ -93,17 +93,25 @@ pub fn emit_agents_changed(app: &AppHandle, count: usize) {
     }
 }
 
+/// The `agent:event` payload: the event plus the id of the run that produced it, so the UI can
+/// route it to the right conversation (never "whichever chat is on screen").
+pub fn agent_event_payload(
+    event: &AgentEvent,
+    run_id: Option<&str>,
+) -> Result<serde_json::Value, serde_json::Error> {
+    let mut val = serde_json::to_value(event)?;
+    if let (Some(rid), Some(obj)) = (run_id, val.as_object_mut()) {
+        obj.insert(
+            "runId".to_owned(),
+            serde_json::Value::String(rid.to_owned()),
+        );
+    }
+    Ok(val)
+}
+
 pub fn emit_agent_event(app: &AppHandle, run_id: Option<&str>, event: &AgentEvent) {
-    let payload = match serde_json::to_value(event) {
-        Ok(mut val) => {
-            if let (Some(rid), Some(obj)) = (run_id, val.as_object_mut()) {
-                obj.insert(
-                    "runId".to_owned(),
-                    serde_json::Value::String(rid.to_owned()),
-                );
-            }
-            val
-        }
+    let payload = match agent_event_payload(event, run_id) {
+        Ok(val) => val,
         Err(e) => {
             tracing::warn!(error = %e, "failed to serialize {AGENT_EVENT}");
             return;
@@ -133,6 +141,27 @@ pub fn plugin_progress_sink(app: AppHandle) -> impl FnMut(PluginDownloadProgress
 
 #[cfg(test)]
 mod tests {
+    use super::agent_event_payload;
+    use archa_api::AgentEvent;
+
+    #[test]
+    fn agent_events_carry_the_run_id_of_their_run() {
+        let ev = AgentEvent::Text {
+            text: "hello".to_owned(),
+        };
+        let a = agent_event_payload(&ev, Some("run-a")).unwrap();
+        let b = agent_event_payload(&ev, Some("run-b")).unwrap();
+        assert_eq!(a["runId"], "run-a");
+        assert_eq!(b["runId"], "run-b");
+        assert_eq!(a["text"], "hello");
+        assert!(
+            agent_event_payload(&ev, None)
+                .unwrap()
+                .get("runId")
+                .is_none()
+        );
+    }
+
     use super::DocumentChangedEvent;
 
     #[test]

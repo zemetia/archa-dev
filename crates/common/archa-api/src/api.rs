@@ -9,7 +9,7 @@ use archa_ai::agent::{
     CliRunOutcome, DEFAULT_WAIT_TIMEOUT, DelegateRequest, McpRunConfig, MemoryEntry, MemoryStore,
     ModelCatalog, OrchestraHub, OrchestraWorker, TellWorkerResult, WaitWorkersResult, find_mcp_bin,
     list_adapters, model_catalog, model_catalog_for_run, probe_adapters, resolve_cli_request,
-    resolve_selection, spawn_and_stream,
+    resolve_selection, spawn_and_stream, spawn_and_stream_cancellable,
 };
 use archa_ai::providers::Capability;
 use archa_ai::providers::store::{
@@ -50,6 +50,8 @@ pub struct Api {
     pub(crate) workspace: Mutex<crate::documents::Workspace>,
     /// Model API settings, key vault (OS credential store), and catalog cache.
     pub(crate) providers: ProviderStore,
+    /// Agent CLI runs in flight (stoppable by run id).
+    agent_runs: crate::agent_runs::AgentRuns,
     /// Persistent chat thread store.
     pub(crate) chat_store: ChatStore,
     /// Persistent agent memory store (`remember` / `forget` / `recall`).
@@ -75,6 +77,7 @@ impl Api {
             jobs: Mutex::new(HashMap::new()),
             workspace: Mutex::default(),
             providers,
+            agent_runs: crate::agent_runs::AgentRuns::default(),
             chat_store,
             memory_store,
             orchestra: OrchestraHub::new(),
@@ -719,7 +722,18 @@ impl Api {
             None,
             allowed_tools,
         )?);
-        Ok(spawn_and_stream(&cfg, on_event)?)
+        let run = req.run_id.as_deref().map(|id| self.agent_runs.register(id));
+        let outcome = match &run {
+            Some(guard) => spawn_and_stream_cancellable(&cfg, guard.token(), on_event)?,
+            None => spawn_and_stream(&cfg, on_event)?,
+        };
+        Ok(outcome)
+    }
+
+    /// Stops the agent run with this id (its whole process tree). `false` if it is not running.
+    #[must_use]
+    pub fn stop_agent_run(&self, run_id: &str) -> bool {
+        self.agent_runs.stop(run_id)
     }
 
     pub fn orchestra_delegate(&self, req: DelegateRequest) -> Result<OrchestraWorker> {

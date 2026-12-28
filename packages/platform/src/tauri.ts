@@ -120,6 +120,7 @@ export function createTauriAdapter(): PlatformAdapter {
   const agent: PlatformAdapter['agent'] = {
     run: (request: AgentRunRequest) => call<string>('run_agent', { request }),
     runCli: (request) => call('run_agent_cli', { request }),
+    stopRun: (runId) => call('stop_agent_run', { runId }),
     onEvent: (cb) => subscribe<unknown>(EVENT_AGENT_EVENT, cb),
     getIpcStatus: () => call<IpcStatus>('ipc_status'),
     onChanged: (cb) => subscribe<number>(EVENT_AGENTS_CHANGED, cb),

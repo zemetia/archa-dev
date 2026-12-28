@@ -125,6 +125,7 @@ describe('createTauriCore', () => {
         onAgentEvent?.({ kind: 'final', text: 'All set' });
         return { finalText: 'All set', failed: false };
       }),
+      stopRun: vi.fn(async () => true),
       onEvent: vi.fn((cb) => {
         onAgentEvent = cb;
         return () => {};
@@ -341,6 +342,7 @@ describe('createTauriCore', () => {
             resolvers.set(c.runId, resolve);
           }),
       ),
+      stopRun: vi.fn(async () => true),
       onEvent: vi.fn((cb) => {
         onAgentEvent = cb;
         return () => {};
@@ -440,6 +442,7 @@ describe('createTauriCore', () => {
     } as unknown as DocumentsApi;
     const agentApi = {
       runCli: vi.fn(async () => ({ failed: true, exitCode: 3, stderr: '', finalText: '' })),
+      stopRun: vi.fn(async () => true),
       onEvent: vi.fn(() => () => {}),
       onChanged: vi.fn(() => () => {}),
       getIpcStatus: vi.fn(async () => ({ listening: true, connectedAgents: 0 })),
@@ -531,6 +534,7 @@ describe('createTauriCore', () => {
     const agentApi: AgentApi = {
       run: vi.fn(async () => ''),
       runCli: vi.fn(async () => ({})),
+      stopRun: vi.fn(async () => true),
       onEvent: vi.fn(() => () => {}),
       getIpcStatus: vi.fn(async () => ({ listening: true, connectedAgents: 1 })),
       onChanged: vi.fn(() => () => {}),

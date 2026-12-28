@@ -56,6 +56,7 @@ pub fn run() {
             commands::files::pick_folder,
             commands::agent::run_agent,
             commands::agent::run_agent_cli,
+            commands::agent::stop_agent_run,
             commands::agent::ipc_status,
             commands::agent::providers_overview,
             commands::agent::providers_set_key,

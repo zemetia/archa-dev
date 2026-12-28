@@ -148,6 +148,8 @@ export interface IpcStatus {
 export interface AgentApi {
   run(request: AgentRunRequest): Promise<string>;
   runCli(config: unknown): Promise<unknown>;
+  /** Stops one agent run (its whole process tree). Resolves `false` when it was not running. */
+  stopRun(runId: string): Promise<boolean>;
   onEvent(cb: (event: unknown) => void): Unsubscribe;
   getIpcStatus(): Promise<IpcStatus>;
   onChanged(cb: (connectedAgents: number) => void): Unsubscribe;

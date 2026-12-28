@@ -14,6 +14,7 @@ mod prompt_file;
 mod prompts;
 mod redact;
 mod runner;
+mod watchdog;
 mod win_spawn;
 
 pub use adapter_probe::{FAIL_TTL, ProbeKey, cached_outcome, probe_cached_with};
@@ -45,6 +46,8 @@ pub use prompts::{
 pub use runner::{
     AgentCliRequest, BuiltCliCommand, CliRunConfig, CliRunOutcome, McpRunConfig, TempMcpConfig,
     build_cli_command, cleanup_orphan_mcp_configs, find_mcp_bin, mcp_temp_dir, prepare_agy_mcp,
-    resolve_cli_request, spawn_and_stream, spawn_built_and_stream, validate_bin_for_adapter,
-    validate_cwd, validate_env_key, validate_mcp_env_key, write_mcp_config_file,
+    resolve_cli_request, spawn_and_stream, spawn_and_stream_cancellable, spawn_built_and_stream,
+    spawn_built_and_stream_cancellable, validate_bin_for_adapter, validate_cwd, validate_env_key,
+    validate_mcp_env_key, write_mcp_config_file,
 };
+pub use watchdog::{CancelToken, DEFAULT_IDLE, DEFAULT_TOTAL, Expiry, Watchdog};

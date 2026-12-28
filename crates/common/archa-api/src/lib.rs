@@ -1,6 +1,7 @@
 //! Application API. Everything the UI, CLI and MCP can do is a method on [`Api`].
 //! Keep methods small and domain-free: validate, call a domain crate, map the error.
 
+mod agent_runs;
 mod ai_tools;
 mod api;
 mod documents;

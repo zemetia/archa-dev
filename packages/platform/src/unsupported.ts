@@ -71,6 +71,7 @@ export function unsupportedAdapter(kind: PlatformKind): PlatformAdapter {
     agent: {
       run: fail('agent.run'),
       runCli: fail('agent.runCli'),
+      stopRun: fail('agent.stopRun'),
       onEvent: quiet(),
       getIpcStatus: async () => ({ listening: false, connectedAgents: 0 }),
       onChanged: quiet(),

@@ -14,6 +14,7 @@ import type { DocumentData, Op } from '@archa/schema';
 import type { AgentApi, DocumentChangedPayload, DocumentsApi } from '../adapter';
 import type { CoreTransport } from './bridge';
 import { createStubCore, STUB_ACCOUNTS, STUB_INFO } from './stub-core';
+import { type ChatRun, createChatRuns, runAuthor } from './chat-runs';
 import { startTrailStep, trailStepsFromOps } from './trail-synth';
 
 interface LocalSlot {
@@ -153,18 +154,49 @@ export function createTauriCore(docsApi: DocumentsApi, agentApi: AgentApi): Core
   let txnSeq = 1;
   let msgSeq = 1;
   let subscribed = false;
-  interface ActiveChatRun {
-    runId: string;
-    threadId: string;
-    docId: string;
-    agent: string;
-    startedAt: number;
-    thinkingStartedAt?: number;
-    sawError?: boolean;
-    /** The last agent reply shown in this run: the closing `final` repeats it. */
-    lastShownText?: string;
+  const chatRuns = createChatRuns();
+
+  /** What `run_agent_cli` reports when a turn ends. */
+  interface RunOutcome {
+    failed?: boolean;
+    timedOut?: boolean;
+    stopped?: boolean;
+    stderr?: string;
+    finalText?: string;
+    exitCode?: number | null;
   }
-  const activeChatRuns = new Map<string, ActiveChatRun>();
+
+  /** Ends a run in the chat: error text if it failed, a marker if it was stopped, then idle. */
+  const settleRun = (run: ChatRun, outcome: RunOutcome) => {
+    const { runId, docId, threadId, agent, persona, startedAt } = run;
+    const stopped = Boolean(outcome.stopped) || Boolean(run.stopping);
+    const failed = !stopped && Boolean(outcome.failed || outcome.timedOut);
+    const note = (role: 'error' | 'status', text: string) =>
+      emitChat({ id: `${role}-${msgSeq++}`, docId, runId, threadId, ts: Date.now(), role, agent, persona, text });
+    if (stopped) {
+      note('status', 'Stopped');
+    } else if (failed && !run.sawError) {
+      note(
+        'error',
+        outcome.stderr?.trim() ||
+          outcome.finalText?.trim() ||
+          (outcome.timedOut
+            ? 'Agent run timed out'
+            : `Agent run failed${typeof outcome.exitCode === 'number' ? ` (exit code ${outcome.exitCode})` : ''}`),
+      );
+    }
+    emitEvent('agent.done', { docId, author: runAuthor(run), runId, threadId });
+    emitEvent('chat.run', {
+      runId,
+      docId,
+      threadId,
+      agent,
+      persona,
+      status: stopped ? 'stopped' : failed ? 'failed' : 'finished',
+      startedAt,
+    });
+    chatRuns.finish(runId);
+  };
 
   const emit = (msg: Message) => {
     queueMicrotask(() => {
@@ -172,6 +204,15 @@ export function createTauriCore(docsApi: DocumentsApi, agentApi: AgentApi): Core
     });
   };
   const emitEvent = (event: string, data: unknown) => emit({ t: 'evt', event, data });
+  /** Shows a chat message and saves it, so the conversation can be reopened from history later. */
+  const emitChat = (msg: { docId: string; [key: string]: unknown }) => {
+    emitEvent('chat.message', msg);
+    void Promise.resolve()
+      .then(() => agentApi.chatAppend(msg.docId, msg))
+      .catch(() => {
+        /* history is best-effort: a failed save must not break the live chat */
+      });
+  };
 
   const buildSummaries = (): DocSummary[] => {
     const out: DocSummary[] = [];
@@ -299,12 +340,12 @@ export function createTauriCore(docsApi: DocumentsApi, agentApi: AgentApi): Core
                   });
                   const steps = trailStepsFromOps(existing.doc, delta.ops as Op[], deletedBounds);
                   if (steps.length > 0) {
-                    const docRuns = [...activeChatRuns.values()].filter((r) => r.docId === changedId);
+                    const docRuns = chatRuns.forDoc(changedId);
                     if (docRuns.length > 0) {
                       for (const r of docRuns) {
                         emitEvent('agent.trail', {
                           docId: changedId,
-                          author: { kind: 'agent', id: `${r.agent}:${r.runId}`, name: r.agent },
+                          author: runAuthor(r),
                           runId: r.runId,
                           threadId: r.threadId,
                           steps,
@@ -372,15 +413,12 @@ export function createTauriCore(docsApi: DocumentsApi, agentApi: AgentApi): Core
         ms?: number;
         meta?: { why?: string; phase?: string; step?: number; plan?: string[] };
       };
-      const run = ev.runId
-        ? activeChatRuns.get(ev.runId)
-        : activeChatRuns.size === 1
-          ? activeChatRuns.values().next().value
-          : undefined;
+      const run = chatRuns.resolve(ev.runId);
+      if (run?.stopping) return;
       if (!run) {
-        if (!ev.runId && activeChatRuns.size > 1) {
+        if (!ev.runId && chatRuns.list().length > 1) {
           console.warn('[tauri-core] dropping agent event without runId while multiple runs are active', {
-            activeRuns: activeChatRuns.size,
+            activeRuns: chatRuns.list().length,
             kind: ev.kind,
           });
         }
@@ -392,6 +430,7 @@ export function createTauriCore(docsApi: DocumentsApi, agentApi: AgentApi): Core
         runId: run.runId,
         threadId: run.threadId,
         agent: run.agent,
+        persona: run.persona,
         ts,
       };
       if (ev.kind === 'thinking') {
@@ -405,7 +444,7 @@ export function createTauriCore(docsApi: DocumentsApi, agentApi: AgentApi): Core
         });
       } else if (ev.kind === 'thought') {
         run.thinkingStartedAt = undefined;
-        emitEvent('chat.message', {
+        emitChat({
           ...baseMsg,
           id: `thought-${msgSeq++}`,
           role: 'thinking',
@@ -424,7 +463,7 @@ export function createTauriCore(docsApi: DocumentsApi, agentApi: AgentApi): Core
         const key = (ev.text ?? '').trim();
         if (ev.kind === 'final' && run.lastShownText === key) return;
         run.lastShownText = key;
-        emitEvent('chat.message', {
+        emitChat({
           ...baseMsg,
           id: `agent-${msgSeq++}`,
           role: 'agent',
@@ -432,7 +471,7 @@ export function createTauriCore(docsApi: DocumentsApi, agentApi: AgentApi): Core
         });
       } else if (ev.kind === 'tool') {
         run.lastShownText = undefined;
-        emitEvent('chat.message', {
+        emitChat({
           ...baseMsg,
           id: ev.callId ? `tool-${ev.callId}` : `tool-${msgSeq++}`,
           role: 'tool',
@@ -442,7 +481,7 @@ export function createTauriCore(docsApi: DocumentsApi, agentApi: AgentApi): Core
           ...(ev.meta ? ev.meta : {}),
         });
       } else if (ev.kind === 'result' && ev.callId) {
-        emitEvent('chat.message', {
+        emitChat({
           ...baseMsg,
           id: `tool-${ev.callId}`,
           role: 'tool',
@@ -453,7 +492,7 @@ export function createTauriCore(docsApi: DocumentsApi, agentApi: AgentApi): Core
         });
       } else if (ev.kind === 'error') {
         run.sawError = true;
-        emitEvent('chat.message', {
+        emitChat({
           ...baseMsg,
           id: `err-${msgSeq++}`,
           role: 'error',
@@ -780,22 +819,42 @@ export function createTauriCore(docsApi: DocumentsApi, agentApi: AgentApi): Core
 
       case 'chat.list': {
         const docId = typeof params.docId === 'string' ? params.docId : activeDocId ?? '';
-        return { handled: true, result: await agentApi.chatList(docId) };
+        const history = await agentApi.chatList(docId);
+        if (Array.isArray(history)) {
+          for (const m of history as Array<{ threadId?: string; runId?: string; persona?: string }>) {
+            chatRuns.adopt(m.threadId ?? m.runId ?? '', m.persona);
+          }
+        }
+        return { handled: true, result: history };
       }
 
       case 'chat.runs': {
         return {
           handled: true,
-          result: [...activeChatRuns.values()].map((r) => ({
+          result: chatRuns.list().map((r) => ({
             runId: r.runId,
             docId: r.docId,
             threadId: r.threadId,
             agent: r.agent,
-            persona: r.agent,
+            persona: r.persona,
             status: 'running' as const,
             startedAt: r.startedAt,
           })),
         };
+      }
+
+      case 'chat.warm': {
+        // Nothing to pre-start here; the composer only needs a thread id that is its own.
+        const reserved = chatRuns.reserve(typeof params.threadId === 'string' ? params.threadId : undefined);
+        return { handled: true, result: { threadId: reserved.threadId, warm: false } };
+      }
+
+      case 'chat.stop': {
+        const runId = String(params.runId ?? '');
+        // Only this run: the others keep working. Its process tree dies in Rust; the run
+        // then ends through the `runCli` promise below like any other outcome.
+        if (chatRuns.beginStop(runId)) await agentApi.stopRun(runId);
+        return { handled: true, result: undefined };
       }
 
       case 'chat.send': {
@@ -805,12 +864,12 @@ export function createTauriCore(docsApi: DocumentsApi, agentApi: AgentApi): Core
         const model = typeof params.model === 'string' && params.model.trim() ? params.model : undefined;
         const effort = typeof params.effort === 'string' && params.effort.trim() ? params.effort : undefined;
         const fastMode = params.fastMode === true;
-        const threadId =
-          typeof params.threadId === 'string' && params.threadId.trim()
-            ? params.threadId
-            : `thread-${Date.now()}-${msgSeq++}`;
-        const runId = `run-${Date.now()}-${msgSeq++}`;
-        const startedAt = Date.now();
+        const run = chatRuns.start({
+          docId,
+          agent: adapter,
+          threadId: typeof params.threadId === 'string' ? params.threadId : undefined,
+        });
+        const { runId, threadId, persona, startedAt } = run;
         const userMsg = {
           id: `user-${msgSeq++}`,
           docId,
@@ -819,13 +878,12 @@ export function createTauriCore(docsApi: DocumentsApi, agentApi: AgentApi): Core
           ts: startedAt,
           role: 'user',
           agent: adapter,
+          persona,
           text: prompt,
         };
-        const runState: ActiveChatRun = { runId, threadId, docId, agent: adapter, startedAt };
-        const cursorAuthor = { kind: 'agent' as const, id: `${adapter}:${runId}`, name: adapter };
-        activeChatRuns.set(runId, runState);
-        emitEvent('chat.message', userMsg);
-        emitEvent('chat.run', { runId, docId, threadId, agent: adapter, persona: adapter, status: 'running', startedAt });
+        const cursorAuthor = runAuthor(run);
+        emitChat(userMsg);
+        emitEvent('chat.run', { runId, docId, threadId, agent: adapter, persona, status: 'running', startedAt });
         emitEvent('agent.trail', {
           docId,
           author: cursorAuthor,
@@ -844,64 +902,13 @@ export function createTauriCore(docsApi: DocumentsApi, agentApi: AgentApi): Core
             ...(docId ? { docId } : {}),
           })
           .then(
-            (res) => {
-              const outcome = (res ?? {}) as {
-                failed?: boolean;
-                timedOut?: boolean;
-                stderr?: string;
-                finalText?: string;
-                exitCode?: number | null;
-              };
-              const isFailed = Boolean(outcome.failed || outcome.timedOut);
-              if (isFailed && !runState.sawError) {
-                emitEvent('chat.message', {
-                  id: `err-${msgSeq++}`,
-                  docId,
-                  runId,
-                  threadId,
-                  ts: Date.now(),
-                  role: 'error',
-                  agent: adapter,
-                  text:
-                    outcome.stderr?.trim() ||
-                    outcome.finalText?.trim() ||
-                    (outcome.timedOut
-                      ? 'Agent run timed out'
-                      : `Agent run failed${typeof outcome.exitCode === 'number' ? ` (exit code ${outcome.exitCode})` : ''}`),
-                });
-              }
-              emitEvent('agent.done', { docId, author: cursorAuthor, runId, threadId });
-              emitEvent('chat.run', {
-                runId,
-                docId,
-                threadId,
-                agent: adapter,
-                persona: adapter,
-                status: isFailed ? 'failed' : 'finished',
-                startedAt,
-              });
-              activeChatRuns.delete(runId);
-            },
-            (e: unknown) => {
-              emitEvent('chat.message', {
-                id: `err-${msgSeq++}`,
-                docId,
-                runId,
-                threadId,
-                ts: Date.now(),
-                role: 'error',
-                agent: adapter,
-                text: e instanceof Error ? e.message : String(e),
-              });
-              emitEvent('agent.done', { docId, author: cursorAuthor, runId, threadId });
-              emitEvent('chat.run', { runId, docId, threadId, agent: adapter, persona: adapter, status: 'failed', startedAt });
-              activeChatRuns.delete(runId);
-            },
+            (res) => settleRun(run, (res ?? {}) as RunOutcome),
+            (e: unknown) => settleRun(run, { failed: true, stderr: e instanceof Error ? e.message : String(e) }),
           );
         return { handled: true, result: { runId, threadId } };
       }
 
-      case 'chat.delete': {
+      case 'chat.deleteThread': {
         const docId = typeof params.docId === 'string' ? params.docId : activeDocId ?? '';
         const threadId = String(params.threadId ?? '');
         await agentApi.chatDeleteThread(docId, threadId);
