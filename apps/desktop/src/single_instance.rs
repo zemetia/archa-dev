@@ -58,12 +58,20 @@ impl OpenIntentBuffer {
 
 /// Returns and clears any `open-intent` events buffered before the UI listener subscribed.
 #[tauri::command]
-pub fn take_pending_open_intents(buffer: State<'_, OpenIntentBuffer>) -> Vec<OpenIntent> {
-    buffer.take_pending()
+pub fn take_pending_open_intents(
+    window: tauri::WebviewWindow,
+    buffer: State<'_, OpenIntentBuffer>,
+) -> Vec<OpenIntent> {
+    // Only the general window consumes file intents; project windows must not drain them.
+    if window.label() == windows::MAIN {
+        buffer.take_pending()
+    } else {
+        Vec::new()
+    }
 }
 
-/// Parses startup command-line arguments and buffers any open intent for the UI to consume once
-/// its `open-intent` listener finishes subscribing.
+/// Parses startup command-line arguments. A project opens in its own window right away; a file
+/// is buffered for the general window's UI until its `open-intent` listener subscribes.
 pub fn enqueue_startup_intent<R: Runtime>(app: &AppHandle<R>) {
     let argv: Vec<String> = std::env::args().collect();
     let cwd = std::env::current_dir().unwrap_or_else(|_| PathBuf::from("."));
@@ -72,6 +80,15 @@ pub fn enqueue_startup_intent<R: Runtime>(app: &AppHandle<R>) {
     };
     if let Some(intent) = enqueue_intent_from_argv(&buffer, &argv, &cwd) {
         tracing::info!(?intent, "buffered open intent from first launch argv");
+    }
+    if let OpenIntent::Project { path } = parse_argv(&argv, &cwd) {
+        open_project_window(app, &path);
+    }
+}
+
+fn open_project_window<R: Runtime>(app: &AppHandle<R>, path: &str) {
+    if let Err(e) = windows::open_project(app, path) {
+        tracing::warn!(error = %e, path, "failed to open project window");
     }
 }
 
@@ -84,7 +101,9 @@ fn enqueue_intent_from_argv(
     if matches!(intent, OpenIntent::None) {
         return None;
     }
-    let _ = buffer.push_or_should_emit(&intent);
+    if matches!(intent, OpenIntent::File { .. }) {
+        let _ = buffer.push_or_should_emit(&intent);
+    }
     Some(intent)
 }
 
@@ -97,22 +116,28 @@ pub fn plugin<R: Runtime>() -> tauri::plugin::TauriPlugin<R> {
 }
 
 fn handle_second_instance<R: Runtime>(app: &AppHandle<R>, argv: &[String], cwd: &str) {
-    windows::focus_main(app);
-    let intent = parse_argv(argv, Path::new(cwd));
-    if matches!(intent, OpenIntent::None) {
-        return;
+    match parse_argv(argv, Path::new(cwd)) {
+        OpenIntent::Project { path } => {
+            // Window creation must not run on the plugin callback thread's caller; hand it off.
+            let app = app.clone();
+            std::thread::spawn(move || open_project_window(&app, &path));
+        }
+        intent @ OpenIntent::File { .. } => {
+            windows::focus_main(app);
+            if let Some(buffer) = app.try_state::<OpenIntentBuffer>()
+                && !buffer.push_or_should_emit(&intent)
+            {
+                tracing::info!(
+                    ?intent,
+                    "buffered open intent until frontend listener ready"
+                );
+                return;
+            }
+            tracing::info!(?intent, "forwarded open intent from second instance");
+            events::emit_open_intent(app, &intent);
+        }
+        OpenIntent::None => windows::focus_main(app),
     }
-    if let Some(buffer) = app.try_state::<OpenIntentBuffer>()
-        && !buffer.push_or_should_emit(&intent)
-    {
-        tracing::info!(
-            ?intent,
-            "buffered open intent until frontend listener ready"
-        );
-        return;
-    }
-    tracing::info!(?intent, "forwarded open intent from second instance");
-    events::emit_open_intent(app, &intent);
 }
 
 /// Returns `true` when `path` has a supported ArchaDev document extension (`.archa`).
@@ -151,13 +176,39 @@ fn project_root(path: &Path) -> PathBuf {
     base
 }
 
+/// The project root for an existing folder `path` (`.design` and trailing separators resolved).
+pub fn project_root_of(path: &str) -> Option<String> {
+    let p = Path::new(path);
+    p.is_dir()
+        .then(|| project_root(p).to_string_lossy().into_owned())
+}
+
+/// Undoes Windows command-line quoting damage: a registry command `"%1"` for a drive root gives
+/// `"C:\"`, whose `\"` is read as an escaped quote and arrives as `C:"` (or `C:\"`-suffixed).
+fn clean_arg(arg: &str) -> String {
+    let Some(stripped) = arg.strip_suffix('"') else {
+        return arg.to_owned();
+    };
+    if stripped.len() == 2 && stripped.as_bytes()[1] == b':' {
+        format!("{stripped}\\")
+    } else {
+        stripped.to_owned()
+    }
+}
+
 /// Parses a second instance's `argv` into an [`OpenIntent`].
 ///
 /// Mirrors Electron's `parseArgv`: flags (`--file`, `--project`) accept either `--flag=value`,
 /// `--flag value`, or the first positional argument if a switch landed immediately after the flag.
 /// Bare positional file arguments must have a `.archa` extension.
 pub fn parse_argv(argv: &[String], cwd: &Path) -> OpenIntent {
-    let tail = argv.get(1..).unwrap_or(&[]);
+    let cleaned: Vec<String> = argv
+        .get(1..)
+        .unwrap_or(&[])
+        .iter()
+        .map(|a| clean_arg(a))
+        .collect();
+    let tail = cleaned.as_slice();
     let positional: Vec<&str> = tail
         .iter()
         .map(String::as_str)
@@ -309,6 +360,49 @@ mod tests {
     }
 
     #[test]
+    fn drive_root_quote_damage_is_repaired() {
+        let cwd = Path::new(r"C:\");
+        assert_eq!(clean_arg(r#"C:""#), r"C:\");
+        assert_eq!(clean_arg(r#"D:\my dir""#), r"D:\my dir");
+        assert_eq!(clean_arg(r"D:\plain"), r"D:\plain");
+        // Never panics and never invents an intent for a non-existent path.
+        assert_eq!(
+            parse_argv(&args(&["archadev", "--project", r#"Z:\no\such""#]), cwd),
+            OpenIntent::None
+        );
+    }
+
+    #[test]
+    fn project_folder_with_spaces_is_one_argument() {
+        let dir = tempfile::tempdir().unwrap();
+        let spaced = dir.path().join("my cool project");
+        std::fs::create_dir_all(&spaced).unwrap();
+        let expected = OpenIntent::Project {
+            path: spaced.to_string_lossy().into_owned(),
+        };
+        assert_eq!(
+            parse_argv(
+                &args(&["archadev", "--project", &spaced.to_string_lossy()]),
+                dir.path()
+            ),
+            expected
+        );
+    }
+
+    #[test]
+    fn project_intent_is_not_buffered_for_the_general_window() {
+        let dir = tempfile::tempdir().unwrap();
+        let buffer = OpenIntentBuffer::default();
+        let queued = enqueue_intent_from_argv(
+            &buffer,
+            &args(&["archa-desktop", "--project", &dir.path().to_string_lossy()]),
+            dir.path(),
+        );
+        assert!(matches!(queued, Some(OpenIntent::Project { .. })));
+        assert_eq!(buffer.take_pending(), Vec::<OpenIntent>::new());
+    }
+
+    #[test]
     fn rejects_non_archa_positional_file() {
         let dir = tempfile::tempdir().unwrap();
         let txt_file = dir.path().join("notes.txt");
@@ -337,19 +431,18 @@ mod tests {
     }
 
     #[test]
-    fn enqueue_intent_from_argv_buffers_project_on_first_launch() {
+    fn enqueue_intent_from_argv_buffers_file_on_first_launch() {
         let dir = tempfile::tempdir().unwrap();
-        let site = dir.path().join("site");
-        std::fs::create_dir_all(&site).unwrap();
+        let file = dir.path().join("deck.archa");
         let buffer = OpenIntentBuffer::default();
 
         let queued = enqueue_intent_from_argv(
             &buffer,
-            &args(&["archa-desktop", "--project", &site.to_string_lossy()]),
+            &args(&["archa-desktop", "--file", &file.to_string_lossy()]),
             dir.path(),
         );
-        let expected = OpenIntent::Project {
-            path: site.to_string_lossy().into_owned(),
+        let expected = OpenIntent::File {
+            path: file.to_string_lossy().into_owned(),
         };
         assert_eq!(queued, Some(expected.clone()));
         assert_eq!(buffer.take_pending(), vec![expected]);

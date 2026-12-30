@@ -64,6 +64,7 @@ pub fn run() {
             commands::accounts::accounts_login_code,
             commands::accounts::accounts_login_cancel,
             commands::accounts::open_external_url,
+            commands::files::open_project_window,
             commands::agent::run_agent,
             commands::agent::run_agent_cli,
             commands::agent::stop_agent_run,

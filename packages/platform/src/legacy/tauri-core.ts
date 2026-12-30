@@ -13,6 +13,7 @@ import type {
 } from '@archa/protocol';
 import type { DocumentData, Op } from '@archa/schema';
 import type { AgentApi, DocumentChangedPayload, DocumentsApi } from '../adapter';
+import { projectOfDoc, projectOfPath, tagDocProject } from './project-scope';
 import type { CoreTransport } from './bridge';
 import { createStubCore, STUB_ACCOUNTS, STUB_INFO } from './stub-core';
 import { type ChatRun, createChatRuns, runAuthor } from './chat-runs';
@@ -40,6 +41,10 @@ interface LocalSlot {
   suppressedRevisions: Set<number>;
 }
 
+const folderKey = (p: string | null): string | null =>
+  p ? p.replace(/\//g, '\\').replace(/\\+$/, '').toLowerCase() : null;
+const sameFolder = (a: string | null, b: string | null): boolean => folderKey(a) === folderKey(b);
+
 function toDocSummary(summary: DocumentSummary, revision: number, dirty: boolean): DocSummary {
   return {
     id: summary.id,
@@ -49,7 +54,7 @@ function toDocSummary(summary: DocumentSummary, revision: number, dirty: boolean
     assetDir: '',
     dirty,
     revision,
-    project: null,
+    project: projectOfDoc(summary.id, summary.path),
   };
 }
 
@@ -146,7 +151,12 @@ function toAgentClients(count: number): AgentClient[] {
  * `document:changed` / `agents:changed` events. Unmigrated RPC methods (chat, providers, settings, etc.)
  * fall through to `createStubCore()` so the copied Electron 1.20.0 UI remains fully usable.
  */
-export function createTauriCore(docsApi: DocumentsApi, agentApi: AgentApi): CoreTransport {
+export function createTauriCore(
+  docsApi: DocumentsApi,
+  agentApi: AgentApi,
+  /** The folder this window works in; null for the general window. */
+  windowProject: string | null = null,
+): CoreTransport {
   const fallback = createStubCore();
   const subs: Array<(msg: Message) => void> = [];
   const slots = new Map<string, LocalSlot>();
@@ -651,8 +661,21 @@ export function createTauriCore(docsApi: DocumentsApi, agentApi: AgentApi): Core
       case 'workspace.restore': {
         closedIds = new Set();
         latestSummaries = await docsApi.list();
-        if (latestSummaries.length === 0) {
+        const own = (list: DocumentSummary[]) =>
+          list.filter((s) => sameFolder(projectOfDoc(s.id, s.path), windowProject));
+        if (windowProject && own(latestSummaries).length === 0) {
+          // A project window starts from the newest design file of its folder, if it has one.
+          const files = await docsApi.listProjectFiles(windowProject).catch(() => []);
+          const newest = files.find((f) => f.path && projectOfPath(f.path));
+          if (newest?.path) {
+            const opened = await docsApi.open(newest.path);
+            cacheDocument(await docsApi.get(opened.summary.id), opened.summary);
+            latestSummaries = await docsApi.list();
+          }
+        }
+        if (own(latestSummaries).length === 0) {
           const created = await docsApi.create('Untitled');
+          if (windowProject) tagDocProject(created.meta.id, windowProject);
           latestSummaries = await docsApi.list();
           const summary = latestSummaries.find((s) => s.id === created.meta.id) ?? {
             id: created.meta.id,
@@ -667,7 +690,8 @@ export function createTauriCore(docsApi: DocumentsApi, agentApi: AgentApi): Core
           cacheDocument(created, summary);
           activeDocId = created.meta.id;
         } else {
-          const preferred = latestSummaries.find((s) => s.open) ?? latestSummaries[0];
+          const mine = own(latestSummaries);
+          const preferred = mine.find((s) => s.open) ?? mine[0];
           activeDocId = preferred ? preferred.id : null;
         }
         return { handled: true, result: { active: activeDocId } };
@@ -682,6 +706,7 @@ export function createTauriCore(docsApi: DocumentsApi, agentApi: AgentApi): Core
         const rawName = typeof params.name === 'string' ? params.name.trim() : '';
         const title = rawName || 'Untitled';
         const created = await docsApi.create(title);
+        if (windowProject) tagDocProject(created.meta.id, windowProject);
         latestSummaries = await docsApi.list();
         const summary = latestSummaries.find((s) => s.id === created.meta.id) ?? {
           id: created.meta.id,

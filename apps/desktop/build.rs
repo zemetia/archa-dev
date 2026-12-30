@@ -37,6 +37,7 @@ const COMMANDS: &[&str] = &[
     "accounts_login_code",
     "accounts_login_cancel",
     "open_external_url",
+    "open_project_window",
     "run_agent",
     "run_agent_cli",
     "stop_agent_run",

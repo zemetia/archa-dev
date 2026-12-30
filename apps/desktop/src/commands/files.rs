@@ -3,6 +3,7 @@ use std::sync::PoisonError;
 
 use tauri::{AppHandle, State};
 
+use super::CommandError;
 use crate::dialogs;
 use crate::state::AppState;
 
@@ -38,4 +39,14 @@ pub fn pick_folder(
         .unwrap_or_else(PoisonError::into_inner)
         .insert(canon);
     Ok(Some(picked))
+}
+
+/// Opens (or focuses) the window of a project folder; returns the project root.
+#[tauri::command(async)]
+pub fn open_project_window(app: AppHandle, path: String) -> Result<String, CommandError> {
+    let root = crate::single_instance::project_root_of(&path)
+        .ok_or_else(|| CommandError::new("not_a_folder", "Not an existing folder"))?;
+    crate::windows::open_project(&app, &root)
+        .map_err(|e| CommandError::new("window_failed", e.to_string()))?;
+    Ok(root)
 }

@@ -31,6 +31,12 @@ const EVENT_UPDATE_STATE = 'update:state';
 const EVENT_UPDATE_PROBE = 'update:probe';
 const EVENT_OPEN_INTENT = 'open-intent';
 
+/** The project folder this window works in, injected by the shell for project windows (`null` = general window). */
+function windowProject(): string | null {
+  const v = (globalThis as { __ARCHA_PROJECT__?: unknown }).__ARCHA_PROJECT__;
+  return typeof v === 'string' && v.length > 0 ? v : null;
+}
+
 /** The shell rejects with `{ code, message }` (`CommandError`); surface it as a real `Error`. */
 async function call<T>(command: string, args?: Record<string, unknown>): Promise<T> {
   try {
@@ -185,7 +191,17 @@ export function createTauriAdapter(): PlatformAdapter {
     // TAURI-PORT: wire Stage 2 document lifecycle, dialogs, live MCP status, and Stage 4 PDF export into legacy bridge.
     archa: {
       ...base.archa,
-      connectCore: async () => createTauriCore(documents, agent),
+      connectCore: async () => createTauriCore(documents, agent, windowProject()),
+      windowContext: async () => ({ project: windowProject() }),
+      openProject: async (path) => {
+        const folder = path ?? (await files.pickFolder('Open folder as project'));
+        if (!folder) return null;
+        try {
+          return await call<string>('open_project_window', { path: folder });
+        } catch {
+          return null;
+        }
+      },
       showOpenDialog: () => files.openDialog(),
       showSaveDialog: (suggested) => files.saveDialog(suggested),
       showExportDialog: (suggested) => files.saveDialog(suggested),
