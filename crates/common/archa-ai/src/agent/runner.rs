@@ -55,6 +55,8 @@ const ALLOWED_ENV_KEYS: &[&str] = &[
     "ARCHA_RUN_ID",
     "NO_COLOR",
     "MCP_TOOL_TIMEOUT",
+    "CLAUDE_CONFIG_DIR",
+    "CODEX_HOME",
 ];
 
 /// Strictly allowlisted env keys for MCP server configs (`mcp-<run_id>.json`, Codex `-c`, `agy mcp add`).
@@ -95,6 +97,9 @@ pub struct AgentCliRequest {
     /// Images pasted into the chat composer (in 1-based `[Image #N]` badge order).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub images: Vec<ChatImageInput>,
+    /// Optional saved account id (or `"host"` for this computer's own login).
+    #[serde(default, alias = "account", skip_serializing_if = "Option::is_none")]
+    pub account_id: Option<String>,
 }
 
 /// MCP server registration config for a CLI run (resolved strictly on the Rust side).

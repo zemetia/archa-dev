@@ -56,6 +56,8 @@ pub struct Api {
     pub(crate) chat_store: ChatStore,
     /// Persistent agent memory store (`remember` / `forget` / `recall`).
     pub(crate) memory_store: MemoryStore,
+    /// Isolated agent CLI login profiles (`profiles/accounts.json`).
+    pub(crate) accounts: archa_ai::agent::AccountManager,
     /// Orchestrate mode worker delegation hub (`delegate` / `wait_workers` / `tell_worker`).
     pub(crate) orchestra: OrchestraHub,
     /// Optional injected worker runner so tests never spawn real agent CLIs.
@@ -69,6 +71,7 @@ impl Api {
         let providers = ProviderStore::open(data_dir.as_deref());
         let chat_store = ChatStore::open(data_dir.as_deref());
         let memory_store = MemoryStore::open(data_dir.as_deref());
+        let accounts = archa_ai::agent::AccountManager::open_default(data_dir.as_deref());
         Self {
             storage,
             data_dir,
@@ -80,6 +83,7 @@ impl Api {
             agent_runs: crate::agent_runs::AgentRuns::default(),
             chat_store,
             memory_store,
+            accounts,
             orchestra: OrchestraHub::new(),
             worker_runner: None,
             builtin_skills_dir: crate::skills::default_dev_skills_dir(),
@@ -719,6 +723,16 @@ impl Api {
         }
         let req = &checked;
         let mut cfg = resolve_cli_request(req, self.data_dir.as_deref(), self.data_dir.as_deref())?;
+        let account_agent = match req.adapter {
+            AdapterId::Claude => archa_ai::agent::AccountAgent::Claude,
+            AdapterId::Agy => archa_ai::agent::AccountAgent::Agy,
+            AdapterId::Codex => archa_ai::agent::AccountAgent::Codex,
+        };
+        let (account_env, _) = self
+            .accounts
+            .run_env(account_agent, req.account_id.as_deref())
+            .map_err(|e| ApiError::Ai(archa_ai::AiError::Agent(e)))?;
+        cfg.env.extend(account_env);
         let allowed_tools = self
             .list_tools()
             .into_iter()

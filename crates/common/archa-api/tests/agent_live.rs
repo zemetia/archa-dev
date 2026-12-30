@@ -16,6 +16,7 @@ fn run(adapter: AdapterId, model: Option<&str>, effort: Option<&str>, fast: bool
         doc_id: None,
         timeout_ms: Some(120_000),
         images: Vec::new(),
+        account_id: None,
     };
     let mut n = 0;
     let res = api.run_agent_cli(&req, |ev| {

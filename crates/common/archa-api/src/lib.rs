@@ -1,6 +1,7 @@
 //! Application API. Everything the UI, CLI and MCP can do is a method on [`Api`].
 //! Keep methods small and domain-free: validate, call a domain crate, map the error.
 
+mod accounts;
 mod agent_runs;
 mod ai_tools;
 mod api;
@@ -35,10 +36,12 @@ pub use skills::{
 
 // Callers (apps/desktop, apps/cli, archa-mcp) depend on this crate only; they get these re-exported.
 pub use archa_ai::agent::{
-    AdapterId, AdapterInfo, AgentCliRequest, AgentEvent, AgentModel, BuiltCliCommand,
-    CatalogSource, ChatImageInput, ChatMessage, ChatRole, CliRunConfig, CliRunOutcome,
-    DEFAULT_WAIT_TIMEOUT, DelegateRequest, McpRunConfig, MemoryEntry, ModelCatalog, ModelGroup,
-    OrchestraWorker, Phase, StepMeta, TaskSize, TellWorkerResult, WaitWorkersResult, WorkerStatus,
+    AccountAgent, AccountManager, AccountsOverview, AdapterId, AdapterInfo, AgentAccount, AgentCli,
+    AgentCliRequest, AgentEvent, AgentModel, BuiltCliCommand, CatalogSource, ChatImageInput,
+    ChatMessage, ChatRole, CliRunConfig, CliRunOutcome, CreateAccountRequest, DEFAULT_WAIT_TIMEOUT,
+    DelegateRequest, HostLogin, LoginState, McpRunConfig, MemoryEntry, ModelCatalog, ModelGroup,
+    OrchestraWorker, Phase, StepMeta, TaskSize, TellWorkerResult, UpdateAccountRequest,
+    WaitWorkersResult, WorkerStatus,
 };
 pub use archa_ai::providers::store::{
     CapabilitySetting, CapabilitySettings, KeySource, ProviderModelsResult, ProviderStatus,

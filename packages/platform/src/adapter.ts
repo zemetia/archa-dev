@@ -192,6 +192,16 @@ export interface AgentApi {
   skillsList(docId?: string): Promise<unknown>;
   skillsRead(id: string): Promise<{ content: string }>;
   readSkill(name: string, file?: string): Promise<{ text: string }>;
+  accountsOverview(): Promise<unknown>;
+  accountsCreate(request: unknown): Promise<unknown>;
+  accountsUpdate(request: unknown): Promise<unknown>;
+  accountsDelete(id: string): Promise<void>;
+  accountsCaptureHost(): Promise<unknown>;
+  accountsUseOnHost(id: string): Promise<void>;
+  accountsLoginStart(id: string, email?: string): Promise<unknown>;
+  accountsLoginCode(id: string, code: string): Promise<unknown>;
+  accountsLoginCancel(id: string): Promise<void>;
+  openExternalUrl(url: string): Promise<void>;
 }
 
 /** Frameless window controls (used by the custom title bar). */

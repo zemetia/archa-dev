@@ -178,6 +178,16 @@ describe('createTauriCore', () => {
       })),
       skillsRead: vi.fn(async () => ({ content: '---\nname: design-svg\n---\n' })),
       readSkill: vi.fn(async () => ({ text: '---\nname: design-svg\n---\n' })),
+      accountsOverview: vi.fn(async () => ({ clis: [], accounts: [], profilesDir: '' })),
+      accountsCreate: vi.fn(async () => ({})),
+      accountsUpdate: vi.fn(async () => ({})),
+      accountsDelete: vi.fn(async () => {}),
+      accountsCaptureHost: vi.fn(async () => ({})),
+      accountsUseOnHost: vi.fn(async () => {}),
+      accountsLoginStart: vi.fn(async () => ({ active: false, url: '', output: '', needsCode: false })),
+      accountsLoginCode: vi.fn(async () => ({})),
+      accountsLoginCancel: vi.fn(async () => {}),
+      openExternalUrl: vi.fn(async () => {}),
     };
 
     const client = new RpcClient(createTauriCore(docsApi, agentApi));
@@ -374,6 +384,16 @@ describe('createTauriCore', () => {
       skillsList: vi.fn(async () => ({ skills: [], libraryDir: '', sources: [] })),
       skillsRead: vi.fn(async () => ({ content: '' })),
       readSkill: vi.fn(async () => ({ text: '' })),
+      accountsOverview: vi.fn(async () => ({ clis: [], accounts: [], profilesDir: '' })),
+      accountsCreate: vi.fn(async () => ({})),
+      accountsUpdate: vi.fn(async () => ({})),
+      accountsDelete: vi.fn(async () => {}),
+      accountsCaptureHost: vi.fn(async () => ({})),
+      accountsUseOnHost: vi.fn(async () => {}),
+      accountsLoginStart: vi.fn(async () => ({ active: false, url: '', output: '', needsCode: false })),
+      accountsLoginCode: vi.fn(async () => ({})),
+      accountsLoginCancel: vi.fn(async () => {}),
+      openExternalUrl: vi.fn(async () => {}),
     };
 
     const client = new RpcClient(createTauriCore(docsApi, agentApi));
@@ -598,6 +618,16 @@ describe('createTauriCore', () => {
       skillsList: vi.fn(async () => ({ skills: [], libraryDir: '', sources: [] })),
       skillsRead: vi.fn(async () => ({ content: '' })),
       readSkill: vi.fn(async () => ({ text: '' })),
+      accountsOverview: vi.fn(async () => ({ clis: [], accounts: [], profilesDir: '' })),
+      accountsCreate: vi.fn(async () => ({})),
+      accountsUpdate: vi.fn(async () => ({})),
+      accountsDelete: vi.fn(async () => {}),
+      accountsCaptureHost: vi.fn(async () => ({})),
+      accountsUseOnHost: vi.fn(async () => {}),
+      accountsLoginStart: vi.fn(async () => ({ active: false, url: '', output: '', needsCode: false })),
+      accountsLoginCode: vi.fn(async () => ({})),
+      accountsLoginCancel: vi.fn(async () => {}),
+      openExternalUrl: vi.fn(async () => {}),
     };
 
     const client = new RpcClient(createTauriCore(docsApi, agentApi));

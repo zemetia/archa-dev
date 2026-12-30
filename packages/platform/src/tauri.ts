@@ -161,6 +161,17 @@ export function createTauriAdapter(): PlatformAdapter {
     skillsRead: (id) => call<{ content: string }>('skills_read', { id }),
     readSkill: (name, file) =>
       call<{ text: string }>('agent_read_skill', { name, file: file ?? null }),
+    accountsOverview: () => call('accounts_overview'),
+    accountsCreate: (request) => call('accounts_create', { request }),
+    accountsUpdate: (request) => call('accounts_update', { request }),
+    accountsDelete: (id) => call<void>('accounts_delete', { id }),
+    accountsCaptureHost: () => call('accounts_capture_host'),
+    accountsUseOnHost: (id) => call<void>('accounts_use_on_host', { id }),
+    accountsLoginStart: (id, email) =>
+      call('accounts_login_start', { id, email: email ?? null }),
+    accountsLoginCode: (id, code) => call('accounts_login_code', { id, code }),
+    accountsLoginCancel: (id) => call<void>('accounts_login_cancel', { id }),
+    openExternalUrl: (url) => call<void>('open_external_url', { url }),
   };
   const files: PlatformAdapter['files'] = {
     ...base.files,

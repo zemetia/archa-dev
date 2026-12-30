@@ -92,6 +92,7 @@ export type AgentAccount = {
   email: string;
   plan: string;
   signedIn: boolean;
+  expired?: boolean;
   enabled: boolean;
   isDefault: boolean;
   /** true = ArchaDev owns the folder (and deletes it with the account). */
@@ -101,7 +102,7 @@ export type AgentAccount = {
   login: LoginState | null;
 };
 
-export type HostLogin = { email: string; plan: string; signedIn: boolean; savedAccountId: string | null; error?: string };
+export type HostLogin = { email: string; plan: string; signedIn: boolean; expired?: boolean; savedAccountId: string | null; error?: string };
 export type AgentCli = { id: AccountAgent; label: string; bin: string | null; version: string | null; host: HostLogin;
   /** Set when the CLI was found but `--version` failed to run. */
   error?: string };

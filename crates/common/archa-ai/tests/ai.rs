@@ -595,6 +595,7 @@ fn cli_request_security_validations_reject_unsafe_inputs() {
                 doc_id: None,
                 timeout_ms: None,
                 images: Vec::new(),
+                account_id: None,
             },
             Some(root.path()),
             Some(root.path()),

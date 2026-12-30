@@ -543,6 +543,7 @@ export function createTauriCore(docsApi: DocumentsApi, agentApi: AgentApi): Core
     threadId?: string;
     model?: string;
     effort?: string;
+    account?: string;
     fastMode: boolean;
     images?: SendImage[];
     thumbs?: string[];
@@ -564,6 +565,7 @@ export function createTauriCore(docsApi: DocumentsApi, agentApi: AgentApi): Core
     const threadId = text(params.threadId);
     const model = text(params.model);
     const effort = text(params.effort);
+    const account = text(params.account);
     return {
       docId: typeof params.docId === 'string' ? params.docId : (fallbackDoc ?? ''),
       agent: typeof params.agent === 'string' ? params.agent : 'claude',
@@ -572,6 +574,7 @@ export function createTauriCore(docsApi: DocumentsApi, agentApi: AgentApi): Core
       ...(threadId ? { threadId } : {}),
       ...(model ? { model } : {}),
       ...(effort ? { effort } : {}),
+      ...(account ? { account } : {}),
       ...(images.length ? { images } : {}),
       ...(thumbs.length ? { thumbs } : {}),
     };
@@ -591,6 +594,7 @@ export function createTauriCore(docsApi: DocumentsApi, agentApi: AgentApi): Core
     threadId: askedThread,
     model,
     effort,
+    account,
     fastMode,
     images,
   }: SendParams) => {
@@ -628,6 +632,7 @@ export function createTauriCore(docsApi: DocumentsApi, agentApi: AgentApi): Core
         runId,
         ...(model ? { model } : {}),
         ...(effort ? { effort } : {}),
+        ...(account ? { accountId: account } : {}),
         ...(fastMode ? { fastMode } : {}),
         ...(docId ? { docId } : {}),
         ...(images?.length ? { images } : {}),
@@ -1220,19 +1225,97 @@ export function createTauriCore(docsApi: DocumentsApi, agentApi: AgentApi): Core
       }
 
       case 'accounts.overview': {
-        const adapters = await detectAdapters();
+        const [adapters, rawOverview] = await Promise.all([
+          detectAdapters(),
+          Promise.resolve()
+            .then(() => agentApi.accountsOverview())
+            .catch(() => null),
+        ]);
+        const overview =
+          rawOverview && typeof rawOverview === 'object'
+            ? (rawOverview as Partial<AccountsOverview>)
+            : null;
         const base = STUB_ACCOUNTS;
+        const baseClis = Array.isArray(overview?.clis) && overview.clis.length > 0 ? overview.clis : base.clis;
         return {
           handled: true,
           result: {
-            ...base,
-            clis: base.clis.map((c) => {
+            clis: baseClis.map((c) => {
               const a = adapters.get(c.id);
-              if (!a?.bin) return c;
-              return { ...c, bin: a.bin, version: a.version ?? null, ...(a.error ? { error: a.error } : {}) };
+              if (!a?.bin) return { ...c, host: c.host ?? { email: '', plan: '', signedIn: false, savedAccountId: null } };
+              return {
+                ...c,
+                bin: a.bin,
+                version: a.version ?? c.version ?? null,
+                ...(a.error ? { error: a.error } : {}),
+                host: c.host ?? { email: '', plan: '', signedIn: false, savedAccountId: null },
+              };
             }),
+            accounts: Array.isArray(overview?.accounts) ? overview.accounts : [],
+            profilesDir: typeof overview?.profilesDir === 'string' ? overview.profilesDir : base.profilesDir,
           } satisfies AccountsOverview,
         };
+      }
+
+      case 'accounts.create': {
+        const created = await agentApi.accountsCreate(params);
+        emitEvent('accounts.changed', {});
+        return { handled: true, result: created };
+      }
+
+      case 'accounts.update': {
+        const updated = await agentApi.accountsUpdate(params);
+        emitEvent('accounts.changed', {});
+        return { handled: true, result: updated };
+      }
+
+      case 'accounts.delete': {
+        const id = String(params.id ?? '');
+        await agentApi.accountsDelete(id);
+        emitEvent('accounts.changed', {});
+        return { handled: true, result: undefined };
+      }
+
+      case 'accounts.captureHost': {
+        const captured = await agentApi.accountsCaptureHost();
+        emitEvent('accounts.changed', {});
+        return { handled: true, result: captured };
+      }
+
+      case 'accounts.useOnHost': {
+        const id = String(params.id ?? '');
+        await agentApi.accountsUseOnHost(id);
+        emitEvent('accounts.changed', {});
+        return { handled: true, result: undefined };
+      }
+
+      case 'accounts.login.start': {
+        const id = String(params.id ?? '');
+        const email = typeof params.email === 'string' ? params.email : undefined;
+        const st = await agentApi.accountsLoginStart(id, email);
+        emitEvent('accounts.changed', {});
+        return { handled: true, result: st };
+      }
+
+      case 'accounts.login.code': {
+        const id = String(params.id ?? '');
+        const code = String(params.code ?? '');
+        const acc = await agentApi.accountsLoginCode(id, code);
+        emitEvent('accounts.changed', {});
+        return { handled: true, result: acc };
+      }
+
+      case 'accounts.login.cancel': {
+        const id = String(params.id ?? '');
+        await agentApi.accountsLoginCancel(id);
+        emitEvent('accounts.changed', {});
+        return { handled: true, result: undefined };
+      }
+
+      case 'shell.openExternal': {
+        const url = String(params.url ?? '');
+        await agentApi.openExternalUrl(url);
+        return { handled: true, result: undefined };
       }
 
       case 'app.info': {

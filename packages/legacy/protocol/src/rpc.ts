@@ -195,14 +195,15 @@ export const RPC = {
   // Agent login profiles (blueprint AGENT_BRIDGE/02)
   'accounts.overview': m(none, out<AccountsOverview>(), 'Agent CLIs and login profiles'),
   /** No name: the account is named after the login it signs in with. */
-  'accounts.create': m(z.object({ agent: agentId, name: z.string().trim().max(80).optional(), apiKey: z.string().trim().max(512).optional() }), out<AgentAccount>(), 'Create a login profile'),
+  'accounts.create': m(z.object({ agent: agentId, name: z.string().trim().max(80).optional(), email: z.string().trim().max(254).optional(), apiKey: z.string().trim().max(512).optional() }), out<AgentAccount>(), 'Create a login profile'),
   'accounts.update': m(accountId.extend({ name: z.string().trim().min(1).max(80).optional(), enabled: z.boolean().optional(), isDefault: z.boolean().optional() }), out<AgentAccount>(), 'Rename, enable or make default'),
   'accounts.delete': m(accountId, out<void>(), 'Delete a login profile'),
   'accounts.captureHost': m(z.object({ agent: z.literal('agy') }), out<AgentAccount>(), 'Save the host agy login as a profile'),
   'accounts.useOnHost': m(accountId, out<void>(), 'Make a profile the host login'),
-  'accounts.login.start': m(accountId, out<LoginState>(), 'Start a sign-in'),
+  'accounts.login.start': m(accountId.extend({ email: z.string().trim().max(254).optional() }), out<LoginState>(), 'Start a sign-in'),
   'accounts.login.code': m(accountId.extend({ code: z.string().trim().min(1).max(4096).regex(/^[^\r\n]+$/, 'Paste the code on one line') }), out<AgentAccount>(), 'Submit a pasted sign-in code'),
   'accounts.login.cancel': m(accountId, out<void>(), 'Cancel a sign-in'),
+  'shell.openExternal': m(z.object({ url: z.string().url().max(4096) }), out<void>(), 'Open an https URL in the system browser'),
   // Agent memory (blueprint AGENT_BRIDGE/07)
   'memory.list': m(z.object({ docId: optDoc }), out<MemoryEntry[]>(), 'Remembered facts, global and the document\'s'),
   'memory.remember': m(z.object({

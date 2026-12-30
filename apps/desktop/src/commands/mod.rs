@@ -2,6 +2,7 @@
 
 use serde::Serialize;
 
+pub mod accounts;
 pub mod agent;
 pub mod browser;
 pub mod documents;

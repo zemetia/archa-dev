@@ -1,5 +1,6 @@
 //! The agent: plan, reasoning metadata, CLI stream parsers, chat/memory stores, and orchestra delegation.
 
+mod accounts;
 mod adapter_probe;
 mod adapters;
 mod agent_loop;
@@ -19,6 +20,12 @@ mod runner;
 mod watchdog;
 mod win_spawn;
 
+pub use accounts::{
+    AccountAgent, AccountManager, AccountsOverview, AgentAccount, AgentCli, CreateAccountRequest,
+    HostLogin, Identity, KeyringBackend, LoginState, OsKeyring, StoreFile, StoredAccount,
+    UpdateAccountRequest, agy_identity, claude_identity, codex_identity, extract_login_url,
+    friendly_login_error, needs_code_prompt, profiles_dir, strip_ansi, validate_email,
+};
 pub use adapter_probe::{FAIL_TTL, ProbeKey, cached_outcome, probe_cached_with};
 pub use adapters::{
     AdapterId, AdapterInfo, AgyParser, ClaudeParser, CodexParser, StreamParser, list_adapters,
