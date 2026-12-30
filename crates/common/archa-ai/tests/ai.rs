@@ -419,6 +419,13 @@ fn task_classification_and_tool_summary_match_electron() {
         "browser · open https://example.com"
     );
     assert_eq!(normalize_plan_steps(&json!(["a", "b", "c"])).len(), 3);
+    // Agents also send `{label, status}` objects.
+    assert_eq!(
+        normalize_plan_steps(
+            &json!([{ "label": "Page layout", "status": "active" }, { "label": "Four buttons" }])
+        ),
+        ["Page layout", "Four buttons"]
+    );
 }
 
 #[test]

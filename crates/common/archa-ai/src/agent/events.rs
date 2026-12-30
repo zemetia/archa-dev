@@ -135,7 +135,7 @@ pub fn normalize_plan_steps(value: &Value) -> Vec<String> {
         .iter()
         .filter_map(|item| match item {
             Value::String(s) => Some(s.as_str()),
-            Value::Object(map) => ["title", "text", "step", "content", "name"]
+            Value::Object(map) => ["title", "label", "text", "step", "content", "name"]
                 .iter()
                 .find_map(|k| map.get(*k).and_then(Value::as_str)),
             _ => None,
