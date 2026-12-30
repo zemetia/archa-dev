@@ -180,9 +180,7 @@ pub fn claude_identity(dir: &Path, is_host: bool) -> Identity {
     let expired = !signed_in && has_access && access_expired;
 
     let mut records = vec![dir.join(".claude.json")];
-    if is_host
-        && let Some(parent) = dir.parent()
-    {
+    if is_host && let Some(parent) = dir.parent() {
         records.insert(0, parent.join(".claude.json"));
     }
     let email = records
