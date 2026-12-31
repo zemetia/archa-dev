@@ -17,7 +17,9 @@ Rilis Tauri sengaja bukan "latest" agar `electron-updater` ArchaDev v1 (membaca 
 `https://github.com/zemetia/archa-dev/releases/download/tauri-updates/latest.json` (tetap, tidak bergantung "latest").
 `latest.json` berisi `url` ke aset installer pada release bertag versi itu dan `signature` dari `.sig`.
 
-## Secret yang dibutuhkan (repo `zemetia/archa-dev`)
+## Secret yang dibutuhkan (environment `TAURI_KEY` di repo `zemetia/archa-dev`)
+
+Secret disimpan di *environment* `TAURI_KEY` (Settings > Environments), bukan di secret repo; job rilis memakai `environment: TAURI_KEY`.
 
 | Secret | Isi |
 |---|---|

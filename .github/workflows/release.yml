@@ -20,6 +20,8 @@ env:
 jobs:
   release-windows:
     runs-on: windows-latest
+    # The signing secrets live in the `TAURI_KEY` environment.
+    environment: TAURI_KEY
     steps:
       - uses: actions/checkout@v4
 
