@@ -49,7 +49,9 @@ export function AccountLoginModal({ agent, cli, existingAccount, onClose }: Acco
   const [code, setCode] = useState('');
   const [submittingCode, setSubmittingCode] = useState(false);
   const [copied, setCopied] = useState(false);
+  const [diagCopied, setDiagCopied] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
+  const [diagnostic, setDiagnostic] = useState('');
   const [savedEmail, setSavedEmail] = useState('');
   const activeIdRef = useRef<string | null>(existingAccount?.id ?? null);
   const finishedRef = useRef(false);
@@ -105,6 +107,8 @@ export function AccountLoginModal({ agent, cli, existingAccount, onClose }: Acco
     }
 
     setErrorMsg('');
+    setDiagnostic('');
+    setDiagCopied(false);
     setCode('');
     setCopied(false);
     setStep('starting');
@@ -129,6 +133,7 @@ export function AccountLoginModal({ agent, cli, existingAccount, onClose }: Acco
       setLoginState(st);
       if (st.error) {
         setErrorMsg(st.error);
+        setDiagnostic(st.diagnostic ?? '');
         setStep('error');
         return;
       }
@@ -192,7 +197,16 @@ export function AccountLoginModal({ agent, cli, existingAccount, onClose }: Acco
       await loadAccounts();
       toast(`Akun ${updated.email || updated.name} berhasil disimpan`);
     } catch (e) {
-      setErrorMsg((e as Error).message || 'Kode verifikasi tidak valid atau login gagal.');
+      const raw = (e as Error).message || 'Kode verifikasi tidak valid atau login gagal.';
+      const marker = '--- LAPORAN DIAGNOSA ---';
+      const idx = raw.indexOf(marker);
+      if (idx >= 0) {
+        setErrorMsg(raw.slice(0, idx).trim());
+        setDiagnostic(raw.slice(idx + marker.length).trim());
+      } else {
+        setErrorMsg(raw);
+        setDiagnostic(loginState?.diagnostic ?? '');
+      }
       setStep('error');
     } finally {
       setSubmittingCode(false);
@@ -437,6 +451,34 @@ export function AccountLoginModal({ agent, cli, existingAccount, onClose }: Acco
                   </p>
                 </div>
               </div>
+              {diagnostic && (
+                <div className="space-y-2 rounded-xl border border-line bg-panel-2/60 p-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-[11.5px] font-medium text-fg-muted">
+                      Laporan diagnosa (tanpa rahasia/token)
+                    </span>
+                    <Button
+                      variant="secondary"
+                      onClick={() => {
+                        void navigator.clipboard
+                          .writeText(diagnostic)
+                          .then(() => {
+                            setDiagCopied(true);
+                            toast('Laporan diagnosa disalin');
+                            window.setTimeout(() => setDiagCopied(false), 2000);
+                          })
+                          .catch(() => toast('Gagal menyalin laporan.', 'error'));
+                      }}
+                    >
+                      <Copy size={12} />
+                      {diagCopied ? 'Tersalin!' : 'Salin laporan diagnosa'}
+                    </Button>
+                  </div>
+                  <pre className="max-h-36 overflow-auto whitespace-pre-wrap rounded-lg bg-app/70 p-2 font-mono text-[10.5px] text-fg-subtle">
+                    {diagnostic}
+                  </pre>
+                </div>
+              )}
               <div className="flex justify-end gap-2">
                 <Button variant="ghost" onClick={handleClose}>
                   Tutup

@@ -95,3 +95,32 @@ pub fn save_store(root: &Path, store: &StoreFile) -> Result<(), String> {
 pub fn save_agy_profile(dir: &Path, blob: &[u8]) -> Result<(), String> {
     write_private_atomic(&dir.join(AGY_CREDENTIAL_FILE), blob)
 }
+
+const AGY_TARGET_FILE: &str = "agy-target.json";
+
+/// Non-secret keyring target metadata persisted alongside an `agy` credential blob.
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct AgyTargetMeta {
+    pub target: String,
+    pub user: String,
+}
+
+/// Saves the keyring target name & user for an `agy` profile (never contains secrets).
+///
+/// # Errors
+/// Returns a readable reason when writing fails.
+pub fn save_agy_target_meta(dir: &Path, target: &str, user: &str) -> Result<(), String> {
+    let bytes = serde_json::to_vec_pretty(&AgyTargetMeta {
+        target: target.to_owned(),
+        user: user.to_owned(),
+    })
+    .map_err(|e| format!("failed to serialize agy target metadata: {e}"))?;
+    write_private_atomic(&dir.join(AGY_TARGET_FILE), &bytes)
+}
+
+/// Reads the saved keyring target metadata for an `agy` profile, if present.
+#[must_use]
+pub fn read_agy_target_meta(dir: &Path) -> Option<AgyTargetMeta> {
+    let text = std::fs::read_to_string(dir.join(AGY_TARGET_FILE)).ok()?;
+    serde_json::from_str(&text).ok()
+}

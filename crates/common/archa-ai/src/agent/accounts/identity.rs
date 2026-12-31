@@ -247,9 +247,14 @@ pub fn agy_identity(blob: Option<&[u8]>) -> Identity {
     };
     let has_refresh = !str_field(val.get("token"), "refresh_token").is_empty();
     let email = str_field(Some(&val), "id_token_email");
+    let plan = if has_refresh {
+        str_field(Some(&val), "tier_display_name")
+    } else {
+        String::new()
+    };
     Identity {
         email,
-        plan: String::new(),
+        plan,
         signed_in: has_refresh,
         expired: false,
     }

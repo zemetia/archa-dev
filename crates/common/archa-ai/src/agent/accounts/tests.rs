@@ -173,14 +173,255 @@ fn reads_codex_and_agy_identities() {
 
     let agy_blob = serde_json::json!({
         "id_token_email": "google@example.com",
+        "tier_display_name": "Google AI Ultra",
+        "unified": true,
         "token": { "refresh_token": "r-agy" }
     })
     .to_string();
     let a = agy_identity(Some(agy_blob.as_bytes()));
     assert!(a.signed_in);
     assert_eq!(a.email, "google@example.com");
+    assert_eq!(a.plan, "Google AI Ultra");
     assert!(!agy_identity(Some(b"not-json")).signed_in);
     assert!(!agy_identity(None).signed_in);
+}
+
+#[test]
+fn parses_and_diffs_keyring_target_metadata() {
+    let before = parse_target_list(
+        "gemini:antigravity-unified\tantigravity-unified\t1\t2\t699\n\
+         gh:github.com:user\tuser\t1\t2\t40\n",
+    );
+    let after = parse_target_list(
+        "gemini:antigravity-unified\tantigravity-unified\t1\t2\t699\n\
+         gemini:antigravity-next\tantigravity-next\t1\t2\t720\n\
+         gh:github.com:user\tuser\t1\t2\t40\n",
+    );
+    let diff = diff_targets(&before, &after);
+    assert_eq!(diff.len(), 1);
+    assert_eq!(diff[0].target, "gemini:antigravity-next");
+    assert_eq!(diff[0].blob_len, 720);
+    assert!(is_agy_related_target("gemini:antigravity-unified"));
+    assert!(is_agy_related_target("gemini:antigravity-next"));
+    assert!(!is_agy_related_target("gh:github.com:user"));
+}
+
+struct MapKeyring {
+    entries: Mutex<HashMap<String, (String, Vec<u8>)>>,
+}
+
+impl KeyringBackend for MapKeyring {
+    fn read(&self) -> Result<Option<Vec<u8>>, String> {
+        Ok(self.read_entry()?.map(|e| e.blob))
+    }
+
+    fn read_entry(&self) -> Result<Option<KeyringEntry>, String> {
+        let map = self.entries.lock().unwrap_or_else(PoisonError::into_inner);
+        for (svc, acc) in KNOWN_TARGETS {
+            let target = format!("{svc}:{acc}");
+            if let Some((user, blob)) = map.get(&target) {
+                return Ok(Some(KeyringEntry {
+                    target,
+                    user: user.clone(),
+                    blob: blob.clone(),
+                }));
+            }
+        }
+        Ok(None)
+    }
+
+    fn read_target(&self, target: &str) -> Result<Option<KeyringEntry>, String> {
+        let map = self.entries.lock().unwrap_or_else(PoisonError::into_inner);
+        Ok(map.get(target).map(|(user, blob)| KeyringEntry {
+            target: target.to_owned(),
+            user: user.clone(),
+            blob: blob.clone(),
+        }))
+    }
+
+    fn list_targets(&self) -> Result<Vec<KeyringTargetMeta>, String> {
+        let map = self.entries.lock().unwrap_or_else(PoisonError::into_inner);
+        Ok(map
+            .iter()
+            .map(|(target, (user, blob))| KeyringTargetMeta {
+                target: target.clone(),
+                user: user.clone(),
+                cred_type: 1,
+                persist: 2,
+                blob_len: blob.len(),
+            })
+            .collect())
+    }
+
+    fn write(&self, blob: &[u8]) -> Result<(), String> {
+        self.write_entry(&default_target_name(), ACCOUNT_UNIFIED, blob)
+    }
+
+    fn write_entry(&self, target: &str, user: &str, blob: &[u8]) -> Result<(), String> {
+        self.entries
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .insert(target.to_owned(), (user.to_owned(), blob.to_vec()));
+        Ok(())
+    }
+
+    fn delete(&self) -> Result<(), String> {
+        self.delete_target(&default_target_name())
+    }
+
+    fn delete_target(&self, target: &str) -> Result<(), String> {
+        self.entries
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .remove(target);
+        Ok(())
+    }
+}
+
+#[test]
+fn agy_login_captures_diffed_target_and_restores_host_entry() {
+    let tmp = TempDir::new().unwrap();
+    let host_blob = serde_json::json!({
+        "id_token_email": "host@example.com",
+        "token": { "refresh_token": "r-host" }
+    })
+    .to_string()
+    .into_bytes();
+    let new_blob = serde_json::json!({
+        "id_token_email": "new@example.com",
+        "tier_display_name": "Pro",
+        "token": { "refresh_token": "r-new" }
+    })
+    .to_string()
+    .into_bytes();
+
+    let mut initial = HashMap::new();
+    initial.insert(
+        "gemini:antigravity-unified".to_owned(),
+        ("antigravity-unified".to_owned(), host_blob.clone()),
+    );
+    let kr = Arc::new(MapKeyring {
+        entries: Mutex::new(initial),
+    });
+
+    // Simulate agy writing to a renamed target `gemini:antigravity-next` after code submit.
+    let before = kr.list_targets().unwrap();
+    let host_snap = login::HostKeyringSnapshot::Entry(kr.read_entry().unwrap().unwrap());
+    let script_path = {
+        let p = tmp.path().join(if cfg!(windows) {
+            "fake-agy.cmd"
+        } else {
+            "fake-agy.sh"
+        });
+        #[cfg(windows)]
+        std::fs::write(
+            &p,
+            "@echo off\r\necho https://accounts.google.com/o/oauth2/auth?state=s1\r\necho Paste the authorization code:\r\nset /p C=\r\nexit /b 0\r\n",
+        )
+        .unwrap();
+        #[cfg(not(windows))]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            std::fs::write(
+                &p,
+                "#!/bin/sh\necho https://accounts.google.com/o/oauth2/auth?state=s1\necho Paste the authorization code:\nread C\nexit 0\n",
+            )
+            .unwrap();
+            std::fs::set_permissions(&p, std::fs::Permissions::from_mode(0o755)).unwrap();
+        }
+        p
+    };
+
+    let profile = tmp.path().join("agy-profile");
+    let session = login::LoginSession::spawn(
+        AccountAgent::Agy,
+        &script_path,
+        &profile,
+        Some("new@example.com"),
+        kr.clone(),
+        host_snap,
+        before,
+    )
+    .unwrap();
+    let st = session.wait_for_url();
+    assert!(st.url.contains("accounts.google.com/o/oauth2/auth"));
+
+    // Write the new credential into a renamed target BEFORE submitting code so waiter sees the diff.
+    kr.write_entry("gemini:antigravity-next", "antigravity-next", &new_blob)
+        .unwrap();
+    let ok = session.submit_code("CODE_OK").unwrap();
+    assert!(
+        ok,
+        "err={:?} diag={:?}",
+        session.error(),
+        session.diagnostic()
+    );
+
+    let saved = read_agy_profile(&profile).unwrap();
+    assert_eq!(saved, new_blob);
+    let meta = read_agy_target_meta(&profile).unwrap();
+    assert_eq!(meta.target, "gemini:antigravity-next");
+
+    // Host entry MUST be intact and the temporary new target cleaned up.
+    let map = kr.entries.lock().unwrap();
+    assert_eq!(
+        map.get("gemini:antigravity-unified")
+            .map(|(_, b)| b.as_slice()),
+        Some(host_blob.as_slice())
+    );
+    assert!(!map.contains_key("gemini:antigravity-next"));
+}
+
+#[test]
+fn agy_login_reports_secret_free_diagnostic_when_credential_missing() {
+    let tmp = TempDir::new().unwrap();
+    let kr = FakeKeyring::new(None);
+    let script_path = {
+        let p = tmp.path().join(if cfg!(windows) {
+            "fake-agy-empty.cmd"
+        } else {
+            "fake-agy-empty.sh"
+        });
+        #[cfg(windows)]
+        std::fs::write(
+            &p,
+            "@echo off\r\nif \"%1\"==\"login\" if \"%2\"==\"--status\" (echo Not signed in & exit /b 1)\r\necho https://accounts.google.com/o/oauth2/auth?state=s2\r\necho Paste the authorization code:\r\nset /p C=\r\nexit /b 0\r\n",
+        )
+        .unwrap();
+        #[cfg(not(windows))]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            std::fs::write(
+                &p,
+                "#!/bin/sh\nif [ \"$1\" = \"login\" ] && [ \"$2\" = \"--status\" ]; then echo 'Not signed in'; exit 1; fi\necho https://accounts.google.com/o/oauth2/auth?state=s2\necho Paste the authorization code:\nread C\nexit 0\n",
+            )
+            .unwrap();
+            std::fs::set_permissions(&p, std::fs::Permissions::from_mode(0o755)).unwrap();
+        }
+        p
+    };
+
+    let session = login::LoginSession::spawn(
+        AccountAgent::Agy,
+        &script_path,
+        &tmp.path().join("agy-empty"),
+        Some("miss@example.com"),
+        kr,
+        login::HostKeyringSnapshot::Empty,
+        Vec::new(),
+    )
+    .unwrap();
+    let _ = session.wait_for_url();
+    let ok = session.submit_code("SUPER_SECRET_CODE_42").unwrap();
+    assert!(!ok);
+    let err = session.error().unwrap_or_default();
+    let diag = session.diagnostic().unwrap_or_default();
+    assert!(err.contains("gemini:antigravity-unified"), "{err}");
+    assert!(diag.contains("targets_before:"), "{diag}");
+    assert!(diag.contains("targets_after:"), "{diag}");
+    assert!(diag.contains("env_keys_present:"), "{diag}");
+    assert!(!err.contains("SUPER_SECRET_CODE_42"));
+    assert!(!diag.contains("SUPER_SECRET_CODE_42"));
 }
 
 #[test]

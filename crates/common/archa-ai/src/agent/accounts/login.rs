@@ -5,16 +5,20 @@
 //! tree), and for `agy` snapshots and restores the host OS keyring so adding an account inside
 //! ArchaDev never overwrites the computer's own `agy` login.
 
+use std::fmt::Write as _;
 use std::io::{Read, Write};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::{Child, ChildStdin, Stdio};
 use std::sync::{Arc, Condvar, Mutex, PoisonError};
 use std::thread;
 use std::time::{Duration, Instant};
 
 use super::identity::{extract_login_url, friendly_login_error, needs_code_prompt, strip_ansi};
-use super::keyring::KeyringBackend;
-use super::store::{ensure_private_dir, save_agy_profile};
+use super::keyring::{
+    KNOWN_TARGETS, KeyringBackend, KeyringEntry, KeyringTargetMeta, diff_targets,
+    is_agy_related_target,
+};
+use super::store::{ensure_private_dir, save_agy_profile, save_agy_target_meta};
 use super::types::{AccountAgent, LoginState};
 use crate::agent::{runner, win_spawn};
 
@@ -23,6 +27,19 @@ const URL_WAIT_TIMEOUT: Duration = Duration::from_secs(20);
 const CODE_WAIT_TIMEOUT: Duration = Duration::from_secs(60);
 const MAX_OUTPUT_CHARS: usize = 2000;
 const MAX_CAPTURE_BYTES: usize = 64 * 1024;
+const CAPTURE_RETRY_DELAYS_MS: [u64; 4] = [0, 150, 350, 750];
+
+/// Profile env var names checked for diagnostics (names only, NEVER values).
+const PROFILE_ENV_KEYS: [&str; 8] = [
+    "USERPROFILE",
+    "APPDATA",
+    "LOCALAPPDATA",
+    "HOME",
+    "XDG_CONFIG_HOME",
+    "XDG_DATA_HOME",
+    "TMP",
+    "TEMP",
+];
 
 /// Snapshot of the host OS keyring entry taken before an `agy` in-app login.
 #[derive(Clone, Debug)]
@@ -31,8 +48,8 @@ pub enum HostKeyringSnapshot {
     Skip,
     /// Host was not signed in before login started.
     Empty,
-    /// Host had this credential blob before login started.
-    Blob(Vec<u8>),
+    /// Host had this keyring entry before login started.
+    Entry(KeyringEntry),
 }
 
 #[allow(clippy::struct_excessive_bools)]
@@ -43,6 +60,7 @@ struct SessionInner {
     done: bool,
     cancelled: bool,
     error: Option<String>,
+    diagnostic: Option<String>,
     exit_ok: bool,
     stdin: Option<ChildStdin>,
     child_pid: Option<u32>,
@@ -66,6 +84,7 @@ impl LoginSession {
         email_hint: Option<&str>,
         keyring: Arc<dyn KeyringBackend>,
         host_snapshot: HostKeyringSnapshot,
+        before_targets: Vec<KeyringTargetMeta>,
     ) -> Result<Self, String> {
         ensure_private_dir(profile_dir)?;
 
@@ -81,7 +100,6 @@ impl LoginSession {
             AccountAgent::Agy => vec!["login".to_owned(), "--no-browser".to_owned()],
             AccountAgent::Codex => vec!["login".to_owned()],
         };
-        // Avoid accidental shell parsing for batch shims.
         if args.iter().any(|s| s.contains('\n') || s.contains('\r')) {
             args.retain(|s| !s.contains('\n') && !s.contains('\r'));
         }
@@ -95,7 +113,6 @@ impl LoginSession {
         match agent {
             AccountAgent::Claude => {
                 cmd.env("CLAUDE_CONFIG_DIR", profile_dir);
-                // Prefer showing the URL in-app instead of unexpectedly opening a browser tab before user clicks.
                 cmd.env("BROWSER", "echo");
             }
             AccountAgent::Codex => {
@@ -103,6 +120,11 @@ impl LoginSession {
             }
             AccountAgent::Agy => {}
         }
+
+        let present_env_keys: Vec<&'static str> = PROFILE_ENV_KEYS
+            .into_iter()
+            .filter(|k| std::env::var_os(k).is_some_and(|v| !v.is_empty()))
+            .collect();
 
         let mut child = cmd
             .spawn()
@@ -120,6 +142,7 @@ impl LoginSession {
                 done: false,
                 cancelled: false,
                 error: None,
+                diagnostic: None,
                 exit_ok: false,
                 stdin,
                 child_pid: Some(pid),
@@ -137,11 +160,14 @@ impl LoginSession {
 
         spawn_waiter(
             agent,
+            bin.to_path_buf(),
             Arc::clone(&inner),
             Arc::clone(&child_arc),
             profile_dir.to_path_buf(),
             keyring,
             host_snapshot,
+            before_targets,
+            present_env_keys,
         );
 
         Ok(Self {
@@ -243,6 +269,16 @@ impl LoginSession {
             .clone()
     }
 
+    #[must_use]
+    pub fn diagnostic(&self) -> Option<String> {
+        self.inner
+            .0
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .diagnostic
+            .clone()
+    }
+
     fn snapshot_locked(s: &SessionInner) -> LoginState {
         let clean = strip_ansi(&s.out);
         let tail: String = if clean.len() > MAX_OUTPUT_CHARS {
@@ -262,6 +298,7 @@ impl LoginSession {
             output: tail,
             needs_code: s.needs_code,
             error: s.error.clone(),
+            diagnostic: s.diagnostic.clone(),
         }
     }
 }
@@ -297,13 +334,17 @@ fn spawn_reader<R: Read + Send + 'static>(
     });
 }
 
+#[allow(clippy::too_many_arguments)]
 fn spawn_waiter(
     agent: AccountAgent,
+    bin: PathBuf,
     waiter_inner: Arc<(Mutex<SessionInner>, Condvar)>,
     waiter_child: Arc<Mutex<Option<Child>>>,
-    profile_dir_owned: std::path::PathBuf,
+    profile_dir_owned: PathBuf,
     keyring: Arc<dyn KeyringBackend>,
     host_snapshot: HostKeyringSnapshot,
+    before_targets: Vec<KeyringTargetMeta>,
+    present_env_keys: Vec<&'static str>,
 ) {
     thread::spawn(move || {
         let started = Instant::now();
@@ -336,10 +377,20 @@ fn spawn_waiter(
         };
 
         let exit_ok = !timed_out && status.is_some_and(|s| s.success());
-        let capture_err = if agent == AccountAgent::Agy {
-            capture_and_restore_agy(exit_ok, &profile_dir_owned, &keyring, host_snapshot)
+        let exit_code = status.and_then(|s| s.code());
+        let (capture_err, diagnostic) = if agent == AccountAgent::Agy {
+            capture_and_restore_agy(
+                exit_ok,
+                exit_code,
+                &bin,
+                &profile_dir_owned,
+                &keyring,
+                host_snapshot,
+                &before_targets,
+                &present_env_keys,
+            )
         } else {
-            None
+            (None, None)
         };
 
         let (lock, cv) = &*waiter_inner;
@@ -348,6 +399,7 @@ fn spawn_waiter(
         state.stdin = None;
         state.exit_ok = exit_ok && capture_err.is_none();
         if !state.cancelled {
+            state.diagnostic = diagnostic;
             if timed_out {
                 state.error = Some(friendly_login_error("timeout"));
             } else if let Some(e) = capture_err {
@@ -356,7 +408,7 @@ fn spawn_waiter(
                 let msg = if state.out.trim().is_empty() {
                     format!(
                         "Proses login berhenti dengan kode {}",
-                        status.and_then(|s| s.code()).unwrap_or(-1)
+                        exit_code.unwrap_or(-1)
                     )
                 } else {
                     friendly_login_error(&state.out)
@@ -368,36 +420,186 @@ fn spawn_waiter(
     });
 }
 
+#[allow(clippy::too_many_arguments)]
 fn capture_and_restore_agy(
     exit_ok: bool,
+    exit_code: Option<i32>,
+    bin: &Path,
     profile_dir: &Path,
     keyring: &Arc<dyn KeyringBackend>,
     host_snapshot: HostKeyringSnapshot,
-) -> Option<String> {
-    let capture_err = if exit_ok {
-        match keyring.read() {
-            Ok(Some(blob)) if !blob.is_empty() => save_agy_profile(profile_dir, &blob)
-                .err()
-                .map(|e| format!("Gagal menyimpan kredensial agy: {e}")),
-            Ok(_) => Some(
-                "Login agy selesai tetapi kredensial tidak ditemukan di keyring sistem.".to_owned(),
-            ),
-            Err(e) => Some(format!("Gagal membaca kredensial agy baru: {e}")),
+    before_targets: &[KeyringTargetMeta],
+    present_env_keys: &[&'static str],
+) -> (Option<String>, Option<String>) {
+    let mut captured_target: Option<String> = None;
+    let mut capture_err: Option<String> = None;
+    let mut diagnostic: Option<String> = None;
+
+    if exit_ok {
+        let mut last_read_err: Option<String> = None;
+        let mut last_after: Vec<KeyringTargetMeta> = Vec::new();
+        let mut found: Option<KeyringEntry> = None;
+
+        for delay in CAPTURE_RETRY_DELAYS_MS {
+            if delay > 0 {
+                thread::sleep(Duration::from_millis(delay));
+            }
+            match find_new_agy_entry(keyring, before_targets) {
+                Ok((Some(entry), after)) => {
+                    last_after = after;
+                    found = Some(entry);
+                    break;
+                }
+                Ok((None, after)) => {
+                    last_after = after;
+                }
+                Err(e) => {
+                    last_read_err = Some(e);
+                }
+            }
         }
-    } else {
-        None
-    };
-    // Always restore the host's original agy login so ArchaDev never overwrites it.
+
+        if let Some(entry) = found {
+            if entry.blob.is_empty() {
+                capture_err = Some(
+                    "Login agy selesai tetapi data kredensial yang terbaca kosong.".to_owned(),
+                );
+            } else if let Err(e) = save_agy_profile(profile_dir, &entry.blob) {
+                capture_err = Some(format!("Gagal menyimpan kredensial agy: {e}"));
+            } else {
+                let _ = save_agy_target_meta(profile_dir, &entry.target, &entry.user);
+                captured_target = Some(entry.target);
+            }
+        } else {
+            let status_out = probe_agy_status(bin);
+            let diag = format_agy_diagnostic(
+                exit_code,
+                before_targets,
+                &last_after,
+                last_read_err.as_deref(),
+                status_out.as_deref(),
+                present_env_keys,
+            );
+            diagnostic = Some(diag);
+            capture_err = Some(
+                "Login agy selesai, tetapi kredensial baru tidak ditemukan di Windows Credential Manager (target yang dicek: gemini:antigravity-unified, gemini:antigravity). Klik \"Salin laporan diagnosa\" di bawah untuk membantu pelacakan."
+                    .to_owned(),
+            );
+        }
+    }
+
+    // Restore host's original agy login so ArchaDev never overwrites it.
     match host_snapshot {
-        HostKeyringSnapshot::Blob(blob) => {
-            let _ = keyring.write(&blob);
+        HostKeyringSnapshot::Entry(orig) => {
+            if let Some(new_target) = &captured_target
+                && new_target != &orig.target
+            {
+                let _ = keyring.delete_target(new_target);
+            }
+            let _ = keyring.write_entry(&orig.target, &orig.user, &orig.blob);
         }
         HostKeyringSnapshot::Empty => {
-            let _ = keyring.delete();
+            if let Some(new_target) = &captured_target {
+                let _ = keyring.delete_target(new_target);
+            } else {
+                let _ = keyring.delete();
+            }
         }
         HostKeyringSnapshot::Skip => {}
     }
-    capture_err
+    (capture_err, diagnostic)
+}
+
+fn find_new_agy_entry(
+    keyring: &Arc<dyn KeyringBackend>,
+    before_targets: &[KeyringTargetMeta],
+) -> Result<(Option<KeyringEntry>, Vec<KeyringTargetMeta>), String> {
+    let after = keyring.list_targets().unwrap_or_default();
+    // 1. Prefer any newly created or changed agy-related target (handles future renames automatically).
+    for meta in diff_targets(before_targets, &after) {
+        if is_agy_related_target(&meta.target)
+            && let Some(entry) = keyring.read_target(&meta.target)?
+            && !entry.blob.is_empty()
+        {
+            return Ok((Some(entry), after));
+        }
+    }
+    // 2. Fall back to known targets in priority order (antigravity-unified, then legacy antigravity).
+    if let Some(entry) = keyring.read_entry()?
+        && !entry.blob.is_empty()
+    {
+        return Ok((Some(entry), after));
+    }
+    Ok((None, after))
+}
+
+fn probe_agy_status(bin: &Path) -> Option<String> {
+    let mut cmd = win_spawn::command(bin, &["login", "--status"]).ok()?;
+    cmd.env("NO_COLOR", "1")
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped());
+    let output = cmd.output().ok()?;
+    let combined = format!(
+        "{}\n{}",
+        String::from_utf8_lossy(&output.stdout),
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let cleaned = crate::agent::redact::redact(&strip_ansi(&combined));
+    let trimmed = cleaned.trim();
+    (!trimmed.is_empty()).then(|| trimmed.chars().take(300).collect())
+}
+
+fn format_meta_list(list: &[KeyringTargetMeta]) -> String {
+    if list.is_empty() {
+        return "(kosong)".to_owned();
+    }
+    let mut out = String::new();
+    for m in list {
+        let _ = writeln!(
+            out,
+            "  - {} (user={}, type={}, persist={}, bytes={})",
+            m.target, m.user, m.cred_type, m.persist, m.blob_len
+        );
+    }
+    out.trim_end().to_owned()
+}
+
+fn format_agy_diagnostic(
+    exit_code: Option<i32>,
+    before: &[KeyringTargetMeta],
+    after: &[KeyringTargetMeta],
+    read_err: Option<&str>,
+    status_out: Option<&str>,
+    present_env_keys: &[&'static str],
+) -> String {
+    let expected = KNOWN_TARGETS
+        .iter()
+        .map(|(s, a)| format!("{s}:{a}"))
+        .collect::<Vec<_>>()
+        .join(", ");
+    let diff = diff_targets(before, after);
+    let mut s = String::new();
+    let _ = writeln!(s, "step: capture_agy_credential");
+    let _ = writeln!(
+        s,
+        "exit_code: {}",
+        exit_code.map_or_else(|| "none".to_owned(), |c| c.to_string())
+    );
+    let _ = writeln!(s, "expected_targets: {expected}");
+    let _ = writeln!(s, "env_keys_present: {}", present_env_keys.join(", "));
+    let _ = writeln!(
+        s,
+        "agy_login_status: {}",
+        status_out.unwrap_or("(tidak tersedia)")
+    );
+    if let Some(e) = read_err {
+        let _ = writeln!(s, "keyring_error: {}", crate::agent::redact::redact(e));
+    }
+    let _ = writeln!(s, "targets_before:\n{}", format_meta_list(before));
+    let _ = writeln!(s, "targets_after:\n{}", format_meta_list(after));
+    let _ = writeln!(s, "targets_diff:\n{}", format_meta_list(&diff));
+    s.trim_end().to_owned()
 }
 
 fn kill_child_arc(child_arc: &Arc<Mutex<Option<Child>>>) {

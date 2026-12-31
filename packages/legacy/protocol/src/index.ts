@@ -83,7 +83,7 @@ export type ExecuteResult =
 export type AccountAgent = 'claude' | 'agy' | 'codex';
 
 /** A running sign-in: the CLI's link, and whether it waits for a pasted code. Tokens never cross the protocol. */
-export type LoginState = { active: boolean; url: string; output: string; needsCode: boolean; error?: string };
+export type LoginState = { active: boolean; url: string; output: string; needsCode: boolean; error?: string; diagnostic?: string };
 
 export type AgentAccount = {
   id: string;

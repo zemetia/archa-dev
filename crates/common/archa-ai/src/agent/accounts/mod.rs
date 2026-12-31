@@ -23,10 +23,15 @@ pub use identity::{
     extract_login_url, friendly_login_error, needs_code_prompt, read_agy_profile, strip_ansi,
     validate_email,
 };
-pub use keyring::{KeyringBackend, OsKeyring};
+pub use keyring::{ACCOUNT_UNIFIED, KeyringBackend, KeyringEntry, OsKeyring, default_target_name};
+#[cfg(test)]
+use keyring::{
+    KNOWN_TARGETS, KeyringTargetMeta, diff_targets, is_agy_related_target, parse_target_list,
+};
 use login::{HostKeyringSnapshot, LoginSession};
 pub use store::{
-    ensure_private_dir, load_store, profile_dir, profiles_dir, save_agy_profile, save_store,
+    ensure_private_dir, load_store, profile_dir, profiles_dir, read_agy_target_meta,
+    save_agy_profile, save_agy_target_meta, save_store,
 };
 pub use types::{
     AccountAgent, AccountsOverview, AgentAccount, AgentCli, CreateAccountRequest, HostLogin,
@@ -150,7 +155,7 @@ impl AccountManager {
         }
     }
 
-    fn agy_host_blob(&self, fresh: bool) -> (Option<Vec<u8>>, Option<String>) {
+    fn agy_host_entry(&self, fresh: bool) -> (Option<KeyringEntry>, Option<String>) {
         if !fresh {
             let cache = self
                 .agy_host_cache
@@ -159,11 +164,18 @@ impl AccountManager {
             if let Some(c) = &*cache
                 && c.at.elapsed() < Duration::from_secs(10)
             {
-                return (c.blob.clone(), c.error.clone());
+                return (
+                    c.blob.clone().map(|blob| KeyringEntry {
+                        target: default_target_name(),
+                        user: ACCOUNT_UNIFIED.to_owned(),
+                        blob,
+                    }),
+                    c.error.clone(),
+                );
             }
         }
-        let (blob, error) = match self.keyring.read() {
-            Ok(b) => (b, None),
+        let (entry, error) = match self.keyring.read_entry() {
+            Ok(e) => (e, None),
             Err(e) => (None, Some(e)),
         };
         let mut cache = self
@@ -172,10 +184,15 @@ impl AccountManager {
             .unwrap_or_else(PoisonError::into_inner);
         *cache = Some(CachedHostAgy {
             at: Instant::now(),
-            blob: blob.clone(),
+            blob: entry.as_ref().map(|e| e.blob.clone()),
             error: error.clone(),
         });
-        (blob, error)
+        (entry, error)
+    }
+
+    fn agy_host_blob(&self, fresh: bool) -> (Option<Vec<u8>>, Option<String>) {
+        let (entry, err) = self.agy_host_entry(fresh);
+        (entry.map(|e| e.blob), err)
     }
 
     fn saved_id_for_email(store: &StoreFile, agent: AccountAgent, email: &str) -> Option<String> {
@@ -346,12 +363,12 @@ impl AccountManager {
     /// # Errors
     /// Returns a readable reason if `agy` is not signed in or keyring cannot be read.
     pub fn capture_host_agy(&self) -> Result<AgentAccount, String> {
-        let (blob_opt, err) = self.agy_host_blob(true);
+        let (entry_opt, err) = self.agy_host_entry(true);
         if let Some(e) = err {
             return Err(format!("Tidak bisa membaca login agy: {e}"));
         }
-        let blob = blob_opt.ok_or_else(|| "agy belum login di komputer ini.".to_owned())?;
-        let ident = agy_identity(Some(&blob));
+        let entry = entry_opt.ok_or_else(|| "agy belum login di komputer ini.".to_owned())?;
+        let ident = agy_identity(Some(&entry.blob));
         if !ident.signed_in {
             return Err("agy belum login di komputer ini.".to_owned());
         }
@@ -385,7 +402,8 @@ impl AccountManager {
             save_store(&self.root, &store)?;
             a
         };
-        save_agy_profile(Path::new(&account.dir), &blob)?;
+        save_agy_profile(Path::new(&account.dir), &entry.blob)?;
+        let _ = save_agy_target_meta(Path::new(&account.dir), &entry.target, &entry.user);
         Ok(self.dto(&store, &account))
     }
 
@@ -417,7 +435,11 @@ impl AccountManager {
         {
             let _ = self.capture_host_agy();
         }
-        self.keyring.write(&blob)?;
+        if let Some(meta) = read_agy_target_meta(Path::new(&a.dir)) {
+            self.keyring.write_entry(&meta.target, &meta.user, &blob)?;
+        } else {
+            self.keyring.write(&blob)?;
+        }
         *self
             .agy_host_cache
             .lock()
@@ -497,14 +519,16 @@ impl AccountManager {
         }
 
         // Snapshot current host keyring for `agy` so completion/cancel/error restores it cleanly.
-        let host_snapshot = if account.agent == AccountAgent::Agy {
-            match self.agy_host_blob(true) {
-                (Some(blob), None) => HostKeyringSnapshot::Blob(blob),
+        let (host_snapshot, before_targets) = if account.agent == AccountAgent::Agy {
+            let snap = match self.agy_host_entry(true) {
+                (Some(entry), None) => HostKeyringSnapshot::Entry(entry),
                 (None, None) => HostKeyringSnapshot::Empty,
                 (_, Some(_)) => HostKeyringSnapshot::Skip,
-            }
+            };
+            let before = self.keyring.list_targets().unwrap_or_default();
+            (snap, before)
         } else {
-            HostKeyringSnapshot::Skip
+            (HostKeyringSnapshot::Skip, Vec::new())
         };
 
         let session = Arc::new(LoginSession::spawn(
@@ -514,6 +538,7 @@ impl AccountManager {
             email_hint.as_deref(),
             Arc::clone(&self.keyring),
             host_snapshot,
+            before_targets,
         )?);
         self.logins
             .lock()
@@ -535,6 +560,7 @@ impl AccountManager {
         };
         let exit_ok = session.submit_code(code)?;
         let err_msg = session.error();
+        let diag = session.diagnostic();
         if session.is_done() {
             self.logins
                 .lock()
@@ -551,10 +577,14 @@ impl AccountManager {
             self.dto(&store, a)
         };
         if !exit_ok || !dto.signed_in {
-            return Err(err_msg.unwrap_or_else(|| {
+            let base = err_msg.unwrap_or_else(|| {
                 "Login belum berhasil. Periksa kembali kode verifikasi Anda lalu coba lagi."
                     .to_owned()
-            }));
+            });
+            if let Some(d) = diag {
+                return Err(format!("{base}\n\n--- LAPORAN DIAGNOSA ---\n{d}"));
+            }
+            return Err(base);
         }
         Ok(dto)
     }

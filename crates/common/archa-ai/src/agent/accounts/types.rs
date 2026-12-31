@@ -130,6 +130,9 @@ pub struct LoginState {
     pub needs_code: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
+    /// Secret-free diagnostic report shown when login exits 0 but credentials cannot be captured.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub diagnostic: Option<String>,
 }
 
 /// Account DTO returned to the UI.
