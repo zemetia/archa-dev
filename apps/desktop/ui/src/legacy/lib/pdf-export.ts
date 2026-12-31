@@ -65,6 +65,8 @@ export async function startPdfExport(ids: string[], s: PdfSettings): Promise<voi
     toast(`Export failed: ${(e as Error).message}`, 'error');
     return;
   }
+  // The boxes as laid out now (text sizes, auto-layout), so the PDF matches the canvas.
+  const geometry = geometryOf(doc, ids);
   const path = await getPlatform().archa.showExportDialog(`${name}.pdf`, 'pdf'); // TAURI-PORT:
   if (!path) return;
   useStore.setState({ lastExportedFormat: 'pdf' });
@@ -74,7 +76,7 @@ export async function startPdfExport(ids: string[], s: PdfSettings): Promise<voi
   pdfJobs.add(jobId, file, async ({ progress }) => {
     const off = getPlatform().archa.onPdfProgress((p) => { if (p.jobId === jobId) progress(p); }); // TAURI-PORT:
     try {
-      const r = await getPlatform().archa.exportPdf({ jobId, docId: activeDocId, nodeIds: ids, html: src.html, pages: src.pages, path, title: docName, settings }); // TAURI-PORT:
+      const r = await getPlatform().archa.exportPdf({ jobId, docId: activeDocId, nodeIds: ids, html: src.html, pages: src.pages, path, title: docName, settings, geometry }); // TAURI-PORT:
       if ('error' in r) throw new Error(r.error);
       return 'cancelled' in r ? CANCELLED : r;
     } finally {
@@ -90,4 +92,17 @@ export function quickPdfExport(nodeIds: string[]) {
   const ids = nodeIds.length ? pageOrder(doc, nodeIds) : allPages(doc);
   if (!ids.length) { toast('No frames to export', 'error'); return; }
   void startPdfExport(ids, loadPdfSettings(doc));
+}
+
+/** Position and size of every node under `ids`, as the renderer measured them. */
+function geometryOf(doc: ArchaDocument, ids: string[]): Array<{ id: string; x: number; y: number; width: number; height: number }> {
+  const out: Array<{ id: string; x: number; y: number; width: number; height: number }> = [];
+  const walk = (id: string) => {
+    const n = doc.get(id);
+    if (!n) return;
+    out.push({ id, x: n.x, y: n.y, width: n.width, height: n.height });
+    for (const c of doc.children(id)) walk(c.id);
+  };
+  ids.forEach(walk);
+  return out;
 }

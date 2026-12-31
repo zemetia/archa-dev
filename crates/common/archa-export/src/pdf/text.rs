@@ -239,8 +239,8 @@ pub fn display_lines(text: &str, case: TextCase, list: ListKind) -> Vec<String> 
         .enumerate()
         .map(|(i, line)| match list {
             ListKind::None => line.to_owned(),
-            ListKind::Bullet => format!("• {line}"),
-            ListKind::Number => format!("{}. {line}", i + 1),
+            ListKind::Bullet => format!("•  {line}"),
+            ListKind::Number => format!("{}.  {line}", i + 1),
         })
         .collect()
 }

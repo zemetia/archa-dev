@@ -7,8 +7,10 @@ mod draw;
 pub mod fonts;
 mod images;
 mod path;
+mod rich;
 mod shadow;
 pub(crate) mod text;
+mod text_draw;
 mod writer;
 
 use std::path::{Path, PathBuf};
@@ -21,7 +23,6 @@ use crate::{ExportError, ExportJob, ExportPhase, ExportProgress, ExportQuality, 
 use draw::PageBuilder;
 use fonts::{FontRegistry, FontResolver};
 use images::ImageCache;
-use text::display_lines;
 use writer::{PdfFormGroup, PdfPage, PdfShading, write_pdf};
 
 const PX_TO_PT: f64 = 72.0 / 96.0;
@@ -228,9 +229,8 @@ fn collect_font_chars(doc: &Document, node_ids: &[Id], fonts: &mut FontRegistry<
         }
         match node {
             Node::Text(t) => {
-                let paras = display_lines(&t.text, t.text_case, t.list);
-                for p in &paras {
-                    fonts.register_text(&t.font_family, t.font_weight, t.font_style, p);
+                for (family, weight, style, chars) in rich::used_styles(t) {
+                    fonts.register_text(&family, weight, style, &chars);
                 }
             }
             Node::Sticky(s) => {

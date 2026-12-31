@@ -7,7 +7,7 @@ use std::path::Path;
 use archa_core::Id;
 use archa_models::{
     Cap, Color, Document, Effect, FillRule, FontStyle, ImageFit, LineCap, LineJoin, Node, Paint,
-    PaintFit, Stroke, StrokeAlign, TextAlign, TextEffectKind, TextSizing,
+    PaintFit, Stroke, StrokeAlign,
 };
 
 use crate::color::{oklch_to_rgba, to_gray};
@@ -15,7 +15,7 @@ use crate::pdf::fonts::FontRegistry;
 use crate::pdf::images::{FitMode, ImageCache};
 use crate::pdf::path::write_svg_path_to_pdf;
 use crate::pdf::shadow::ShadowShape;
-use crate::pdf::text::{PdfFont, display_lines};
+use crate::pdf::text::PdfFont;
 use crate::pdf::writer::{PdfFormGroup, PdfShadeStop, PdfShading, pdf_escape};
 use crate::pipeline::AssetResolver;
 use crate::{ExportError, ExportJob, ExportPhase, ExportProgress, ExportQuality, Result};
@@ -68,7 +68,7 @@ impl PageBuilder<'_, '_> {
         let _ = writeln!(self.out, "/GS{pct} gs");
     }
 
-    fn color_op(&mut self, color: Color, fill: bool) {
+    pub(super) fn color_op(&mut self, color: Color, fill: bool) {
         let rgba = oklch_to_rgba(color);
         if rgba[3] < 0.999 {
             self.push_opacity(rgba[3]);
@@ -556,196 +556,7 @@ impl PageBuilder<'_, '_> {
                 self.embed_and_draw_image(&im.src, x, y, w, h, fit, im.corner_radius, 1.0)?;
                 self.draw_strokes(&im.visual.strokes, x, y, w, h, im.corner_radius);
             }
-            Node::Text(t) => {
-                // Distance from em middle to baseline (matches packages/render/src/text.ts MID_TO_BASELINE).
-                const MID_TO_BASELINE: f64 = 0.365;
-                let base_fill = t.visual.fills.iter().rev().find_map(|p| match p {
-                    Paint::Solid {
-                        color,
-                        visible: true,
-                    } => Some(*color),
-                    _ => None,
-                });
-                let fs_pt = (t.font_size * PX_TO_PT).max(1.0);
-                let ls_pt = t.letter_spacing * PX_TO_PT;
-                let line_h_css = t.font_size * t.line_height.max(1.0);
-                let paragraphs = display_lines(&t.text, t.text_case, t.list);
-                let lines = if t.text_sizing == TextSizing::AutoWidth {
-                    paragraphs
-                } else {
-                    self.wrap_lines_with_fonts(
-                        &paragraphs,
-                        w * PX_TO_PT,
-                        &t.font_family,
-                        t.font_weight,
-                        t.font_style,
-                        fs_pt,
-                        ls_pt,
-                    )
-                };
-
-                let mut char_cursor = 0usize;
-                for (i, line) in lines.iter().enumerate() {
-                    let advance_pt = self.fonts.measure_text_pt(
-                        &t.font_family,
-                        t.font_weight,
-                        t.font_style,
-                        line,
-                        fs_pt,
-                        ls_pt,
-                    );
-                    let lx = match t.text_align {
-                        TextAlign::Center => {
-                            Self::tx(x) + ((w * PX_TO_PT - advance_pt) * 0.5).max(0.0)
-                        }
-                        TextAlign::Right => Self::tx(x) + (w * PX_TO_PT - advance_pt).max(0.0),
-                        TextAlign::Left => Self::tx(x),
-                    };
-                    #[allow(clippy::cast_precision_loss)]
-                    let baseline_css = y
-                        + (i as f64 * line_h_css)
-                        + line_h_css * 0.5
-                        + t.font_size * MID_TO_BASELINE;
-                    let ly = self.page_h_pt - baseline_css * PX_TO_PT;
-
-                    // Pick span fill color when the line starts inside a rich-text span.
-                    let line_len = line.chars().count();
-                    let span_fill = t.spans.iter().find_map(|sp| {
-                        let start = sp.start as usize;
-                        let end = sp.end as usize;
-                        if char_cursor >= start && char_cursor < end {
-                            sp.fills.as_ref()?.iter().rev().find_map(|p| match p {
-                                Paint::Solid {
-                                    color,
-                                    visible: true,
-                                } => Some(*color),
-                                _ => None,
-                            })
-                        } else {
-                            None
-                        }
-                    });
-                    char_cursor = char_cursor.saturating_add(line_len + 1);
-                    let line_fill = span_fill.or(base_fill);
-
-                    // Emit text effect layers (Drop / Echo / Glitch / Outline / Background).
-                    if let Some(fx) = &t.text_effect {
-                        let dist_pt = (fx.offset / 100.0) * fs_pt * 0.25;
-                        let rad = fx.direction.to_radians();
-                        let off_horiz_pt = rad.cos() * dist_pt;
-                        let off_vert_pt = -rad.sin() * dist_pt;
-                        let opaque = (1.0 - fx.transparency / 100.0).clamp(0.0, 1.0);
-                        match fx.kind {
-                            TextEffectKind::Drop => {
-                                self.out.push_str("q\n");
-                                let c = fx.color.unwrap_or(Color {
-                                    l: 0.0,
-                                    c: 0.0,
-                                    h: 0.0,
-                                    a: opaque,
-                                });
-                                let mut sc = c;
-                                sc.a *= opaque;
-                                self.color_op(sc, true);
-                                self.emit_shaped_line(
-                                    &t.font_family,
-                                    t.font_weight,
-                                    t.font_style,
-                                    line,
-                                    lx + off_horiz_pt,
-                                    ly + off_vert_pt,
-                                    fs_pt,
-                                    ls_pt,
-                                );
-                                self.out.push_str("Q\n");
-                            }
-                            TextEffectKind::Echo => {
-                                let base_c = fx.color.or(line_fill).unwrap_or(Color {
-                                    l: 0.0,
-                                    c: 0.0,
-                                    h: 0.0,
-                                    a: 1.0,
-                                });
-                                for (step, alpha_mul) in [(2.0, 0.25), (1.0, 0.5)] {
-                                    self.out.push_str("q\n");
-                                    let mut ec = base_c;
-                                    ec.a *= alpha_mul;
-                                    self.color_op(ec, true);
-                                    self.emit_shaped_line(
-                                        &t.font_family,
-                                        t.font_weight,
-                                        t.font_style,
-                                        line,
-                                        lx + off_horiz_pt * step,
-                                        ly + off_vert_pt * step,
-                                        fs_pt,
-                                        ls_pt,
-                                    );
-                                    self.out.push_str("Q\n");
-                                }
-                            }
-                            TextEffectKind::Background if !line.trim().is_empty() => {
-                                let pad = (fx.spread / 100.0) * t.font_size * 0.5;
-                                let bw = advance_pt / PX_TO_PT + pad * 2.0;
-                                let bh = line_h_css + pad * 0.6;
-                                let bx = lx / PX_TO_PT - pad;
-                                #[allow(clippy::cast_precision_loss)]
-                                let by = y + (i as f64 * line_h_css) - pad * 0.3;
-                                let br = bw.min(bh) * 0.5 * (fx.roundness / 100.0);
-                                self.out.push_str("q\n");
-                                let mut bc = fx.color.unwrap_or(Color {
-                                    l: 0.9,
-                                    c: 0.16,
-                                    h: 98.0,
-                                    a: 1.0,
-                                });
-                                bc.a *= opaque;
-                                self.color_op(bc, true);
-                                self.write_rounded_rect_path(bx, by, bw, bh, br);
-                                self.out.push_str("f\nQ\n");
-                            }
-                            _ => {}
-                        }
-                    }
-
-                    self.out.push_str("q\n");
-                    if let Some(c) = line_fill {
-                        self.color_op(c, true);
-                        self.color_op(c, false);
-                    } else {
-                        let _ = writeln!(self.out, "0 g 0 G");
-                    }
-                    self.emit_shaped_line(
-                        &t.font_family,
-                        t.font_weight,
-                        t.font_style,
-                        line,
-                        lx,
-                        ly,
-                        fs_pt,
-                        ls_pt,
-                    );
-                    if t.underline {
-                        let uy = ly - fs_pt * 0.12;
-                        let stroke_w = (fs_pt * 0.06).max(0.5);
-                        let _ = writeln!(
-                            self.out,
-                            "{stroke_w:.2} w {lx:.3} {uy:.3} m {:.3} {uy:.3} l S",
-                            lx + advance_pt
-                        );
-                    }
-                    if t.strikethrough {
-                        let sy = ly + fs_pt * 0.30;
-                        let stroke_w = (fs_pt * 0.06).max(0.5);
-                        let _ = writeln!(
-                            self.out,
-                            "{stroke_w:.2} w {lx:.3} {sy:.3} m {:.3} {sy:.3} l S",
-                            lx + advance_pt
-                        );
-                    }
-                    self.out.push_str("Q\n");
-                }
-            }
+            Node::Text(t) => self.draw_text_node(t, x, y, w, h),
             Node::Sticky(s) => {
                 self.draw_drop_shadows(&s.visual.effects, x, y, w, h, 8.0);
                 self.draw_fills(&s.visual.fills, x, y, w, h, 8.0)?;
@@ -1474,7 +1285,7 @@ impl PageBuilder<'_, '_> {
     }
 
     #[allow(clippy::many_single_char_names)]
-    fn write_rounded_rect_path(&mut self, x: f64, y: f64, w: f64, h: f64, radius: f64) {
+    pub(super) fn write_rounded_rect_path(&mut self, x: f64, y: f64, w: f64, h: f64, radius: f64) {
         Self::fmt_rounded_rect_path(&mut self.out, self.page_h_pt, x, y, w, h, radius);
     }
 

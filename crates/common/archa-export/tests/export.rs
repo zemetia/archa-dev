@@ -425,7 +425,14 @@ fn pdf_renders_gradients_path_rotation_shadow_wrapping_fonts_and_group_opacity()
     tb.height = 120.0;
     let text_node = Node::Text(TextNode {
         base: tb,
-        visual: Visual::default(),
+        // Text without a fill is invisible on the canvas, so it is not printed either.
+        visual: Visual {
+            fills: vec![Paint::Solid {
+                color: color(0.2, 0.0, 0.0, 1.0),
+                visible: true,
+            }],
+            ..Visual::default()
+        },
         text: "This is a deliberately long sentence that must wrap across multiple lines in PDF"
             .to_owned(),
         font_family: "Georgia".to_owned(),

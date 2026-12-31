@@ -39,3 +39,4 @@ windows-acl = { workspace = true }
 [dev-dependencies]
 tempfile = { workspace = true }
 zip = { workspace = true }
+flate2 = { workspace = true }
