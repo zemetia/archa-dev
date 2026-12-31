@@ -78,6 +78,28 @@ jobs:
           includeUpdaterJson: true
           updaterJsonPreferNsis: true
 
+      - name: Check the signing key matches plugins.updater.pubkey
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ inputs.tag || github.ref_name }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          function Get-KeyId([string]$b64) {
+            $text = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($b64))
+            $bytes = [Convert]::FromBase64String(($text -split "`n")[1].Trim())
+            return ($bytes[2..9] | ForEach-Object { $_.ToString('x2') }) -join ''
+          }
+          gh release download $env:TAG --pattern latest.json --dir out --clobber
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          $manifest = Get-Content out/latest.json -Raw | ConvertFrom-Json
+          $sig = ($manifest.platforms.PSObject.Properties | Select-Object -First 1).Value.signature
+          $pub = (Get-Content apps/desktop/tauri.conf.json -Raw | ConvertFrom-Json).plugins.updater.pubkey
+          if ((Get-KeyId $sig) -ne (Get-KeyId $pub)) {
+            Write-Error "The installer is signed with a different key than plugins.updater.pubkey; installed apps would reject the update. Fix the TAURI_SIGNING_PRIVATE_KEY secret or the pubkey. latest.json was NOT copied to tauri-updates."
+            exit 1
+          }
+
       - name: Publish latest.json to the stable tauri-updates release
         shell: pwsh
         env:

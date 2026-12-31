@@ -26,7 +26,7 @@ Secret disimpan di *environment* `TAURI_KEY` (Settings > Environments), bukan di
 | `TAURI_SIGNING_PRIVATE_KEY` | isi kunci privat (`archadev-updater.key`) |
 | `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` | kata sandi kunci |
 
-Kunci publik ada di `tauri.conf.json` (bukan rahasia). `bundle.createUpdaterArtifacts` tetap `false` di repo supaya build lokal tanpa kunci privat jalan; CI menyalakannya lewat `TAURI_CONFIG`. Workflow gagal bila secret kosong (tidak merilis installer tanpa tanda tangan).
+Kunci publik ada di `tauri.conf.json` (bukan rahasia). `bundle.createUpdaterArtifacts` tetap `false` di repo supaya build lokal tanpa kunci privat jalan; CI menyalakannya lewat `TAURI_CONFIG`. Workflow juga memeriksa bahwa key id tanda tangan `.sig` sama dengan `plugins.updater.pubkey`; bila beda, `latest.json` tidak disalin ke `tauri-updates`. Workflow gagal bila secret kosong (tidak merilis installer tanpa tanda tangan).
 Jangan pernah commit kunci privat (`*.key` di-ignore).
 
 ## Pembaruan dinonaktifkan bila
