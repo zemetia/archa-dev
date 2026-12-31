@@ -119,10 +119,11 @@ export function IntegrationsPage() {
 
 export function AboutPage() {
   const info = useStore((s) => s.info);
+  const currentVersion = useUpdates((x) => x.state?.currentVersion);
   const skills = useStore((s) => s.skills);
   const home = skills?.libraryDir.replace(/[\\/]skills$/, '');
   const rows: Array<{ label: string; value: string; open?: string }> = [
-    { label: 'Version', value: info?.version ?? '…' },
+    { label: 'Version', value: currentVersion ?? info?.version ?? '…' },
     { label: 'Data folder', value: home ?? '~/.archadev', open: home },
     { label: 'archa CLI', value: info?.cliPath ?? '…' },
     { label: 'Agent runners', value: info?.agents.map((a) => `${a.label}${a.available ? '' : ' (not found)'}`).join(', ') ?? '…' },

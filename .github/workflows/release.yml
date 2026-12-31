@@ -38,47 +38,52 @@ jobs:
         run: pnpm install --frozen-lockfile
 
       - name: Verify updater signing secret
-        id: signing
         shell: pwsh
         env:
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
-          TAURI_SIGNING_PUBLIC_KEY: ${{ secrets.TAURI_SIGNING_PUBLIC_KEY }}
         run: |
           if ([string]::IsNullOrWhiteSpace($env:TAURI_SIGNING_PRIVATE_KEY)) {
-            "enabled=false" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
-            Write-Warning "TAURI_SIGNING_PRIVATE_KEY is not set; building unsigned installer without updater artifacts (latest.json)."
-          } else {
-            "enabled=true" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
-            if (-not [string]::IsNullOrWhiteSpace($env:TAURI_SIGNING_PUBLIC_KEY)) {
-              $confPath = "apps/desktop/tauri.conf.json"
-              $conf = Get-Content $confPath -Raw | ConvertFrom-Json
-              $conf.plugins.updater.pubkey = $env:TAURI_SIGNING_PUBLIC_KEY.Trim()
-              $conf.bundle.createUpdaterArtifacts = $true
-              $conf | ConvertTo-Json -Depth 10 | Set-Content $confPath -Encoding UTF8
-            } else {
-              $confPath = "apps/desktop/tauri.conf.json"
-              $conf = Get-Content $confPath -Raw | ConvertFrom-Json
-              if ([string]::IsNullOrWhiteSpace($conf.plugins.updater.pubkey)) {
-                Write-Error "Set plugins.updater.pubkey in apps/desktop/tauri.conf.json or provide TAURI_SIGNING_PUBLIC_KEY secret."
-                exit 1
-              }
-              $conf.bundle.createUpdaterArtifacts = $true
-              $conf | ConvertTo-Json -Depth 10 | Set-Content $confPath -Encoding UTF8
-            }
+            Write-Error "Secret TAURI_SIGNING_PRIVATE_KEY is not set; refusing to publish an unsigned release."
+            exit 1
           }
 
-      - name: Build and publish Tauri draft release
+      # Public prerelease (never "latest", so Electron v1 electron-updater keeps reading releases/latest).
+      - name: Build signed installer and publish prerelease
+        id: tauri
         uses: tauri-apps/tauri-action@v0
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+          TAURI_CONFIG: '{"bundle":{"createUpdaterArtifacts":true}}'
         with:
           projectPath: apps/desktop
           tagName: ${{ inputs.tag || github.ref_name }}
           releaseName: 'ArchaDev ${{ inputs.tag || github.ref_name }}'
-          releaseBody: 'See CHANGELOG.md for details. Updater manifest (`latest.json`) is generated automatically when signing keys are configured.'
-          releaseDraft: true
-          prerelease: ${{ contains(inputs.tag || github.ref_name, '-') }}
-          includeUpdaterJson: ${{ steps.signing.outputs.enabled == 'true' }}
+          releaseBody: |
+            ArchaDev ${{ inputs.tag || github.ref_name }} (Tauri, pra-rilis).
+
+            - Pasang berkas `ArchaDev_*_x64-setup.exe`. Berkas `.sig` adalah tanda tangan untuk pembaruan otomatis.
+            - Rilis ini bukan "latest": pengguna ArchaDev v1 (Electron) tidak terpengaruh.
+            - Aplikasi v2 membaca manifes pembaruan dari rilis `tauri-updates`.
+          releaseDraft: false
+          prerelease: true
+          includeUpdaterJson: true
           updaterJsonPreferNsis: true
+
+      - name: Publish latest.json to the stable tauri-updates release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ inputs.tag || github.ref_name }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          gh release download $env:TAG --pattern latest.json --dir out --clobber
+          if (-not (Test-Path out/latest.json)) { Write-Error "latest.json missing from release $env:TAG"; exit 1 }
+          gh release view tauri-updates *> $null
+          if ($LASTEXITCODE -ne 0) {
+            gh release create tauri-updates --prerelease --latest=false --title "ArchaDev updater manifest" --notes "Manifes pembaruan otomatis ArchaDev v2 (latest.json). Jangan dihapus; ditimpa tiap rilis."
+            if ($LASTEXITCODE -ne 0) { exit 1 }
+          }
+          gh release upload tauri-updates out/latest.json --clobber
+          if ($LASTEXITCODE -ne 0) { exit 1 }

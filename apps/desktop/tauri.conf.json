@@ -40,9 +40,9 @@
   },
   "plugins": {
     "updater": {
-      "pubkey": "",
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IEZEMEVGM0JBODlENjlFNEQKUldSTm50YUp1dk1PL1VuTWtEWXFWRUdod1Y4UEl4alVpdFVHcmd6Y1UzTk9IR2dLd3ZKL0pTR1AK",
       "endpoints": [
-        "https://github.com/zemetia/archa-dev/releases/latest/download/latest.json"
+        "https://github.com/zemetia/archa-dev/releases/download/tauri-updates/latest.json"
       ],
       "windows": {
         "installMode": "passive"

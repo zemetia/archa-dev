@@ -1,75 +1,39 @@
-# Auto-Updater & Release Signing Guide (Tauri v2)
+# Rilis & pembaruan otomatis (Tauri v2)
 
-ArchaDev Tauri v2 uses [`tauri-plugin-updater`](https://v2.tauri.app/plugin/updater/) to download and verify updates from GitHub Releases (`latest.json`), replacing Electron 1.20.0's `electron-updater` + `latest.yml`.
+ArchaDev v2 memakai `tauri-plugin-updater`. Tanda tangan minisign selalu diverifikasi terhadap
+`plugins.updater.pubkey` di `apps/desktop/tauri.conf.json`; tanda tangan salah ditolak dan unduhan dibuang.
 
-## How It Works
+## Cara merilis
 
-1. At startup (after a 30s delay) and every 4 hours, `apps/desktop/src/updater.rs` queries:
-   `https://github.com/zemetia/archa-dev/releases/latest/download/latest.json`
-2. Background check failures (offline, rate limit, missing manifest) are logged quietly and do not interrupt the user.
-3. Manual checks (Settings → About → **Check for updates**) show status, errors, release notes, and download progress.
-4. `tauri-plugin-updater` **always verifies the minisign Ed25519 signature** of downloaded installers against `plugins.updater.pubkey` in `apps/desktop/tauri.conf.json`. If verification fails, the download is discarded.
-5. Updates are automatically **disabled** when:
-   - Running a dev/debug build (`cfg!(debug_assertions)`).
-   - `ARCHA_DISABLE_UPDATES=1` is set in the environment.
-   - `plugins.updater.pubkey` in `apps/desktop/tauri.conf.json` is empty (prevents unsigned or unconfigured builds from attempting updates).
+1. Naikkan versi (`[workspace.package] version` di `Cargo.toml` + semua `package.json`, lihat commit `chore: bump version`), commit, push, tunggu CI hijau.
+2. `git tag vX.Y.Z && git push origin vX.Y.Z`.
+3. Workflow `.github/workflows/release.yml` (pemicu: tag `v*`) membangun installer NSIS bertanda tangan dan membuat GitHub Release bertag itu sebagai **prerelease** (bukan draft, bukan latest) berisi installer + `.sig` + `latest.json`.
+4. Langkah terakhir menyalin `latest.json` ke release permanen **`tauri-updates`** (dibuat otomatis bila belum ada, ditimpa tiap rilis).
 
-## Generating Signing Keys (One-Time Setup)
+Rilis Tauri sengaja bukan "latest" agar `electron-updater` ArchaDev v1 (membaca `releases/latest`) tidak terganggu.
 
-> [!CAUTION]
-> **Never commit the private key (`*.key`) to git.** Only the public key goes into `apps/desktop/tauri.conf.json` (or `TAURI_SIGNING_PUBLIC_KEY`). `.gitignore` blocks `*.key` and `*.key.enc`.
+## Endpoint
 
-Run the Tauri CLI signer generator on a trusted machine:
+`https://github.com/zemetia/archa-dev/releases/download/tauri-updates/latest.json` (tetap, tidak bergantung "latest").
+`latest.json` berisi `url` ke aset installer pada release bertag versi itu dan `signature` dari `.sig`.
 
-```sh
-cargo install tauri-cli --version "^2" --locked
-cargo tauri signer generate -w "$HOME/.tauri/archadev.key"
-```
+## Secret yang dibutuhkan (repo `zemetia/archa-dev`)
 
-*(On Windows PowerShell: `cargo tauri signer generate -w "$env:USERPROFILE\.tauri\archadev.key"`.)*
-
-This creates two files:
-- `archadev.key` — **PRIVATE KEY** (keep strictly offline / in your password manager and GitHub Secrets).
-- `archadev.key.pub` — **PUBLIC KEY** (safe to publish).
-
-## Configuring GitHub Actions Secrets
-
-In **GitHub → Repo Settings → Secrets and variables → Actions**, add:
-
-| Secret name | Value |
+| Secret | Isi |
 |---|---|
-| `TAURI_SIGNING_PRIVATE_KEY` | Full contents of `archadev.key` |
-| `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` | The passphrase you entered during key generation (can be empty if none) |
-| `TAURI_SIGNING_PUBLIC_KEY` | *(Optional)* Full contents of `archadev.key.pub` if not already committed to `tauri.conf.json` |
+| `TAURI_SIGNING_PRIVATE_KEY` | isi kunci privat (`archadev-updater.key`) |
+| `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` | kata sandi kunci |
 
-## Publishing the Public Key
+Kunci publik ada di `tauri.conf.json` (bukan rahasia). `bundle.createUpdaterArtifacts` tetap `false` di repo supaya build lokal tanpa kunci privat jalan; CI menyalakannya lewat `TAURI_CONFIG`. Workflow gagal bila secret kosong (tidak merilis installer tanpa tanda tangan).
+Jangan pernah commit kunci privat (`*.key` di-ignore).
 
-Preferred option: paste the contents of `archadev.key.pub` into `apps/desktop/tauri.conf.json`:
+## Pembaruan dinonaktifkan bila
 
-```json
-"plugins": {
-  "updater": {
-    "pubkey": "<contents of archadev.key.pub>",
-    "endpoints": [
-      "https://github.com/zemetia/archa-dev/releases/latest/download/latest.json"
-    ],
-    "windows": {
-      "installMode": "passive"
-    }
-  }
-}
-```
+build debug, `ARCHA_DISABLE_UPDATES=1`, atau `pubkey` kosong. Cek manual: Pengaturan > About > Updates.
 
-Alternatively, leave `pubkey` as `""` in git and store it in the `TAURI_SIGNING_PUBLIC_KEY` secret — `.github/workflows/release.yml` injects it at build time and enables `bundle.createUpdaterArtifacts = true`.
+## Bila kunci privat hilang atau bocor
 
-## Release Workflow
-
-`.github/workflows/release.yml` runs on tag push (`v*`) or manual `workflow_dispatch`:
-- If `TAURI_SIGNING_PRIVATE_KEY` is configured: builds the NSIS installer, signs it (`.sig`), generates `latest.json`, and uploads all artifacts to a draft GitHub Release.
-- If `TAURI_SIGNING_PRIVATE_KEY` is not yet configured: still builds an unsigned draft installer without updater artifacts (`latest.json`) and emits a warning.
-
-## Key Rotation
-
-If the private key is compromised or needs rotation:
-1. Generate a new keypair with `cargo tauri signer generate`.
-2. Ship one transition release signed with the **old** private key that embeds the **new** public key? Note: Tauri v2 validates each update with the embedded single `pubkey`, so existing installs cannot automatically jump to a differently-signed release — communicate a manual reinstall for that transition if rotating keys.
+Instalasi lama hanya mempercayai satu `pubkey`, jadi mereka tidak bisa lompat otomatis ke rilis yang ditandatangani kunci baru.
+1. `cargo tauri signer generate -w <jalur-aman>` (simpan di password manager, bukan di repo).
+2. Ganti secret `TAURI_SIGNING_PRIVATE_KEY(_PASSWORD)` dan `pubkey` di `tauri.conf.json`.
+3. Rilis versi baru; pengguna lama harus memasang ulang installer baru secara manual (umumkan lewat catatan rilis/situs). Setelah itu pembaruan otomatis berjalan lagi.
