@@ -54,6 +54,7 @@ fn request(doc: &archa_api::Document, path: &std::path::Path, job: &str) -> Expo
         job_id: JobId::parse(job).unwrap(),
         node_ids: None,
         quality_override: None,
+        geometry: None,
     }
 }
 

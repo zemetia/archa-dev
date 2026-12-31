@@ -46,7 +46,19 @@ pub struct AgentRunRequest {
 }
 
 /// What the UI decides about an export: the file path and the job id; Rust writes the file.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+/// Where the renderer laid a node out (text sizes need the font metrics only the renderer has).
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[cfg_attr(feature = "ts", ts(export))]
+pub struct NodeGeometry {
+    pub id: Id,
+    pub x: f64,
+    pub y: f64,
+    pub width: f64,
+    pub height: f64,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 #[cfg_attr(feature = "ts", ts(export))]
 pub struct ExportDocumentRequest {
@@ -63,6 +75,11 @@ pub struct ExportDocumentRequest {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "ts", ts(optional))]
     pub quality_override: Option<ExportQuality>,
+    /// The laid-out boxes the person sees (auto-layout positions, measured text). Rust's own layout has no
+    /// font metrics, so a document straight from disk would otherwise export with stale sizes.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
+    pub geometry: Option<Vec<NodeGeometry>>,
 }
 
 /// Request to export one or more frames as a static responsive website directory (and optional `.zip`).

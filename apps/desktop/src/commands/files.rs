@@ -15,8 +15,20 @@ pub async fn open_dialog(app: AppHandle) -> Option<String> {
 
 /// Native "save as" dialog; `None` when the person cancels.
 #[tauri::command]
-pub async fn save_dialog(app: AppHandle, suggested_name: String) -> Option<String> {
-    dialogs::pick_save_path(&app, &suggested_name)
+pub async fn save_dialog(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    suggested_name: String,
+) -> Result<Option<String>, CommandError> {
+    let picked = dialogs::pick_save_path(&app, &suggested_name);
+    // Exports that write several files (HTML + CSS + assets) may use the chosen file's folder.
+    if let Some(parent) = picked
+        .as_deref()
+        .and_then(|p| std::path::Path::new(p).parent())
+    {
+        state.allow_dir(parent);
+    }
+    Ok(picked)
 }
 
 /// Native folder picker dialog; `None` when the person cancels.

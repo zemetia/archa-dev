@@ -1,5 +1,6 @@
 import type { Document, DocumentSummary } from '@archa/bindings';
 import { applyOps, ArchaDocument, runLayout } from '@archa/core';
+import { exportWebsite } from '@archa/formats';
 import type {
   AccountsOverview,
   AgentClient,
@@ -13,6 +14,7 @@ import type {
 } from '@archa/protocol';
 import type { DocumentData, Op } from '@archa/schema';
 import type { AgentApi, DocumentChangedPayload, DocumentsApi } from '../adapter';
+import { createAssetPather } from './website-assets';
 import { projectOfDoc, projectOfPath, tagDocProject } from './project-scope';
 import type { CoreTransport } from './bridge';
 import { createStubCore, STUB_ACCOUNTS, STUB_INFO } from './stub-core';
@@ -1118,6 +1120,27 @@ export function createTauriCore(
         const parentThreadId =
           typeof params.parentThreadId === 'string' ? params.parentThreadId : undefined;
         return { handled: true, result: await agentApi.orchestraList(parentThreadId) };
+      }
+
+      case 'export.websiteSource': {
+        // v1 builds the pages from the renderer's mirror (full rich text); Rust copies pictures, fetches fonts, writes.
+        const docId = String(params.docId ?? activeDocId ?? '');
+        const slot = slots.get(docId);
+        if (!slot) throw new Error('Document not loaded');
+        const nodeIds = Array.isArray(params.nodeIds) ? params.nodeIds.map(String) : [];
+        const siteName = typeof params.siteName === 'string' && params.siteName ? params.siteName : slot.doc.meta.name;
+        const site = exportWebsite(slot.doc, nodeIds, { siteName, assetPath: createAssetPather() });
+        return {
+          handled: true,
+          result: {
+            files: site.files.map((f) => ({ path: f.path, data: String(f.data) })),
+            assets: site.assets.map((a) => ({ from: a.src, path: a.path, maxWidth: a.maxWidth, maxHeight: a.maxHeight })),
+            fonts: site.fonts,
+            googleCss: site.googleCss,
+            pages: site.pages,
+            docId,
+          },
+        };
       }
 
       case 'export.pdfSource': {

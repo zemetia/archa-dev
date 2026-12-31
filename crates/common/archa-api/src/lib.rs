@@ -12,16 +12,20 @@ mod imaging_tools;
 pub mod safe_fetch;
 
 pub mod dto;
+mod export_files;
 pub mod glossary;
 pub mod ipc;
 pub mod plugins;
 pub mod skills;
+mod website_source;
 
 pub use api::{Api, WorkerRunner};
+pub use archa_export::html::slug as website_slug;
 pub use archa_glossary::{
     GlossaryCategoryCount, GlossaryDomain, GlossaryEntry, GlossaryListResult, GlossarySummary,
 };
 pub use error::{ApiError, Result};
+pub use export_files::ExportFileInput;
 pub use imaging_tools::{
     ChromaKeyRequest, ChromaKeyResponse, ProcessImageRequest, ProcessImageResponse,
 };
@@ -33,6 +37,7 @@ pub use plugins::{
 pub use skills::{
     AgentReadSkillResult, SkillContent, SkillInfo, SkillSourceSummary, SkillsOverview,
 };
+pub use website_source::{SiteAsset, SiteFile, SiteFont, WebsiteSourceRequest};
 
 // Callers (apps/desktop, apps/cli, archa-mcp) depend on this crate only; they get these re-exported.
 pub use archa_ai::agent::{

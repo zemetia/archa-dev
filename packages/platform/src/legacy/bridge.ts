@@ -28,6 +28,8 @@ export interface PdfExportArgs {
   path: string;
   title?: string;
   settings: PdfSettings;
+  /** TAURI-PORT: where the renderer laid every node out (Rust has no font metrics for text sizes). */
+  geometry?: Array<{ id: string; x: number; y: number; width: number; height: number }>;
 }
 export type PdfExportReply =
   | { files: string[]; bytes: number; ms: number }
@@ -64,6 +66,8 @@ export interface ArchaBridge {
   cancelWebsite(jobId: string): void;
   onWebsiteProgress(cb: (p: WebsiteProgress) => void): () => void;
   openHtml(path: string): Promise<string>;
+  /** TAURI-PORT: writes generated export files (HTML, CSS, assets) inside a folder the person chose; returns the paths. */
+  writeExportFiles(dir: string, files: Array<{ path: string; text?: string; base64?: string }>): Promise<string[]>;
   embedScreenshot(
     webContentsId: number,
     mode: 'wide' | 'object',

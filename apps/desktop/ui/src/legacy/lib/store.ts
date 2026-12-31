@@ -7,6 +7,7 @@ import { renderNodeImage, renderNodePng, renderNodeSlices } from '@archa/render'
 import { onChatRun } from './comments';
 import { markDone, pushTrail, type AgentCursor } from '../canvas/cursors';
 import * as changes from '../canvas/changes';
+import { saveNode } from './code-export';
 import { pageOrder, readingOrder } from './geometry';
 import type { Job } from './job-queue';
 
@@ -605,8 +606,7 @@ async function saveExport(nodeId: string, kind: ExportFormat, scale: number, pat
   const { client, doc, activeDocId } = get();
   if (!client || !doc || !activeDocId) return 0;
   const image = kind === 'png' || kind === 'jpg' ? await renderNodeImage(doc, nodeId, scale, kind === 'png' ? 'png' : 'jpeg') : undefined;
-  const { files } = await client.call('export.save', { docId: activeDocId, nodeId, format: kind, path, image });
-  return files.length;
+  return (await saveNode(doc, activeDocId, nodeId, kind, path, image)).length; // TAURI-PORT: renderer-side, Rust writes the files
 }
 
 /** Several layers as image files: one per layer, into a folder the person picks; equal names get a number. */

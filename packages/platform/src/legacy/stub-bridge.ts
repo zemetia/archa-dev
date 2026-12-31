@@ -50,6 +50,10 @@ export function createStubBridge(): ArchaBridge {
     cancelWebsite: () => logOnce('export.cancelWebsite', 1),
     onWebsiteProgress: noUnsubscribe,
     openHtml: failing('shell.openHtml', 1),
+    writeExportFiles: async () => {
+      logOnce('export.writeFiles', 1);
+      throw new NotAvailableYetError('Writing export files', 1);
+    },
     embedScreenshot: async () => {
       logOnce('embed.screenshot', 8);
       return { error: notAvailableMessage('Page screenshot', 8) };

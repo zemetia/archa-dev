@@ -18,3 +18,23 @@ pub struct AppState {
     /// `export_website` refuses arbitrary webview-supplied directories not in this set.
     pub picked_dirs: Mutex<HashSet<PathBuf>>,
 }
+
+impl AppState {
+    /// Remembers a folder the person chose in a native dialog (or a folder we made for them).
+    pub fn allow_dir(&self, dir: &std::path::Path) {
+        let canon = std::fs::canonicalize(dir).unwrap_or_else(|_| dir.to_path_buf());
+        self.picked_dirs
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .insert(canon);
+    }
+
+    /// True when `dir` is a folder the person chose (see [`AppState::allow_dir`]).
+    pub fn dir_allowed(&self, dir: &std::path::Path) -> bool {
+        let canon = std::fs::canonicalize(dir).unwrap_or_else(|_| dir.to_path_buf());
+        self.picked_dirs
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .contains(&canon)
+    }
+}

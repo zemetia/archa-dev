@@ -3,11 +3,9 @@ import type { ExportFormat } from "./ExportFormat";
 import type { ExportQuality } from "./ExportQuality";
 import type { Id } from "./Id";
 import type { JobId } from "./JobId";
+import type { NodeGeometry } from "./NodeGeometry";
 import type { QualityPreset } from "./QualityPreset";
 
-/**
- * What the UI decides about an export: the file path and the job id; Rust writes the file.
- */
 export type ExportDocumentRequest = { id: Id, format: ExportFormat, quality: QualityPreset, path: string, job_id: JobId, 
 /**
  * Optional subset of node IDs to export in order (Selection / Range). `None` exports all visible frames.
@@ -16,4 +14,9 @@ node_ids?: Array<Id>,
 /**
  * Optional Advanced quality override. When set, takes precedence over `quality`.
  */
-quality_override?: ExportQuality, };
+quality_override?: ExportQuality, 
+/**
+ * The laid-out boxes the person sees (auto-layout positions, measured text). Rust's own layout has no
+ * font metrics, so a document straight from disk would otherwise export with stale sizes.
+ */
+geometry?: Array<NodeGeometry>, };

@@ -3,6 +3,7 @@ import { Check as CheckIcon, ChevronDown, Component, Copy, Crosshair, Download, 
 import { componentMeta, contextOf, detachOps, instanceOf, instancesOf, makeComponentOps, syncInstanceOps } from '@archa/core';
 import type { Node } from '@archa/schema';
 import { commit, EXPORT_KINDS, exportEach, exportNode, readingOrder, setExportExpanded, toast, useStore, type ExportKind } from '../../lib/store';
+import { codeFor } from '../../lib/code-export';
 import { revealNode } from '../../lib/thumbs';
 import { cn, Section } from '../controls';
 import { Dropdown } from '../Dropdown';
@@ -83,12 +84,13 @@ let lastScale = '2';
 export function CodeSection({ nodeId }: { nodeId: string }) {
   const client = useStore((s) => s.client);
   const docId = useStore((s) => s.activeDocId);
+  const doc = useStore((s) => s.doc);
   const [style, setStyle] = useState<CodeStyle>(lastCode);
   const [copied, setCopied] = useState(false);
   const copy = async () => {
-    if (!client || !docId) return;
+    if (!client || !docId || !doc) return;
     try {
-      const { code } = await client.call('export.code', { docId, nodeId, style });
+      const code = await codeFor(doc, docId, nodeId, style); // TAURI-PORT: renderer-side, v1 exporters
       await navigator.clipboard.writeText(code);
       setCopied(true);
       setTimeout(() => setCopied(false), 1400);

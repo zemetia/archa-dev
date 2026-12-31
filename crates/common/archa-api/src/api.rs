@@ -214,7 +214,10 @@ impl Api {
         request: &ExportDocumentRequest,
         on_progress: &mut dyn FnMut(ExportProgress),
     ) -> Result<ExportOutcome> {
-        let doc = self.get_document(&request.id)?;
+        let mut doc = self.get_document(&request.id)?;
+        if let Some(geometry) = &request.geometry {
+            apply_geometry(&mut doc, geometry);
+        }
         let origin = self.with_workspace(|w| w.find(&request.id).and_then(|s| s.origin.clone()));
         let resolver = |src: &str| -> std::result::Result<Vec<u8>, String> {
             let Some(ref path) = origin else {
@@ -406,7 +409,7 @@ impl Api {
         )?)
     }
 
-    fn start_job(&self, id: &JobId) -> Result<ExportJob> {
+    pub(crate) fn start_job(&self, id: &JobId) -> Result<ExportJob> {
         let mut jobs = self.jobs.lock().unwrap_or_else(PoisonError::into_inner);
         if jobs.contains_key(id) {
             return Err(ApiError::JobRunning(id.to_string()));
@@ -416,7 +419,7 @@ impl Api {
         Ok(ExportJob::new(id.clone(), cancel))
     }
 
-    fn end_job(&self, id: &JobId) {
+    pub(crate) fn end_job(&self, id: &JobId) {
         self.jobs
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
@@ -872,5 +875,18 @@ impl Api {
         let req = ChatRequest::new(model, vec![Message::user(request.prompt.clone())]);
         let resp = self.providers.complete(&req)?;
         Ok(resp.text)
+    }
+}
+
+/// Puts the renderer's boxes on `doc` (unknown ids are ignored: the document may have moved on).
+fn apply_geometry(doc: &mut Document, geometry: &[crate::dto::NodeGeometry]) {
+    for g in geometry {
+        if let Some(node) = doc.node_mut(&g.id) {
+            let base = node.base_mut();
+            base.x = g.x;
+            base.y = g.y;
+            base.width = g.width;
+            base.height = g.height;
+        }
     }
 }

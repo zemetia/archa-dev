@@ -48,6 +48,7 @@ export type { LineJoin } from './generated/LineJoin';
 export type { ListKind } from './generated/ListKind';
 export type { Node } from './generated/Node';
 export type { NodeBase } from './generated/NodeBase';
+export type { NodeGeometry } from './generated/NodeGeometry';
 export type { OpenedDocument } from './generated/OpenedDocument';
 export type { Padding } from './generated/Padding';
 export type { PageNode } from './generated/PageNode';

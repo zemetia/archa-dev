@@ -966,6 +966,30 @@ pub fn write_website_to_dir(
     })
 }
 
+/// Writes `files` (paths relative to `dir`) strictly inside `dir`, creating folders as needed.
+/// Returns the absolute paths written, in order.
+///
+/// # Errors
+/// Fails when a path would leave `dir` or a file cannot be written.
+pub fn write_files_inside(dir: &Path, files: &[ExportFile]) -> Result<Vec<String>> {
+    let mut written = Vec::with_capacity(files.len());
+    for file in files {
+        let target = safe_join_inside(dir, &file.path)?;
+        if let Some(parent) = target.parent() {
+            fs::create_dir_all(parent).map_err(|e| ExportError::Io {
+                path: parent.display().to_string(),
+                reason: e.to_string(),
+            })?;
+        }
+        fs::write(&target, &file.data).map_err(|e| ExportError::Io {
+            path: target.display().to_string(),
+            reason: e.to_string(),
+        })?;
+        written.push(target.display().to_string());
+    }
+    Ok(written)
+}
+
 fn write_zip(out: &Path, entries: &BTreeMap<String, Vec<u8>>) -> Result<()> {
     let io = |e: std::io::Error| ExportError::Io {
         path: out.display().to_string(),

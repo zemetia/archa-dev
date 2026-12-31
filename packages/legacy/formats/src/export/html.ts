@@ -1,5 +1,5 @@
 import { colorToHex, hexToColor, imageFilterCss, isContainer, paintColor, type Color, type Node, type Paint, type TextNode } from '@archa/schema';
-import { baseStyle, styledParagraphs, type ArchaDocument, type RunStyle } from '@archa/core';
+import { baseStyle, curveAngle, styledParagraphs, type ArchaDocument, type RunStyle } from '@archa/core';
 import { exportSvg } from '../svg';
 import { tailwindClasses } from './tailwind';
 
@@ -249,6 +249,7 @@ function build(ctx: Ctx, n: Node, parent: Node | null): El | null {
       if (n.clip) s.push(['overflow', 'hidden']);
       break;
     case 'text':
+      if (n.curve) { curvedText(ctx, n, el); break; }
       textStyle(ctx, n, s);
       el.tag = 'p';
       el.html = richHtml(ctx, n);
@@ -315,7 +316,75 @@ function textStyle(ctx: Ctx, n: TextNode, s: Decl[]) {
   s.push(...textEffectCss(n, ink ?? hexToColor('#000000')));
 }
 
-/** Canva-style text effects as CSS (blueprint DOCUMENT_MODEL/01). Curves have no CSS form and stay straight. */
+const r2 = (v: number) => Math.round(v * 100) / 100;
+
+/** Effects that repaint every letter themselves: the canvas ignores per-span colours under them. */
+const ownsInk = (n: TextNode) => n.textEffect?.type === 'neon' || n.textEffect?.type === 'hollow' || n.textEffect?.type === 'splice';
+
+/**
+ * Curved text: CSS has no text-on-path, so the line becomes an inline <svg> with the arc as a
+ * <path> and the letters on it as <text><textPath>. Same geometry as the canvas (render/text.ts):
+ * the circle's centre sits at (width / 2, cy) and the middle of the letters runs on its radius.
+ * Effects become `filter: drop-shadow()` (text-shadow does not paint on SVG text).
+ */
+function curvedText(ctx: Ctx, n: TextNode, el: El) {
+  const css: Decl[] = [];
+  textStyle(ctx, n, css);
+  const keep = new Set(['margin', 'font-family', 'font-size', 'font-weight', 'font-style', 'letter-spacing', 'color', 'paint-order']);
+  const s = el.style;
+  // Size comes from the node box (auto-width has no width in CSS, an svg needs one).
+  for (let i = s.length - 1; i >= 0; i--) if (s[i]![0] === 'width' || s[i]![0] === 'height') s.splice(i, 1);
+  s.push(['width', px(n.width)], ['height', px(n.height)], ['display', 'block'], ['overflow', 'visible'], ['white-space', 'pre']);
+  const shadows: string[] = [];
+  for (const [k, v] of css) {
+    if (keep.has(k)) { const at = s.findIndex(([p]) => p === k); if (at >= 0) s[at] = [k, v]; else s.push([k, v]); }
+    else if (k === 'text-shadow') shadows.push(...v.split(/,\s*(?![^(]*\))/).map((x) => `drop-shadow(${x})`));
+    else if (k === '-webkit-text-stroke') { const [w, ...c] = v.split(' '); s.push(['stroke', c.join(' ')], ['stroke-width', w!], ['stroke-linejoin', 'round']); }
+  }
+  if (shadows.length) s.push(['filter', shadows.join(' ')]);
+  const defs: string[] = [];
+  const fill = n.fills.filter((f) => f.visible).at(-1);
+  const paintOf = (p: Paint | undefined, id: string): string => {
+    if (!p) return 'none';
+    if (p.type === 'solid') return hex(p.color);
+    if (p.type === 'image') return 'currentColor';
+    const stops = [...p.stops].sort((a, b) => a.position - b.position).map((st) => `<stop offset="${r2(st.position)}" stop-color="${hex({ ...st.color, a: 1 })}"${st.color.a < 1 ? ` stop-opacity="${st.color.a}"` : ''}/>`).join('');
+    if (p.type === 'linear-gradient') {
+      const a = (p.angle * Math.PI) / 180, dx = Math.sin(a) / 2, dy = -Math.cos(a) / 2;
+      defs.push(`<linearGradient id="${id}" x1="${r2(0.5 - dx)}" y1="${r2(0.5 - dy)}" x2="${r2(0.5 + dx)}" y2="${r2(0.5 + dy)}">${stops}</linearGradient>`);
+    } else defs.push(`<radialGradient id="${id}" cx="${r2(p.center.x)}" cy="${r2(p.center.y)}" r="${r2(Math.max(p.radius.x, p.radius.y))}">${stops}</radialGradient>`);
+    return `url(#${id})`;
+  };
+  const id = `t-${n.id.replace(/[^\w-]/g, '')}`;
+  const base = baseStyle(n);
+  const pieces = styledParagraphs(n)[0] ?? [];
+  const own = css.filter(([k]) => k === 'color').at(-1)?.[1];
+  const hollow = own === 'transparent';
+  const spans = pieces.map((pc, j) => {
+    const st = pc.style, a: string[] = [];
+    if (st.fontFamily !== base.fontFamily) { ctx.font(st.fontFamily, st.fontWeight); a.push(`font-family="'${esc(st.fontFamily)}'"`); }
+    if (st.fontSize !== base.fontSize) a.push(`font-size="${st.fontSize}"`);
+    if (st.fontWeight !== base.fontWeight) { ctx.font(st.fontFamily, st.fontWeight); a.push(`font-weight="${st.fontWeight}"`); }
+    if (st.fontStyle !== base.fontStyle) a.push(`font-style="${st.fontStyle}"`);
+    if (st.letterSpacing !== base.letterSpacing) a.push(`letter-spacing="${st.letterSpacing}"`);
+    if (st.fills !== base.fills && !ownsInk(n)) a.push(`fill="${paintOf(st.fills.filter((f) => f.visible).at(-1), `${id}-${j}`)}"`);
+    return a.length ? `<tspan ${a.join(' ')}>${esc(pc.text)}</tspan>` : esc(pc.text);
+  }).join('');
+  // Geometry as the canvas lays it out: the arc's radius comes from the box layout gave the text.
+  const lh = Math.max(n.fontSize, ...pieces.map((p) => p.style.fontSize)) * n.lineHeight;
+  const half = Math.abs(curveAngle(n.curve)) / 2, up = n.curve > 0;
+  const r = Math.max(1, n.width / 2 / (half < Math.PI / 2 ? Math.sin(half) : 1) - lh / 2);
+  const cx = n.width / 2, cy = up ? r + lh / 2 : n.height - r - lh / 2;
+  const ey = cy + (up ? -1 : 1) * r * Math.cos(half), dx = r * Math.sin(half);
+  const d = `M${r2(cx - dx)} ${r2(ey)} A${r2(r)} ${r2(r)} 0 ${half > Math.PI / 2 ? 1 : 0} ${up ? 1 : 0} ${r2(cx + dx)} ${r2(ey)}`;
+  const ink = hollow ? 'none' : ownsInk(n) && own ? own : paintOf(fill, `${id}-ink`);
+  if (hollow) s.push(['stroke', 'currentColor']);
+  el.tag = 'svg';
+  el.attrs = ` role="img" aria-label="${esc(n.text)}"`;
+  el.raw = ` viewBox="0 0 ${r2(n.width)} ${r2(n.height)}" xmlns="http://www.w3.org/2000/svg">${defs.length ? `<defs>${defs.join('')}</defs>` : ''}<path id="${id}" d="${d}" fill="none"/><text fill="${ink}" text-anchor="middle" dominant-baseline="central"><textPath href="#${id}" startOffset="50%">${spans}</textPath></text></svg>`;
+}
+
+/** Canva-style text effects as CSS (blueprint DOCUMENT_MODEL/01). Curves are handled by `curvedText`. */
 function textEffectCss(n: TextNode, ink: Color): Decl[] {
   const fx = n.textEffect;
   if (!fx) return [];
@@ -328,13 +397,13 @@ function textEffectCss(n: TextNode, ink: Color): Decl[] {
   const shadow = (x: number, y: number, blur: number, c: string) => `${px(x)} ${px(y)} ${px(blur)} ${c}`;
   switch (fx.type) {
     case 'drop': return [['text-shadow', shadow(dx, dy, (fx.blur / 100) * fs * 0.8, a(fx.color ?? hexToColor('#000000'), opaque))]];
-    case 'glow': { const r = fs * (0.12 + (fx.spread / 100) * 0.6); const c = a(fx.color ?? ink, opaque); return [['text-shadow', `${shadow(0, 0, r, c)}, ${shadow(0, 0, r / 2, c)}`]]; }
+    case 'glow': { const r = fs * (0.12 + (fx.spread / 100) * 0.6); const c = a(fx.color ?? ink, opaque); return [['text-shadow', `${shadow(0, 0, r, c)}, ${shadow(0, 0, r, c)}`]]; }
     case 'echo': { const c = fx.color ?? ink; return [['text-shadow', `${shadow(dx, dy, 0, a(c, 0.5))}, ${shadow(dx * 2, dy * 2, 0, a(c, 0.25))}`]]; }
     case 'outline': return [['-webkit-text-stroke', `${px(width * 2)} ${a(fx.color ?? hexToColor('#000000'))}`], ['paint-order', 'stroke fill']];
     case 'background': return [['background-color', a(fx.color ?? hexToColor('#fde047'), opaque)], ['padding', `0 ${px((fx.spread / 100) * fs * 0.5)}`], ['border-radius', px((fs * n.lineHeight) / 2 * (fx.roundness / 100))], ['box-decoration-break', 'clone']];
     case 'splice': return [['color', 'transparent'], ['-webkit-text-stroke', `${px(width)} ${a(ink)}`], ['text-shadow', shadow(dx, dy, 0, a(fx.color ?? ink, 0.45))]];
     case 'hollow': return [['color', 'transparent'], ['-webkit-text-stroke', `${px(width)} ${a(ink)}`]];
-    case 'neon': { const c = fx.color ?? ink; const p = 0.4 + (fx.intensity / 100) * 0.8; return [['color', a({ ...c, l: Math.min(1, c.l + (1 - c.l) * 0.75), c: c.c * 0.5 })], ['text-shadow', `${shadow(0, 0, fs * 0.25 * p, a(c))}, ${shadow(0, 0, fs * 0.7 * p, a(c, 0.9))}`]]; }
+    case 'neon': { const c = fx.color ?? ink; const p = 0.4 + (fx.intensity / 100) * 0.8; return [['color', a({ ...c, l: Math.min(1, c.l + (1 - c.l) * 0.75), c: c.c * 0.475 })], ['text-shadow', `${shadow(0, 0, fs * 0.24 * p, a(c))}, ${shadow(0, 0, fs * 0.7 * p, a(c, 0.9))}`]]; }
     case 'glitch': return [['text-shadow', `${shadow(-dx, -dy, 0, '#00e5ffe6')}, ${shadow(dx, dy, 0, fx.color ? a(fx.color, 0.9) : '#ff2bd6e6')}`]];
   }
 }
@@ -388,7 +457,7 @@ function richHtml(ctx: Ctx, n: TextNode): string {
     if (st.fontStyle !== base.fontStyle) d.push(`font-style: ${st.fontStyle}`);
     if (st.letterSpacing !== base.letterSpacing) d.push(`letter-spacing: ${px(st.letterSpacing)}`);
     if (st.underline !== base.underline || st.strikethrough !== base.strikethrough) d.push(`text-decoration: ${[st.underline && 'underline', st.strikethrough && 'line-through'].filter(Boolean).join(' ') || 'none'}`);
-    if (st.fills !== base.fills) {
+    if (st.fills !== base.fills && !ownsInk(n)) {
       const fill = st.fills.filter((f) => f.visible).at(-1);
       // The span that gave this piece its colour, so a bound span colour exports as its token.
       const span = n.spans.findIndex((sp) => sp.fills === st.fills);

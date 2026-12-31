@@ -30,6 +30,8 @@ export type WebsiteSource = {
   fonts: Array<{ family: string; weights: number[] }>;
   googleCss: string | null;
   pages: WebsitePageInfo[];
+  /** TAURI-PORT: the document the `asset:` pictures belong to (Rust reads them from its file). */
+  docId?: string;
 };
 
 export const websiteJobSchema = z.object({
@@ -43,6 +45,7 @@ export const websiteJobSchema = z.object({
     fonts: z.array(z.object({ family: z.string().max(200), weights: z.array(z.number()) })).max(50),
     googleCss: z.string().max(4000).nullable(),
     pages: z.array(z.unknown()).max(500),
+    docId: z.string().optional(),
   }),
 });
 export type WebsiteJob = z.infer<typeof websiteJobSchema>;

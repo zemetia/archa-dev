@@ -215,6 +215,9 @@ importers:
       '@archa/core':
         specifier: workspace:*
         version: link:../legacy/core
+      '@archa/formats':
+        specifier: workspace:*
+        version: link:../legacy/formats
       '@archa/protocol':
         specifier: workspace:*
         version: link:../legacy/protocol

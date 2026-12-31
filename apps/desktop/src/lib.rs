@@ -19,6 +19,8 @@ mod windows;
 ///
 /// # Panics
 /// Panics if Tauri fails to start (no recovery is possible).
+// The `invoke_handler!` command list is one line per command and grows with the app.
+#[allow(clippy::too_many_lines)]
 pub fn run() {
     tracing_subscriber::fmt().init();
     tauri::Builder::default()
@@ -44,7 +46,12 @@ pub fn run() {
             commands::documents::rename_document,
             commands::export::export_document,
             commands::export::export_website,
+            commands::export::export_website_source,
             commands::export::cancel_export,
+            commands::export::write_export_files,
+            commands::export::website_preview_dir,
+            commands::export::open_exported_html,
+            commands::export::show_exported_in_folder,
             commands::plugins::list_plugins,
             commands::plugins::install_plugin,
             commands::plugins::uninstall_plugin,

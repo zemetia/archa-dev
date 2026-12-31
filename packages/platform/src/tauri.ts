@@ -10,6 +10,7 @@ import type {
   QualityPreset,
   RemoveBackgroundResult,
   UpdateStatus,
+  WebsiteWriteOutcome,
 } from '@archa/bindings';
 import { presetOf } from '@archa/protocol';
 import { invoke } from '@tauri-apps/api/core';
@@ -237,6 +238,7 @@ export function createTauriAdapter(): PlatformAdapter {
               path: args.path,
               job_id: args.jobId,
               ...(args.nodeIds && args.nodeIds.length > 0 ? { node_ids: args.nodeIds } : {}),
+              ...(args.geometry?.length ? { geometry: args.geometry } : {}),
               quality_override: qualityOverride,
             },
           });
@@ -251,6 +253,67 @@ export function createTauriAdapter(): PlatformAdapter {
           return { error: msg };
         }
       },
+      exportWebsite: async (job) => {
+        const { docId, files, assets, fonts, googleCss } = job.source;
+        if (!docId) return { error: 'No active document to export' };
+        const started = performance.now();
+        try {
+          const outcome = await call<WebsiteWriteOutcome>('export_website_source', {
+            request: {
+              id: docId,
+              dir: job.dir,
+              jobId: job.jobId,
+              files,
+              assets,
+              fonts,
+              googleCss,
+              optimizeImages: job.settings.optimizeImages,
+              localFonts: job.settings.localFonts,
+              zip: job.settings.zip,
+            },
+          });
+          if (job.settings.openAfter) {
+            void call('open_exported_html', { path: outcome.index }).catch(() => undefined);
+          }
+          return {
+            dir: outcome.dir,
+            index: outcome.index,
+            ...(outcome.zip ? { zip: outcome.zip } : {}),
+            files: outcome.files,
+            bytes: Number(outcome.bytes),
+            savedBytes: Number(outcome.savedBytes),
+            ms: Math.round(performance.now() - started),
+          };
+        } catch (e) {
+          if (e instanceof PlatformError && e.code === 'cancelled') return { cancelled: true };
+          return { error: e instanceof Error ? e.message : String(e) };
+        }
+      },
+      websitePreviewDir: (name) => call<string>('website_preview_dir', { name }),
+      cancelWebsite: (jobId) => {
+        void call<boolean>('cancel_export', { jobId }).catch(() => undefined);
+      },
+      onWebsiteProgress: (cb) =>
+        subscribe<ExportProgress>(EVENT_EXPORT_PROGRESS, (p) =>
+          cb({
+            jobId: p.job_id,
+            phase: p.phase === 'images' ? 'images' : p.phase === 'finish' ? 'finish' : 'pages',
+            done: p.done,
+            total: p.total,
+          }),
+        ),
+      openHtml: async (path) => {
+        try {
+          await call('open_exported_html', { path });
+          return '';
+        } catch (e) {
+          return e instanceof Error ? e.message : String(e);
+        }
+      },
+      showInFolder: async (path) => {
+        await call('show_exported_in_folder', { path }).catch(() => undefined);
+      },
+      writeExportFiles: (dir, files) => call<string[]>('write_export_files', { dir, files }),
       cancelPdf: (jobId) => {
         void call<boolean>('cancel_export', { jobId }).catch(() => undefined);
       },
