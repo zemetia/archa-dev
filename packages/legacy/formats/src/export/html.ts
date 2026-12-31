@@ -231,6 +231,8 @@ function build(ctx: Ctx, n: Node, parent: Node | null): El | null {
         const tracks = `repeat(${n.wrap}, ${hug ? 'auto' : 'minmax(0, 1fr)'})`;
         s.push(['display', 'grid'], [row ? 'grid-template-columns' : 'grid-template-rows', tracks]);
         if (!row) s.push(['grid-auto-flow', 'column']);
+        // Lines are as tall (wide) as their content and packed at the start, like the canvas: a fixed frame must not stretch them.
+        s.push([row ? 'align-content' : 'justify-content', 'start']);
         const lineGap = n.lineGap ?? n.gap;
         if (n.gap || lineGap) s.push([row ? 'column-gap' : 'row-gap', ctx.token(n, 'gap', px(n.gap))], [row ? 'row-gap' : 'column-gap', px(lineGap)]);
         const p = n.padding;

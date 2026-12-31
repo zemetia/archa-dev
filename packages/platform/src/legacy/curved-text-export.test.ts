@@ -61,4 +61,12 @@ describe('curved text export (HTML)', () => {
     expect(page).not.toContain('<textPath');
     expect(css).toMatch(/rotate: 12deg/);
   });
+
+  it('a grid frame packs its lines at the start instead of stretching them over the frame', () => {
+    const { doc, frame } = docWith({});
+    applyOps(doc, [{ op: 'update', id: frame, patch: { layout: 'row', wrap: 3, gap: 8 } }]);
+    const css = exportHtml(doc, frame, { style: 'css', inlineAssets: true }).map((f) => String(f.data)).join(' ');
+    expect(css).toMatch(/display: grid/);
+    expect(css).toMatch(/align-content: start/);
+  });
 });
