@@ -9,9 +9,51 @@ pub const MAIN: &str = "main";
 /// Label prefix of project windows; `capabilities/main.json` grants `project-*` the main commands.
 pub const PROJECT_PREFIX: &str = "project-";
 
+/// Shows the general window, creating it if it does not exist yet. It is not in `tauri.conf.json`: a launch
+/// that comes from `--project` / `--file` must show only its project window.
 pub fn focus_main<R: Runtime>(app: &AppHandle<R>) {
+    match ensure_main(app) {
+        Ok(win) => focus(&win),
+        Err(e) => tracing::warn!(error = %e, "failed to open the general window"),
+    }
+}
+
+/// The general window, built on first use with the geometry the config used to give it.
+///
+/// # Errors
+/// Returns the Tauri error if the window cannot be created.
+pub fn ensure_main<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<tauri::WebviewWindow<R>> {
     if let Some(win) = app.get_webview_window(MAIN) {
-        focus(&win);
+        return Ok(win);
+    }
+    let win = WebviewWindowBuilder::new(app, MAIN, WebviewUrl::App("index.html".into()))
+        .title("ArchaDev")
+        .inner_size(1440.0, 900.0)
+        .min_inner_size(960.0, 600.0)
+        .decorations(false)
+        .zoom_hotkeys_enabled(false)
+        .build()?;
+    if let Err(e) = archa_tauri_browser::disable_browser_zoom(win.as_ref()) {
+        tracing::warn!(error = %e, "failed to disable native WebView2 zoom/pinch");
+    }
+    Ok(win)
+}
+
+/// The window a launch shows first.
+#[derive(Debug, PartialEq, Eq)]
+pub enum StartupWindow {
+    /// No project or file: the general window.
+    General,
+    /// A project folder (or the folder of a file): only that project's window, no general window.
+    Project(String),
+}
+
+/// Maps what the launch asked for to the one window it shows. `file_dir` is the folder a `--file` lives in.
+#[must_use]
+pub fn startup_window(project: Option<&str>, file_dir: Option<&str>) -> StartupWindow {
+    match (project, file_dir) {
+        (Some(p), _) | (None, Some(p)) => StartupWindow::Project(p.to_owned()),
+        (None, None) => StartupWindow::General,
     }
 }
 
@@ -106,6 +148,19 @@ pub fn open_project<R: Runtime>(app: &AppHandle<R>, path: &str) -> tauri::Result
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn project_and_file_launches_show_only_a_project_window() {
+        assert_eq!(startup_window(None, None), StartupWindow::General);
+        assert_eq!(
+            startup_window(Some(r"D:\Work\Site"), None),
+            StartupWindow::Project(r"D:\Work\Site".to_owned())
+        );
+        assert_eq!(
+            startup_window(None, Some(r"D:\Work")),
+            StartupWindow::Project(r"D:\Work".to_owned())
+        );
+    }
 
     #[test]
     fn label_ignores_case_separators_and_trailing_slash() {

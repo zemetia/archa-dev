@@ -48,6 +48,13 @@ impl OpenIntentBuffer {
         false
     }
 
+    /// A new window is about to consume `intent`: forget that an earlier window's listener was ready.
+    pub fn restart_with(&self, intent: &OpenIntent) {
+        let mut inner = self.inner.lock().expect("open-intent buffer lock poisoned");
+        inner.listener_ready = false;
+        inner.pending.push(intent.clone());
+    }
+
     /// Marks the frontend listener ready and drains any buffered intents.
     pub fn take_pending(&self) -> Vec<OpenIntent> {
         let mut inner = self.inner.lock().expect("open-intent buffer lock poisoned");
@@ -62,28 +69,57 @@ pub fn take_pending_open_intents(
     window: tauri::WebviewWindow,
     buffer: State<'_, OpenIntentBuffer>,
 ) -> Vec<OpenIntent> {
-    // Only the general window consumes file intents; project windows must not drain them.
-    if window.label() == windows::MAIN {
+    // The general window consumes file intents; project windows do not, unless a file launch opened
+    // no general window and one of them is the window the file opens in.
+    if window.label() == windows::MAIN
+        || window
+            .app_handle()
+            .get_webview_window(windows::MAIN)
+            .is_none()
+    {
         buffer.take_pending()
     } else {
         Vec::new()
     }
 }
 
-/// Parses startup command-line arguments. A project opens in its own window right away; a file
-/// is buffered for the general window's UI until its `open-intent` listener subscribes.
-pub fn enqueue_startup_intent<R: Runtime>(app: &AppHandle<R>) {
+/// Parses startup command-line arguments. A project opens in its own window right away; a file is
+/// buffered for the UI's `open-intent` listener and opens in the window of its folder. Only a launch
+/// with neither shows the general window (the caller does that).
+pub fn enqueue_startup_intent<R: Runtime>(app: &AppHandle<R>) -> windows::StartupWindow {
     let argv: Vec<String> = std::env::args().collect();
     let cwd = std::env::current_dir().unwrap_or_else(|_| PathBuf::from("."));
     let Some(buffer) = app.try_state::<OpenIntentBuffer>() else {
-        return;
+        return windows::StartupWindow::General;
     };
     if let Some(intent) = enqueue_intent_from_argv(&buffer, &argv, &cwd) {
         tracing::info!(?intent, "buffered open intent from first launch argv");
     }
-    if let OpenIntent::Project { path } = parse_argv(&argv, &cwd) {
-        open_project_window(app, &path);
+    let window = window_for_intent(&parse_argv(&argv, &cwd));
+    if let windows::StartupWindow::Project(dir) = &window {
+        open_project_window(app, dir);
     }
+    window
+}
+
+/// The one window an intent opens.
+pub fn window_for_intent(intent: &OpenIntent) -> windows::StartupWindow {
+    match intent {
+        OpenIntent::Project { path } => windows::startup_window(Some(path), None),
+        OpenIntent::File { path } => {
+            let dir = file_dir(path);
+            windows::startup_window(None, dir.as_deref())
+        }
+        OpenIntent::None => windows::startup_window(None, None),
+    }
+}
+
+/// The folder an `.archa` file lives in (the project its window works in).
+fn file_dir(path: &str) -> Option<String> {
+    Path::new(path)
+        .parent()
+        .filter(|p| !p.as_os_str().is_empty())
+        .map(|p| p.to_string_lossy().into_owned())
 }
 
 fn open_project_window<R: Runtime>(app: &AppHandle<R>, path: &str) {
@@ -123,6 +159,12 @@ fn handle_second_instance<R: Runtime>(app: &AppHandle<R>, argv: &[String], cwd: 
             std::thread::spawn(move || open_project_window(&app, &path));
         }
         intent @ OpenIntent::File { .. } => {
+            if app.get_webview_window(windows::MAIN).is_none() {
+                // No general window is open: the file opens in the window of its own folder.
+                let app = app.clone();
+                std::thread::spawn(move || open_file_in_project_window(&app, &intent));
+                return;
+            }
             windows::focus_main(app);
             if let Some(buffer) = app.try_state::<OpenIntentBuffer>()
                 && !buffer.push_or_should_emit(&intent)
@@ -136,7 +178,20 @@ fn handle_second_instance<R: Runtime>(app: &AppHandle<R>, argv: &[String], cwd: 
             tracing::info!(?intent, "forwarded open intent from second instance");
             events::emit_open_intent(app, &intent);
         }
-        OpenIntent::None => windows::focus_main(app),
+        OpenIntent::None => {
+            // Creating the general window (if it was closed) must not run on the callback thread.
+            let app = app.clone();
+            std::thread::spawn(move || windows::focus_main(&app));
+        }
+    }
+}
+
+fn open_file_in_project_window<R: Runtime>(app: &AppHandle<R>, intent: &OpenIntent) {
+    if let windows::StartupWindow::Project(dir) = window_for_intent(intent) {
+        if let Some(buffer) = app.try_state::<OpenIntentBuffer>() {
+            buffer.restart_with(intent);
+        }
+        open_project_window(app, &dir);
     }
 }
 
@@ -271,6 +326,46 @@ mod tests {
 
     fn args(items: &[&str]) -> Vec<String> {
         items.iter().map(|s| (*s).to_owned()).collect()
+    }
+
+    #[test]
+    fn project_and_file_launches_open_no_general_window() {
+        let dir = tempfile::tempdir().unwrap();
+        let site = dir.path().join("site");
+        std::fs::create_dir(&site).unwrap();
+        let file = dir.path().join("board.archa");
+        std::fs::write(&file, b"x").unwrap();
+        let site_s = site.to_string_lossy().into_owned();
+        let file_s = file.to_string_lossy().into_owned();
+        let launch = |a: &[&str]| window_for_intent(&parse_argv(&args(a), dir.path()));
+        assert_eq!(
+            launch(&["archadev", "--project", &site_s]),
+            windows::StartupWindow::Project(site_s.clone())
+        );
+        assert_eq!(
+            launch(&["archadev", "--file", &file_s]),
+            windows::StartupWindow::Project(dir.path().to_string_lossy().into_owned())
+        );
+        assert_eq!(
+            launch(&["archadev", &file_s]),
+            launch(&["archadev", "--file", &file_s])
+        );
+        assert_eq!(launch(&["archadev"]), windows::StartupWindow::General);
+    }
+
+    #[test]
+    fn a_new_window_takes_over_the_open_intent() {
+        let buffer = OpenIntentBuffer::default();
+        assert!(buffer.take_pending().is_empty(), "first window is ready");
+        let intent = OpenIntent::File {
+            path: "D:/a/b.archa".into(),
+        };
+        assert!(
+            buffer.push_or_should_emit(&intent),
+            "listener ready: emit now"
+        );
+        buffer.restart_with(&intent);
+        assert_eq!(buffer.take_pending(), vec![intent]);
     }
 
     #[test]

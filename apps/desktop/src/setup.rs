@@ -81,14 +81,13 @@ pub fn init(app: &mut App) -> Result<(), Box<dyn Error>> {
         picked_dirs: std::sync::Mutex::default(),
     });
     app.manage(OpenIntentBuffer::default());
-    enqueue_startup_intent(app.handle());
-    if let Some(main_win) = app.get_webview_window(windows::MAIN)
-        && let Err(e) = archa_tauri_browser::disable_browser_zoom(main_win.as_ref())
-    {
-        tracing::warn!(error = %e, "failed to disable native WebView2 zoom/pinch");
-    }
+    // The general window is not in `tauri.conf.json`: a `--project` / `--file` launch shows only its project window.
+    let first_window = enqueue_startup_intent(app.handle());
     updater::init(app);
-    windows::focus_main(app.handle());
+    if first_window == windows::StartupWindow::General {
+        windows::ensure_main(app.handle())?;
+        windows::focus_main(app.handle());
+    }
     #[cfg(feature = "cdp-spike")]
     spike::start_if_requested(app.handle());
     tracing::info!(data_dir = %data_dir.display(), "archadev started");
