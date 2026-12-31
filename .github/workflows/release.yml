@@ -49,6 +49,11 @@ jobs:
             exit 1
           }
 
+      # createUpdaterArtifacts stays false in the repo (local builds have no private key); CI turns it on.
+      - name: Enable updater artifacts for this build
+        shell: pwsh
+        run: Set-Content -Path apps/desktop/tauri.ci.conf.json -Value '{"bundle":{"createUpdaterArtifacts":true}}'
+
       # Public prerelease (never "latest", so Electron v1 electron-updater keeps reading releases/latest).
       - name: Build signed installer and publish prerelease
         id: tauri
@@ -57,7 +62,6 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
-          TAURI_CONFIG: '{"bundle":{"createUpdaterArtifacts":true}}'
         with:
           projectPath: apps/desktop
           tagName: ${{ inputs.tag || github.ref_name }}
@@ -68,6 +72,7 @@ jobs:
             - Pasang berkas `ArchaDev_*_x64-setup.exe`. Berkas `.sig` adalah tanda tangan untuk pembaruan otomatis.
             - Rilis ini bukan "latest": pengguna ArchaDev v1 (Electron) tidak terpengaruh.
             - Aplikasi v2 membaca manifes pembaruan dari rilis `tauri-updates`.
+          args: --config tauri.ci.conf.json
           releaseDraft: false
           prerelease: true
           includeUpdaterJson: true
