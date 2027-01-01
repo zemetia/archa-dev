@@ -35,6 +35,8 @@
     "allow-asset-pick-files",
     "allow-video-list",
     "allow-video-get",
+    "allow-video-snapshot",
+    "allow-video-save-if",
     "allow-video-save",
     "allow-video-new",
     "allow-video-rename",

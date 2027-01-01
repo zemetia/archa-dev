@@ -30,6 +30,7 @@ import type {
   AssetUse,
   FolderNode,
   VideoProject,
+  VideoSnapshot,
   VideoSummary,
   WebsiteWriteOutcome,
   ExportIntent as VideoExportIntent,
@@ -136,6 +137,11 @@ export interface VideoApi {
   get(id: string): Promise<VideoProject>;
   /** Validates and stores the project (spec + scene code). Rejects with the list of problems. */
   save(project: VideoProject): Promise<void>;
+  /** The project plus the revision a studio save names as its base. */
+  snapshot(id: string): Promise<VideoSnapshot>;
+  /** Saves only if the stored project is still at `baseRevision`; resolves to the new revision.
+   * Rejects with code `conflict` when the agent (or a relink) saved in between. */
+  saveIf(project: VideoProject, baseRevision: string): Promise<string>;
   remove(id: string): Promise<void>;
   /** A new project (9:16, one black 5 s scene); returns it. */
   create(name: string): Promise<VideoProject>;

@@ -63,6 +63,8 @@ pub fn run() {
             commands::video::video_list,
             commands::video::video_get,
             commands::video::video_save,
+            commands::video::video_save_if,
+            commands::video::video_snapshot,
             commands::video::video_new,
             commands::video::video_rename,
             commands::video::video_duplicate,

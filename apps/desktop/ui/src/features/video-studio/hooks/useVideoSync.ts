@@ -1,5 +1,5 @@
 import { useEffect } from 'react';
-import { getVideo, onVideoChanged } from '../api/videoApi';
+import { getVideoSnapshot, onVideoChanged } from '../api/videoApi';
 import { useStudioStore } from '../state/studioStore';
 
 /**
@@ -12,10 +12,10 @@ export function useVideoSync(onListChanged: () => void): void {
       onListChanged();
       const activeId = useStudioStore.getState().project?.spec.id;
       if (activeId !== id) return;
-      void getVideo(id).then(
-        (project) => {
+      void getVideoSnapshot(id).then(
+        ({ project, revision }) => {
           if (useStudioStore.getState().project?.spec.id === id) {
-            useStudioStore.getState().applyExternal(project);
+            useStudioStore.getState().applyExternal(project, revision);
           }
         },
         () => {

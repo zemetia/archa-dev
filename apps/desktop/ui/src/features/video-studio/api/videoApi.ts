@@ -7,6 +7,7 @@ import type {
   JobId,
   VideoProbe,
   VideoProject,
+  VideoSnapshot,
   VideoSummary,
 } from '@archa/bindings';
 import { getPlatform, type VideoApi } from '@archa/platform';
@@ -45,6 +46,29 @@ export async function saveVideo(project: VideoProject): Promise<void> {
   } catch (err) {
     throw toError(err, 'Failed to save video project');
   }
+}
+
+/** The project plus the revision a studio save names as its base. */
+export async function getVideoSnapshot(id: string): Promise<VideoSnapshot> {
+  try {
+    return await getPlatform().video.snapshot(id);
+  } catch (err) {
+    throw toError(err, `Failed to load video project "${id}"`);
+  }
+}
+
+/** Saves a studio edit made on top of `baseRevision`; resolves to the new revision. */
+export async function saveVideoIf(project: VideoProject, baseRevision: string): Promise<string> {
+  try {
+    return await getPlatform().video.saveIf(project, baseRevision);
+  } catch (err) {
+    throw toError(err, 'Failed to save video project');
+  }
+}
+
+/** The save was refused because the project changed on disk since the studio read it. */
+export function isSaveConflict(err: unknown): boolean {
+  return typeof err === 'object' && err !== null && (err as { code?: unknown }).code === 'conflict';
 }
 
 /** Asks where to save, then writes a portable `.archavideo` (project + its files). `null` when cancelled. */

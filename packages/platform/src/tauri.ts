@@ -447,6 +447,8 @@ export function createTauriAdapter(): PlatformAdapter {
       list: () => call('video_list'),
       get: (id) => call('video_get', { id }),
       save: (project) => call('video_save', { project }),
+      snapshot: (id) => call('video_snapshot', { id }),
+      saveIf: (project, baseRevision) => call('video_save_if', { project, baseRevision }),
       remove: (id) => call('video_remove', { id }),
       create: (name) => call('video_new', { name }),
       rename: (id, name) => call('video_rename', { id, name }),

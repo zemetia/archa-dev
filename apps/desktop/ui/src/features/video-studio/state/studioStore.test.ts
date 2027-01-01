@@ -1,15 +1,16 @@
-import type { VideoProject } from '@archa/bindings';
+import type { VideoProject, VideoSnapshot } from '@archa/bindings';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const apiMocks = vi.hoisted(() => ({
-  getVideo: vi.fn<(id: string) => Promise<VideoProject>>(),
-  saveVideo: vi.fn<(project: VideoProject) => Promise<void>>(),
+  getVideoSnapshot: vi.fn<(id: string) => Promise<VideoSnapshot>>(),
+  saveVideoIf: vi.fn<(project: VideoProject, baseRevision: string) => Promise<string>>(),
   setActiveVideo: vi.fn<(id: string | null) => Promise<void>>(),
 }));
 
 vi.mock('../api/videoApi', () => ({
-  getVideo: apiMocks.getVideo,
-  saveVideo: apiMocks.saveVideo,
+  getVideoSnapshot: apiMocks.getVideoSnapshot,
+  saveVideoIf: apiMocks.saveVideoIf,
+  isSaveConflict: (err: unknown) => (err as { code?: string } | null)?.code === 'conflict',
   setActiveVideo: apiMocks.setActiveVideo,
 }));
 
@@ -61,8 +62,8 @@ function makeProject(id = 'p1'): VideoProject {
 describe('useStudioStore', () => {
   beforeEach(() => {
     vi.useFakeTimers();
-    apiMocks.getVideo.mockReset();
-    apiMocks.saveVideo.mockReset().mockResolvedValue(undefined);
+    apiMocks.getVideoSnapshot.mockReset();
+    apiMocks.saveVideoIf.mockReset().mockResolvedValue('r-saved');
     apiMocks.setActiveVideo.mockReset().mockResolvedValue(undefined);
     useStudioStore.getState().closeProject();
     apiMocks.setActiveVideo.mockClear();
@@ -74,12 +75,13 @@ describe('useStudioStore', () => {
 
   it('opens a project and sets it active', async () => {
     const project = makeProject();
-    apiMocks.getVideo.mockResolvedValue(project);
+    apiMocks.getVideoSnapshot.mockResolvedValue({ project, revision: 'r1' });
 
     await useStudioStore.getState().openProject('p1');
 
     const state = useStudioStore.getState();
-    expect(apiMocks.getVideo).toHaveBeenCalledWith('p1');
+    expect(apiMocks.getVideoSnapshot).toHaveBeenCalledWith('p1');
+    expect(state.revision).toBe('r1');
     expect(apiMocks.setActiveVideo).toHaveBeenCalledWith('p1');
     expect(state.project).toEqual(project);
     expect(state.selectedShotId).toBe('s1');
@@ -90,13 +92,13 @@ describe('useStudioStore', () => {
 
   it('keeps playhead and selection on applyExternal for the same project', () => {
     const initial = makeProject();
-    useStudioStore.getState().applyExternal(initial);
+    useStudioStore.getState().applyExternal(initial, 'r0');
     useStudioStore.getState().seek(4);
     useStudioStore.getState().selectShot('s2');
 
     const updated = makeProject();
     updated.spec.name = 'Updated';
-    useStudioStore.getState().applyExternal(updated);
+    useStudioStore.getState().applyExternal(updated, 'r0');
 
     const state = useStudioStore.getState();
     expect(state.project?.spec.name).toBe('Updated');
@@ -106,36 +108,36 @@ describe('useStudioStore', () => {
   });
 
   it('clamps playhead and falls back selection when external update shrinks shots', () => {
-    useStudioStore.getState().applyExternal(makeProject());
+    useStudioStore.getState().applyExternal(makeProject(), 'r0');
     useStudioStore.getState().seek(7);
     useStudioStore.getState().selectShot('s2');
 
     const shorter = makeProject();
     shorter.spec.shots = shorter.spec.shots.slice(0, 1);
-    useStudioStore.getState().applyExternal(shorter);
+    useStudioStore.getState().applyExternal(shorter, 'r0');
 
     expect(useStudioStore.getState().playhead).toBe(3);
     expect(useStudioStore.getState().selectedShotId).toBe('s1');
   });
 
   it('debounces saves on updateSpec', async () => {
-    useStudioStore.getState().applyExternal(makeProject());
+    useStudioStore.getState().applyExternal(makeProject(), 'r0');
 
     useStudioStore.getState().updateSpec((spec) => ({ ...spec, fps: 24 }));
     useStudioStore.getState().updateSpec((spec) => ({ ...spec, fps: 60 }));
 
     expect(useStudioStore.getState().dirty).toBe(true);
-    expect(apiMocks.saveVideo).not.toHaveBeenCalled();
+    expect(apiMocks.saveVideoIf).not.toHaveBeenCalled();
 
     await vi.advanceTimersByTimeAsync(400);
 
-    expect(apiMocks.saveVideo).toHaveBeenCalledTimes(1);
-    expect(apiMocks.saveVideo.mock.calls[0]?.[0].spec.fps).toBe(60);
+    expect(apiMocks.saveVideoIf).toHaveBeenCalledTimes(1);
+    expect(apiMocks.saveVideoIf.mock.calls[0]?.[0].spec.fps).toBe(60);
     expect(useStudioStore.getState().dirty).toBe(false);
   });
 
   it('handles play, pause, togglePlay and seek clamping', () => {
-    useStudioStore.getState().applyExternal(makeProject());
+    useStudioStore.getState().applyExternal(makeProject(), 'r0');
     useStudioStore.getState().seek(99);
     expect(useStudioStore.getState().playhead).toBe(8);
 
@@ -148,18 +150,18 @@ describe('useStudioStore', () => {
   });
 
   it('saves a pending edit before the project is closed', async () => {
-    useStudioStore.getState().applyExternal(makeProject());
+    useStudioStore.getState().applyExternal(makeProject(), 'r0');
     useStudioStore.getState().updateSpec((spec) => ({ ...spec, fps: 24 }));
-    expect(apiMocks.saveVideo).not.toHaveBeenCalled();
+    expect(apiMocks.saveVideoIf).not.toHaveBeenCalled();
     useStudioStore.getState().closeProject();
     await vi.advanceTimersByTimeAsync(0);
-    expect(apiMocks.saveVideo).toHaveBeenCalledTimes(1);
-    expect(apiMocks.saveVideo.mock.calls[0]?.[0].spec.fps).toBe(24);
+    expect(apiMocks.saveVideoIf).toHaveBeenCalledTimes(1);
+    expect(apiMocks.saveVideoIf.mock.calls[0]?.[0].spec.fps).toBe(24);
   });
 
   it('clears "could not save" once a later write works', async () => {
-    useStudioStore.getState().applyExternal(makeProject());
-    apiMocks.saveVideo.mockRejectedValueOnce(new Error('disk full'));
+    useStudioStore.getState().applyExternal(makeProject(), 'r0');
+    apiMocks.saveVideoIf.mockRejectedValueOnce(new Error('disk full'));
     useStudioStore.getState().updateSpec((spec) => ({ ...spec, fps: 24 }));
     await useStudioStore.getState().saveNow();
     expect(useStudioStore.getState().status).toBe('error');
@@ -205,7 +207,7 @@ describe('useStudioStore', () => {
     }
 
     it('undoes and redoes an edit, and saves after each step', async () => {
-      useStudioStore.getState().applyExternal(withTimeline());
+      useStudioStore.getState().applyExternal(withTimeline(), 'r0');
       useStudioStore.getState().updateSpec((spec) => splitClip(spec, 'c-s2', 5));
       expect(useStudioStore.getState().project?.spec.tracks[0]?.clips).toHaveLength(3);
       expect(useStudioStore.getState().canUndo).toBe(true);
@@ -217,11 +219,11 @@ describe('useStudioStore', () => {
       useStudioStore.getState().redo();
       expect(useStudioStore.getState().project?.spec.tracks[0]?.clips).toHaveLength(3);
       await vi.advanceTimersByTimeAsync(400);
-      expect(apiMocks.saveVideo).toHaveBeenCalledTimes(1);
+      expect(apiMocks.saveVideoIf).toHaveBeenCalledTimes(1);
     });
 
     it('drops the scene code of a deleted shot and brings it back on undo', () => {
-      useStudioStore.getState().applyExternal(withTimeline());
+      useStudioStore.getState().applyExternal(withTimeline(), 'r0');
       useStudioStore.getState().updateSpec((spec) => removeClip(spec, 'c-s2'));
       expect(Object.keys(useStudioStore.getState().project?.scenes ?? {})).toEqual(['s1']);
 
@@ -233,7 +235,7 @@ describe('useStudioStore', () => {
     });
 
     it('merges edits with the same coalesce key into one undo step', () => {
-      useStudioStore.getState().applyExternal(withTimeline());
+      useStudioStore.getState().applyExternal(withTimeline(), 'r0');
       for (const fps of [24, 60, 30]) {
         useStudioStore.getState().updateSpec((spec) => ({ ...spec, fps }), { coalesceKey: 'fps' });
       }
@@ -247,7 +249,7 @@ describe('useStudioStore', () => {
       project.spec.transitions = [
         { id: 'tr-1', from: 'c-s1', to: 'c-s2', kind: 'crossfade', duration: 0.8, easing: '' },
       ];
-      useStudioStore.getState().applyExternal(project);
+      useStudioStore.getState().applyExternal(project, 'r0');
       expect(useStudioStore.getState().project?.spec.transitions).toHaveLength(1);
 
       // Move c-s2 away without going through moveClip so updateSpec's sanitize catches it.
@@ -263,11 +265,11 @@ describe('useStudioStore', () => {
     });
 
     it('makes an edit by the agent one undo step, and undo saves the older project', async () => {
-      useStudioStore.getState().applyExternal(withTimeline());
+      useStudioStore.getState().applyExternal(withTimeline(), 'r0');
       expect(useStudioStore.getState().canUndo).toBe(false);
       const edited = withTimeline();
       edited.spec.name = 'Agent title';
-      useStudioStore.getState().applyExternal(edited);
+      useStudioStore.getState().applyExternal(edited, 'r0');
       expect(useStudioStore.getState().project?.spec.name).toBe('Agent title');
       expect(useStudioStore.getState().canUndo).toBe(true);
       expect(useStudioStore.getState().dirty).toBe(false); // Rust saved it already
@@ -275,28 +277,132 @@ describe('useStudioStore', () => {
       useStudioStore.getState().undo();
       expect(useStudioStore.getState().project?.spec.name).not.toBe('Agent title');
       await vi.advanceTimersByTimeAsync(400);
-      expect(apiMocks.saveVideo.mock.calls.at(-1)?.[0].spec.name).not.toBe('Agent title');
+      expect(apiMocks.saveVideoIf.mock.calls.at(-1)?.[0].spec.name).not.toBe('Agent title');
       useStudioStore.getState().redo();
       expect(useStudioStore.getState().project?.spec.name).toBe('Agent title');
     });
 
     it('starts a fresh history when another project is refreshed', () => {
-      useStudioStore.getState().applyExternal(withTimeline());
+      useStudioStore.getState().applyExternal(withTimeline(), 'r0');
       useStudioStore.getState().updateSpec((spec) => ({ ...spec, fps: 24 }));
       const other = withTimeline();
       other.spec.id = 'other';
-      useStudioStore.getState().applyExternal(other);
+      useStudioStore.getState().applyExternal(other, 'r0');
       expect(useStudioStore.getState().canUndo).toBe(false);
     });
 
     it('keeps the history when the agent refreshes an unchanged project', async () => {
-      useStudioStore.getState().applyExternal(withTimeline());
+      useStudioStore.getState().applyExternal(withTimeline(), 'r0');
       useStudioStore.getState().updateSpec((spec) => ({ ...spec, fps: 24 }));
       await vi.advanceTimersByTimeAsync(400); // saved: nothing pending
       const open = useStudioStore.getState().project;
       if (!open) throw new Error('no project');
-      useStudioStore.getState().applyExternal(structuredClone(open));
+      useStudioStore.getState().applyExternal(structuredClone(open), 'r0');
       expect(useStudioStore.getState().canUndo).toBe(true);
+    });
+  });
+  describe('saving over an agent edit', () => {
+    const conflict = () =>
+      Object.assign(new Error('changed since it was opened'), { code: 'conflict' });
+
+    it('names the revision it started from and moves on to the one the save returns', async () => {
+      useStudioStore.getState().applyExternal(makeProject(), 'r0');
+      useStudioStore.getState().updateSpec((spec) => ({ ...spec, fps: 24 }));
+      await useStudioStore.getState().saveNow();
+      useStudioStore.getState().updateSpec((spec) => ({ ...spec, fps: 60 }));
+      await useStudioStore.getState().saveNow();
+
+      expect(apiMocks.saveVideoIf.mock.calls.map((c) => c[1])).toEqual(['r0', 'r-saved']);
+      expect(useStudioStore.getState().revision).toBe('r-saved');
+    });
+
+    it('a refused save reloads, keeps the agent edit and the studio edit, and saves the merge', async () => {
+      useStudioStore.getState().applyExternal(makeProject(), 'r0');
+      const agent = makeProject();
+      agent.spec.name = 'Named by the agent';
+      apiMocks.saveVideoIf.mockRejectedValueOnce(conflict()).mockResolvedValueOnce('r2');
+      apiMocks.getVideoSnapshot.mockResolvedValue({ project: agent, revision: 'r1' });
+
+      useStudioStore.getState().updateSpec((spec) => ({ ...spec, fps: 24 }));
+      await useStudioStore.getState().saveNow();
+
+      const saved = apiMocks.saveVideoIf.mock.calls[1];
+      expect(saved?.[1]).toBe('r1');
+      expect(saved?.[0].spec.name).toBe('Named by the agent');
+      expect(saved?.[0].spec.fps).toBe(24);
+      const state = useStudioStore.getState();
+      expect(state.project?.spec.name).toBe('Named by the agent');
+      expect(state.dirty).toBe(false);
+      expect(state.revision).toBe('r2');
+      expect(state.status).toBe('idle');
+      expect(state.notice).toMatch(/both were kept/);
+    });
+
+    it('an agent edit that arrives with unsaved studio changes is merged, not dropped', async () => {
+      useStudioStore.getState().applyExternal(makeProject(), 'r0');
+      useStudioStore.getState().updateSpec((spec) => ({ ...spec, fps: 24 }));
+
+      const agent = makeProject();
+      agent.spec.name = 'Named by the agent';
+      useStudioStore.getState().applyExternal(agent, 'r1');
+
+      let state = useStudioStore.getState();
+      expect(state.project?.spec.fps).toBe(24);
+      expect(state.project?.spec.name).toBe('Named by the agent');
+      expect(state.dirty).toBe(true);
+      expect(state.notice).not.toBeNull();
+
+      await vi.advanceTimersByTimeAsync(400);
+      expect(apiMocks.saveVideoIf).toHaveBeenCalledTimes(1);
+      expect(apiMocks.saveVideoIf.mock.calls[0]?.[1]).toBe('r1');
+      state = useStudioStore.getState();
+      expect(state.dirty).toBe(false);
+    });
+
+    it('on a clash the agent value wins, the notice counts it, and Undo goes back to the studio version', () => {
+      useStudioStore.getState().applyExternal(makeProject(), 'r0');
+      useStudioStore.getState().updateSpec((spec) => ({ ...spec, name: 'Studio name' }));
+
+      const agent = makeProject();
+      agent.spec.name = 'Agent name';
+      useStudioStore.getState().applyExternal(agent, 'r1');
+
+      expect(useStudioStore.getState().project?.spec.name).toBe('Agent name');
+      expect(useStudioStore.getState().dirty).toBe(false);
+      expect(useStudioStore.getState().notice).toMatch(/1 of your changes/);
+
+      useStudioStore.getState().undo();
+      expect(useStudioStore.getState().project?.spec.name).toBe('Studio name');
+      useStudioStore.getState().dismissNotice();
+      expect(useStudioStore.getState().notice).toBeNull();
+    });
+
+    it('a refresh with nothing new keeps the unsaved edit and says nothing', () => {
+      const open = makeProject();
+      useStudioStore.getState().applyExternal(open, 'r0');
+      useStudioStore.getState().updateSpec((spec) => ({ ...spec, fps: 24 }));
+      useStudioStore.getState().applyExternal(structuredClone(open), 'r0');
+
+      expect(useStudioStore.getState().project?.spec.fps).toBe(24);
+      expect(useStudioStore.getState().dirty).toBe(true);
+      expect(useStudioStore.getState().notice).toBeNull();
+    });
+
+    it('closing with an unsaved edit still merges an agent edit before writing', async () => {
+      useStudioStore.getState().applyExternal(makeProject(), 'r0');
+      useStudioStore.getState().updateSpec((spec) => ({ ...spec, fps: 24 }));
+      const agent = makeProject();
+      agent.spec.name = 'Named by the agent';
+      apiMocks.saveVideoIf.mockRejectedValueOnce(conflict()).mockResolvedValueOnce('r2');
+      apiMocks.getVideoSnapshot.mockResolvedValue({ project: agent, revision: 'r1' });
+
+      useStudioStore.getState().closeProject();
+      await vi.advanceTimersByTimeAsync(0);
+
+      const last = apiMocks.saveVideoIf.mock.calls.at(-1);
+      expect(last?.[1]).toBe('r1');
+      expect(last?.[0].spec.name).toBe('Named by the agent');
+      expect(last?.[0].spec.fps).toBe(24);
     });
   });
 });

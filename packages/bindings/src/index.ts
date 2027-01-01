@@ -122,6 +122,7 @@ export type { Variable } from './generated/Variable';
 export type { VideoFormat } from './generated/VideoFormat';
 export type { VideoProbe } from './generated/VideoProbe';
 export type { VideoProject } from './generated/VideoProject';
+export type { VideoSnapshot } from './generated/VideoSnapshot';
 export type { VideoSpec } from './generated/VideoSpec';
 export type { VideoStyle } from './generated/VideoStyle';
 export type { VideoSummary } from './generated/VideoSummary';

@@ -65,6 +65,8 @@ export function unsupportedAdapter(kind: PlatformKind): PlatformAdapter {
       list: fail('video.list'),
       get: fail('video.get'),
       save: fail('video.save'),
+      snapshot: fail('video.snapshot'),
+      saveIf: fail('video.saveIf'),
       remove: fail('video.remove'),
       create: fail('video.create'),
       rename: fail('video.rename'),

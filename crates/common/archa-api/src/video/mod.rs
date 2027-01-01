@@ -6,6 +6,7 @@ mod bundle;
 mod export;
 mod frames;
 mod projects;
+mod revision;
 mod runtime;
 mod timeline_ops;
 mod timeline_tools;
@@ -13,4 +14,5 @@ pub(crate) mod tools;
 
 pub use bundle::BundleSummary;
 pub use frames::{ClipFrames, VideoProbe};
+pub use revision::{VideoSnapshot, revision_of};
 pub use runtime::VideoRuntime;

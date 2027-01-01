@@ -1,6 +1,6 @@
 import type { VideoProject, VideoSpec } from '@archa/bindings';
 import { create } from 'zustand';
-import { getVideo, saveVideo, setActiveVideo } from '../api/videoApi';
+import { getVideoSnapshot, isSaveConflict, saveVideoIf, setActiveVideo } from '../api/videoApi';
 import { sanitizeAnimation } from '../engine/animation';
 import {
   canRedo,
@@ -14,6 +14,7 @@ import {
   undoHistory,
 } from '../engine/clips';
 import { clampPlayhead } from './playhead';
+import { reconcile } from './reconcile';
 import { useKeyframeSelectionStore } from './keyframeSelectionStore';
 
 export type StudioStatus = 'idle' | 'loading' | 'error';
@@ -35,8 +36,16 @@ export interface StudioState {
   lastSavedAt: number | null;
   status: StudioStatus;
   error: string | null;
+  /** Disk revision the studio's copy is based on; every save names it (a changed one is refused). */
+  revision: string | null;
+  /** The project as last read from or written to disk at `revision` (the base of a merge). */
+  synced: VideoProject | null;
+  /** Said once after an agent edit was merged into unsaved studio changes. */
+  notice: string | null;
   openProject: (id: string) => Promise<void>;
-  applyExternal: (project: VideoProject) => void;
+  /** What is on disk now (an agent edit): merged with unsaved studio changes, never dropping them silently. */
+  applyExternal: (project: VideoProject, revision: string) => void;
+  dismissNotice: () => void;
   /** Applies an edit; edits with the same `coalesceKey` within a second become one undo step (slider drags). */
   updateSpec: (fn: (spec: VideoSpec) => VideoSpec, opts?: { coalesceKey?: string }) => void;
   /** Writes a pending edit now and resolves when it is on disk (Save button, Ctrl+S). */
@@ -91,44 +100,153 @@ function errorMessage(err: unknown): string {
 }
 
 export const useStudioStore = create<StudioState>((set, get) => {
-  /** Writes `current`; an edit that lands during the write keeps the project dirty (and has its own save queued). */
-  const write = async (current: VideoProject): Promise<void> => {
-    set({ saving: true });
-    try {
-      await saveVideo(current);
-      if (get().project?.spec.id !== current.spec.id) {
-        set({ saving: false });
-        return;
-      }
+  /** Folds a disk snapshot into the open project (see `reconcile`); queues a save when studio changes survive. */
+  const absorb = (project: VideoProject, revision: string) => {
+    const prev = get();
+    const sameProject = prev.project?.spec.id === project.spec.id;
+    if (!sameProject || !prev.project) {
+      clearSaveTimer();
+      const history = createHistory(project);
       set({
-        saving: false,
-        dirty: get().project !== current,
-        lastSavedAt: Date.now(),
-        // A write that works again clears an earlier "Could not save".
+        project,
+        playhead: 0,
+        playing: false,
+        selectedShotId: resolveShotId(project, null),
+        selectedClipId: null,
+        history,
+        canUndo: false,
+        canRedo: false,
+        dirty: false,
+        revision,
+        synced: project,
+        notice: null,
         status: 'idle',
         error: null,
       });
-    } catch (err: unknown) {
-      set({ saving: false, status: 'error', error: errorMessage(err) });
+      return;
     }
+    const next = reconcile(prev.synced, prev.project, prev.dirty, project);
+    const merged = next.project === prev.project ? next.project : pruneScenes(next.project);
+    // A refresh that changes nothing (e.g. an export request) keeps the undo history as it is.
+    const changed = JSON.stringify(merged) !== JSON.stringify(prev.project);
+    const history =
+      changed && prev.history
+        ? pushHistory(prev.history, merged)
+        : (prev.history ?? createHistory(merged));
+    if (!next.dirty) clearSaveTimer();
+    set({
+      ...(changed ? view(prev, merged) : {}),
+      history,
+      canUndo: canUndo(history),
+      canRedo: canRedo(history),
+      dirty: next.dirty,
+      revision,
+      synced: project,
+      notice: next.notice ?? prev.notice,
+      status: 'idle',
+      error: null,
+    });
+    if (next.dirty) scheduleSave();
+  };
+
+  /** One save of the open project against its revision. A refused save (the agent saved in between) reloads,
+   * merges and tries again, so the agent's edit is never overwritten. */
+  const writeOnce = async (): Promise<void> => {
+    for (let attempt = 0; attempt < 3; attempt += 1) {
+      const { project: current, dirty, revision } = get();
+      if (!current || !dirty || revision === null) return;
+      const id = current.spec.id;
+      set({ saving: true });
+      try {
+        const next = await saveVideoIf(current, revision);
+        if (get().project?.spec.id !== id) {
+          set({ saving: false });
+          return;
+        }
+        // An agent edit absorbed during the write already moved the base forward (it includes this write).
+        if (get().revision === revision) set({ revision: next, synced: current });
+        set({
+          saving: false,
+          dirty: get().project !== current,
+          lastSavedAt: Date.now(),
+          // A write that works again clears an earlier "Could not save".
+          status: 'idle',
+          error: null,
+        });
+        return;
+      } catch (err: unknown) {
+        set({ saving: false });
+        if (!isSaveConflict(err) || get().project?.spec.id !== id) {
+          set({ status: 'error', error: errorMessage(err) });
+          return;
+        }
+        try {
+          const latest = await getVideoSnapshot(id);
+          if (get().project?.spec.id !== id) return;
+          clearSaveTimer();
+          absorb(latest.project, latest.revision);
+          clearSaveTimer(); // this loop saves the merge itself
+        } catch (reloadErr: unknown) {
+          set({ status: 'error', error: errorMessage(reloadErr) });
+          return;
+        }
+      }
+    }
+    set({
+      status: 'error',
+      error: 'Could not save: the project kept changing on disk. Try again.',
+    });
+  };
+
+  /** Saves the copy of a project the studio just closed (no state left to merge into): same revision check,
+   * and on a refusal the agent's edit is merged in before trying again. */
+  const saveClosed = async (closing: {
+    project: VideoProject;
+    revision: string;
+    synced: VideoProject | null;
+  }): Promise<void> => {
+    let { project, revision, synced } = closing;
+    for (let attempt = 0; attempt < 3; attempt += 1) {
+      try {
+        await saveVideoIf(project, revision);
+        return;
+      } catch (err: unknown) {
+        if (!isSaveConflict(err)) return;
+        const latest = await getVideoSnapshot(project.spec.id);
+        const next = reconcile(synced, project, true, latest.project);
+        if (!next.dirty) return;
+        project = pruneScenes(next.project);
+        synced = latest.project;
+        revision = latest.revision;
+      }
+    }
+  };
+
+  /** Writes run one after another, so each names the revision the previous one produced. */
+  let writing: Promise<void> = Promise.resolve();
+  const write = (): Promise<void> => {
+    const run = writing.then(writeOnce);
+    writing = run.catch(() => undefined);
+    return run;
+  };
+  const writeClosed = (closing: Parameters<typeof saveClosed>[0]): void => {
+    writing = writing.then(() => saveClosed(closing)).catch(() => undefined);
   };
 
   const scheduleSave = () => {
     clearSaveTimer();
     saveTimer = setTimeout(() => {
       saveTimer = null;
-      const current = get().project;
-      if (!current || !get().dirty) return;
-      void write(current);
+      if (!get().project || !get().dirty) return;
+      void write();
     }, SAVE_DEBOUNCE_MS);
   };
 
   /** Writes an edit that is still waiting for the debounce, so switching, closing or Save never drops it. */
   const flushPendingSave = async (): Promise<void> => {
     clearSaveTimer();
-    const current = get().project;
-    if (!current || !get().dirty) return;
-    await write(current);
+    if (!get().project || !get().dirty) return;
+    await write();
   };
 
   /** Selection and playhead that still make sense for `project`. */
@@ -167,15 +285,21 @@ export const useStudioStore = create<StudioState>((set, get) => {
     lastSavedAt: null,
     status: 'idle',
     error: null,
+    revision: null,
+    synced: null,
+    notice: null,
 
     async openProject(id: string) {
       set({ status: 'loading', error: null });
       try {
         await flushPendingSave();
-        const project = await getVideo(id);
+        const { project, revision } = await getVideoSnapshot(id);
         await setActiveVideo(id);
         set({
           project,
+          revision,
+          synced: project,
+          notice: null,
           playhead: 0,
           playing: false,
           selectedShotId: resolveShotId(project, null),
@@ -194,31 +318,12 @@ export const useStudioStore = create<StudioState>((set, get) => {
       }
     },
 
-    applyExternal(project: VideoProject) {
-      const prev = get();
-      const sameProject = prev.project?.spec.id === project.spec.id;
-      // A refresh event for what is already open (e.g. an export request) must not wipe the undo history.
-      if (sameProject && !prev.dirty && JSON.stringify(prev.project) === JSON.stringify(project)) {
-        return;
-      }
-      clearSaveTimer();
-      const total = projectTotal(project);
-      const history =
-        sameProject && prev.history ? pushHistory(prev.history, project) : createHistory(project);
-      set({
-        project,
-        playhead: sameProject ? clampPlayhead(prev.playhead, total) : 0,
-        playing: sameProject ? prev.playing : false,
-        selectedShotId: resolveShotId(project, sameProject ? prev.selectedShotId : null),
-        selectedClipId: resolveClipId(project, sameProject ? prev.selectedClipId : null),
-        // An edit by the agent is one undo step of the same project (ADR-0012); another project starts a new history.
-        history,
-        canUndo: canUndo(history),
-        canRedo: canRedo(history),
-        dirty: false,
-        status: 'idle',
-        error: null,
-      });
+    applyExternal(project: VideoProject, revision: string) {
+      absorb(project, revision);
+    },
+
+    dismissNotice() {
+      set({ notice: null });
     },
 
     updateSpec(fn: (spec: VideoSpec) => VideoSpec, opts?: { coalesceKey?: string }) {
@@ -307,7 +412,9 @@ export const useStudioStore = create<StudioState>((set, get) => {
 
     closeProject() {
       useKeyframeSelectionStore.getState().clear();
-      void flushPendingSave();
+      clearSaveTimer();
+      const { project, dirty, revision, synced } = get();
+      if (project && dirty && revision !== null) writeClosed({ project, revision, synced });
       void setActiveVideo(null).catch(() => {});
       set({
         project: null,
@@ -323,6 +430,9 @@ export const useStudioStore = create<StudioState>((set, get) => {
         lastSavedAt: null,
         status: 'idle',
         error: null,
+        revision: null,
+        synced: null,
+        notice: null,
       });
     },
   };

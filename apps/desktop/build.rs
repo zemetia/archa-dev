@@ -34,6 +34,8 @@ const COMMANDS: &[&str] = &[
     "video_list",
     "video_get",
     "video_save",
+    "video_save_if",
+    "video_snapshot",
     "video_new",
     "video_rename",
     "video_duplicate",

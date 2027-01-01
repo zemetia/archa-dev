@@ -1,4 +1,4 @@
-import { ArrowLeft, ImagePlus } from 'lucide-react';
+import { ArrowLeft, ImagePlus, X } from 'lucide-react';
 import { type ReactNode, useMemo, useState } from 'react';
 import { type AssetEntry, AssetsPanel } from '../../assets';
 import { findClip } from '../engine/clips';
@@ -43,6 +43,8 @@ export function VideoStudio({ leftSlot, onExport, onPlaceOnCanvas, onClose }: Vi
   const lastSavedAt = useStudioStore((s) => s.lastSavedAt);
   const saveNow = useStudioStore((s) => s.saveNow);
   const error = useStudioStore((s) => s.error);
+  const notice = useStudioStore((s) => s.notice);
+  const dismissNotice = useStudioStore((s) => s.dismissNotice);
   const openProject = useStudioStore((s) => s.openProject);
   const closeProject = useStudioStore((s) => s.closeProject);
   const updateSpec = useStudioStore((s) => s.updateSpec);
@@ -138,6 +140,22 @@ export function VideoStudio({ leftSlot, onExport, onPlaceOnCanvas, onClose }: Vi
               className="rounded-xl border border-red-500/40 bg-red-500/10 px-3 py-2 text-[12px] text-red-300"
             >
               {error}
+            </div>
+          )}
+          {notice && (
+            <div
+              role="status"
+              className="flex items-start gap-2 rounded-xl border border-line bg-panel-2 px-3 py-2 text-[12px] text-fg"
+            >
+              <span className="flex-1">{notice}</span>
+              <button
+                type="button"
+                onClick={dismissNotice}
+                aria-label="Dismiss"
+                className="text-fg-muted transition-colors hover:text-fg"
+              >
+                <X className="h-3.5 w-3.5" />
+              </button>
             </div>
           )}
           {project ? (

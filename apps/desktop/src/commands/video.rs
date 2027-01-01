@@ -4,7 +4,7 @@ use std::time::Instant;
 use archa_api::ExportIntent;
 use archa_api::{
     BundleSummary, ClipFrames, ExportOutcome, JobId, VideoExportRequest, VideoProbe, VideoProject,
-    VideoSummary,
+    VideoSnapshot, VideoSummary,
 };
 use tauri::ipc::{InvokeBody, Request, Response};
 use tauri::{AppHandle, State};
@@ -26,6 +26,25 @@ pub fn video_get(state: State<'_, AppState>, id: String) -> Result<VideoProject,
 #[tauri::command]
 pub fn video_save(state: State<'_, AppState>, project: VideoProject) -> Result<(), CommandError> {
     Ok(state.api.video_save(&project)?)
+}
+
+/// The project plus the revision the studio saves against.
+#[tauri::command]
+pub fn video_snapshot(
+    state: State<'_, AppState>,
+    id: String,
+) -> Result<VideoSnapshot, CommandError> {
+    Ok(state.api.video_snapshot(&id)?)
+}
+
+/// A studio save: refused with code `conflict` when the project changed since `base_revision`.
+#[tauri::command]
+pub fn video_save_if(
+    state: State<'_, AppState>,
+    project: VideoProject,
+    base_revision: String,
+) -> Result<String, CommandError> {
+    Ok(state.api.video_save_if(&project, &base_revision)?)
 }
 
 #[tauri::command]

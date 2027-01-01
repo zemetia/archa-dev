@@ -101,7 +101,7 @@ impl Api {
         Ok((project, out))
     }
 
-    fn video_edit_lock(&self) -> MutexGuard<'_, ()> {
+    pub(super) fn video_edit_lock(&self) -> MutexGuard<'_, ()> {
         self.video
             .edits
             .lock()
