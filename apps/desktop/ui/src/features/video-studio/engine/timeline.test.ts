@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { buildSlots, frameTime, locate, totalDuration } from './timeline';
-import type { Shot, VideoSpec } from './types';
+import type { Shot } from './types';
 
 function makeShot(id: string, duration: number): Shot {
   return {
@@ -11,21 +11,6 @@ function makeShot(id: string, duration: number): Shot {
     camera: { preset: 'dolly-in', speed: 1, distance: 1, easing: 'linear', extra: {} },
     params: [],
     assets: [],
-  };
-}
-
-function makeSpec(shots: Shot[], fps: number): VideoSpec {
-  return {
-    id: 'v1',
-    name: 'Test',
-    prompt: '',
-    aspect: { width: 16, height: 9 },
-    resolution: 1080,
-    fps,
-    style: '3d',
-    version: 2,
-    tracks: [],
-    shots,
   };
 }
 

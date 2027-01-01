@@ -1,4 +1,4 @@
-import type { Shot, ShotSlot, TimeLocation, VideoSpec } from './types';
+import type { Shot, ShotSlot, TimeLocation } from './types';
 
 export function buildSlots(shots: ReadonlyArray<Shot>): ShotSlot[] {
   const slots: ShotSlot[] = [];
