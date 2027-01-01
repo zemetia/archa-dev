@@ -105,7 +105,7 @@ function onKey(e: KeyboardEvent) {
   // Hidden gesture diagnostics (works from any field, like the browser toggle).
   if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key.toLowerCase() === 'd') { e.preventDefault(); useGestureDiag.getState().toggle(); return; }
   // Save in the video studio saves the video project (not a .archa document), also from a text field.
-  if ((e.ctrlKey || e.metaKey) && !e.shiftKey && e.key.toLowerCase() === 's' && isVideoStudioOpen()) { e.preventDefault(); void saveVideoProject(); return; }
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's' && isVideoStudioOpen()) { e.preventDefault(); if (!e.shiftKey) void saveVideoProject(); return; }
   // The browser toggle works from the address bar too.
   if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key.toLowerCase() === 'b') { e.preventDefault(); toggleBrowser(); return; }
   const t = e.target as HTMLElement | null;

@@ -179,6 +179,13 @@ keyframe properties.
 
 Layout is in fractions of the frame: `x`,`y` = centre (0..1), `scale` 1 = fits inside the frame (contain), `opacity` 0..1.
 
+**A photo or video that must fill the frame (cover).** `scale` 1 is *contain*, so a photo whose aspect differs from the frame leaves bars.
+Set the clip `layout.scale` to the cover factor `max(frameAspect / imageAspect, imageAspect / frameAspect)` (aspect = width / height; read the
+image size first, never guess it; the frame size is in `video_get`), times a margin of about 1.05. Example: a 3:2 landscape photo (1.5) in a 9:16 frame
+(0.5625) needs `1.5 / 0.5625 = 2.67`, so use `layout.scale` of about 2.8, not 1.9. `kenBurns` multiplies on top of `layout.scale`, so keep `scaleFrom >= 1`
+(zooming out below 1 re-opens the bars) and keep the pan small: the image can move by at most `(coverScale * scaleFrom - cover) / 2` of the frame per side
+without showing a bar, so with a 1.05 margin prefer `scaleFrom: 1.05` and `scaleTo: 1.3` with `panX/panY` of at most 0.05.
+
 ### Choosing effects and keyframes
 
 - **Fades**: `fadeIn` / `fadeOut` (`duration`) on any clip, audio too. **Title**: a `text` clip with `textIn` (variants `fade slideUp slideDown pop typewriter`)
@@ -206,7 +213,7 @@ a clip never rewrites scene code: to move a 3D object over time use a scene `par
 
 ### Example: "a 9:16 video of 8 seconds: animated title, photo with Ken Burns, background music"
 
-1. `asset_list {kind: "image"}` and `asset_list {kind: "audio"}`; use what the person has, or `asset_add` / `asset_download` the files
+1. `asset_list {kind: "image"}` and `asset_list {kind: "audio"}` (the example photo is a 3:2 landscape, so `layout.scale` 2.8 covers a 9:16 frame); use what the person has, or `asset_add` / `asset_download` the files
    (keep the returned library `path`). Ask if neither exists.
 2. `video_create { name, aspect: "9:16", shots: [{ id: "bg", duration: 8, camera: {preset: "slow-drift"}, code: <simple gradient or particle scene> }] }`
    (a video needs at least one shot; it is the base layer under the photo and title).
@@ -214,8 +221,9 @@ a clip never rewrites scene code: to move a 3D object over time use a scene `par
    ```json
    { "ops": [
      { "op": "addTrack", "id": "photos", "name": "Photo" },
-     { "op": "addClip", "id": "photo", "asset": "images/beach.jpg", "trackId": "photos", "start": 0, "duration": 8 },
-     { "op": "addEffect", "clipId": "photo", "kind": "kenBurns", "params": { "scaleFrom": 1, "scaleTo": 1.3, "panXTo": 0.08 } },
+     { "op": "addClip", "id": "photo", "asset": "images/beach.jpg", "trackId": "photos", "start": 0, "duration": 8,
+       "layout": { "scale": 2.8 } },
+     { "op": "addEffect", "clipId": "photo", "kind": "kenBurns", "params": { "scaleFrom": 1.05, "scaleTo": 1.3, "panXTo": 0.04 } },
      { "op": "addEffect", "clipId": "photo", "kind": "fadeIn", "params": { "duration": 0.6 } },
      { "op": "addTrack", "id": "titles", "name": "Titles" },
      { "op": "addClip", "id": "title", "trackId": "titles", "start": 0.8, "duration": 4.5,
