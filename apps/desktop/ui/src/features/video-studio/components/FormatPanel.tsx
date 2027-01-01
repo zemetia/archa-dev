@@ -1,8 +1,8 @@
 import type { VideoSpec } from '@archa/bindings';
 import { FPS_OPTIONS } from '../engine/format';
 import { setFormat, setFps, setResolution } from '../engine/specEdit';
-import { cn } from './cn';
 import { CustomSize } from './CustomSize';
+import { cn } from './cn';
 import { ExportSummary } from './ExportSummary';
 import { RatioGrid } from './RatioGrid';
 import { ResolutionPicker } from './ResolutionPicker';

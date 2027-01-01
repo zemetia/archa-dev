@@ -76,7 +76,9 @@ export function ExportMenu({ disabled, onExport }: ExportMenuProps) {
               ))}
             </div>
           </div>
-          <p className="mb-3 text-[10px] text-fg-muted">Size and frame rate come from the Format panel.</p>
+          <p className="mb-3 text-[10px] text-fg-muted">
+            Size and frame rate come from the Format panel.
+          </p>
           <button
             type="button"
             onClick={() => {

@@ -27,7 +27,10 @@ pub fn timeline_issues(spec: &VideoSpec) -> Vec<String> {
     let mut ids = BTreeSet::new();
     for track in &spec.tracks {
         if !is_safe_id(&track.id) || !ids.insert(format!("track:{}", track.id)) {
-            issues.push(format!("track id \"{}\" is unsafe or duplicated", track.id));
+            issues.push(format!(
+                "track id \"{}\" is not usable or is duplicated",
+                track.id
+            ));
         }
         let mut ordered: Vec<&Clip> = track.clips.iter().collect();
         ordered.sort_by(|a, b| a.start.total_cmp(&b.start));

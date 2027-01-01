@@ -2,13 +2,8 @@ import type { ParamSpec, Shot, VideoSpec } from '@archa/bindings';
 import catalogue from '@video-data/camera-presets.json';
 import { useMemo } from 'react';
 import { listPresets } from '../engine/camera/index';
+import { setCameraExtra, setParam, setShotCamera, setShotDuration } from '../engine/specEdit';
 import { FormatPanel } from './FormatPanel';
-import {
-  setCameraExtra,
-  setParam,
-  setShotCamera,
-  setShotDuration,
-} from '../engine/specEdit';
 
 export interface PropertiesProps {
   spec: VideoSpec;
@@ -30,7 +25,6 @@ const EXTRA_RANGES: Record<string, ExtraRange> = {
   to: { min: 0, max: 1, step: 0.01 },
   length: { min: 1, max: 20, step: 0.1 },
 };
-
 
 function RangeRow({
   label,

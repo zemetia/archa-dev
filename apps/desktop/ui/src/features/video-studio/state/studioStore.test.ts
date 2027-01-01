@@ -18,6 +18,7 @@ vi.mock('../engine/timeline', () => ({
     shots.reduce((sum, shot) => sum + shot.duration, 0),
 }));
 
+import { removeClip, splitClip } from '../engine/clips';
 import { useStudioStore } from './studioStore';
 
 function makeProject(id = 'p1'): VideoProject {
@@ -144,5 +145,99 @@ describe('useStudioStore', () => {
 
     useStudioStore.getState().togglePlay();
     expect(useStudioStore.getState().playing).toBe(false);
+  });
+
+  it('saves a pending edit before the project is closed', async () => {
+    useStudioStore.getState().applyExternal(makeProject());
+    useStudioStore.getState().updateSpec((spec) => ({ ...spec, fps: 24 }));
+    expect(apiMocks.saveVideo).not.toHaveBeenCalled();
+    useStudioStore.getState().closeProject();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(apiMocks.saveVideo).toHaveBeenCalledTimes(1);
+    expect(apiMocks.saveVideo.mock.calls[0]?.[0].spec.fps).toBe(24);
+  });
+
+  describe('timeline history', () => {
+    function withTimeline(): VideoProject {
+      const project = makeProject();
+      project.spec.tracks = [
+        {
+          id: 't1',
+          name: 'Scenes',
+          hidden: false,
+          clips: [
+            {
+              id: 'c-s1',
+              kind: 'scene',
+              name: 'One',
+              start: 0,
+              duration: 3,
+              trimIn: 0,
+              shotId: 's1',
+              layout: { x: 0.5, y: 0.5, scale: 1, rotation: 0, opacity: 1 },
+            },
+            {
+              id: 'c-s2',
+              kind: 'scene',
+              name: 'Two',
+              start: 3,
+              duration: 5,
+              trimIn: 0,
+              shotId: 's2',
+              layout: { x: 0.5, y: 0.5, scale: 1, rotation: 0, opacity: 1 },
+            },
+          ],
+        },
+      ];
+      return project;
+    }
+
+    it('undoes and redoes an edit, and saves after each step', async () => {
+      useStudioStore.getState().applyExternal(withTimeline());
+      useStudioStore.getState().updateSpec((spec) => splitClip(spec, 'c-s2', 5));
+      expect(useStudioStore.getState().project?.spec.tracks[0]?.clips).toHaveLength(3);
+      expect(useStudioStore.getState().canUndo).toBe(true);
+
+      useStudioStore.getState().undo();
+      expect(useStudioStore.getState().project?.spec.tracks[0]?.clips).toHaveLength(2);
+      expect(useStudioStore.getState().canRedo).toBe(true);
+
+      useStudioStore.getState().redo();
+      expect(useStudioStore.getState().project?.spec.tracks[0]?.clips).toHaveLength(3);
+      await vi.advanceTimersByTimeAsync(400);
+      expect(apiMocks.saveVideo).toHaveBeenCalledTimes(1);
+    });
+
+    it('drops the scene code of a deleted shot and brings it back on undo', () => {
+      useStudioStore.getState().applyExternal(withTimeline());
+      useStudioStore.getState().updateSpec((spec) => removeClip(spec, 'c-s2'));
+      expect(Object.keys(useStudioStore.getState().project?.scenes ?? {})).toEqual(['s1']);
+
+      useStudioStore.getState().undo();
+      expect(Object.keys(useStudioStore.getState().project?.scenes ?? {}).sort()).toEqual([
+        's1',
+        's2',
+      ]);
+    });
+
+    it('merges edits with the same coalesce key into one undo step', () => {
+      useStudioStore.getState().applyExternal(withTimeline());
+      for (const fps of [24, 60, 30]) {
+        useStudioStore.getState().updateSpec((spec) => ({ ...spec, fps }), { coalesceKey: 'fps' });
+      }
+      useStudioStore.getState().undo();
+      expect(useStudioStore.getState().project?.spec.fps).toBe(30);
+      expect(useStudioStore.getState().canUndo).toBe(false);
+    });
+
+    it('keeps the history when the agent refreshes an unchanged project', async () => {
+      useStudioStore.getState().applyExternal(withTimeline());
+      useStudioStore.getState().updateSpec((spec) => ({ ...spec, fps: 24 }));
+      await vi.advanceTimersByTimeAsync(400); // saved: nothing pending
+      const open = useStudioStore.getState().project;
+      if (!open) throw new Error('no project');
+      useStudioStore.getState().applyExternal(structuredClone(open));
+      expect(useStudioStore.getState().canUndo).toBe(true);
+    });
   });
 });

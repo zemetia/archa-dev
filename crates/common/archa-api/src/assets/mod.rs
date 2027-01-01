@@ -144,12 +144,20 @@ impl Api {
         let mut used = Vec::new();
         for summary in self.video_list()? {
             let project = self.video_get(&summary.id)?;
+            let matches = |file: &str| file == rel || file.starts_with(&folder_prefix);
             let hit = project
                 .spec
                 .shots
                 .iter()
                 .flat_map(|s| &s.assets)
-                .any(|a| a.file == rel || a.file.starts_with(&folder_prefix));
+                .any(|a| matches(&a.file))
+                || project
+                    .spec
+                    .tracks
+                    .iter()
+                    .flat_map(|t| &t.clips)
+                    .filter_map(|c| c.asset_path.as_deref())
+                    .any(matches);
             if hit {
                 used.push(AssetUse {
                     video_id: summary.id,

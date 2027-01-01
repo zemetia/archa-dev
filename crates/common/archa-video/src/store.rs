@@ -220,6 +220,53 @@ mod tests {
     }
 
     #[test]
+    fn a_full_timeline_survives_save_and_load() {
+        use crate::timeline::{Clip, ClipKind, ClipLayout, TextStyle, Track};
+        let tmp = tempfile::tempdir().unwrap();
+        let store = store(&tmp);
+        let mut p = project("v1");
+        crate::upgrade::upgrade(&mut p.spec);
+        let clip = |id: &str, kind, start| Clip {
+            id: id.to_owned(),
+            kind,
+            name: id.to_owned(),
+            start,
+            duration: 1.5,
+            trim_in: 0.25,
+            shot_id: None,
+            source_duration: Some(4.0),
+            asset_path: Some("video/a.mp4".to_owned()),
+            text: None,
+            layout: ClipLayout {
+                x: 0.3,
+                y: 0.6,
+                scale: 1.5,
+                rotation: 12.0,
+                opacity: 0.8,
+            },
+        };
+        let mut text = clip("title", ClipKind::Text, 0.5);
+        text.asset_path = None;
+        text.source_duration = None;
+        text.text = Some(TextStyle {
+            content: "Hello
+world"
+                .to_owned(),
+            size: 0.08,
+            color: "#ffcc00".to_owned(),
+            weight: 700,
+        });
+        p.spec.tracks.push(Track {
+            id: "t2".to_owned(),
+            name: "Overlay".to_owned(),
+            hidden: true,
+            clips: vec![text, clip("vid", ClipKind::Video, 2.5)],
+        });
+        store.save(&p).unwrap();
+        assert_eq!(store.load("v1").unwrap(), p);
+    }
+
+    #[test]
     fn an_old_project_file_opens_with_its_timeline_built() {
         let tmp = tempfile::tempdir().unwrap();
         let store = store(&tmp);

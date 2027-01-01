@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { readAsset, thumbnailOf } from '../api/assetsApi';
 import { kindLabel } from '../logic/format';
 import type { AssetEntry } from '../types';
-import { fileName, isGifPath, kindIcon } from './assetIcons';
+import { fileName, kindIcon } from './assetIcons';
 import { cn } from './cn';
 
 const MAX_CACHE = 300;
@@ -44,7 +44,8 @@ export interface AssetThumbProps {
 }
 
 export function AssetThumb({ entry, size, className }: AssetThumbProps) {
-  const isThumbImage = entry.kind === 'image' && !isGifPath(entry.path);
+  // Rust makes a JPEG for pictures, and the first frame (FFmpeg) for videos and GIFs.
+  const isThumbImage = entry.kind === 'image' || entry.kind === 'video';
   const isSvg = entry.kind === 'svg';
   const loadable = isThumbImage || isSvg;
 

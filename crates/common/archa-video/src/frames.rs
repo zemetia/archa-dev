@@ -133,7 +133,9 @@ pub fn parse_probe(banner: &str) -> Option<Probe> {
     let (width, height) = video.split([',', ' ']).find_map(|tok| {
         let (w, rest) = tok.split_once('x')?;
         let h: String = rest.chars().take_while(char::is_ascii_digit).collect();
-        Some((w.parse::<u32>().ok()?, h.parse::<u32>().ok()?))
+        // `0x31637661` (a codec tag) is not a size.
+        let (w, h) = (w.parse::<u32>().ok()?, h.parse::<u32>().ok()?);
+        (w > 0 && h > 0).then_some((w, h))
     })?;
     Some(Probe {
         duration: h * 3600.0 + m * 60.0 + s,
@@ -174,6 +176,12 @@ mod tests {
         assert!((p.duration - 65.5).abs() < 1e-9);
         assert_eq!((p.width, p.height), (1920, 1080));
         assert_eq!(parse_probe("nothing useful"), None);
+        let tagged = "Duration: 00:00:02.00, x
+ Stream #0:0: Video: h264 (High) (avc1 / 0x31637661), yuv420p, 320x180, 30 fps";
+        assert_eq!(
+            parse_probe(tagged).map(|p| (p.width, p.height)),
+            Some((320, 180))
+        );
     }
 
     #[test]

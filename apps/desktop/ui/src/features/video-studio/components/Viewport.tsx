@@ -4,11 +4,13 @@ import { useEffect, useRef, useState } from 'react';
 import { readVideoAsset } from '../api/videoApi';
 import { fitRect } from '../engine/aspect';
 import { cameraAt } from '../engine/camera/index';
+import { compositionDuration, sceneAt } from '../engine/clips/index';
 import { SandboxHost } from '../engine/sandbox/SandboxHost';
-import { locate, totalDuration } from '../engine/timeline';
+import { useLayerSources } from '../hooks/useLayerSources';
 import { advancePlayhead, paramsFromShot } from '../state/playhead';
 import { loadShotInto } from '../state/shotLoader';
 import { useStudioStore } from '../state/studioStore';
+import { OverlayCanvas } from './viewport/OverlayCanvas';
 
 export interface ViewportProps {
   project: VideoProject;
@@ -21,12 +23,14 @@ const FRAME_PADDING = 24;
 export function Viewport({ project, playhead, playing }: ViewportProps) {
   const outerRef = useRef<HTMLDivElement | null>(null);
   const stageRef = useRef<HTMLDivElement | null>(null);
+  const sandboxMountRef = useRef<HTMLDivElement | null>(null);
   const hostRef = useRef<SandboxHost | null>(null);
   const loadedKeyRef = useRef<string | null>(null);
   const [boxSize, setBoxSize] = useState({ width: 0, height: 0 });
   const [hostReady, setHostReady] = useState(false);
   const [sceneError, setSceneError] = useState<string | null>(null);
   const [deterministic, setDeterministic] = useState<boolean>(true);
+  const layerSources = useLayerSources(project);
 
   const rect =
     boxSize.width > 0 && boxSize.height > 0
@@ -47,7 +51,7 @@ export function Viewport({ project, playhead, playing }: ViewportProps) {
   }, []);
 
   useEffect(() => {
-    const parent = stageRef.current;
+    const parent = sandboxMountRef.current;
     if (!parent) return;
     let disposed = false;
     let unsubError: (() => void) | null = null;
@@ -88,16 +92,17 @@ export function Viewport({ project, playhead, playing }: ViewportProps) {
     host.resize(Math.max(1, Math.round(rect.width)), Math.max(1, Math.round(rect.height)));
   }, [hostReady, rect.width, rect.height]);
 
-  const currentLoc = locate(project.spec.shots, playhead);
-  const currentShot = project.spec.shots[currentLoc.index] ?? null;
+  const currentScene = sceneAt(project.spec, playhead);
+  const currentShot = currentScene?.shot ?? null;
   const currentCode = currentShot ? (project.scenes[currentShot.id] ?? '') : '';
 
   const renderAtTime = async (host: SandboxHost, targetProject: VideoProject, t: number) => {
-    const loc = locate(targetProject.spec.shots, t);
-    const shot = targetProject.spec.shots[loc.index];
-    if (!shot) return;
+    const scene = sceneAt(targetProject.spec, t);
+    if (!scene) return;
+    const { shot, layer } = scene;
     const code = targetProject.scenes[shot.id] ?? '';
-    const loadKey = `${targetProject.spec.id}:${shot.id}:${shot.duration}:${code}`;
+    const paramsKey = JSON.stringify(shot.params);
+    const loadKey = `${targetProject.spec.id}:${shot.id}:${shot.duration}:${code}:${paramsKey}`;
     if (loadedKeyRef.current !== loadKey) {
       loadedKeyRef.current = loadKey;
       setSceneError(null);
@@ -105,8 +110,8 @@ export function Viewport({ project, playhead, playing }: ViewportProps) {
       const isDet = await host.probe();
       setDeterministic(isDet);
     }
-    const pose = cameraAt(shot.camera, loc.localT, shot.duration);
-    await host.render({ t: loc.localT, pose, params: paramsFromShot(shot) });
+    const pose = cameraAt(shot.camera, layer.localT, shot.duration);
+    await host.render({ t: layer.localT, pose, params: paramsFromShot(shot) });
   };
 
   useEffect(() => {
@@ -131,7 +136,7 @@ export function Viewport({ project, playhead, playing }: ViewportProps) {
       lastNow = now;
       const state = useStudioStore.getState();
       if (!state.project || !state.playing) return;
-      const total = totalDuration(state.project.spec.shots);
+      const total = compositionDuration(state.project.spec);
       const next = advancePlayhead(state.playhead, dt, total);
       useStudioStore.setState({ playhead: next.playhead, playing: next.playing });
       if (!inFlight) {
@@ -163,7 +168,21 @@ export function Viewport({ project, playhead, playing }: ViewportProps) {
           height: rect.height > 0 ? rect.height : undefined,
         }}
         className="relative overflow-hidden rounded-lg border border-line bg-black shadow-lg"
-      />
+      >
+        <div
+          ref={sandboxMountRef}
+          style={{ visibility: currentScene ? 'visible' : 'hidden' }}
+          className="h-full w-full"
+        />
+        <OverlayCanvas
+          project={project}
+          playhead={playhead}
+          playing={playing}
+          width={rect.width}
+          height={rect.height}
+          sources={layerSources}
+        />
+      </div>
       {!deterministic && !sceneError && (
         <div
           role="status"
@@ -171,6 +190,14 @@ export function Viewport({ project, playhead, playing }: ViewportProps) {
         >
           <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
           <span>Scene may not be deterministic across renders.</span>
+        </div>
+      )}
+      {layerSources.errors.length > 0 && (
+        <div
+          role="status"
+          className="absolute right-3 top-3 max-w-xs rounded-lg border border-amber-500/40 bg-panel/90 px-2.5 py-1 text-[11px] text-amber-200 shadow"
+        >
+          Some overlay media failed to load: {layerSources.errors[0]}
         </div>
       )}
       {sceneError && (

@@ -1,14 +1,18 @@
 import { ArrowLeft, ImagePlus } from 'lucide-react';
 import { type ReactNode, useMemo, useState } from 'react';
 import { type AssetEntry, AssetsPanel } from '../../assets';
+import { findClip } from '../engine/clips';
 import { addShotAsset } from '../engine/specEdit';
 import { useSpaceToggle } from '../hooks/useSpaceToggle';
+import { useTimelineKeys } from '../hooks/useTimelineKeys';
 import { useVideoProjects } from '../hooks/useVideoProjects';
 import { useVideoSync } from '../hooks/useVideoSync';
 import { useStudioStore } from '../state/studioStore';
+import { ClipProperties } from './ClipProperties';
 import { cn } from './cn';
 import { EmptyState } from './EmptyState';
 import { ExportMenu, type ExportOptions } from './ExportMenu';
+import { ProjectMenu } from './ProjectMenu';
 import { Properties } from './Properties';
 import { Storyboard } from './Storyboard';
 import { Timeline } from './Timeline';
@@ -28,13 +32,20 @@ export function VideoStudio({ leftSlot, onExport, onPlaceOnCanvas, onClose }: Vi
   const playhead = useStudioStore((s) => s.playhead);
   const playing = useStudioStore((s) => s.playing);
   const selectedShotId = useStudioStore((s) => s.selectedShotId);
+  const selectedClipId = useStudioStore((s) => s.selectedClipId);
+  const canUndo = useStudioStore((s) => s.canUndo);
+  const canRedo = useStudioStore((s) => s.canRedo);
   const status = useStudioStore((s) => s.status);
   const error = useStudioStore((s) => s.error);
   const openProject = useStudioStore((s) => s.openProject);
+  const closeProject = useStudioStore((s) => s.closeProject);
   const updateSpec = useStudioStore((s) => s.updateSpec);
+  const undo = useStudioStore((s) => s.undo);
+  const redo = useStudioStore((s) => s.redo);
   const togglePlay = useStudioStore((s) => s.togglePlay);
   const seek = useStudioStore((s) => s.seek);
   const selectShot = useStudioStore((s) => s.selectShot);
+  const selectClip = useStudioStore((s) => s.selectClip);
 
   const [rightTab, setRightTab] = useState<RightTab>('properties');
   const { projects, loading: listLoading, error: listError, reload } = useVideoProjects();
@@ -43,6 +54,7 @@ export function VideoStudio({ leftSlot, onExport, onPlaceOnCanvas, onClose }: Vi
     void reload();
   });
   useSpaceToggle(Boolean(project));
+  useTimelineKeys(Boolean(project));
 
   const useInScene = (entry: AssetEntry) => {
     const shotId = selectedShotId ?? project?.spec.shots[0]?.id;
@@ -55,6 +67,11 @@ export function VideoStudio({ leftSlot, onExport, onPlaceOnCanvas, onClose }: Vi
       project.spec.shots.find((shot) => shot.id === selectedShotId) ?? project.spec.shots[0] ?? null
     );
   }, [project, selectedShotId]);
+
+  const selectedClip = useMemo(() => {
+    if (!project || !selectedClipId) return null;
+    return findClip(project.spec, selectedClipId)?.clip ?? null;
+  }, [project, selectedClipId]);
 
   return (
     <div className="flex h-full w-full flex-col bg-bg text-[12px] text-fg">
@@ -70,22 +87,14 @@ export function VideoStudio({ leftSlot, onExport, onPlaceOnCanvas, onClose }: Vi
           <span>Back</span>
         </button>
 
-        <select
-          value={project?.spec.id ?? ''}
-          aria-label="Select video project"
-          onChange={(e) => {
-            const id = e.target.value;
-            if (id) void openProject(id);
-          }}
-          className="h-8 max-w-[200px] rounded-lg border border-line bg-panel-2 px-2.5 text-[12px] text-fg outline-none focus:border-accent"
-        >
-          <option value="">{project ? project.spec.name : 'Select project...'}</option>
-          {projects.map((item) => (
-            <option key={item.id} value={item.id}>
-              {item.name}
-            </option>
-          ))}
-        </select>
+        <ProjectMenu
+          projects={projects}
+          currentId={project?.spec.id ?? null}
+          currentName={project?.spec.name ?? null}
+          onOpenProject={openProject}
+          onCloseProject={closeProject}
+          onReload={reload}
+        />
 
         <div className="ml-auto flex items-center gap-2">
           <button
@@ -124,10 +133,15 @@ export function VideoStudio({ leftSlot, onExport, onPlaceOnCanvas, onClose }: Vi
                 spec={project.spec}
                 playhead={playhead}
                 playing={playing}
-                selectedShotId={selectedShot?.id ?? null}
+                selectedClipId={selectedClipId}
+                canUndo={canUndo}
+                canRedo={canRedo}
                 onTogglePlay={togglePlay}
                 onSeek={seek}
-                onSelectShot={selectShot}
+                onSelectClip={selectClip}
+                onUpdateSpec={updateSpec}
+                onUndo={undo}
+                onRedo={redo}
               />
             </>
           ) : (
@@ -168,7 +182,10 @@ export function VideoStudio({ leftSlot, onExport, onPlaceOnCanvas, onClose }: Vi
             ) : !project ? (
               <div className="p-4 text-[11px] text-fg-muted">Open or create a video project.</div>
             ) : rightTab === 'properties' ? (
-              <Properties spec={project.spec} shot={selectedShot} onUpdateSpec={updateSpec} />
+              <>
+                {selectedClip && <ClipProperties clip={selectedClip} onUpdateSpec={updateSpec} />}
+                <Properties spec={project.spec} shot={selectedShot} onUpdateSpec={updateSpec} />
+              </>
             ) : (
               <Storyboard
                 shots={project.spec.shots}

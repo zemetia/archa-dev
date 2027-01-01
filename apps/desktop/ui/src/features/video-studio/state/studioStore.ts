@@ -4,13 +4,13 @@ import { getVideo, saveVideo, setActiveVideo } from '../api/videoApi';
 import {
   canRedo,
   canUndo,
+  compositionDuration,
   createHistory,
   findClip,
   type History,
   pushHistory,
   redoHistory,
   undoHistory,
-  compositionDuration,
 } from '../engine/clips';
 import { clampPlayhead } from './playhead';
 
@@ -102,6 +102,19 @@ export const useStudioStore = create<StudioState>((set, get) => {
     }, SAVE_DEBOUNCE_MS);
   };
 
+  /** Writes an edit that is still waiting for the debounce, so switching or closing never drops it. */
+  const flushPendingSave = async (): Promise<void> => {
+    clearSaveTimer();
+    const current = get().project;
+    if (!current || !get().dirty) return;
+    try {
+      await saveVideo(current);
+      if (get().project?.spec.id === current.spec.id) set({ dirty: false });
+    } catch (err: unknown) {
+      set({ status: 'error', error: errorMessage(err) });
+    }
+  };
+
   /** Selection and playhead that still make sense for `project`. */
   const view = (prev: StudioState, project: VideoProject) => ({
     project,
@@ -138,9 +151,9 @@ export const useStudioStore = create<StudioState>((set, get) => {
     error: null,
 
     async openProject(id: string) {
-      clearSaveTimer();
       set({ status: 'loading', error: null });
       try {
+        await flushPendingSave();
         const project = await getVideo(id);
         await setActiveVideo(id);
         set({
@@ -162,9 +175,13 @@ export const useStudioStore = create<StudioState>((set, get) => {
     },
 
     applyExternal(project: VideoProject) {
-      clearSaveTimer();
       const prev = get();
       const sameProject = prev.project?.spec.id === project.spec.id;
+      // A refresh event for what is already open (e.g. an export request) must not wipe the undo history.
+      if (sameProject && !prev.dirty && JSON.stringify(prev.project) === JSON.stringify(project)) {
+        return;
+      }
+      clearSaveTimer();
       const total = projectTotal(project);
       set({
         project,
@@ -256,7 +273,7 @@ export const useStudioStore = create<StudioState>((set, get) => {
     },
 
     closeProject() {
-      clearSaveTimer();
+      void flushPendingSave();
       void setActiveVideo(null).catch(() => {});
       set({
         project: null,
