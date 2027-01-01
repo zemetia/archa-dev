@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildSlots, frameCount, frameTime, locate, totalDuration } from './timeline';
+import { buildSlots, frameTime, locate, totalDuration } from './timeline';
 import type { Shot, VideoSpec } from './types';
 
 function makeShot(id: string, duration: number): Shot {
@@ -57,12 +57,9 @@ describe('timeline', () => {
     expect(locate(single, 4)).toEqual({ index: 0, localT: 4 });
   });
 
-  it('computes frameCount and frameTime', () => {
-    const spec = makeSpec([makeShot('a', 5)], 30);
-    expect(frameCount(spec)).toBe(150);
+  it('computes frameTime', () => {
     expect(frameTime(0, 30)).toBe(0);
     expect(frameTime(30, 30)).toBe(1);
     expect(frameTime(15, 30)).toBe(0.5);
-    expect(frameCount(makeSpec([], 30))).toBe(1);
   });
 });

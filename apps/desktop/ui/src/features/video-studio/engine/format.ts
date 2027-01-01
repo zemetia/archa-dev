@@ -1,6 +1,6 @@
 import type { Aspect, VideoSpec } from '@archa/bindings';
 import { aspectLabel, aspectRatio, exportSize, type PixelSize } from './aspect';
-import { frameCount } from './timeline';
+import { totalFrames } from './clips/query';
 
 /** Resolution bounds (pixels of the short side); mirrors `archa-video` `aspect.rs`. */
 export const MIN_RESOLUTION = 240;
@@ -115,7 +115,7 @@ export interface ExportEstimate {
 export function estimateExport(spec: VideoSpec, format: 'mp4' | 'gif'): ExportEstimate | null {
   const size = outputSize(spec.aspect, spec.resolution);
   if (!size) return null;
-  const frames = frameCount(spec);
+  const frames = totalFrames(spec);
   const durationSeconds = frames / spec.fps;
   const megapixels = (size.width * size.height) / 1_000_000;
   const seconds =

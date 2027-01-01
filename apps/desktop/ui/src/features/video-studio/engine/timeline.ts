@@ -46,10 +46,6 @@ export function locate(shots: ReadonlyArray<Shot>, t: number): TimeLocation {
   return { index: lastIndex, localT: lastShot.duration };
 }
 
-export function frameCount(spec: VideoSpec): number {
-  return Math.max(1, Math.round(totalDuration(spec.shots) * spec.fps));
-}
-
 export function frameTime(n: number, fps: number): number {
   return n / fps;
 }

@@ -19,6 +19,7 @@ const spec = (over: Partial<VideoSpec> = {}): VideoSpec =>
     resolution: 1080,
     fps: 30,
     shots: [shot],
+    tracks: [],
     ...over,
   }) as VideoSpec;
 
@@ -96,6 +97,14 @@ describe('estimateExport', () => {
     expect(e?.durationSeconds).toBe(5);
     expect(e?.heavy).toBe(false);
     expect(estimateExport(spec({ resolution: 2160 }), 'mp4')?.heavy).toBe(true);
+  });
+  it('measures the timeline, not the shots', () => {
+    const tracks = [
+      { id: 't1', name: 'x', hidden: false, clips: [{ start: 0, duration: 3 }] },
+    ] as unknown as VideoSpec['tracks'];
+    const e = estimateExport(spec({ tracks, shots: [shot, shot] }), 'mp4');
+    expect(e?.durationSeconds).toBe(3);
+    expect(e?.frames).toBe(90);
   });
   it('matches the measured 1080p speed and makes GIF slower', () => {
     const mp4 = estimateExport(spec(), 'mp4');

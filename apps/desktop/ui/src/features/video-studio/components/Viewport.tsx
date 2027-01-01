@@ -9,6 +9,7 @@ import { planFrame, sceneNeedsSnapshot } from '../engine/compose/index';
 import { SandboxHost } from '../engine/sandbox/SandboxHost';
 import { useLayerSources } from '../hooks/useLayerSources';
 import { advancePlayhead, paramsFromShot } from '../state/playhead';
+import { createLatestRunner } from '../state/latestRunner';
 import { loadShotInto } from '../state/shotLoader';
 import { useStudioStore } from '../state/studioStore';
 import { OverlayCanvas, type SceneFrame } from './viewport/OverlayCanvas';
@@ -34,6 +35,11 @@ export function Viewport({ project, playhead, playing }: ViewportProps) {
   const layerSources = useLayerSources(project);
   const [sceneFrames, setSceneFrames] = useState<SceneFrame[]>([]);
   const sceneFramesRef = useRef<SceneFrame[]>([]);
+  const runnerRef = useRef(
+    createLatestRunner((err: unknown) =>
+      setSceneError(err instanceof Error ? err.message : String(err)),
+    ),
+  );
 
   const rect =
     boxSize.width > 0 && boxSize.height > 0
@@ -153,9 +159,7 @@ export function Viewport({ project, playhead, playing }: ViewportProps) {
   useEffect(() => {
     const host = hostRef.current;
     if (!hostReady || !host || playing || !currentShot) return;
-    void renderAtTime(host, project, playhead).catch((err: unknown) => {
-      setSceneError(err instanceof Error ? err.message : String(err));
-    });
+    void runnerRef.current.run(() => renderAtTime(host, project, playhead));
   }, [hostReady, playing, project, playhead, currentShot, currentCode, rect.width, rect.height]);
 
   useEffect(() => {
@@ -164,7 +168,6 @@ export function Viewport({ project, playhead, playing }: ViewportProps) {
     let cancelled = false;
     let rafId = 0;
     let lastNow = performance.now();
-    let inFlight = false;
 
     const tick = (now: number) => {
       if (cancelled) return;
@@ -175,14 +178,8 @@ export function Viewport({ project, playhead, playing }: ViewportProps) {
       const total = compositionDuration(state.project.spec);
       const next = advancePlayhead(state.playhead, dt, total);
       useStudioStore.setState({ playhead: next.playhead, playing: next.playing });
-      if (!inFlight) {
-        inFlight = true;
-        void renderAtTime(host, state.project, next.playhead)
-          .catch((err: unknown) => setSceneError(err instanceof Error ? err.message : String(err)))
-          .finally(() => {
-            inFlight = false;
-          });
-      }
+      const { project: current } = state;
+      void runnerRef.current.run(() => renderAtTime(host, current, next.playhead));
       if (next.playing) rafId = requestAnimationFrame(tick);
     };
     rafId = requestAnimationFrame(tick);
