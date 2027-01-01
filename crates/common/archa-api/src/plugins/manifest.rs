@@ -6,6 +6,9 @@ pub const DEFAULT_PLUGIN_BASE_URL: &str = "https://github.com/zemetia/archa-dev/
 /// Official background remover plugin id.
 pub const PLUGIN_ID_BG_REMOVE: &str = "background-remover";
 
+/// FFmpeg plugin (Video AI exports): downloaded on first use, never bundled in the installer.
+pub const PLUGIN_ID_FFMPEG: &str = "ffmpeg";
+
 /// Kind of file inside a plugin manifest.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
@@ -146,6 +149,38 @@ pub fn is_valid_sha256_hex(s: &str) -> bool {
     s.len() == 64 && s.bytes().all(|b| b.is_ascii_hexdigit())
 }
 
+/// The FFmpeg plugin: one static `ffmpeg.exe` the Video AI export talks to over stdin. The release asset is
+/// published separately (like the other plugins); until its digest is filled in, installing fails closed.
+fn ffmpeg_manifest(base: &str) -> PluginManifest {
+    PluginManifest {
+        id: PLUGIN_ID_FFMPEG.to_owned(),
+        version: "0.1.0".to_owned(),
+        name: "FFmpeg".to_owned(),
+        description: "Encodes Video AI exports to MP4 and GIF. Static FFmpeg build (GPL, libx264)."
+            .to_owned(),
+        license: "GPL-3.0-or-later".to_owned(),
+        homepage: "https://github.com/zemetia/archa-dev/tree/feat/tauri-migration/plugins/ffmpeg"
+            .to_owned(),
+        platform: "windows-x86_64".to_owned(),
+        entrypoint: "bin/ffmpeg.exe".to_owned(),
+        runtime_lib: None,
+        capabilities: PluginCapabilities {
+            commands: vec!["video_export_begin".to_owned()],
+            mcp_tools: vec!["video_export".to_owned()],
+            ui_actions: vec![],
+        },
+        files: vec![PluginFile {
+            path: "bin/ffmpeg.exe".to_owned(),
+            url: format!("{base}/plugin-ffmpeg-v0.1.0/ffmpeg-windows-x86_64.exe"),
+            bytes: 0,
+            sha256: String::new(),
+            kind: PluginFileKind::Binary,
+            required: true,
+            description: "FFmpeg command line encoder (static build)".to_owned(),
+        }],
+    }
+}
+
 /// Built-in catalog of official first-party plugins.
 #[must_use]
 pub fn builtin_manifests(base_url: &str) -> Vec<PluginManifest> {
@@ -222,7 +257,9 @@ pub fn builtin_manifests(base_url: &str) -> Vec<PluginManifest> {
                 description: "MODNet Portrait FP32 (Apache-2.0, 512x512, fast on CPU)".to_owned(),
             },
         ],
-    }]
+    },
+        ffmpeg_manifest(base),
+    ]
 }
 
 #[cfg(test)]

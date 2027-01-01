@@ -4,10 +4,10 @@ import { useEffect, useRef, useState } from 'react';
 import { readVideoAsset } from '../api/videoApi';
 import { fitRect } from '../engine/aspect';
 import { cameraAt } from '../engine/camera/index';
-import type { LoadedAsset } from '../engine/sandbox/protocol';
 import { SandboxHost } from '../engine/sandbox/SandboxHost';
 import { locate, totalDuration } from '../engine/timeline';
 import { advancePlayhead, paramsFromShot } from '../state/playhead';
+import { loadShotInto } from '../state/shotLoader';
 import { useStudioStore } from '../state/studioStore';
 
 export interface ViewportProps {
@@ -101,24 +101,7 @@ export function Viewport({ project, playhead, playing }: ViewportProps) {
     if (loadedKeyRef.current !== loadKey) {
       loadedKeyRef.current = loadKey;
       setSceneError(null);
-      const assets: LoadedAsset[] = [];
-      for (const ref of shot.assets) {
-        try {
-          const buffer = await readVideoAsset(targetProject.spec.id, ref.file);
-          const bitmap = await createImageBitmap(new Blob([buffer]));
-          assets.push({ name: ref.name, depth: ref.depth ?? 0.5, bitmap });
-        } catch {
-          // Skip assets that fail to decode so scene errors stay visible.
-        }
-      }
-      await host.loadShot({
-        shotId: shot.id,
-        code,
-        params: paramsFromShot(shot),
-        assets,
-        duration: shot.duration,
-        seed: 1,
-      });
+      await loadShotInto(host, shot, code, (file) => readVideoAsset(targetProject.spec.id, file));
       const isDet = await host.probe();
       setDeterministic(isDet);
     }

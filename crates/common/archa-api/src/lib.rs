@@ -31,9 +31,9 @@ pub use imaging_tools::{
     ChromaKeyRequest, ChromaKeyResponse, ProcessImageRequest, ProcessImageResponse,
 };
 pub use plugins::{
-    DEFAULT_PLUGIN_BASE_URL, PLUGIN_ID_BG_REMOVE, PluginCapabilities, PluginDownloadProgress,
-    PluginFile, PluginFileKind, PluginManifest, PluginState, PluginStatus, RemoveBackgroundRequest,
-    RemoveBackgroundResult,
+    DEFAULT_PLUGIN_BASE_URL, PLUGIN_ID_BG_REMOVE, PLUGIN_ID_FFMPEG, PluginCapabilities,
+    PluginDownloadProgress, PluginFile, PluginFileKind, PluginManifest, PluginState, PluginStatus,
+    RemoveBackgroundRequest, RemoveBackgroundResult,
 };
 pub use skills::{
     AgentReadSkillResult, SkillContent, SkillInfo, SkillSourceSummary, SkillsOverview,

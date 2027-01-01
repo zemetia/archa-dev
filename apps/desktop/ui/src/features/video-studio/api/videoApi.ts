@@ -1,4 +1,11 @@
-import type { ExportOutcome, JobId, VideoProject, VideoSummary } from '@archa/bindings';
+import type {
+  ExportIntent as VideoExportIntent,
+  ExportOutcome,
+  ExportProgress,
+  JobId,
+  VideoProject,
+  VideoSummary,
+} from '@archa/bindings';
 import { getPlatform, type VideoApi } from '@archa/platform';
 
 type VideoExportRequest = Parameters<VideoApi['exportBegin']>[0];
@@ -85,9 +92,9 @@ export async function pushVideoExportFrame(jobId: JobId, bytes: ArrayBuffer): Pr
   }
 }
 
-export async function finishVideoExport(jobId: JobId): Promise<ExportOutcome> {
+export async function finishVideoExport(jobId: JobId, waitedMs: number): Promise<ExportOutcome> {
   try {
-    return await getPlatform().video.exportFinish(jobId);
+    return await getPlatform().video.exportFinish(jobId, waitedMs);
   } catch (err) {
     throw toError(err, 'Failed to finalize video export');
   }
@@ -95,4 +102,31 @@ export async function finishVideoExport(jobId: JobId): Promise<ExportOutcome> {
 
 export function onVideoChanged(cb: (event: { id: string }) => void): () => void {
   return getPlatform().video.onChanged(cb);
+}
+
+/** Stops FFmpeg and removes the partial file; never throws (it runs on failure paths). */
+export async function abortVideoExport(jobId: JobId): Promise<void> {
+  await getPlatform()
+    .video.exportAbort(jobId)
+    .catch(() => undefined);
+}
+
+/** Cancels the running job: the next frame push is refused and the encoder is torn down. */
+export async function cancelVideoExport(jobId: JobId): Promise<void> {
+  await getPlatform()
+    .export.cancel(jobId)
+    .catch(() => undefined);
+}
+
+/** An export the agent asked for with `video_export` (one-shot). */
+export async function takeAgentExport(id: string): Promise<VideoExportIntent | null> {
+  try {
+    return await getPlatform().video.takeExport(id);
+  } catch {
+    return null;
+  }
+}
+
+export function onVideoExportProgress(cb: (p: ExportProgress) => void): () => void {
+  return getPlatform().export.onProgress(cb);
 }

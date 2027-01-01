@@ -64,6 +64,11 @@ pub fn video_export_begin(
     state: State<'_, AppState>,
     request: VideoExportRequest,
 ) -> Result<JobId, CommandError> {
+    // The file is written where the person chose (save dialog) or the agent's tool planned; let "Show in folder" use it.
+    if let Some(dir) = Path::new(&request.path).parent() {
+        let _ = std::fs::create_dir_all(dir);
+        state.allow_dir(dir);
+    }
     Ok(state.api.video_export_begin(&request)?)
 }
 

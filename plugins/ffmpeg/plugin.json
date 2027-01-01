@@ -1,0 +1,31 @@
+{
+  "id": "ffmpeg",
+  "version": "0.1.0",
+  "name": "FFmpeg",
+  "description": "Encodes Video AI exports to MP4 and GIF. Static FFmpeg build (GPL, libx264).",
+  "license": "GPL-3.0-or-later",
+  "homepage": "https://github.com/zemetia/archa-dev/tree/feat/tauri-migration/plugins/ffmpeg",
+  "platform": "windows-x86_64",
+  "entrypoint": "bin/ffmpeg.exe",
+  "runtimeLib": null,
+  "capabilities": {
+    "commands": [
+      "video_export_begin"
+    ],
+    "mcpTools": [
+      "video_export"
+    ],
+    "uiActions": []
+  },
+  "files": [
+    {
+      "path": "bin/ffmpeg.exe",
+      "url": "https://github.com/zemetia/archa-dev/releases/download/plugin-ffmpeg-v0.1.0/ffmpeg-windows-x86_64.exe",
+      "bytes": 0,
+      "sha256": "",
+      "kind": "binary",
+      "required": true,
+      "description": "FFmpeg command line encoder (static build)"
+    }
+  ]
+}

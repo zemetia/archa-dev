@@ -24,6 +24,7 @@ import { SettingsDialog } from './ui/SettingsDialog';
 import { OrchestraView } from './ui/OrchestraView';
 import { SlidesView, closeSlidesView } from './ui/SlidesView';
 import { BrowserPanel, toggleBrowser, useBrowserSync } from './ui/BrowserPanel';
+import { VideoExportBridge, VideoStudioHost } from './ui/video/VideoStudioHost';
 
 const blockFileDrop = (e: DragEvent) => { if (e.dataTransfer?.types.includes('Files')) e.preventDefault(); };
 
@@ -65,6 +66,7 @@ export function App() {
           {!slidesView && <div className="pointer-events-none absolute left-1/2 top-3 z-30 -translate-x-1/2"><ContextToolbar /></div>}
           <TextEffectsPanel />
           <SlidesView />
+          <VideoStudioHost />
           {!rightOpen && (
             <button title="Show design panel (Ctrl+Shift+\)" onClick={() => togglePanel('right', true)}
               className="absolute right-3 top-3 flex h-9 items-center gap-1.5 rounded-xl border border-line bg-panel pl-2.5 pr-3 text-[12px] text-fg-muted shadow-xl shadow-black/30 hover:text-fg">
@@ -76,6 +78,7 @@ export function App() {
         <RightPanel />
       </div>
       <OrchestraView />
+      <VideoExportBridge />
       <SettingsDialog />
       <GestureDiagnostics />
       <PdfJobsStack />
