@@ -6,7 +6,7 @@ use std::collections::BTreeSet;
 use crate::aspect::{MAX_RESOLUTION, MAX_SIDE, MIN_RESOLUTION, MIN_SIDE};
 use crate::presets;
 use crate::rules::rules;
-use crate::spec::{ParamValue, Shot, VideoSpec};
+use crate::spec::{ParamValue, SPEC_VERSION, Shot, VideoSpec};
 
 pub const FPS_CHOICES: [u32; 3] = [24, 30, 60];
 pub const MAX_SHOTS: usize = 24;
@@ -27,6 +27,12 @@ pub fn is_safe_id(id: &str) -> bool {
 #[must_use]
 pub fn validate_spec(spec: &VideoSpec) -> Vec<String> {
     let mut issues = Vec::new();
+    if spec.version > SPEC_VERSION {
+        issues.push(format!(
+            "this project was made by a newer ArchaDev (format {}, this app reads up to {SPEC_VERSION})",
+            spec.version
+        ));
+    }
     if !is_safe_id(&spec.id) {
         issues.push(format!(
             "id \"{}\" must use letters, digits, - and _ only",

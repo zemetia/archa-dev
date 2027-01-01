@@ -117,6 +117,13 @@ impl VideoStore {
         let bytes = fs::read(&spec_path).map_err(|_| VideoError::NotFound(id.to_owned()))?;
         let mut spec: VideoSpec =
             serde_json::from_slice(&bytes).map_err(|e| VideoError::Json(e.to_string()))?;
+        // Fields a newer format added would be dropped by the next save: refuse instead of downgrading silently.
+        if spec.version > crate::spec::SPEC_VERSION {
+            return Err(VideoError::Invalid(format!(
+                "video \"{id}\" was made by a newer ArchaDev (format {}); update the app to open it",
+                spec.version
+            )));
+        }
         crate::upgrade::upgrade(&mut spec);
         let mut scenes = BTreeMap::new();
         for shot in &spec.shots {
@@ -294,6 +301,20 @@ world"
         assert_eq!(loaded.spec.version, crate::spec::SPEC_VERSION);
         assert_eq!(loaded.spec.tracks[0].clips.len(), 1);
         assert!((loaded.spec.duration() - 2.0).abs() < 1e-9);
+    }
+
+    #[test]
+    fn a_project_from_a_newer_app_is_refused_not_downgraded() {
+        let tmp = tempfile::tempdir().unwrap();
+        let store = store(&tmp);
+        let mut newer = project("v9");
+        newer.spec.version = crate::spec::SPEC_VERSION + 1;
+        assert!(store.save(&newer).is_err(), "a newer format must not be written");
+        let dir = tmp.path().join("videos/v9");
+        fs::create_dir_all(&dir).unwrap();
+        fs::write(dir.join(SPEC_FILE), serde_json::to_vec(&newer.spec).unwrap()).unwrap();
+        let err = store.load("v9").unwrap_err().to_string();
+        assert!(err.contains("newer ArchaDev"), "{err}");
     }
 
     #[test]
