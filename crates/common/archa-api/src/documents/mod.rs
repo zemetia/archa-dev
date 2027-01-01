@@ -1,5 +1,5 @@
-//! Documents and the workspace: what is open, what is stored, opening `.archa` files of the Electron app (read-only),
-//! saving into the v2 store.
+//! Documents and the workspace: what is open, what is stored, opening and saving `.archa` files (the Electron app's
+//! format), saving into the v2 store.
 
 mod session;
 mod state;
@@ -123,7 +123,7 @@ impl Api {
         Ok(removed)
     }
 
-    /// Opens a document and makes it active: an existing `.archa` file (read-only: the file is never written), or the id /
+    /// Opens a document and makes it active: an existing `.archa` file (later saves write it back), or the id /
     /// name of a stored document. Opening the same file again returns the session already open.
     pub fn open_document(&self, reference: &str) -> Result<OpenedDocument> {
         let path = PathBuf::from(reference);
@@ -185,7 +185,7 @@ impl Api {
         }
         let mut legacy = electron::open(path)?;
         // Another open or stored document with this id (e.g. a previously imported copy): give the newcomer a fresh id
-        // so re-opening the read-only `.archa` never hides or overwrites the saved copy in the store.
+        // so re-opening a `.archa` never hides or overwrites a stored copy.
         let id_in_use = self.with_workspace(|w| w.find(legacy.document.id()).is_some())
             || self
                 .storage
@@ -269,21 +269,31 @@ impl Api {
             .ok_or_else(|| ApiError::NotFound(id.to_string()))
     }
 
-    /// Saves a document into the v2 store. An opened `.archa` file is copied there; the original is never written.
-    /// Snapshots, writes to SQLite, and clears `dirty` inside the workspace lock so a concurrent edit can never be
-    /// overwritten by a stale snapshot or falsely marked clean.
+    /// Saves a document. With `path` (first save, Save As) it writes a `.archa` file there (the extension is added when
+    /// missing) and the document becomes backed by that file; without `path` an opened `.archa` file is written back in
+    /// place, and a document that has no file goes into the v2 store.
     pub fn save_document(&self, doc: Option<&str>, path: Option<&str>) -> Result<DocumentSummary> {
-        if path.is_some_and(|p| !p.trim().is_empty()) {
-            return Err(ApiError::Unsupported(
-                "saving to a .archa file is not available yet; documents are saved in the ArchaDev store (omit `path`)".into(),
-            ));
-        }
         let id = self.resolve_document(doc)?;
         self.ensure_open(&id)?;
+        let requested = path.map(str::trim).filter(|p| !p.is_empty());
+        let origin = self.with_workspace(|w| w.find(&id).and_then(|s| s.origin.clone()));
+        match (requested, origin) {
+            (Some(path), _) => {
+                let target = archa_storage::legacy::electron::normalize_target(path)?;
+                self.save_to_file(&id, &target, true)
+            }
+            (None, Some(origin)) => self.save_to_file(&id, &origin, false),
+            (None, None) => self.save_to_store(&id),
+        }
+    }
+
+    /// Snapshots, writes to SQLite, and clears `dirty` inside the workspace lock so a concurrent edit can never be
+    /// overwritten by a stale snapshot or falsely marked clean.
+    fn save_to_store(&self, id: &Id) -> Result<DocumentSummary> {
         let modified_at = now();
         self.with_workspace(|w| {
             let s = w
-                .find_mut(&id)
+                .find_mut(id)
                 .ok_or_else(|| ApiError::NotFound(id.to_string()))?;
             let snapshot = s.doc.clone();
             let base_revision = s.revision;
@@ -294,6 +304,68 @@ impl Api {
             s.modified_at = modified_at;
             Ok(s.summary())
         })
+    }
+
+    /// Writes the document to `target` without holding the workspace lock during disk work. Edits that land while the
+    /// file is written keep the document dirty. A store document moves into the file (its stored copy is removed once the
+    /// file is safely on disk).
+    fn save_to_file(&self, id: &Id, target: &Path, rename: bool) -> Result<DocumentSummary> {
+        use archa_storage::legacy::electron;
+        let (mut snapshot, origin, base_revision, was_store) = self.with_workspace(|w| {
+            if let Some(other) = w.by_path(target).filter(|o| o.doc.id() != id) {
+                return Err(ApiError::Conflict(format!(
+                    "{} is already open as \"{}\"; close that tab first or pick another file",
+                    target.display(),
+                    other.doc.name()
+                )));
+            }
+            let s = w
+                .find(id)
+                .ok_or_else(|| ApiError::NotFound(id.to_string()))?;
+            Ok((
+                s.doc.clone(),
+                s.origin.clone(),
+                s.revision,
+                s.source == DocumentSource::Store,
+            ))
+        })?;
+        // As in v1: a document still called "Untitled" takes the name of the file it is saved as.
+        let renamed = rename
+            .then(|| snapshot.name() == "Untitled")
+            .filter(|untitled| *untitled)
+            .and(target.file_stem())
+            .map(|stem| stem.to_string_lossy().into_owned());
+        if let Some(name) = &renamed {
+            snapshot.meta.name.clone_from(name);
+        }
+        if let Some(from) = origin
+            .as_deref()
+            .filter(|o| canonical(o) != canonical(target))
+        {
+            electron::copy_data_dir(from, target)?;
+        }
+        electron::save_file(target, &snapshot)?;
+
+        let modified_at = now();
+        let summary = self.with_workspace(|w| {
+            let s = w
+                .find_mut(id)
+                .ok_or_else(|| ApiError::NotFound(id.to_string()))?;
+            if let Some(name) = renamed.filter(|_| s.doc.name() == "Untitled") {
+                s.doc.meta.name = name;
+            }
+            s.origin = Some(canonical(target));
+            s.source = DocumentSource::Legacy;
+            s.dirty = s.revision != base_revision;
+            s.modified_at = modified_at;
+            Ok::<_, ApiError>(s.summary())
+        })?;
+        if was_store {
+            // The file now owns the document; a failure here only leaves a stale stored copy behind.
+            let _ = self.storage.documents().delete(id);
+        }
+        self.remember_recent(&canonical(target))?;
+        Ok(summary)
     }
 
     /// Bytes of an `asset:` image of an opened `.archa` document (looked up beside the original file).

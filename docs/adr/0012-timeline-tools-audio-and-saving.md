@@ -8,7 +8,7 @@
 
 C1 made the timeline, C2 added keyframes, effects and transitions (ADR-0010, ADR-0011). C3 lets an agent build and edit the timeline
 without the UI, adds sound, and settles how a video project is saved (PR 79 made Ctrl+S write `.archa` documents and left video projects
-to this PR, see its ADR-0008, section "Video projects").
+to this PR, see its ADR-0013, section "Video projects").
 
 ## Decisions
 

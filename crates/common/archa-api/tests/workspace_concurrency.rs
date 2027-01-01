@@ -386,8 +386,12 @@ fn undo_redo_concurrent_with_tool_does_not_deadlock_or_corrupt() {
 
 #[test]
 fn save_document_concurrent_with_edits_preserves_latest_revision_and_dirty_flag() {
-    let fixture = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+    let source = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
         .join("../archa-storage/tests/fixtures/legacy/all-nodes.archa");
+    // Save writes the opened file back, so work on a copy, never on the fixture.
+    let dir = tempfile::tempdir().unwrap();
+    let fixture = dir.path().join("all-nodes.archa");
+    std::fs::copy(&source, &fixture).unwrap();
     let api = Arc::new(Api::in_memory().unwrap());
     let opened = api
         .open_document(fixture.to_str().unwrap())
@@ -414,8 +418,8 @@ fn save_document_concurrent_with_edits_preserves_latest_revision_and_dirty_flag(
     let tx_s = done_tx.clone();
     let saver = std::thread::spawn(move || {
         for _ in 0..20 {
-            let summary = api_s.save_document(Some(id_s.as_str()), None).unwrap();
-            assert!(!summary.dirty);
+            // An edit that lands while the file is written keeps the document dirty; a save never loses it.
+            api_s.save_document(Some(id_s.as_str()), None).unwrap();
         }
         let _ = tx_s.send(());
     });
@@ -429,11 +433,15 @@ fn save_document_concurrent_with_edits_preserves_latest_revision_and_dirty_flag(
     writer.join().unwrap();
     saver.join().unwrap();
 
-    // Final save guarantees latest edit is in SQLite and doc is clean.
+    // Final save guarantees the latest edit is in the file and the doc is clean.
     let final_summary = api.save_document(Some(doc_id.as_str()), None).unwrap();
     assert!(!final_summary.dirty);
     let final_doc = api.get_document(&doc_id).unwrap();
     assert_eq!(final_doc.node(&root_id).unwrap().base().name, "Edit-19");
+    let on_disk = archa_storage::legacy::electron::open(&fixture)
+        .unwrap()
+        .document;
+    assert_eq!(on_disk.node(&root_id).unwrap().base().name, "Edit-19");
 }
 
 #[test]
