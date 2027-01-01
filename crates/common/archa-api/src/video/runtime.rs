@@ -1,6 +1,6 @@
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use archa_core::JobId;
 use archa_export::ExportJob;
@@ -24,6 +24,9 @@ pub struct VideoRuntime {
     /// Export requests from the agent, waiting for the open studio to take them (by video id).
     intents: Mutex<HashMap<String, ExportIntent>>,
     pub(super) sessions: Mutex<HashMap<JobId, Arc<Mutex<ExportSession>>>>,
+    /// Held across every load-modify-save and every save, so the agent, the studio and asset relinks never
+    /// interleave and lose each other's write.
+    edits: Mutex<()>,
 }
 
 impl VideoRuntime {
@@ -39,6 +42,7 @@ impl VideoRuntime {
             active: Mutex::new(None),
             intents: Mutex::new(HashMap::new()),
             sessions: Mutex::new(HashMap::new()),
+            edits: Mutex::new(()),
         }
     }
 
@@ -77,7 +81,31 @@ impl Api {
 
     /// Validates and stores a project edited in the studio (sliders, aspect) or made by a tool.
     pub fn video_save(&self, project: &VideoProject) -> Result<()> {
+        let _edit = self.video_edit_lock();
         Ok(self.video.store.save(project)?)
+    }
+
+    /// Loads id, lets edit change it and saves it, all under the edit lock. Nothing is saved when edit fails
+    /// or leaves the project unchanged.
+    pub(crate) fn video_edit<T>(
+        &self,
+        id: &str,
+        edit: impl FnOnce(VideoProject) -> Result<(VideoProject, T)>,
+    ) -> Result<(VideoProject, T)> {
+        let _edit = self.video_edit_lock();
+        let before = self.video.store.load(id)?;
+        let (project, out) = edit(before.clone())?;
+        if project != before {
+            self.video.store.save(&project)?;
+        }
+        Ok((project, out))
+    }
+
+    fn video_edit_lock(&self) -> MutexGuard<'_, ()> {
+        self.video
+            .edits
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
     }
 
     pub fn video_remove(&self, id: &str) -> Result<()> {

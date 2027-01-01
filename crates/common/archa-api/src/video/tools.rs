@@ -155,8 +155,9 @@ impl Api {
     fn tool_video_update(&self, input: &Value) -> Result<Value> {
         let id = self.video_target(input)?;
         let patch: VideoPatch = serde_json::from_value(input.clone())?;
-        let project = patch::apply(Some(self.video_get(&id)?), &id, patch)?;
-        self.video_save(&project)?;
+        let (project, ()) = self.video_edit(&id, |current| {
+            Ok((patch::apply(Some(current), &id, patch)?, ()))
+        })?;
         Ok(
             json!({ "id": id, "shots": project.spec.shots.len(), "duration": project.spec.duration() }),
         )

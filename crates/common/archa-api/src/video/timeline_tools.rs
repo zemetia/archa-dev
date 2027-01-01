@@ -97,10 +97,11 @@ impl Api {
                     .map_err(|e| bad(TIMELINE, &format!("step {} ({label}): {e}", i + 1)))?,
             );
         }
-        let mut project = self.video_get(&id)?;
-        let results = apply_all(self, &mut project, ops).map_err(|e| bad(TIMELINE, &e))?;
-        prune_scenes(&mut project);
-        self.video_save(&project)?;
+        let (project, results) = self.video_edit(&id, |mut project| {
+            let results = apply_all(self, &mut project, ops).map_err(|e| bad(TIMELINE, &e))?;
+            prune_scenes(&mut project);
+            Ok((project, results))
+        })?;
         Ok(json!({
             "id": id,
             "applied": results.len(),

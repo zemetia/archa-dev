@@ -317,3 +317,32 @@ fn transitions_and_the_catalogue() {
             .any(|p| p == "volume")
     );
 }
+
+#[test]
+fn concurrent_timeline_calls_keep_every_edit() {
+    let (_data, api, id) = setup();
+    let api = std::sync::Arc::new(api);
+    let workers: Vec<_> = (0..8)
+        .map(|n| {
+            let (api, id) = (api.clone(), id.clone());
+            std::thread::spawn(move || {
+                timeline(
+                    &api,
+                    &id,
+                    json!([{ "op": "addTrack", "id": format!("w{n}") },
+                           { "op": "addClip", "id": format!("c{n}"), "trackId": format!("w{n}"), "start": 0, "duration": 1,
+                             "text": { "content": format!("T{n}") } }]),
+                )
+                .unwrap();
+            })
+        })
+        .collect();
+    for w in workers {
+        w.join().unwrap();
+    }
+    let all = clips(&api, &id);
+    let texts = (0..8)
+        .filter(|n| all.iter().any(|c| c["id"] == format!("c{n}")))
+        .count();
+    assert_eq!(texts, 8, "an edit of a concurrent call was lost");
+}

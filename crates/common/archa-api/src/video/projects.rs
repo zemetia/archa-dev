@@ -55,9 +55,12 @@ impl Api {
     }
 
     pub fn video_rename(&self, id: &str, name: &str) -> Result<()> {
-        let mut project = self.video_get(id)?;
-        project.spec.name = clean_name(name)?;
-        self.video_save(&project)
+        let name = clean_name(name)?;
+        self.video_edit(id, |mut project| {
+            project.spec.name = name;
+            Ok((project, ()))
+        })
+        .map(|_| ())
     }
 
     /// Copies a project (spec and scene code) under a new id as "<name> copy".
