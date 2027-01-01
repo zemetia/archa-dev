@@ -137,7 +137,7 @@ export function KeyframeLane({
               const x1 = keyframeTimelineX(clip.start, next.t, pxPerSecond);
               return (
                 <button
-                  key={`${kf.t}-seg`}
+                  key={`seg-${i}`}
                   type="button"
                   aria-label={`Select segment easing for ${label} at ${kf.t.toFixed(2)}s`}
                   style={{ left: x0, width: Math.max(2, x1 - x0) }}
@@ -158,7 +158,8 @@ export function KeyframeLane({
                 Math.abs(selected.t - kf.t) <= MATCH_EPS;
               return (
                 <button
-                  key={`${kf.t}-${i}`}
+                  // Keyed by index, not time: a drag changes `t` and a remount would drop the pointer capture.
+                  key={`kf-${i}`}
                   type="button"
                   aria-label={`Keyframe ${label} at ${kf.t.toFixed(2)}s`}
                   aria-pressed={isSelected}
