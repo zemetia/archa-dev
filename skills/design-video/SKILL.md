@@ -115,7 +115,8 @@ When `id` is omitted, the tool targets the video currently open in Video Studio.
   them. **`code` may be omitted** to keep the existing code of that shot (always prefer this for
   slider-level tweaks to `duration`, `camera`, or `params`).
 
-- **`video_get { id? }`** — returns the full spec plus every shot's scene code. Always call before revising.
+- **`video_get { id? }`** — returns the full spec plus every shot's scene code and a `timeline` digest (tracks, clips, ids). Always call before revising.
+- **`video_timeline { id?, ops }`** and **`video_catalogue {}`** — see *Timeline* below.
 - **`video_list {}`** — lists all video projects.
 - **`video_add_picture { id?, path }`** — copies a user photo (png/jpg/webp, ≤ 25 MB) into the
   asset library (`images/`) and returns `file` (a library path such as `images/photo.png`). Then `video_update` the shot with
@@ -146,6 +147,90 @@ The person sets these in the studio's **Format** panel; they live in the spec, s
 - `fps`: 24, 30 or 60.
 - Changing ratio or resolution never changes the scene code; only the render size changes. Re-check the layout
   with `ctx.aspect` when the ratio changes.
+
+## Timeline: assemble and edit clips (`video_timeline`)
+
+A video is **shots** (scene code, what `video_create` / `video_update` write) played by **clips** on **tracks** (the timeline the
+person sees under the preview). Every shot gets a scene clip on the scene track automatically (new shots go to the end). Everything
+else is a clip you add: **image** (photo or SVG), **video** (an imported file, with its own sound), **text** (a title drawn over the picture),
+**audio** (music, voice-over, effects). Tracks are stacked bottom first (track 0 is the back layer); clips on one track never overlap;
+an audio clip lives on an audio-only track.
+
+Read the timeline with **`video_get`** (`timeline` lists tracks, clips with ids, start/end, asset, effects, keyframes, and transitions).
+Change it with **`video_timeline { id?, ops: [...] }`**: a list of steps applied in order, **all or nothing** (one undo step for the person;
+a mistake comes back as a sentence naming the step and nothing changes). Give your own `id` to `addTrack` / `addClip` to refer to it in
+later steps of the same call. Call **`video_catalogue`** once to see every effect with its parameter ranges, transitions, easings and
+keyframe properties.
+
+| Step | Fields |
+|---|---|
+| `addTrack` | `id?`, `name?`, `index?` (0 = bottom) |
+| `setTrack` / `removeTrack` | `trackId`, (`name?`, `hidden?`) |
+| `addClip` | `id?`, `trackId?`, `start?`, `duration?`, `trimIn?`, `name?`, one of `shotId` (scene), `asset` (library path of image, svg, video or audio), `text: {content, size?, color?, weight?}`; `volume?`, `layout?: {x,y,scale,rotation,opacity}` |
+| `splitClip` | `clipId`, `at` (timeline seconds, inside the clip) |
+| `trimClip` | `clipId`, `edge: "start" \| "end"`, `to` (timeline seconds) |
+| `moveClip` | `clipId`, `start`, `trackId?` (exact; an overlap is an error that says where the free space starts) |
+| `duplicateClip` / `removeClip` | `clipId` (`ripple?` closes the gap) |
+| `setClip` | `clipId`, `name?`, `x y scale rotation opacity?`, `text? textSize? textColor? textWeight?`, `volume? muted?` |
+| `addKeyframe` | `clipId`, `property`, `t` (seconds **from the clip start**), `value` (number or `#rrggbb`), `easing?` |
+| `removeKeyframe` / `moveKeyframe` / `setKeyframeEasing` | `clipId`, `property`, `t` (`from`,`to`; `easing`) |
+| `addEffect` / `setEffect` / `removeEffect` | `clipId`, `kind` or `effectId`, `variant?`, `easing?`, `params?` |
+| `setTransition` / `removeTransition` | `from`, `to` (two clips that touch on one track), `kind`, `duration?`, `easing?` / `id` |
+
+Layout is in fractions of the frame: `x`,`y` = centre (0..1), `scale` 1 = fits inside the frame (contain), `opacity` 0..1.
+
+### Choosing effects and keyframes
+
+- **Fades**: `fadeIn` / `fadeOut` (`duration`) on any clip, audio too. **Title**: a `text` clip with `textIn` (variants `fade slideUp slideDown pop typewriter`)
+  and `textOut`. **Photo motion**: `kenBurns` (`scaleFrom/To`, `panXFrom/To`, `panYFrom/To`, `easing`) on an image or video clip, instead of
+  hand-made keyframes. **Look**: `colorGrade` (brightness, contrast, saturation), `blur`. Several effects on one clip apply in order.
+- **Keyframes** are for motion an effect cannot do: a value at clip time `t`, the `easing` shapes the way to the *next* keyframe; before the first
+  and after the last the value is held. Properties: `x y scale rotation opacity`, `color` (text), `volume` (audio and video clips, 0..2),
+  `param.<key>` (a scene slider, so the 3D scene itself can change over the clip), `fx.<effectId>.<param>`.
+  Use two keyframes for a move, three or more sparingly; `easeInOut` is the calm default, `easeOut` for arrivals, `expo` for snaps.
+- **Transitions** (`crossfade slideLeft slideRight wipeLeft wipeRight`, 0.1 to 3 s) sit on the cut between two touching clips; they do not change the
+  total length. A scene-to-scene crossfade re-renders both scenes while it plays, so keep it short (0.5 to 1 s).
+
+### Audio
+
+`asset` of an audio file (or a video) on an audio-only track plays in the preview and is **mixed into the MP4** (AAC); GIF has no sound.
+`trimIn` starts inside the file, `start` places it on the timeline, `volume` 0..2 (1 as recorded, keyframe it to duck under a voice),
+`muted: true` silences a clip (a video clip keeps its picture). Fade music with `fadeIn` / `fadeOut` effects. A file without sound is skipped.
+Background music should end with the video: set `duration` to the video length and add a `fadeOut` of 1 to 2 s.
+
+### Determinism rules
+
+The picture is a pure function of the timeline time `t` (keyframes, effects and transitions included), so preview and export match frame
+for frame. Never rely on real time, randomness or playback state; express every motion as keyframes, effects or `t`-driven scene code. Editing
+a clip never rewrites scene code: to move a 3D object over time use a scene `param.*` keyframe or change the code with `video_update`.
+
+### Example: "a 9:16 video of 8 seconds: animated title, photo with Ken Burns, background music"
+
+1. `asset_list {kind: "image"}` and `asset_list {kind: "audio"}`; use what the person has, or `asset_add` / `asset_download` the files
+   (keep the returned library `path`). Ask if neither exists.
+2. `video_create { name, aspect: "9:16", shots: [{ id: "bg", duration: 8, camera: {preset: "slow-drift"}, code: <simple gradient or particle scene> }] }`
+   (a video needs at least one shot; it is the base layer under the photo and title).
+3. One `video_timeline` call:
+   ```json
+   { "ops": [
+     { "op": "addTrack", "id": "photos", "name": "Photo" },
+     { "op": "addClip", "id": "photo", "asset": "images/beach.jpg", "trackId": "photos", "start": 0, "duration": 8 },
+     { "op": "addEffect", "clipId": "photo", "kind": "kenBurns", "params": { "scaleFrom": 1, "scaleTo": 1.3, "panXTo": 0.08 } },
+     { "op": "addEffect", "clipId": "photo", "kind": "fadeIn", "params": { "duration": 0.6 } },
+     { "op": "addTrack", "id": "titles", "name": "Titles" },
+     { "op": "addClip", "id": "title", "trackId": "titles", "start": 0.8, "duration": 4.5,
+       "text": { "content": "Summer 2027", "size": 0.09 }, "layout": { "y": 0.78 } },
+     { "op": "addEffect", "clipId": "title", "kind": "textIn", "variant": "slideUp", "params": { "duration": 0.7 } },
+     { "op": "addEffect", "clipId": "title", "kind": "textOut", "variant": "fade" },
+     { "op": "addTrack", "id": "music", "name": "Music" },
+     { "op": "addClip", "id": "song", "asset": "audio/chill.mp3", "trackId": "music", "start": 0, "duration": 8, "volume": 0.8 },
+     { "op": "addEffect", "clipId": "song", "kind": "fadeIn", "params": { "duration": 1 } },
+     { "op": "addEffect", "clipId": "song", "kind": "fadeOut", "params": { "duration": 1.5 } }
+   ] }
+   ```
+4. Revisions in chat are small steps on the same clips: "cut the photo to 3 seconds" is `trimClip { clipId: "photo", edge: "end", to: 3 }`
+   (call `video_get` first if you do not have the id); "add a fade" is `addEffect fadeOut`; "move the title later" is `moveClip`.
+5. `video_export { format: "mp4" }` when asked.
 
 ## Workflow
 

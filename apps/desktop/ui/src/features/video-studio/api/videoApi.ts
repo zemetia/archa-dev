@@ -1,4 +1,5 @@
 import type {
+  BundleSummary,
   ClipFrames,
   ExportIntent as VideoExportIntent,
   ExportOutcome,
@@ -43,6 +44,27 @@ export async function saveVideo(project: VideoProject): Promise<void> {
     await getPlatform().video.save(project);
   } catch (err) {
     throw toError(err, 'Failed to save video project');
+  }
+}
+
+/** Asks where to save, then writes a portable `.archavideo` (project + its files). `null` when cancelled. */
+export async function exportVideoBundle(
+  id: string,
+  suggestedName: string,
+): Promise<BundleSummary | null> {
+  try {
+    return await getPlatform().video.exportBundle(id, suggestedName);
+  } catch (err) {
+    throw toError(err, 'Failed to export the video bundle');
+  }
+}
+
+/** Asks for a `.archavideo` and opens it as a new project. `null` when cancelled. */
+export async function importVideoBundle(): Promise<VideoProject | null> {
+  try {
+    return await getPlatform().video.importBundle();
+  } catch (err) {
+    throw toError(err, 'Failed to import the video bundle');
   }
 }
 

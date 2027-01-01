@@ -10,6 +10,7 @@ export type { AssetUse } from './generated/AssetUse';
 export type { AudioSegment } from './generated/AudioSegment';
 export type { Blur } from './generated/Blur';
 export type { BrowserStatus } from './generated/BrowserStatus';
+export type { BundleSummary } from './generated/BundleSummary';
 export type { CameraSpec } from './generated/CameraSpec';
 export type { Cap } from './generated/Cap';
 export type { ChromaKeyRequest } from './generated/ChromaKeyRequest';

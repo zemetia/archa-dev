@@ -1,7 +1,15 @@
 import type { VideoSummary } from '@archa/bindings';
 import { Check, ChevronDown } from 'lucide-react';
 import { type KeyboardEvent, useEffect, useRef, useState } from 'react';
-import { createVideo, duplicateVideo, removeVideo, renameVideo } from '../api/videoApi';
+import {
+  createVideo,
+  duplicateVideo,
+  exportVideoBundle,
+  importVideoBundle,
+  removeVideo,
+  renameVideo,
+} from '../api/videoApi';
+import { useStudioStore } from '../state/studioStore';
 import { cn } from './cn';
 import { type InlineMode, ProjectMenuActions } from './ProjectMenuActions';
 
@@ -27,6 +35,7 @@ export function ProjectMenu({
   const [draftName, setDraftName] = useState('');
   const [busy, setBusy] = useState(false);
   const [menuError, setMenuError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
   const [activeIndex, setActiveIndex] = useState(0);
   const rootRef = useRef<HTMLDivElement | null>(null);
   const inputRef = useRef<HTMLInputElement | null>(null);
@@ -35,6 +44,7 @@ export function ProjectMenu({
     if (!open) {
       setMode('none');
       setMenuError(null);
+      setNotice(null);
       return;
     }
     const idx = projects.findIndex((p) => p.id === currentId);
@@ -139,6 +149,43 @@ export function ProjectMenu({
     }
   };
 
+  const handleExportBundle = async () => {
+    if (!currentId) return;
+    setBusy(true);
+    setMenuError(null);
+    setNotice(null);
+    try {
+      await useStudioStore.getState().saveNow(); // the bundle holds what is on screen
+      const done = await exportVideoBundle(currentId, `${currentName ?? 'video'}.archavideo`);
+      if (done) {
+        const missing = done.missing.length > 0 ? `, ${done.missing.length} file(s) missing` : '';
+        setNotice(`Bundle saved (${done.assets} file(s)${missing}).`);
+      }
+    } catch (err: unknown) {
+      setMenuError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleImportBundle = async () => {
+    setBusy(true);
+    setMenuError(null);
+    setNotice(null);
+    try {
+      const project = await importVideoBundle();
+      if (project) {
+        await onReload();
+        await onOpenProject(project.spec.id);
+        setOpen(false);
+      }
+    } catch (err: unknown) {
+      setMenuError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const handleDelete = async () => {
     if (!currentId) return;
     setBusy(true);
@@ -230,6 +277,15 @@ export function ProjectMenu({
               </div>
             )}
 
+            {notice && (
+              <div
+                role="status"
+                className="mb-1.5 rounded bg-panel-3 px-2 py-1 text-[11px] text-fg"
+              >
+                {notice}
+              </div>
+            )}
+
             <ProjectMenuActions
               mode={mode}
               busy={busy}
@@ -249,6 +305,8 @@ export function ProjectMenu({
               }}
               onSubmitName={() => void (mode === 'new' ? handleCreate() : handleRename())}
               onDuplicate={() => void handleDuplicate()}
+              onExportBundle={() => void handleExportBundle()}
+              onImportBundle={() => void handleImportBundle()}
               onDelete={() => void handleDelete()}
             />
           </div>

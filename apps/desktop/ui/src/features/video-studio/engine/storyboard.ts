@@ -31,9 +31,16 @@ function fileName(path: string): string {
   return path.split('/').pop() ?? path;
 }
 
-function describe(clip: Clip, shot: Shot | undefined): Pick<StoryItem, 'title' | 'detail' | 'description'> {
+function describe(
+  clip: Clip,
+  shot: Shot | undefined,
+): Pick<StoryItem, 'title' | 'detail' | 'description'> {
   if (clip.kind === 'scene' && shot) {
-    return { title: shot.title || clip.name, detail: shot.camera.preset, description: shot.description };
+    return {
+      title: shot.title || clip.name,
+      detail: shot.camera.preset,
+      description: shot.description,
+    };
   }
   if (clip.kind === 'text') {
     const words = clip.text?.content ?? '';
@@ -71,6 +78,8 @@ export function buildStoryboard(spec: VideoSpec): Storyboard {
     }
   });
   const order = new Map(spec.tracks.map((t, i) => [t.name, i]));
-  items.sort((a, b) => a.start - b.start || (order.get(a.trackName) ?? 0) - (order.get(b.trackName) ?? 0));
+  items.sort(
+    (a, b) => a.start - b.start || (order.get(a.trackName) ?? 0) - (order.get(b.trackName) ?? 0),
+  );
   return { items, unusedShots: spec.shots.filter((s) => !played.has(s.id)) };
 }

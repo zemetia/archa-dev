@@ -41,6 +41,8 @@
     "allow-video-duplicate",
     "allow-video-clip-frames",
     "allow-video-probe",
+    "allow-video-export-bundle",
+    "allow-video-import-bundle",
     "allow-video-read-clip-frame",
     "allow-video-remove",
     "allow-video-set-active",

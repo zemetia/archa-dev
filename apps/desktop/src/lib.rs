@@ -68,6 +68,8 @@ pub fn run() {
             commands::video::video_duplicate,
             commands::video::video_clip_frames,
             commands::video::video_probe,
+            commands::video::video_export_bundle,
+            commands::video::video_import_bundle,
             commands::video::video_read_clip_frame,
             commands::video::video_remove,
             commands::video::video_set_active,

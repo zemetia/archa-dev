@@ -40,7 +40,11 @@ export function resolveClip(clip: Clip, tc: number): ResolvedClip {
     opacity: clamp(numberAt(keyframes.opacity ?? [], clampedTc, clip.layout.opacity), 0, 1),
   };
 
-  const volume = clamp(numberAt(keyframes.volume ?? [], clampedTc, clip.volume ?? 1), 0, MAX_VOLUME);
+  const volume = clamp(
+    numberAt(keyframes.volume ?? [], clampedTc, clip.volume ?? 1),
+    0,
+    MAX_VOLUME,
+  );
 
   const textColor = clip.text
     ? colorAt(keyframes.color ?? [], clampedTc, clip.text.color)

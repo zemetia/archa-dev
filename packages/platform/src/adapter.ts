@@ -24,6 +24,7 @@ import type {
   UpdateStatus,
   AssetEntry,
   ClipFrames,
+  BundleSummary,
   VideoProbe,
   AssetQuery,
   AssetUse,
@@ -142,9 +143,19 @@ export interface VideoApi {
   /** Copies a project under a new id ("<name> copy"); returns the copy. */
   duplicate(id: string): Promise<VideoProject>;
   /** Extracts `count` frames of a library video at `fps` from `start` seconds (FFmpeg, cached). */
-  clipFrames(assetPath: string, start: number, fps: number, count: number, maxSide: number): Promise<ClipFrames>;
+  clipFrames(
+    assetPath: string,
+    start: number,
+    fps: number,
+    count: number,
+    maxSide: number,
+  ): Promise<ClipFrames>;
   /** Duration and size of a library video (FFmpeg). */
   probe(assetPath: string): Promise<VideoProbe>;
+  /** Asks where to save, then writes a portable `.archavideo` (project + the files it uses). `null` when cancelled. */
+  exportBundle(id: string, suggestedName: string): Promise<BundleSummary | null>;
+  /** Asks for a `.archavideo` and opens it as a new project. `null` when cancelled. */
+  importBundle(): Promise<VideoProject | null>;
   /** One frame (JPEG) of a set made by `clipFrames`. */
   readClipFrame(key: string, index: number): Promise<ArrayBuffer>;
   /** The project the agent's `video_*` tools use when they get no id. `null` when the studio closes. */

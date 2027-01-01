@@ -202,9 +202,7 @@ export const useStudioStore = create<StudioState>((set, get) => {
       clearSaveTimer();
       const total = projectTotal(project);
       const history =
-        sameProject && prev.history
-          ? pushHistory(prev.history, project)
-          : createHistory(project);
+        sameProject && prev.history ? pushHistory(prev.history, project) : createHistory(project);
       set({
         project,
         playhead: sameProject ? clampPlayhead(prev.playhead, total) : 0,

@@ -71,6 +71,8 @@ export function unsupportedAdapter(kind: PlatformKind): PlatformAdapter {
       duplicate: fail('video.duplicate'),
       clipFrames: fail('video.clipFrames'),
       probe: fail('video.probe'),
+      exportBundle: fail('video.exportBundle'),
+      importBundle: fail('video.importBundle'),
       readClipFrame: fail('video.readClipFrame'),
       setActive: fail('video.setActive'),
       importAsset: fail('video.importAsset'),

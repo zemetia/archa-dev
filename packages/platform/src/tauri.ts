@@ -196,8 +196,7 @@ export function createTauriAdapter(): PlatformAdapter {
     accountsDelete: (id) => call<void>('accounts_delete', { id }),
     accountsCaptureHost: () => call('accounts_capture_host'),
     accountsUseOnHost: (id) => call<void>('accounts_use_on_host', { id }),
-    accountsLoginStart: (id, email) =>
-      call('accounts_login_start', { id, email: email ?? null }),
+    accountsLoginStart: (id, email) => call('accounts_login_start', { id, email: email ?? null }),
     accountsLoginCode: (id, code) => call('accounts_login_code', { id, code }),
     accountsLoginCancel: (id) => call<void>('accounts_login_cancel', { id }),
     openExternalUrl: (url) => call<void>('open_external_url', { url }),
@@ -430,9 +429,11 @@ export function createTauriAdapter(): PlatformAdapter {
       move: (path, destFolder) => call('asset_move', { path, destFolder }),
       remove: (path) => call('asset_delete', { path }),
       usage: (path) => call('asset_usage', { path }),
-      importFile: (sourcePath, folder) => call('asset_import', { sourcePath, folder: folder ?? null }),
+      importFile: (sourcePath, folder) =>
+        call('asset_import', { sourcePath, folder: folder ?? null }),
       read: async (path) => toBuffer(await call<ArrayBuffer | number[]>('asset_read', { path })),
-      thumbnail: async (path) => toBuffer(await call<ArrayBuffer | number[]>('asset_thumbnail', { path })),
+      thumbnail: async (path) =>
+        toBuffer(await call<ArrayBuffer | number[]>('asset_thumbnail', { path })),
       absPath: (path) => call('asset_abs_path', { path }),
       pickFiles: () => call('asset_pick_files'),
       onFilesDropped: (cb) => {
@@ -453,16 +454,22 @@ export function createTauriAdapter(): PlatformAdapter {
       clipFrames: (assetPath, start, fps, count, maxSide) =>
         call('video_clip_frames', { assetPath, start, fps, count, maxSide }),
       probe: (assetPath) => call('video_probe', { assetPath }),
+      exportBundle: (id, suggestedName) => call('video_export_bundle', { id, suggestedName }),
+      importBundle: () => call('video_import_bundle'),
       readClipFrame: async (key, index) =>
         toBuffer(await call<ArrayBuffer | number[]>('video_read_clip_frame', { key, index })),
       setActive: (id) => call('video_set_active', { id }),
       importAsset: (id, sourcePath) => call('video_import_asset', { id, sourcePath }),
-      readAsset: async (id, file) => toBuffer(await call<ArrayBuffer | number[]>('video_read_asset', { id, file })),
+      readAsset: async (id, file) =>
+        toBuffer(await call<ArrayBuffer | number[]>('video_read_asset', { id, file })),
       exportBegin: (request) => call('video_export_begin', { request }),
       // Raw body (not JSON): a frame is up to a few MB and the job id travels in a header.
       exportFrame: (jobId, bytes) =>
-        invoke<void>('video_export_frame', bytes, { headers: { 'x-job-id': jobId } }).catch(rethrow),
-      exportFinish: (jobId, waitedMs) => call('video_export_finish', { jobId, startedMs: waitedMs }),
+        invoke<void>('video_export_frame', bytes, { headers: { 'x-job-id': jobId } }).catch(
+          rethrow,
+        ),
+      exportFinish: (jobId, waitedMs) =>
+        call('video_export_finish', { jobId, startedMs: waitedMs }),
       exportAbort: (jobId) => call('video_export_abort', { jobId }),
       takeExport: (id) => call('video_take_export', { id }),
       onChanged: (cb) => subscribe<{ id: string }>(EVENT_VIDEO_CHANGED, cb),

@@ -2,6 +2,7 @@
 //! The MCP tools live in `tools.rs`; both work on the same [`VideoRuntime`].
 
 mod assets;
+mod bundle;
 mod export;
 mod frames;
 mod projects;
@@ -10,5 +11,6 @@ mod timeline_ops;
 mod timeline_tools;
 pub(crate) mod tools;
 
+pub use bundle::BundleSummary;
 pub use frames::{ClipFrames, VideoProbe};
 pub use runtime::VideoRuntime;

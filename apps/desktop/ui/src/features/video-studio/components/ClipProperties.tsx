@@ -177,7 +177,9 @@ export function ClipProperties({
               type="checkbox"
               checked={clip.muted === true}
               aria-label="Mute clip"
-              onChange={(e) => onUpdateSpec((s) => updateClip(s, clip.id, { muted: e.target.checked }))}
+              onChange={(e) =>
+                onUpdateSpec((s) => updateClip(s, clip.id, { muted: e.target.checked }))
+              }
             />
           </label>
           <p className="text-[10px] leading-snug text-fg-subtle">

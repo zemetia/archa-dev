@@ -1,4 +1,4 @@
-import { Copy, Pencil, Plus, Trash2 } from 'lucide-react';
+import { Copy, FileDown, FileUp, Pencil, Plus, Trash2 } from 'lucide-react';
 import type { RefObject } from 'react';
 
 export type InlineMode = 'none' | 'new' | 'rename' | 'delete';
@@ -16,6 +16,8 @@ export interface ProjectMenuActionsProps {
   onStartRename: () => void;
   onSubmitName: () => void;
   onDuplicate: () => void;
+  onExportBundle: () => void;
+  onImportBundle: () => void;
   onDelete: () => void;
 }
 
@@ -33,6 +35,8 @@ export function ProjectMenuActions({
   onStartRename,
   onSubmitName,
   onDuplicate,
+  onExportBundle,
+  onImportBundle,
   onDelete,
 }: ProjectMenuActionsProps) {
   return (
@@ -108,8 +112,26 @@ export function ProjectMenuActions({
             <Plus className="h-3.5 w-3.5 text-fg-muted" />
             <span>New project</span>
           </button>
+          <button
+            type="button"
+            disabled={busy}
+            onClick={onImportBundle}
+            className="flex items-center gap-2 rounded-lg px-2 py-1.5 text-[11px] text-fg hover:bg-panel-3"
+          >
+            <FileUp className="h-3.5 w-3.5 text-fg-muted" />
+            <span>Import bundle (.archavideo)…</span>
+          </button>
           {hasCurrent && (
             <>
+              <button
+                type="button"
+                disabled={busy}
+                onClick={onExportBundle}
+                className="flex items-center gap-2 rounded-lg px-2 py-1.5 text-[11px] text-fg hover:bg-panel-3"
+              >
+                <FileDown className="h-3.5 w-3.5 text-fg-muted" />
+                <span>Export bundle (.archavideo)…</span>
+              </button>
               <button
                 type="button"
                 disabled={busy}

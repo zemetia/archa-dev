@@ -39,7 +39,12 @@ function spec(): VideoSpec {
     shots: [shot('a'), shot('b'), shot('unused')],
     version: 3,
     tracks: [
-      { id: 't1', name: 'Scenes', hidden: false, clips: [sceneClip('c2', 'b', 3), sceneClip('c1', 'a', 0)] },
+      {
+        id: 't1',
+        name: 'Scenes',
+        hidden: false,
+        clips: [sceneClip('c2', 'b', 3), sceneClip('c1', 'a', 0)],
+      },
       {
         id: 't2',
         name: 'Overlay',
@@ -55,7 +60,12 @@ function spec(): VideoSpec {
             text: { content: 'Hello', size: 0.1, color: '#fff', weight: 700 },
             layout,
             effects: [{ id: 'f', kind: 'textIn', variant: 'fade', easing: '', params: {} }],
-            keyframes: { opacity: [{ t: 0, value: 0, easing: 'linear' }, { t: 1, value: 1, easing: 'linear' }] },
+            keyframes: {
+              opacity: [
+                { t: 0, value: 0, easing: 'linear' },
+                { t: 1, value: 1, easing: 'linear' },
+              ],
+            },
           },
         ],
       },

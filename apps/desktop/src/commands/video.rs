@@ -3,12 +3,14 @@ use std::time::Instant;
 
 use archa_api::ExportIntent;
 use archa_api::{
-    ClipFrames, ExportOutcome, JobId, VideoExportRequest, VideoProbe, VideoProject, VideoSummary,
+    BundleSummary, ClipFrames, ExportOutcome, JobId, VideoExportRequest, VideoProbe, VideoProject,
+    VideoSummary,
 };
 use tauri::ipc::{InvokeBody, Request, Response};
 use tauri::{AppHandle, State};
 
 use super::CommandError;
+use crate::dialogs;
 use crate::{events, notifications, state::AppState};
 
 #[tauri::command]
@@ -61,6 +63,32 @@ pub fn video_clip_frames(
     Ok(state
         .api
         .video_clip_frames(&asset_path, start, fps, count, max_side)?)
+}
+
+/// "Export bundle": asks where to save, writes the `.archavideo`; `None` when the person cancels.
+#[tauri::command]
+pub async fn video_export_bundle(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    id: String,
+    suggested_name: String,
+) -> Result<Option<BundleSummary>, CommandError> {
+    let Some(path) = dialogs::pick_bundle_save_path(&app, &suggested_name) else {
+        return Ok(None);
+    };
+    Ok(Some(state.api.video_export_bundle(&id, Path::new(&path))?))
+}
+
+/// "Import bundle": asks for a `.archavideo`, imports it as a new project; `None` when the person cancels.
+#[tauri::command]
+pub async fn video_import_bundle(
+    app: AppHandle,
+    state: State<'_, AppState>,
+) -> Result<Option<VideoProject>, CommandError> {
+    let Some(path) = dialogs::pick_bundle_open_path(&app) else {
+        return Ok(None);
+    };
+    Ok(Some(state.api.video_import_bundle(Path::new(&path))?))
 }
 
 /// Length and size of a library video.

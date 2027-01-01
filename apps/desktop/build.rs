@@ -39,6 +39,8 @@ const COMMANDS: &[&str] = &[
     "video_duplicate",
     "video_clip_frames",
     "video_probe",
+    "video_export_bundle",
+    "video_import_bundle",
     "video_read_clip_frame",
     "video_remove",
     "video_set_active",

@@ -98,7 +98,9 @@ export function isValidKeyframeValue(pspec: PropertySpec, value: ParamValue): bo
       return true;
     }
     case 'volume':
-      return typeof value === 'number' && Number.isFinite(value) && value >= 0 && value <= MAX_VOLUME;
+      return (
+        typeof value === 'number' && Number.isFinite(value) && value >= 0 && value <= MAX_VOLUME
+      );
     case 'color':
       return typeof value === 'string' && isHexColor(value);
     case 'shotParam': {

@@ -11,9 +11,23 @@ export interface SaveControlProps {
 }
 
 /** "Saved / Unsaved changes / Saving / Could not save" and a Save button (Ctrl+S). */
-export function SaveControl({ disabled, dirty, saving, failed, lastSavedAt, onSave }: SaveControlProps) {
+export function SaveControl({
+  disabled,
+  dirty,
+  saving,
+  failed,
+  lastSavedAt,
+  onSave,
+}: SaveControlProps) {
   const state = saveStatus({ dirty, saving, failed });
-  const Icon = state.kind === 'saving' ? Loader2 : state.kind === 'failed' ? TriangleAlert : state.kind === 'unsaved' ? Save : Check;
+  const Icon =
+    state.kind === 'saving'
+      ? Loader2
+      : state.kind === 'failed'
+        ? TriangleAlert
+        : state.kind === 'unsaved'
+          ? Save
+          : Check;
   return (
     <div className="flex items-center gap-2">
       <span
