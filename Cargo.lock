@@ -132,6 +132,7 @@ dependencies = [
  "archa-models",
  "archa-storage",
  "archa-tools",
+ "archa-video",
  "base64 0.22.1",
  "flate2",
  "serde",
@@ -304,6 +305,19 @@ dependencies = [
  "serde",
  "serde_json",
  "thiserror 2.0.21",
+]
+
+[[package]]
+name = "archa-video"
+version = "2.0.3"
+dependencies = [
+ "archa-core",
+ "image",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "thiserror 2.0.21",
+ "ts-rs",
 ]
 
 [[package]]

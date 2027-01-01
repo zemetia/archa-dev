@@ -1,0 +1,50 @@
+use serde::{Deserialize, Serialize};
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[cfg_attr(feature = "ts", ts(export))]
+#[serde(rename_all = "lowercase")]
+pub enum VideoFormat {
+    Mp4,
+    Gif,
+}
+
+impl VideoFormat {
+    #[must_use]
+    pub fn extension(self) -> &'static str {
+        match self {
+            Self::Mp4 => "mp4",
+            Self::Gif => "gif",
+        }
+    }
+}
+
+/// How the pushed frames are encoded (what the webview's canvas produced).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[cfg_attr(feature = "ts", ts(export))]
+#[serde(rename_all = "lowercase")]
+pub enum FrameKind {
+    #[default]
+    Jpeg,
+    Png,
+}
+
+/// Everything FFmpeg needs to start one export. The frames themselves follow one by one.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[cfg_attr(feature = "ts", ts(export))]
+#[serde(rename_all = "camelCase")]
+pub struct ExportRequest {
+    pub video_id: String,
+    pub format: VideoFormat,
+    /// Even pixel size of every frame.
+    pub width: u32,
+    pub height: u32,
+    pub fps: u32,
+    pub total_frames: u32,
+    /// Output file, chosen by the person (save dialog) or derived for the MCP tool.
+    pub path: String,
+    #[serde(default)]
+    pub frame_kind: FrameKind,
+}

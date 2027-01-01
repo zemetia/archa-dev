@@ -1,0 +1,10 @@
+{
+  "entry": "renderAt",
+  "forbidden": [
+    "fetch(", "XMLHttpRequest", "WebSocket", "EventSource", "importScripts", "import(", "eval(", "new Function",
+    "Date.now", "new Date", "performance.now", "requestAnimationFrame", "setTimeout", "setInterval",
+    "localStorage", "sessionStorage", "indexedDB", "document.cookie", "window.parent", "window.top", "postMessage",
+    "sendBeacon", "navigator.", "new Worker", "Math.random"
+  ],
+  "maxCodeBytes": 200000
+}

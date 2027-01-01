@@ -1,0 +1,16 @@
+{
+  "easings": ["linear", "easeIn", "easeOut", "easeInOut", "cubic", "expo"],
+  "defaults": { "speed": 1, "distance": 1, "easing": "easeInOut" },
+  "presets": [
+    { "id": "dolly-in", "label": "Dolly in", "description": "Straight move toward the subject.", "extra": {} },
+    { "id": "dolly-out", "label": "Dolly out", "description": "Straight move away from the subject.", "extra": {} },
+    { "id": "orbit", "label": "Orbit", "description": "Circle around the subject at constant distance.", "extra": { "degrees": 90 } },
+    { "id": "crane", "label": "Crane", "description": "Vertical move; positive lift rises, negative lowers.", "extra": { "lift": 1 } },
+    { "id": "push-in", "label": "Dramatic push-in", "description": "Slow start, fast finish toward the subject with a slight FOV squeeze.", "extra": {} },
+    { "id": "whip-pan", "label": "Whip pan", "description": "Fast horizontal pan with motion blur feel.", "extra": { "degrees": 70 } },
+    { "id": "handheld", "label": "Handheld", "description": "Subtle deterministic camera shake.", "extra": { "shake": 0.3 } },
+    { "id": "slow-drift", "label": "Slow drift", "description": "Very slow sideways and forward float.", "extra": {} },
+    { "id": "rack-focus", "label": "Rack focus", "description": "Focus shifts from a near to a far plane (needs depth of field).", "extra": { "from": 0.3, "to": 0.8 } },
+    { "id": "fly-through", "label": "Fly-through", "description": "Travel forward along z through the scene.", "extra": { "length": 6 } }
+  ]
+}

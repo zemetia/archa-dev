@@ -22,7 +22,10 @@ import type {
   RemoveBackgroundRequest,
   RemoveBackgroundResult,
   UpdateStatus,
+  VideoProject,
+  VideoSummary,
   WebsiteWriteOutcome,
+  ExportRequest as VideoExportRequest,
 } from '@archa/bindings';
 
 import type { ArchaBridge } from './legacy/bridge';
@@ -117,6 +120,29 @@ export interface ExportApi {
   cancel(jobId: JobId): Promise<boolean>;
   /** Progress of every running `document(...)` job (Tauri: the `export:progress` event; each report has `job_id`). */
   onProgress(cb: (p: ExportProgress) => void): Unsubscribe;
+}
+
+/** Video AI (beta). Projects live in Rust; the webview renders frames and pushes them to the encoder. */
+export interface VideoApi {
+  list(): Promise<VideoSummary[]>;
+  get(id: string): Promise<VideoProject>;
+  /** Validates and stores the project (spec + scene code). Rejects with the list of problems. */
+  save(project: VideoProject): Promise<void>;
+  remove(id: string): Promise<void>;
+  /** The project the agent's `video_*` tools use when they get no id. `null` when the studio closes. */
+  setActive(id: string | null): Promise<void>;
+  /** Copies a picture into the video cache dir and returns the file name to use in `AssetRef.file`. */
+  importAsset(id: string, sourcePath: string): Promise<string>;
+  /** Bytes of a cached picture, for the sandbox (which has no file access). */
+  readAsset(id: string, file: string): Promise<ArrayBuffer>;
+  /** Starts FFmpeg for one export. Returns the job id (also used with `export.cancel` and `export.onProgress`). */
+  exportBegin(request: VideoExportRequest): Promise<JobId>;
+  /** Pushes frame `n` (JPEG or PNG bytes, in order). Progress arrives through `export.onProgress`. */
+  exportFrame(jobId: JobId, bytes: ArrayBuffer): Promise<void>;
+  /** Closes FFmpeg, writes the file and notifies the OS when appropriate. */
+  exportFinish(jobId: JobId): Promise<ExportOutcome>;
+  /** The agent changed a video (`video_create` / `video_update` / `video_export`); reload it. */
+  onChanged(cb: (e: { id: string }) => void): Unsubscribe;
 }
 
 export interface BrowserApi {
@@ -309,6 +335,7 @@ export interface PlatformAdapter {
   documents: DocumentsApi;
   files: FilesApi;
   export: ExportApi;
+  video: VideoApi;
   imaging: ImagingApi;
   glossary: GlossaryApi;
   plugins: PluginsApi;

@@ -12,7 +12,7 @@ workspace = true
 
 [features]
 # ts-rs derives for the DTOs, and for every crate whose types they contain. Off by default.
-ts = ["dep:ts-rs", "archa-core/ts", "archa-models/ts", "archa-export/ts"]
+ts = ["dep:ts-rs", "archa-core/ts", "archa-models/ts", "archa-export/ts", "archa-video/ts"]
 
 [dependencies]
 archa-core = { workspace = true }
@@ -23,6 +23,7 @@ archa-imaging = { workspace = true }
 archa-glossary = { workspace = true }
 archa-ai = { workspace = true }
 archa-tools = { workspace = true }
+archa-video = { workspace = true }
 base64 = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }

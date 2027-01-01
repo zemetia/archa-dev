@@ -21,6 +21,7 @@ const ALLOWED = {
   'archa-storage': ['archa-core', 'archa-models', 'archa-database'],
   'archa-export': ['archa-core', 'archa-models'],
   'archa-imaging': [],
+  'archa-video': ['archa-core'],
   'archa-glossary': [],
   'archa-ai': [],
   'archa-tools': ['archa-core', 'archa-models'],
@@ -33,6 +34,7 @@ const ALLOWED = {
     'archa-glossary',
     'archa-ai',
     'archa-tools',
+    'archa-video',
   ],
   'archa-mcp': ['archa-api'],
   'archa-tauri-browser': ['archa-tools'], // implements the BrowserControl trait
