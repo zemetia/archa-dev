@@ -3,6 +3,7 @@
 use std::collections::HashSet;
 use std::fs::{self, File};
 use std::io::Write;
+use std::path::Path;
 
 use crate::error::{AssetError, Result};
 use crate::layout;
@@ -11,6 +12,35 @@ use crate::safe_path;
 
 use super::fs as sfs;
 use super::{AssetStore, ImportRequest};
+
+/// The entry whose file really holds the bytes hashed to `sha256`. The hash in the index is only a hint: a
+/// library file changed on disk since it was indexed must not swallow an import of its old content. Such an
+/// entry gets its real size and hash back instead (the `bool`: the index changed and must be saved).
+fn find_duplicate(
+    root: &Path,
+    entries: &mut [AssetEntry],
+    sha256: &str,
+    size: u64,
+) -> Result<(Option<AssetEntry>, bool)> {
+    let mut refreshed = false;
+    for entry in entries.iter_mut().filter(|e| e.sha256 == sha256) {
+        if !sfs::file_exists_regular(root, &entry.path) {
+            continue;
+        }
+        let path = safe_path::resolve(root, &entry.path)?;
+        let on_disk = fs::metadata(&path)
+            .map_err(|e| AssetError::io(&path, &e))?
+            .len();
+        let actual = sfs::hash_file(&path)?;
+        if on_disk == size && actual == sha256 {
+            return Ok((Some(entry.clone()), refreshed));
+        }
+        entry.size = on_disk;
+        entry.sha256 = actual;
+        refreshed = true;
+    }
+    Ok((None, refreshed))
+}
 
 impl AssetStore {
     /// Imports a local file into the library, deduplicating by SHA-256.
@@ -44,10 +74,12 @@ impl AssetStore {
         }
 
         let sha256 = sfs::hash_file(&req.source)?;
-        if let Some(existing) = index.entries.iter().find(|e| e.sha256 == sha256)
-            && sfs::file_exists_regular(&self.root, &existing.path)
-        {
-            return Ok((existing.clone(), false));
+        let (duplicate, refreshed) = find_duplicate(&self.root, &mut index.entries, &sha256, size)?;
+        if let Some(existing) = duplicate {
+            if refreshed {
+                sfs::save_index(&self.root, &index)?;
+            }
+            return Ok((existing, false));
         }
 
         let orig_name = sfs::file_name_str(&req.source).unwrap_or_else(|| "file".to_owned());

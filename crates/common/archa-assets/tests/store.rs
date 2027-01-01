@@ -564,3 +564,57 @@ fn migrate_moves_exports_and_copies_pictures_idempotently() {
     assert_eq!(second.copied_pictures, 0);
     assert!(pic_file.exists());
 }
+
+/// The index hash is only a hint: a library file changed on disk since it was indexed must not swallow an
+/// import of its old content (the import would then show the changed picture).
+#[test]
+fn an_import_never_dedupes_onto_a_file_that_changed_on_disk() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = AssetStore::open(dir.path().join("assets")).unwrap();
+    let original = dir.path().join("logo.png");
+    write_file(&original, ONE_BY_ONE_PNG);
+    let first = store
+        .import(ImportRequest::new(original.clone(), Origin::Imported))
+        .unwrap();
+
+    // Another app overwrites the library copy.
+    let edited = b"not the same picture any more";
+    fs::write(store.root().join(&first.path), edited).unwrap();
+
+    let again = store
+        .import(ImportRequest::new(original, Origin::Imported))
+        .unwrap();
+
+    assert_ne!(again.path, first.path, "a fresh copy, not the changed file");
+    assert_eq!(
+        fs::read(store.root().join(&again.path)).unwrap(),
+        ONE_BY_ONE_PNG
+    );
+    let changed = store
+        .list("", true, &Filter::default(), Sort::NameAsc)
+        .unwrap()
+        .into_iter()
+        .find(|e| e.path == first.path)
+        .unwrap();
+    assert_eq!(
+        changed.size,
+        edited.len() as u64,
+        "the stale entry is refreshed"
+    );
+    assert_ne!(changed.sha256, again.sha256);
+}
+
+#[test]
+fn an_unchanged_library_file_still_dedupes() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = AssetStore::open(dir.path().join("assets")).unwrap();
+    let src = dir.path().join("logo.png");
+    write_file(&src, ONE_BY_ONE_PNG);
+    let first = store
+        .import(ImportRequest::new(src.clone(), Origin::Imported))
+        .unwrap();
+    let again = store
+        .import(ImportRequest::new(src, Origin::Imported))
+        .unwrap();
+    assert_eq!(again.path, first.path);
+}
