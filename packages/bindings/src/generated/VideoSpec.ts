@@ -6,7 +6,11 @@ import type { VideoStyle } from "./VideoStyle";
 /**
  * A whole video project (without scene code).
  */
-export type VideoSpec = { id: string, name: string, prompt: string, aspect: Aspect, fps: number, style: VideoStyle, shots: Array<Shot>, 
+export type VideoSpec = { id: string, name: string, prompt: string, aspect: Aspect, 
+/**
+ * Pixels of the SHORT side of the export (1080 = 1080p); see `aspect::MIN_RESOLUTION..=MAX_RESOLUTION`.
+ */
+resolution: number, fps: number, style: VideoStyle, shots: Array<Shot>, 
 /**
  * Poster frame (JPEG data URL) taken by the studio for "Place on canvas".
  */

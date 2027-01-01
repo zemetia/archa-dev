@@ -97,3 +97,24 @@ fn add_picture_copies_into_the_cache_and_rejects_other_files() {
         .is_err()
     );
 }
+
+#[test]
+fn resolution_is_stored_validated_and_drives_the_export_size() {
+    let dir = tempfile::tempdir().unwrap();
+    let api = Api::open_in_dir(dir.path()).unwrap();
+    let id = create(&api);
+    api.call_tool(
+        None,
+        "video_update",
+        json!({ "id": id, "aspect": "9:16", "resolution": 2160 }),
+    )
+    .unwrap();
+    let got = api
+        .call_tool(None, "video_get", json!({ "id": id }))
+        .unwrap();
+    assert_eq!(got["spec"]["resolution"], 2160);
+    assert!(
+        api.call_tool(None, "video_update", json!({ "id": id, "resolution": 99 }))
+            .is_err()
+    );
+}

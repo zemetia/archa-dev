@@ -3,6 +3,7 @@
 
 use std::collections::BTreeSet;
 
+use crate::aspect::{MAX_RESOLUTION, MAX_SIDE, MIN_RESOLUTION, MIN_SIDE};
 use crate::presets;
 use crate::rules::rules;
 use crate::spec::{ParamValue, Shot, VideoSpec};
@@ -35,10 +36,15 @@ pub fn validate_spec(spec: &VideoSpec) -> Vec<String> {
     if spec.name.trim().is_empty() {
         issues.push("name is empty".to_owned());
     }
-    if spec.aspect.pixels(1080).is_none() {
+    if !(MIN_RESOLUTION..=MAX_RESOLUTION).contains(&spec.resolution) {
         issues.push(format!(
-            "aspect {}:{} is not usable (sides must stay between 64 and 4096 px at 1080 short side)",
-            spec.aspect.width, spec.aspect.height
+            "resolution {} must be between {MIN_RESOLUTION} and {MAX_RESOLUTION} (pixels of the short side; 2160 is 4K)",
+            spec.resolution
+        ));
+    } else if spec.aspect.pixels(spec.resolution).is_none() {
+        issues.push(format!(
+            "aspect {}:{} is not usable (both sides must stay between {MIN_SIDE} and {MAX_SIDE} px at {} short side)",
+            spec.aspect.width, spec.aspect.height, spec.resolution
         ));
     }
     if !FPS_CHOICES.contains(&spec.fps) {
@@ -240,6 +246,7 @@ mod tests {
                 width: 9,
                 height: 16,
             },
+            resolution: 1080,
             fps: 30,
             style: VideoStyle::ThreeD,
             shots: vec![shot("s1")],
@@ -255,6 +262,20 @@ mod tests {
     #[test]
     fn reports_every_problem_at_once() {
         let mut s = spec();
+        s.resolution = 100;
+        assert!(
+            validate_spec(&s)
+                .iter()
+                .any(|i| i.contains("resolution 100"))
+        );
+        s.resolution = 3000;
+        assert!(
+            validate_spec(&s)
+                .iter()
+                .any(|i| i.contains("resolution 3000"))
+        );
+        s.resolution = 2160;
+        assert!(validate_spec(&s).is_empty());
         s.fps = 25;
         s.shots[0].camera.preset = "zoom".to_owned();
         s.shots[0].duration = 0.1;

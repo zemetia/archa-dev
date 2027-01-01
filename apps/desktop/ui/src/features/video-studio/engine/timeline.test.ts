@@ -20,6 +20,7 @@ function makeSpec(shots: Shot[], fps: number): VideoSpec {
     name: 'Test',
     prompt: '',
     aspect: { width: 16, height: 9 },
+    resolution: 1080,
     fps,
     style: '3d',
     shots,

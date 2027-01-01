@@ -18,6 +18,7 @@ function makeSpec(): VideoSpec {
     prompt: '',
     aspect: { width: 16, height: 9 },
     fps: 30,
+    resolution: 1080,
     style: '3d',
     shots: [
       {

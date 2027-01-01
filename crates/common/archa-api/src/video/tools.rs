@@ -4,6 +4,7 @@
 use std::path::PathBuf;
 
 use archa_tools::{ToolError, ToolInfo, ToolScope};
+use archa_video::aspect::{MAX_RESOLUTION, MIN_RESOLUTION};
 use archa_video::encode::{ExportIntent, VideoFormat};
 use archa_video::patch::{self, VideoPatch};
 use archa_video::{Aspect, VideoStore};
@@ -48,7 +49,8 @@ fn patch_properties() -> Value {
     json!({
         "name": { "type": "string" },
         "prompt": { "type": "string", "description": "The person's request, kept for reference" },
-        "aspect": { "type": "string", "description": "9:16, 1:1, 4:5, 16:9, 21:9 or WxH" },
+        "aspect": { "type": "string", "description": "Frame ratio: 9:16, 1:1, 4:5, 3:4, 4:3, 16:9, 21:9 or any W:H. A pixel size such as 1080x1920 also sets the resolution. Changing it never changes the scene." },
+        "resolution": { "type": "integer", "minimum": 240, "maximum": 2160, "description": "Pixels of the SHORT side of the export: 480, 720, 1080 (default), 1440, 2160 (4K). 16:9 at 1080 is 1920x1080, 9:16 at 1080 is 1080x1920. Sizes are made even; the long side is capped at 4096." },
         "fps": { "type": "integer", "enum": [24, 30, 60] },
         "style": { "type": "string", "enum": ["3d", "2.5d"] },
         "shots": { "type": "array", "items": shot_schema() },
@@ -108,7 +110,7 @@ pub(crate) fn list() -> Vec<ToolInfo> {
                 "properties": {
                     "id": id,
                     "format": { "type": "string", "enum": ["mp4", "gif"] },
-                    "shortSide": { "type": "integer", "description": "Pixels of the shorter side; 720 or 1080 (default 1080)" },
+                    "shortSide": { "type": "integer", "description": "Pixels of the shorter side; default the project's resolution" },
                     "path": { "type": "string", "description": "Output file; default <data dir>/exports/video" }
                 },
                 "required": ["format"]
@@ -184,7 +186,13 @@ impl Api {
             .get("shortSide")
             .and_then(Value::as_u64)
             .and_then(|n| u32::try_from(n).ok())
-            .unwrap_or(1080);
+            .unwrap_or(project.spec.resolution);
+        if !(MIN_RESOLUTION..=MAX_RESOLUTION).contains(&short_side) {
+            return Err(bad(
+                EXPORT,
+                &format!("shortSide must be between {MIN_RESOLUTION} and {MAX_RESOLUTION}"),
+            ));
+        }
         let Some((width, height)) = project.spec.aspect.pixels(short_side) else {
             return Err(bad(EXPORT, "shortSide does not give a usable frame size"));
         };

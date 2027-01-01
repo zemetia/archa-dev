@@ -10,7 +10,8 @@ import { toast, useStore } from './store';
  */
 
 export type VideoDone = { path: string; bytes: number; ms: number };
-export type VideoExportChoice = { format: 'mp4' | 'gif'; shortSide: number };
+/** `shortSide` defaults to the project's own resolution (Format panel). */
+export type VideoExportChoice = { format: 'mp4' | 'gif'; shortSide?: number };
 
 /** One video renders at a time (it uses the GPU and FFmpeg); finished cards leave by themselves. */
 export const videoJobs = new JobQueue<VideoDone>(1, (jobs) => useStore.setState({ videoJobs: jobs }), (job) => {
@@ -33,7 +34,7 @@ export async function startVideoExport(project: VideoProject, choice: VideoExpor
     const started = performance.now();
     try {
       const options: VideoExportOptions = {
-        project, format: choice.format, shortSide: choice.shortSide, path: target, signal: control.abort.signal,
+        project, format: choice.format, shortSide: choice.shortSide ?? project.spec.resolution, path: target, signal: control.abort.signal,
         onProgress: () => {}, onJob: (id) => { control.encoderJob = id; },
       };
       const out = await exportVideo(options);

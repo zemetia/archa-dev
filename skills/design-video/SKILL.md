@@ -66,7 +66,8 @@ When `id` is omitted, the tool targets the video currently open in Video Studio.
   {
     "name": "string",
     "prompt": "optional string",
-    "aspect": "9:16" | "1:1" | "4:5" | "16:9" | "21:9" | "WxH",
+    "aspect": "9:16" | "4:5" | "3:4" | "1:1" | "4:3" | "16:9" | "21:9" | "W:H",
+    "resolution": 240..2160,
     "fps": 24 | 30 | 60,
     "style": "3d" | "2.5d",
     "shots": [
@@ -102,7 +103,8 @@ When `id` is omitted, the tool targets the video currently open in Video Studio.
   {
     "id": "optional",
     "name": "optional",
-    "aspect": "optional",
+    "aspect": "optional ratio, e.g. \"9:16\"; \"1080x1920\" also sets resolution",
+    "resolution": 2160,
     "fps": 30,
     "style": "3d",
     "shots": [ /* patch semantics by shot id */ ],
@@ -118,9 +120,22 @@ When `id` is omitted, the tool targets the video currently open in Video Studio.
 - **`video_add_picture { id?, path }`** — copies a user photo (png/jpg/webp, ≤ 25 MB) into the
   project's asset cache and returns `file`. Then `video_update` the shot with
   `assets: [{ name, file, depth }]`; the scene reads it via `ctx.lib.layer(name, z)`. Needed for 2.5D.
-- **`video_export { id?, format: "mp4" | "gif", shortSide?: 720 | 1080, path? }`** — asks the open
-  studio to render and encode via FFmpeg (`shortSide` defaults to `1080`). A progress toast appears
+- **`video_export { id?, format: "mp4" | "gif", shortSide?, path? }`** — asks the open
+  studio to render and encode via FFmpeg (`shortSide` defaults to the project's `resolution`). A progress toast appears
   for the person; returns the job info.
+
+## Format controls (ratio, resolution, fps)
+
+The person sets these in the studio's **Format** panel; they live in the spec, so `video_get` shows them and
+`video_update` changes them ("make it 9:16 4K" is `{ aspect: "9:16", resolution: 2160 }`).
+
+- `aspect`: ratio presets 9:16 (Reels/TikTok), 4:5 (Feed), 3:4, 1:1, 4:3, 16:9 (YouTube), 21:9 (Cinematic), or any `W:H`.
+- `resolution`: pixels of the **short side**, 240-2160. 480 / 720 / 1080 (default) / 1440 / 2160 (4K). 16:9 at 1080
+  is 1920x1080 and 9:16 at 1080 is 1080x1920. Sizes are made even; the long side is capped at 4096 (21:9 at 4K
+  is scaled down). 4K is slow and memory heavy; suggest 1080 unless asked.
+- `fps`: 24, 30 or 60.
+- Changing ratio or resolution never changes the scene code; only the render size changes. Re-check the layout
+  with `ctx.aspect` when the ratio changes.
 
 ## Workflow
 
@@ -135,4 +150,4 @@ When `id` is omitted, the tool targets the video currently open in Video Studio.
 5. **For 2.5D shots with user images**, ask or guide cutting the image into transparent layers using
    the existing image tools (`place_image`, `remove_background`, or the `design-transparent` skill),
    then register each layer in `assets` with normalized `depth` (`0` = far, `1` = near).
-6. **Export when asked** using `video_export` (`mp4` or `gif`, `shortSide` `720` or `1080`).
+6. **Export when asked** using `video_export` (`mp4` or `gif`; it uses the project's `resolution`).

@@ -43,6 +43,10 @@ pub const PRESETS: [(&str, Aspect); 5] = [
 /// Largest side an export may have (keeps frames and FFmpeg memory sane).
 pub const MAX_SIDE: u32 = 4096;
 pub const MIN_SIDE: u32 = 64;
+/// Resolution = pixels of the SHORT side (1080 = 1080p for 16:9 and 1080 x 1920 for 9:16).
+pub const MIN_RESOLUTION: u32 = 240;
+pub const MAX_RESOLUTION: u32 = 2160;
+pub const DEFAULT_RESOLUTION: u32 = 1080;
 
 impl Aspect {
     /// `"9:16"` style text to an aspect. Accepts `W:H` and `WxH`.
@@ -65,16 +69,19 @@ impl Aspect {
         f64::from(self.width) / f64::from(self.height)
     }
 
-    /// Pixel size with the short side equal to `short_side`, both sides even (H.264 needs even sizes) and within
-    /// `MIN_SIDE..=MAX_SIDE`. Returns `None` when the ratio is so extreme that no size fits.
+    /// Pixel size with the short side equal to `short_side` (clamped to `MIN_SIDE..=MAX_SIDE`), both sides even (H.264
+    /// needs even sizes). When the long side would pass `MAX_SIDE` (21:9 at 4K), the whole frame is scaled down to fit.
+    /// Returns `None` when the ratio is so extreme that no size fits.
     #[must_use]
     pub fn pixels(self, short_side: u32) -> Option<(u32, u32)> {
         let ratio = self.ratio();
-        let short = f64::from(short_side.clamp(MIN_SIDE, MAX_SIDE));
+        let long_ratio = ratio.max(1.0 / ratio);
+        let short =
+            f64::from(short_side.clamp(MIN_SIDE, MAX_SIDE)).min(f64::from(MAX_SIDE) / long_ratio);
         let (w, h) = if ratio >= 1.0 {
-            ((short * ratio).round(), short)
+            ((short * ratio).round(), short.round())
         } else {
-            (short, (short / ratio).round())
+            (short.round(), (short / ratio).round())
         };
         let (w, h) = (even(w), even(h));
         (w >= MIN_SIDE && h >= MIN_SIDE && w <= MAX_SIDE && h <= MAX_SIDE).then_some((w, h))
@@ -185,6 +192,33 @@ mod tests {
         .pixels(721)
         .unwrap();
         assert!(w % 2 == 0 && h % 2 == 0);
+    }
+
+    #[test]
+    fn long_side_is_capped_at_4k_ultrawide() {
+        let (w, h) = Aspect {
+            width: 21,
+            height: 9,
+        }
+        .pixels(2160)
+        .unwrap();
+        assert!(w <= MAX_SIDE && h < 2160 && w % 2 == 0 && h % 2 == 0);
+        assert_eq!(
+            Aspect {
+                width: 16,
+                height: 9
+            }
+            .pixels(2160),
+            Some((3840, 2160))
+        );
+        assert_eq!(
+            Aspect {
+                width: 9,
+                height: 16
+            }
+            .pixels(2160),
+            Some((2160, 3840))
+        );
     }
 
     #[test]

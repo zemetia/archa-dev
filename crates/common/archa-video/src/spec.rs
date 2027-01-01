@@ -122,6 +122,9 @@ pub struct VideoSpec {
     #[serde(default)]
     pub prompt: String,
     pub aspect: Aspect,
+    /// Pixels of the SHORT side of the export (1080 = 1080p); see `aspect::MIN_RESOLUTION..=MAX_RESOLUTION`.
+    #[serde(default = "default_resolution")]
+    pub resolution: u32,
     pub fps: u32,
     #[serde(default)]
     pub style: VideoStyle,
@@ -130,6 +133,10 @@ pub struct VideoSpec {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "ts", ts(optional))]
     pub poster: Option<String>,
+}
+
+fn default_resolution() -> u32 {
+    crate::aspect::DEFAULT_RESOLUTION
 }
 
 impl VideoSpec {

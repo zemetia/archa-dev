@@ -191,6 +191,7 @@ mod tests {
                     width: 16,
                     height: 9,
                 },
+                resolution: 1080,
                 fps: 30,
                 style: VideoStyle::ThreeD,
                 shots: vec![shot],

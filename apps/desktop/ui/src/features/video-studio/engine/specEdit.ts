@@ -1,6 +1,7 @@
 import type { Aspect } from '@archa/bindings';
 import { listPresets } from './camera';
 import { isEasingId } from './easing';
+import { resolutionError } from './format';
 import type { CameraSpec, ParamValue, Shot, VideoSpec } from './types';
 
 const ALLOWED_FPS: ReadonlySet<number> = new Set([24, 30, 60]);
@@ -30,6 +31,17 @@ function updateShot(spec: VideoSpec, shotId: string, updater: (shot: Shot) => Sh
 
 export function setAspect(spec: VideoSpec, aspect: Aspect): VideoSpec {
   return { ...spec, aspect: { width: aspect.width, height: aspect.height } };
+}
+
+export function setResolution(spec: VideoSpec, resolution: number): VideoSpec {
+  if (resolutionError(resolution) !== null) return spec;
+  return { ...spec, resolution };
+}
+
+/** Sets ratio and resolution together (free-size edits). */
+export function setFormat(spec: VideoSpec, aspect: Aspect, resolution: number): VideoSpec {
+  if (resolutionError(resolution) !== null) return spec;
+  return { ...spec, aspect: { width: aspect.width, height: aspect.height }, resolution };
 }
 
 export function setFps(spec: VideoSpec, fps: number): VideoSpec {

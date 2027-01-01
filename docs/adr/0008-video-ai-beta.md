@@ -43,6 +43,12 @@ Rendering needs WebGL, which only the webview has; encoding needs FFmpeg.
    frames, capped at 100 degrees), so a scene never needs shrinking for 9:16; 2.5D layers are sized from that FOV and
    cover-cropped so a photo is never stretched.
 
+9. **Format lives in the spec.** `aspect`, `resolution` and `fps` are stored in the project spec (one source of truth, read
+   and written by the Format panel and by `video_get` / `video_update`). `resolution` is pixels of the short side
+   (240-2160; 1080 default); `Aspect::pixels` in `archa-video` is the authority and `engine/aspect.ts` mirrors it
+   (even sizes, long side capped at 4096). Export uses the spec's resolution; the scene never depends on it.
+   Export time and size in the panel are estimates from measured rates (`engine/format.ts`).
+
 ## Consequences
 
 - The beta plays a scene per shot; the canvas gets a poster image of the video ("Place on canvas"), not a playable node.

@@ -3,6 +3,8 @@ import { MAX_VFOV, REFERENCE_RATIO, REFERENCE_VFOV } from './types';
 
 export interface AspectPreset {
   readonly label: string;
+  /** What the ratio is typically used for. */
+  readonly useName: string;
   readonly aspect: Aspect;
 }
 
@@ -23,11 +25,13 @@ export const MIN_SIDE = 64;
 export const MAX_SIDE = 4096;
 
 export const ASPECT_PRESETS: ReadonlyArray<AspectPreset> = [
-  { label: '9:16', aspect: { width: 9, height: 16 } },
-  { label: '1:1', aspect: { width: 1, height: 1 } },
-  { label: '4:5', aspect: { width: 4, height: 5 } },
-  { label: '16:9', aspect: { width: 16, height: 9 } },
-  { label: '21:9', aspect: { width: 21, height: 9 } },
+  { label: '9:16', useName: 'Reels', aspect: { width: 9, height: 16 } },
+  { label: '4:5', useName: 'Feed', aspect: { width: 4, height: 5 } },
+  { label: '3:4', useName: 'Portrait', aspect: { width: 3, height: 4 } },
+  { label: '1:1', useName: 'Square', aspect: { width: 1, height: 1 } },
+  { label: '4:3', useName: 'Classic', aspect: { width: 4, height: 3 } },
+  { label: '16:9', useName: 'YouTube', aspect: { width: 16, height: 9 } },
+  { label: '21:9', useName: 'Cinematic', aspect: { width: 21, height: 9 } },
 ];
 
 const POSITIVE_INT = /^\d+$/;
@@ -109,14 +113,16 @@ export function vfovFor(ratio: number): number {
 
 /**
  * Pixel size with short side equal to `shortSide` (clamped to `MIN_SIDE..MAX_SIDE`), rounded and
- * made even for H.264. Mirrors `Aspect::pixels` in `crates/common/archa-video/src/aspect.rs`.
+ * made even for H.264. When the long side would pass `MAX_SIDE` the whole frame is scaled down.
+ * Mirrors `Aspect::pixels` in `crates/common/archa-video/src/aspect.rs`.
  */
 export function exportSize(aspect: Aspect, shortSide: number): PixelSize | null {
   const ratio = aspectRatio(aspect);
   if (!Number.isFinite(ratio) || ratio <= 0) return null;
-  const short = Math.min(MAX_SIDE, Math.max(MIN_SIDE, shortSide));
-  const rawW = ratio >= 1 ? Math.round(short * ratio) : short;
-  const rawH = ratio >= 1 ? short : Math.round(short / ratio);
+  const longRatio = Math.max(ratio, 1 / ratio);
+  const short = Math.min(MAX_SIDE / longRatio, Math.min(MAX_SIDE, Math.max(MIN_SIDE, shortSide)));
+  const rawW = ratio >= 1 ? Math.round(short * ratio) : Math.round(short);
+  const rawH = ratio >= 1 ? Math.round(short) : Math.round(short / ratio);
   const width = even(rawW);
   const height = even(rawH);
   if (width < MIN_SIDE || height < MIN_SIDE || width > MAX_SIDE || height > MAX_SIDE) {

@@ -11,8 +11,17 @@ import {
 import { MAX_VFOV, REFERENCE_RATIO, REFERENCE_VFOV } from './types';
 
 describe('aspect', () => {
-  it('defines the five standard presets', () => {
-    expect(ASPECT_PRESETS.map((p) => p.label)).toEqual(['9:16', '1:1', '4:5', '16:9', '21:9']);
+  it('defines the standard presets with use-names', () => {
+    expect(ASPECT_PRESETS.map((p) => p.label)).toEqual([
+      '9:16',
+      '4:5',
+      '3:4',
+      '1:1',
+      '4:3',
+      '16:9',
+      '21:9',
+    ]);
+    expect(ASPECT_PRESETS.every((p) => p.useName.length > 0)).toBe(true);
   });
 
   it('parses presets and free-form sizes', () => {

@@ -1,11 +1,9 @@
 import { ArrowLeft, ImagePlus } from 'lucide-react';
 import { type ReactNode, useMemo, useState } from 'react';
-import { setAspect } from '../engine/specEdit';
 import { useSpaceToggle } from '../hooks/useSpaceToggle';
 import { useVideoProjects } from '../hooks/useVideoProjects';
 import { useVideoSync } from '../hooks/useVideoSync';
 import { useStudioStore } from '../state/studioStore';
-import { AspectPicker } from './AspectPicker';
 import { cn } from './cn';
 import { EmptyState } from './EmptyState';
 import { ExportMenu, type ExportOptions } from './ExportMenu';
@@ -83,12 +81,6 @@ export function VideoStudio({ leftSlot, onExport, onPlaceOnCanvas, onClose }: Vi
         </select>
 
         <div className="ml-auto flex items-center gap-2">
-          {project && (
-            <AspectPicker
-              value={project.spec.aspect}
-              onChange={(aspect) => updateSpec((spec) => setAspect(spec, aspect))}
-            />
-          )}
           <button
             type="button"
             disabled={!project}

@@ -2,9 +2,9 @@ import type { ParamSpec, Shot, VideoSpec } from '@archa/bindings';
 import catalogue from '@video-data/camera-presets.json';
 import { useMemo } from 'react';
 import { listPresets } from '../engine/camera/index';
+import { FormatPanel } from './FormatPanel';
 import {
   setCameraExtra,
-  setFps,
   setParam,
   setShotCamera,
   setShotDuration,
@@ -31,7 +31,6 @@ const EXTRA_RANGES: Record<string, ExtraRange> = {
   length: { min: 1, max: 20, step: 0.1 },
 };
 
-const FPS_OPTIONS = [24, 30, 60] as const;
 
 function RangeRow({
   label,
@@ -128,24 +127,7 @@ export function Properties({ spec, shot, onUpdateSpec }: PropertiesProps) {
 
   return (
     <div className="flex flex-col gap-4 p-3 text-[12px]">
-      <section className="flex flex-col gap-2 rounded-xl border border-line bg-panel p-3">
-        <div className="text-[11px] font-semibold text-fg">Project</div>
-        <label className="flex items-center justify-between gap-2 text-[11px]">
-          <span className="text-fg-muted">Frame rate</span>
-          <select
-            value={spec.fps}
-            aria-label="Frame rate"
-            onChange={(e) => onUpdateSpec((s) => setFps(s, Number(e.target.value)))}
-            className="h-7 rounded-lg border border-line bg-panel-2 px-2 text-[11px] text-fg outline-none focus:border-accent"
-          >
-            {FPS_OPTIONS.map((fps) => (
-              <option key={fps} value={fps}>
-                {fps} fps
-              </option>
-            ))}
-          </select>
-        </label>
-      </section>
+      <FormatPanel spec={spec} onUpdateSpec={onUpdateSpec} />
 
       {shot ? (
         <>

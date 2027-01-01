@@ -4,11 +4,15 @@ use std::collections::BTreeMap;
 
 use serde::Deserialize;
 
+use crate::aspect::DEFAULT_RESOLUTION;
 use crate::error::{Result, VideoError};
 use crate::presets;
 use crate::spec::{
     Aspect, AssetRef, CameraSpec, ParamSpec, Shot, VideoProject, VideoSpec, VideoStyle,
 };
+
+/// Both sides at least this long read as a pixel size (`1080x1920`), not as a ratio (`16:9`).
+const PIXEL_SIZE_MIN: u32 = 144;
 
 #[derive(Debug, Default, Deserialize)]
 pub struct CameraPatch {
@@ -39,6 +43,8 @@ pub struct VideoPatch {
     pub prompt: Option<String>,
     /// `"9:16"` or `"1280x720"`.
     pub aspect: Option<String>,
+    /// Pixels of the short side: 240 to 2160 (1080 = 1080p, 2160 = 4K).
+    pub resolution: Option<u32>,
     pub fps: Option<u32>,
     pub style: Option<VideoStyle>,
     pub shots: Option<Vec<ShotPatch>>,
@@ -60,6 +66,16 @@ pub fn apply(base: Option<VideoProject>, id: &str, patch: VideoPatch) -> Result<
         spec.aspect = Aspect::parse(&text).ok_or_else(|| {
             VideoError::Invalid(format!("aspect \"{text}\" must look like 9:16 or 1280x720"))
         })?;
+        // "1080x1920" is a pixel size: it also picks the resolution unless one is given.
+        if patch.resolution.is_none()
+            && spec.aspect.width >= PIXEL_SIZE_MIN
+            && spec.aspect.height >= PIXEL_SIZE_MIN
+        {
+            spec.resolution = spec.aspect.width.min(spec.aspect.height);
+        }
+    }
+    if let Some(resolution) = patch.resolution {
+        spec.resolution = resolution;
     }
     if let Some(fps) = patch.fps {
         spec.fps = fps;
@@ -87,6 +103,7 @@ fn blank(id: &str) -> VideoProject {
                 width: 9,
                 height: 16,
             },
+            resolution: DEFAULT_RESOLUTION,
             fps: 30,
             style: VideoStyle::default(),
             shots: Vec::new(),
@@ -268,6 +285,24 @@ mod tests {
         let base = apply(None, "v1", patch(CREATE)).unwrap();
         let p = apply(Some(base), "v1", patch(r#"{ "removeShots": ["s1"] }"#)).unwrap();
         assert!(p.spec.shots.is_empty() && p.scenes.is_empty());
+    }
+
+    #[test]
+    fn resolution_and_pixel_size_patches() {
+        let p = apply(
+            None,
+            "v1",
+            patch(r#"{ "aspect": "9:16", "resolution": 2160 }"#),
+        )
+        .unwrap();
+        assert_eq!(p.spec.resolution, 2160);
+        let p = apply(Some(p), "v1", patch(r#"{ "aspect": "1080x1920" }"#)).unwrap();
+        assert_eq!((p.spec.aspect.width, p.spec.resolution), (1080, 1080));
+        let p = apply(Some(p), "v1", patch(r#"{ "aspect": "16:9" }"#)).unwrap();
+        assert_eq!(
+            p.spec.resolution, 1080,
+            "a plain ratio keeps the resolution"
+        );
     }
 
     #[test]
