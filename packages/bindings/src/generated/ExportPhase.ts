@@ -3,4 +3,4 @@
 /**
  * Stage of an export job; the same stages as the Electron PDF job.
  */
-export type ExportPhase = "load" | "images" | "page" | "finish";
+export type ExportPhase = "load" | "images" | "page" | "finish" | "frames" | "encode";

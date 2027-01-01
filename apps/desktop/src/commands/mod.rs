@@ -4,6 +4,7 @@ use serde::Serialize;
 
 pub mod accounts;
 pub mod agent;
+pub mod assets;
 pub mod browser;
 pub mod documents;
 pub mod export;
@@ -12,6 +13,7 @@ pub mod glossary;
 pub mod imaging;
 pub mod plugins;
 pub mod skills;
+pub mod video;
 
 /// Serialisable error returned to the UI: `{ code, message }`.
 #[derive(Debug, Serialize)]

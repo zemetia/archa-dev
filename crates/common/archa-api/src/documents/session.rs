@@ -1,4 +1,4 @@
-//! The documents a process has open: opened `.archa` files (read-only originals), documents of the v2 store, and which
+//! The documents a process has open: documents backed by a `.archa` file, documents of the v2 store, and which
 //! one is active. Every front end of the same process shares it; a running desktop app owns the live one.
 
 use std::path::{Path, PathBuf};
@@ -12,7 +12,7 @@ pub(crate) struct Session {
     pub doc: Document,
     /// Where saving goes: `Store` for v2 documents, `Legacy` while an opened `.archa` has not been saved into the store.
     pub source: DocumentSource,
-    /// The `.archa` file it was read from (never written to).
+    /// The `.archa` file the document lives in (read from, and written back to on save).
     pub origin: Option<PathBuf>,
     pub modified_at: i64,
     pub dirty: bool,

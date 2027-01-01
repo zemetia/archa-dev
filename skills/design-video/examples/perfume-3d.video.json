@@ -1,0 +1,49 @@
+{
+  "name": "Aura No. 7 Perfume Reel",
+  "prompt": "Luxury glass perfume bottle on a dark pedestal with warm gold accents, bloom highlights, and rising sparkles.",
+  "aspect": "9:16",
+  "fps": 30,
+  "style": "3d",
+  "shots": [
+    {
+      "id": "hero-push",
+      "title": "Hero Push-In",
+      "description": "Dramatic push-in revealing the glass bottle and glowing pedestal ring.",
+      "duration": 4.0,
+      "camera": {
+        "preset": "push-in",
+        "speed": 0.9,
+        "distance": 1.1,
+        "easing": "cubic",
+        "extra": {}
+      },
+      "params": [
+        { "key": "accent", "label": "Accent colour", "value": "#e2b87b" },
+        { "key": "spinSpeed", "label": "Spin speed", "value": 0.45, "min": 0, "max": 2.0, "step": 0.05 },
+        { "key": "glow", "label": "Glow intensity", "value": 0.42, "min": 0, "max": 1.2, "step": 0.02 }
+      ],
+      "assets": [],
+      "codeFile": "perfume-3d.scene.js"
+    },
+    {
+      "id": "detail-orbit",
+      "title": "Detail Orbit",
+      "description": "Smooth orbit around the embossed label and cap while sparkle particles rise.",
+      "duration": 4.0,
+      "camera": {
+        "preset": "orbit",
+        "speed": 0.85,
+        "distance": 0.95,
+        "easing": "easeInOut",
+        "extra": { "degrees": 95 }
+      },
+      "params": [
+        { "key": "accent", "label": "Accent colour", "value": "#e2b87b" },
+        { "key": "spinSpeed", "label": "Spin speed", "value": 0.35, "min": 0, "max": 2.0, "step": 0.05 },
+        { "key": "glow", "label": "Glow intensity", "value": 0.5, "min": 0, "max": 1.2, "step": 0.02 }
+      ],
+      "assets": [],
+      "codeFile": "perfume-3d.scene.js"
+    }
+  ]
+}

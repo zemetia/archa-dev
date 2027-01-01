@@ -1,0 +1,33 @@
+{
+  "name": "Morning Ridge 2.5D Parallax",
+  "prompt": "Atmospheric 2.5D parallax drift through user-supplied bg, mid, and fg cut-out layers with subtle floating dust.",
+  "aspect": "16:9",
+  "fps": 30,
+  "style": "2.5d",
+  "shots": [
+    {
+      "id": "establishing-drift",
+      "title": "Establishing Drift",
+      "description": "Slow sideways and forward drift across background, midground, and foreground layers.",
+      "duration": 5.0,
+      "camera": {
+        "preset": "slow-drift",
+        "speed": 0.65,
+        "distance": 0.85,
+        "easing": "linear",
+        "extra": {}
+      },
+      "params": [
+        { "key": "depthSpread", "label": "Depth spread", "value": 1.0, "min": 0.5, "max": 1.8, "step": 0.05 },
+        { "key": "driftBoost", "label": "Layer drift", "value": 1.0, "min": 0, "max": 2.0, "step": 0.05 },
+        { "key": "dustColor", "label": "Dust tint", "value": "#ffe6bd" }
+      ],
+      "assets": [
+        { "name": "bg", "file": "bg.png", "depth": 0.0 },
+        { "name": "mid", "file": "mid.png", "depth": 0.5 },
+        { "name": "fg", "file": "fg.png", "depth": 1.0 }
+      ],
+      "codeFile": "parallax-25d.scene.js"
+    }
+  ]
+}

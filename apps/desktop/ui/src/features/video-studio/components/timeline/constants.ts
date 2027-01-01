@@ -1,0 +1,9 @@
+export const ROW_HEIGHT = 36;
+export const HEADER_WIDTH = 120;
+export const RULER_HEIGHT = 24;
+export const HANDLE_WIDTH = 6;
+export const MIN_ZOOM = 10;
+export const MAX_ZOOM = 600;
+export const DEFAULT_ZOOM = 80;
+export const TIMELINE_MAX_HEIGHT = 240;
+export const ZOOM_STEP = 1.25;

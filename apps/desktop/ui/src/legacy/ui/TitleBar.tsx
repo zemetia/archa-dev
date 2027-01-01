@@ -1,11 +1,12 @@
 import { useEffect, useState } from 'react';
-import { Copy, FileText, FolderOpen, Globe, Minus, Plus, Save, Settings, Square, X } from 'lucide-react';
+import { Clapperboard, Copy, FileText, FolderOpen, Globe, Minus, Plus, Save, Settings, Square, X } from 'lucide-react';
 import { getPlatform } from '@archa/platform'; // TAURI-PORT: frameless window controls via platform adapter
 import { AppMenu } from './AppMenu';
 import { ProjectMenu } from './ProjectMenu';
 import { activate, closeDoc, newDoc, openFile, save, useStore } from '../lib/store';
 import { cn, IconButton } from './controls';
 import { toggleBrowser } from './BrowserPanel';
+import { openVideoStudio } from '../../features/video-studio';
 
 export function TitleBar() {
   const docs = useStore((s) => s.docs);
@@ -59,6 +60,7 @@ export function TitleBar() {
         <span className={cn('h-1.5 w-1.5 rounded-full', live ? 'animate-pulse bg-agent' : 'bg-fg-subtle')} />
         {running ? (running > 1 ? `${running} sessions working` : 'Agent working') : agents.length ? `${agents.length} agent${agents.length > 1 ? 's' : ''} connected` : 'No agent'}
       </div>
+      <IconButton title="Video AI (beta)" onClick={openVideoStudio}><Clapperboard size={16} /></IconButton>
       <IconButton title="Browser (Ctrl+Shift+B)" active={browserOpen} onClick={toggleBrowser}><Globe size={16} /></IconButton>
       <IconButton title="Open (Ctrl+O)" onClick={() => void openFile()}><FolderOpen size={16} /></IconButton>
       <IconButton title="Save (Ctrl+S)" onClick={() => void save()}><Save size={16} /></IconButton>

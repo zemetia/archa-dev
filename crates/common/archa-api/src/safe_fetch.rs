@@ -55,6 +55,14 @@ impl Resolver for PublicOnlyResolver {
     }
 }
 
+/// The app ships the native TLS provider only (Rustls is not compiled in), so every agent must ask for it.
+fn native_tls() -> ureq::tls::TlsConfig {
+    ureq::tls::TlsConfig::builder()
+        .provider(ureq::tls::TlsProvider::NativeTls)
+        .root_certs(ureq::tls::RootCerts::PlatformVerifier)
+        .build()
+}
+
 /// Validates a remote image URL (or redirect hop) via the shared [`archa_tools::url::validate_public_url`].
 pub fn validate_public_image_url(raw: &str) -> Result<String, String> {
     archa_tools::url::validate_public_url(raw)
@@ -100,6 +108,7 @@ pub fn fetch_safe_remote_bytes(
     max_hops: usize,
 ) -> Result<Vec<u8>, String> {
     let config = Config::builder()
+        .tls_config(native_tls())
         .timeout_global(Some(timeout))
         .max_redirects(0)
         .http_status_as_error(false)
@@ -177,6 +186,7 @@ fn fetch_safe_remote_bytes_with_validator(
 /// resolution and manual per-hop redirect validation (automatic redirects disabled).
 pub fn fetch_safe_image_data_url(raw_src: &str) -> Option<String> {
     let config = Config::builder()
+        .tls_config(native_tls())
         .timeout_global(Some(IMAGE_FETCH_TIMEOUT))
         .max_redirects(0)
         .http_status_as_error(false)

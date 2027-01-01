@@ -125,6 +125,7 @@ name = "archa-api"
 version = "2.0.3"
 dependencies = [
  "archa-ai",
+ "archa-assets",
  "archa-core",
  "archa-export",
  "archa-glossary",
@@ -132,8 +133,10 @@ dependencies = [
  "archa-models",
  "archa-storage",
  "archa-tools",
+ "archa-video",
  "base64 0.22.1",
  "flate2",
+ "image",
  "serde",
  "serde_json",
  "sha2",
@@ -145,6 +148,19 @@ dependencies = [
  "ureq",
  "windows-acl",
  "zip 9.10.0",
+]
+
+[[package]]
+name = "archa-assets"
+version = "2.0.3"
+dependencies = [
+ "image",
+ "serde",
+ "serde_json",
+ "sha2",
+ "tempfile",
+ "thiserror 2.0.21",
+ "ts-rs",
 ]
 
 [[package]]
@@ -304,6 +320,19 @@ dependencies = [
  "serde",
  "serde_json",
  "thiserror 2.0.21",
+]
+
+[[package]]
+name = "archa-video"
+version = "2.0.3"
+dependencies = [
+ "archa-core",
+ "image",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "thiserror 2.0.21",
+ "ts-rs",
 ]
 
 [[package]]

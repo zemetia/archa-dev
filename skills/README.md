@@ -15,6 +15,7 @@ skill: `SKILL.md` (frontmatter `name` + `description`, then instructions), plus 
 | [design-images](design-images/SKILL.md) | Choosing and placing pictures: `generate_image` (Settings → Model APIs) or Antigravity's generator vs stock photos, icons and SVG; prompts, aspect ratio, references, cost | `generate_image`, `place_image`, `browser` |
 | [design-transparent](design-transparent/SKILL.md) | Pictures with a transparent background: cut-outs, stickers, characters via a greenscreen backdrop + one-step colour keying, model fallback | `generate_image` / `place_image` with `transparent: true`, Remove colour background |
 | [design-flows](design-flows/SKILL.md) | Page maps, user flows, swimlanes, state diagrams | Boxes + `connector` nodes via `execute`, Mermaid for docs |
+| [design-video](design-video/SKILL.md) | Animated 3D and 2.5D videos driven by time `t` (`renderAt(t, ctx)`) with camera presets, live params, and MP4/GIF export | `video_create`, `video_update`, `video_get`, `video_list`, `video_add_picture`, `video_export` |
 
 ## Shared rules
 

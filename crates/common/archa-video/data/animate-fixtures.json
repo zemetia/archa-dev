@@ -1,0 +1,153 @@
+[
+  {
+    "name": "add_keyframe_inserts_sorted",
+    "clip": {
+      "id": "c1",
+      "kind": "image",
+      "name": "Pic",
+      "start": 0.0,
+      "duration": 3.0,
+      "trimIn": 0.0,
+      "assetPath": "images/pic.png",
+      "layout": { "x": 0.5, "y": 0.5, "scale": 1.0, "rotation": 0.0, "opacity": 1.0 },
+      "keyframes": {
+        "opacity": [
+          { "t": 2.0, "value": 1.0, "easing": "linear" }
+        ]
+      }
+    },
+    "op": "add_keyframe",
+    "args": { "property": "opacity", "t": 0.5, "value": 0.25, "easing": "easeInOut" },
+    "expected": {
+      "id": "c1",
+      "kind": "image",
+      "name": "Pic",
+      "start": 0.0,
+      "duration": 3.0,
+      "trimIn": 0.0,
+      "assetPath": "images/pic.png",
+      "layout": { "x": 0.5, "y": 0.5, "scale": 1.0, "rotation": 0.0, "opacity": 1.0 },
+      "keyframes": {
+        "opacity": [
+          { "t": 0.5, "value": 0.25, "easing": "easeInOut" },
+          { "t": 2.0, "value": 1.0, "easing": "linear" }
+        ]
+      }
+    }
+  },
+  {
+    "name": "add_keyframe_replaces_within_1e3_keeping_old_t",
+    "clip": {
+      "id": "c1",
+      "kind": "image",
+      "name": "Pic",
+      "start": 0.0,
+      "duration": 3.0,
+      "trimIn": 0.0,
+      "assetPath": "images/pic.png",
+      "layout": { "x": 0.5, "y": 0.5, "scale": 1.0, "rotation": 0.0, "opacity": 1.0 },
+      "keyframes": {
+        "opacity": [
+          { "t": 1.0, "value": 0.2, "easing": "linear" }
+        ]
+      }
+    },
+    "op": "add_keyframe",
+    "args": { "property": "opacity", "t": 1.0005, "value": 0.9, "easing": "cubic" },
+    "expected": {
+      "id": "c1",
+      "kind": "image",
+      "name": "Pic",
+      "start": 0.0,
+      "duration": 3.0,
+      "trimIn": 0.0,
+      "assetPath": "images/pic.png",
+      "layout": { "x": 0.5, "y": 0.5, "scale": 1.0, "rotation": 0.0, "opacity": 1.0 },
+      "keyframes": {
+        "opacity": [
+          { "t": 1.0, "value": 0.9, "easing": "cubic" }
+        ]
+      }
+    }
+  },
+  {
+    "name": "remove_keyframe_drops_empty_property",
+    "clip": {
+      "id": "c1",
+      "kind": "image",
+      "name": "Pic",
+      "start": 0.0,
+      "duration": 3.0,
+      "trimIn": 0.0,
+      "assetPath": "images/pic.png",
+      "layout": { "x": 0.5, "y": 0.5, "scale": 1.0, "rotation": 0.0, "opacity": 1.0 },
+      "keyframes": {
+        "opacity": [
+          { "t": 1.0, "value": 0.5, "easing": "linear" }
+        ]
+      }
+    },
+    "op": "remove_keyframe",
+    "args": { "property": "opacity", "t": 1.0002 },
+    "expected": {
+      "id": "c1",
+      "kind": "image",
+      "name": "Pic",
+      "start": 0.0,
+      "duration": 3.0,
+      "trimIn": 0.0,
+      "assetPath": "images/pic.png",
+      "layout": { "x": 0.5, "y": 0.5, "scale": 1.0, "rotation": 0.0, "opacity": 1.0 }
+    }
+  },
+  {
+    "name": "add_effect_uses_default_params",
+    "clip": {
+      "id": "c1",
+      "kind": "image",
+      "name": "Pic",
+      "start": 0.0,
+      "duration": 3.0,
+      "trimIn": 0.0,
+      "assetPath": "images/pic.png",
+      "layout": { "x": 0.5, "y": 0.5, "scale": 1.0, "rotation": 0.0, "opacity": 1.0 }
+    },
+    "op": "add_effect",
+    "args": { "kind": "colorGrade" },
+    "expected": {
+      "id": "c1",
+      "kind": "image",
+      "name": "Pic",
+      "start": 0.0,
+      "duration": 3.0,
+      "trimIn": 0.0,
+      "assetPath": "images/pic.png",
+      "layout": { "x": 0.5, "y": 0.5, "scale": 1.0, "rotation": 0.0, "opacity": 1.0 },
+      "effects": [
+        {
+          "id": "fx-colorGrade-1",
+          "kind": "colorGrade",
+          "variant": "",
+          "easing": "",
+          "params": { "brightness": 1.0, "contrast": 1.0, "saturation": 1.0 }
+        }
+      ]
+    }
+  },
+  {
+    "name": "add_keyframe_rejects_out_of_range_opacity",
+    "clip": {
+      "id": "c1",
+      "kind": "image",
+      "name": "Pic",
+      "start": 0.0,
+      "duration": 3.0,
+      "trimIn": 0.0,
+      "assetPath": "images/pic.png",
+      "layout": { "x": 0.5, "y": 0.5, "scale": 1.0, "rotation": 0.0, "opacity": 1.0 }
+    },
+    "op": "add_keyframe",
+    "args": { "property": "opacity", "t": 0.5, "value": 1.5, "easing": "linear" },
+    "expectedError": "opacity"
+  }
+]

@@ -41,7 +41,7 @@ pub(crate) fn list(bg_remove_installed: bool) -> Vec<ToolInfo> {
         ),
         info(
             "open_document",
-            "Open a .archa file of the Electron app (read-only: the file is never changed) or a stored document by id or name. Returns the document id to pass as `doc`.",
+            "Open a .archa file or a stored document by id or name. Returns the document id to pass as `doc`.",
             json!({
                 "type": "object",
                 "properties": { "path": { "type": "string", "description": "Absolute path of the .archa file (or a document id / name)" } },
@@ -57,12 +57,12 @@ pub(crate) fn list(bg_remove_installed: bool) -> Vec<ToolInfo> {
         ),
         info(
             "save_document",
-            "Save a document into the ArchaDev store (an opened .archa file is copied there; the original is never written).",
+            "Save a document. A document backed by a .archa file is written back to it; with `path` (absolute) it is saved to that .archa file (extension added) and lives there from then on; a document without a file is saved in the ArchaDev store.",
             json!({
                 "type": "object",
                 "properties": {
                     "doc": doc_property(),
-                    "path": { "type": "string", "description": "Not supported yet: .archa files are not written; the store is the save target" }
+                    "path": { "type": "string", "description": "Absolute path of the .archa file to save to (Save As). Omit to save in place" }
                 }
             }),
             ToolScope::Document,
@@ -176,10 +176,11 @@ impl Api {
             }
             "save_document" => {
                 let saved = self.save_document(doc, str_arg(input, "path"))?;
-                format!(
-                    "Saved \"{}\" → ArchaDev store (doc \"{}\")",
-                    saved.name, saved.id
-                )
+                let place = saved
+                    .path
+                    .as_deref()
+                    .map_or_else(|| "ArchaDev store".to_owned(), str::to_owned);
+                format!("Saved \"{}\" → {place} (doc \"{}\")", saved.name, saved.id)
             }
             "undo" => {
                 let id = self.resolve_document(doc)?;

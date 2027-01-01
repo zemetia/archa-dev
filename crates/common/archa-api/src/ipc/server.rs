@@ -572,6 +572,13 @@ fn execute_method(
                     notify(changed_id.as_str(), origin);
                 }
             }
+            // The desktop tells the studio by the `video:<id>` pseudo document id.
+            if let Some(notify) = on_change
+                && crate::video::tools::changes_studio(&name)
+                && let Some(video_id) = result.get("id").and_then(Value::as_str)
+            {
+                notify(&format!("video:{video_id}"), origin);
+            }
             Ok(result)
         }
         "documents/list" => api

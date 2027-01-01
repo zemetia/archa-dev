@@ -24,6 +24,8 @@ import { SettingsDialog } from './ui/SettingsDialog';
 import { OrchestraView } from './ui/OrchestraView';
 import { SlidesView, closeSlidesView } from './ui/SlidesView';
 import { BrowserPanel, toggleBrowser, useBrowserSync } from './ui/BrowserPanel';
+import { VideoExportBridge, VideoStudioHost } from './ui/video/VideoStudioHost';
+import { isVideoStudioOpen, saveVideoProject } from '../features/video-studio';
 
 const blockFileDrop = (e: DragEvent) => { if (e.dataTransfer?.types.includes('Files')) e.preventDefault(); };
 
@@ -65,6 +67,7 @@ export function App() {
           {!slidesView && <div className="pointer-events-none absolute left-1/2 top-3 z-30 -translate-x-1/2"><ContextToolbar /></div>}
           <TextEffectsPanel />
           <SlidesView />
+          <VideoStudioHost />
           {!rightOpen && (
             <button title="Show design panel (Ctrl+Shift+\)" onClick={() => togglePanel('right', true)}
               className="absolute right-3 top-3 flex h-9 items-center gap-1.5 rounded-xl border border-line bg-panel pl-2.5 pr-3 text-[12px] text-fg-muted shadow-xl shadow-black/30 hover:text-fg">
@@ -76,6 +79,7 @@ export function App() {
         <RightPanel />
       </div>
       <OrchestraView />
+      <VideoExportBridge />
       <SettingsDialog />
       <GestureDiagnostics />
       <PdfJobsStack />
@@ -92,7 +96,7 @@ export function App() {
 function onPaste(e: ClipboardEvent) {
   const t = e.target as HTMLElement | null;
   if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable)) return;
-  if (useStore.getState().settingsOpen) return;
+  if (useStore.getState().settingsOpen || isVideoStudioOpen()) return;
   e.preventDefault();
   void pasteFrom(e.clipboardData);
 }
@@ -100,6 +104,8 @@ function onPaste(e: ClipboardEvent) {
 function onKey(e: KeyboardEvent) {
   // Hidden gesture diagnostics (works from any field, like the browser toggle).
   if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key.toLowerCase() === 'd') { e.preventDefault(); useGestureDiag.getState().toggle(); return; }
+  // Save in the video studio saves the video project (not a .archa document), also from a text field.
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's' && isVideoStudioOpen()) { e.preventDefault(); if (!e.shiftKey) void saveVideoProject(); return; }
   // The browser toggle works from the address bar too.
   if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key.toLowerCase() === 'b') { e.preventDefault(); toggleBrowser(); return; }
   const t = e.target as HTMLElement | null;
@@ -110,6 +116,8 @@ function onKey(e: KeyboardEvent) {
   // The settings dialog handles its own keys; canvas shortcuts stay off underneath it.
   if (useStore.getState().settingsOpen) return;
   if (mod && k === ',') return run(() => useStore.setState({ settingsOpen: true }));
+  // The video studio covers the canvas and has its own keys (Delete, undo, arrows): none may reach the hidden canvas.
+  if (isVideoStudioOpen()) return;
   // Physical key: Shift+\ reports '|' as e.key on most layouts.
   if (mod && e.code === 'Backslash') return run(() => togglePanel(e.shiftKey ? 'right' : 'left'));
 

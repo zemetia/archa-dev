@@ -107,6 +107,8 @@ type State = {
   pdfJobs: Array<Job<{ files: string[]; bytes: number; ms: number }>>;
   /** Background website exports, newest last (blueprint RENDERING/06; queue in lib/website-export.ts). */
   websiteJobs: Array<Job<WebsiteResult>>;
+  /** Background video exports (Video AI beta; queue in lib/video-export.ts). */
+  videoJobs: Array<Job<{ path: string; bytes: number; ms: number }>>;
   /** Inspector Export section collapsed/expanded state; remembered per session. */
   exportExpanded: boolean;
   /** True when File > Export / Ctrl+Shift+E opens Export in the empty-selection inspector. */
@@ -130,7 +132,7 @@ export const useStore = create<State>(() => ({
   settingsOpen: false, settingsPage: 'providers', accounts: null, skills: null, mcpServers: null, providers: null,
   browserOpen: false, browserWidth: BROWSER_MIN_WIDTH, browser: { tabs: [], activeId: null, agent: null, emulated: null },
   railPanel: null, showComments: true, openComment: null, commentDraft: null, interactEmbed: null,
-  contextMenu: null, customIcons: null, pixelGrid: readFlag('archa.pixelGrid'), bgJob: null, pdfJobs: [], websiteJobs: [],
+  contextMenu: null, customIcons: null, pixelGrid: readFlag('archa.pixelGrid'), bgJob: null, pdfJobs: [], websiteJobs: [], videoJobs: [],
   exportExpanded: false, documentExportOpen: false, lastExportedFormat: null, exportKindOverride: null, exportScopeOverride: null, exportRequestSeq: 0,
 }));
 
@@ -542,7 +544,7 @@ export async function save(as = false) {
   }
   try {
     await client.call('doc.save', { docId: activeDocId, ...(path ? { path } : {}) });
-    toast('Saved');
+    toast(path ? `Saved to ${path.split(/[\\/]/).pop()}` : 'Saved');
   } catch (e) {
     toast((e as Error).message, 'error');
   }

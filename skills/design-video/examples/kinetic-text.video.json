@@ -1,0 +1,29 @@
+{
+  "name": "Bold Motion Kinetic Reveal",
+  "prompt": "Minimalist 3D kinetic typography reveal with staggered entrance, glowing accent divider, and dolly-in camera.",
+  "aspect": "1:1",
+  "fps": 30,
+  "style": "3d",
+  "shots": [
+    {
+      "id": "title-reveal",
+      "title": "Title Reveal",
+      "description": "Two-line 3D type reveal with crisp expo easing and a subtle dolly-in.",
+      "duration": 3.5,
+      "camera": {
+        "preset": "dolly-in",
+        "speed": 0.9,
+        "distance": 0.85,
+        "easing": "easeOut",
+        "extra": {}
+      },
+      "params": [
+        { "key": "accent", "label": "Accent colour", "value": "#ff6b4a" },
+        { "key": "textScale", "label": "Text size", "value": 1.0, "min": 0.6, "max": 1.4, "step": 0.05 },
+        { "key": "glow", "label": "Glow intensity", "value": 0.32, "min": 0, "max": 1.0, "step": 0.02 }
+      ],
+      "assets": [],
+      "codeFile": "kinetic-text.scene.js"
+    }
+  ]
+}

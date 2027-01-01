@@ -1,0 +1,26 @@
+[package]
+name = "archa-assets"
+description = "Asset library: one folder tree under <data dir>/assets with a hashed, atomically written index."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license-file.workspace = true
+publish = false
+
+[lints]
+workspace = true
+
+[features]
+# ts-rs derives for the generated TypeScript bindings. Off by default.
+ts = ["dep:ts-rs"]
+
+[dependencies]
+image = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+sha2 = { workspace = true }
+thiserror = { workspace = true }
+ts-rs = { workspace = true, optional = true }
+
+[dev-dependencies]
+tempfile = { workspace = true }

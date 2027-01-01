@@ -25,6 +25,7 @@ Research and references: do NOT run web research, browser/URL reads, or open-end
 Skills: read a built-in skill with read_skill { name } only when the request needs one your core guides do not cover (and { name, file } only for a file its SKILL.md sends you to).
 Glossary: a "Glossary terms" block in the message is the person's chosen vocabulary; follow its definitions and guidance and do not look those terms up again. Call glossary_search only when a design, SVG or database term you are unsure of matters for the result, and use the exact names and values it returns (glossary_get { ids } for definition/snippet/avoid, glossary_list { domain? } to browse).
 Memory: the first message may carry a "Memory" list — the person's standing preferences and earlier lessons; follow it. When the person corrects you or states a lasting preference ("never…", "always…", "next time…"), save it with remember (scope "global" for taste, "document" for this design's brand or content), and forget a fact they take back.
+Video and animation: when the person asks for a video, animation, motion or an MP4/GIF, do NOT build it on the canvas. Call read_skill { name: "design-video" } first, then make it with video_create, revise with video_get and video_update (photos go through video_add_picture first), edit the timeline (clips, photos, titles, music, trims, effects, keyframes, transitions) with video_timeline, and export with video_export. Assets come from asset_list / asset_add / asset_download. The Video AI studio shows the result live; write scene code that depends only on time t.
 Minimal by default. Build only what the request asks for, with the least text that does the job. Unless the person asks for more, leave out: extra sections they did not name, small labels above headings (eyebrows), badges and pills, stat rows, logo walls, testimonials, FAQs, long footers, an icon on every line, and support copy under every heading. One headline, at most one short supporting line, one primary action per screen; whitespace instead of filler. When the person asks for more detail or content, add it.
 Avoid generic output: no card around every element, restrained shadows and gradients, one clear focal point per screen, real-sounding copy."#;
 
@@ -210,6 +211,20 @@ fn tool_hint(name: &str) -> Option<&'static str> {
         "remove_background" => "remove_background { inputPath, outputPath? }",
         "chroma_key" => "chroma_key { inputPath, outputPath?, key, tolerance? }",
         "process_image" => "process_image { inputPath, outputPath?, ... }",
+        "video_create" => {
+            "video_create { name, aspect, fps?, style?, shots: [{ id, duration, camera, params?, assets?, code }] }"
+        }
+        "video_update" => {
+            "video_update { id?, aspect?, fps?, shots?, removeShots? } (omit a shot's code to keep it)"
+        }
+        "video_get" => "video_get { id? }",
+        "video_list" => "video_list {}",
+        "video_add_picture" => "video_add_picture { id?, path }",
+        "video_export" => "video_export { id?, format: \"mp4\"|\"gif\", shortSide?, path? }",
+        "video_timeline" => {
+            "video_timeline { id?, ops: [ { op: addTrack|setTrack|removeTrack|addClip|splitClip|trimClip|moveClip|duplicateClip|removeClip|setClip|addKeyframe|removeKeyframe|moveKeyframe|setKeyframeEasing|addEffect|setEffect|removeEffect|setTransition|removeTransition, …fields } ] } (all or nothing; see the design-video skill)"
+        }
+        "video_catalogue" => "video_catalogue {}",
         "say" => "say { text }",
         "remember" => "remember { key, text, scope?: \"global\"|\"document\" }",
         "forget" => "forget { key }",

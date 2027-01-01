@@ -16,7 +16,13 @@ import { presetOf } from '@archa/protocol';
 import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 import { getCurrentWindow } from '@tauri-apps/api/window';
-import type { DocumentChangedPayload, IpcStatus, PlatformAdapter, Unsubscribe } from './adapter';
+import type {
+  DocumentChangedPayload,
+  IpcStatus,
+  PdfProgress,
+  PlatformAdapter,
+  Unsubscribe,
+} from './adapter';
 import { PlatformError } from './errors';
 import { createTauriCore } from './legacy/tauri-core';
 import { unsupportedAdapter } from './unsupported';
@@ -26,6 +32,7 @@ const EVENT_DOCUMENT_CHANGED = 'document:changed';
 const EVENT_AGENTS_CHANGED = 'agents:changed';
 const EVENT_AGENT_EVENT = 'agent:event';
 const EVENT_EXPORT_PROGRESS = 'export:progress';
+const EVENT_VIDEO_CHANGED = 'video:changed';
 const EVENT_PLUGIN_PROGRESS = 'plugin:progress';
 const EVENT_BROWSER_STATE = 'browser:state';
 const EVENT_UPDATE_STATE = 'update:state';
@@ -39,15 +46,24 @@ function windowProject(): string | null {
 }
 
 /** The shell rejects with `{ code, message }` (`CommandError`); surface it as a real `Error`. */
+function rethrow(e: unknown): never {
+  if (typeof e === 'object' && e !== null && 'code' in e && 'message' in e) {
+    throw new PlatformError(String(e.code), String(e.message));
+  }
+  throw e instanceof Error ? e : new Error(String(e));
+}
+
 async function call<T>(command: string, args?: Record<string, unknown>): Promise<T> {
   try {
     return await invoke<T>(command, args);
   } catch (e) {
-    if (typeof e === 'object' && e !== null && 'code' in e && 'message' in e) {
-      throw new PlatformError(String(e.code), String(e.message));
-    }
-    throw e instanceof Error ? e : new Error(String(e));
+    return rethrow(e);
   }
+}
+
+/** A raw-bytes command answers with an `ArrayBuffer` (or a number array on older webviews). */
+function toBuffer(data: ArrayBuffer | number[]): ArrayBuffer {
+  return data instanceof ArrayBuffer ? data : new Uint8Array(data).buffer;
 }
 
 function subscribe<T>(event: string, cb: (payload: T) => void): Unsubscribe {
@@ -55,6 +71,12 @@ function subscribe<T>(event: string, cb: (payload: T) => void): Unsubscribe {
   return () => {
     void stop.then((unlisten) => unlisten());
   };
+}
+
+/** The PDF card only knows the PDF phases; video phases (`frames`, `encode`) never reach it with its job ids. */
+function pdfPhase(phase: ExportProgress['phase']): PdfProgress['phase'] {
+  if (phase === 'frames') return 'page';
+  return phase === 'encode' ? 'finish' : phase;
 }
 
 const SEGMENT_SIZE = 1024;
@@ -174,8 +196,7 @@ export function createTauriAdapter(): PlatformAdapter {
     accountsDelete: (id) => call<void>('accounts_delete', { id }),
     accountsCaptureHost: () => call('accounts_capture_host'),
     accountsUseOnHost: (id) => call<void>('accounts_use_on_host', { id }),
-    accountsLoginStart: (id, email) =>
-      call('accounts_login_start', { id, email: email ?? null }),
+    accountsLoginStart: (id, email) => call('accounts_login_start', { id, email: email ?? null }),
     accountsLoginCode: (id, code) => call('accounts_login_code', { id, code }),
     accountsLoginCancel: (id) => call<void>('accounts_login_cancel', { id }),
     openExternalUrl: (url) => call<void>('open_external_url', { url }),
@@ -319,7 +340,7 @@ export function createTauriAdapter(): PlatformAdapter {
       },
       onPdfProgress: (cb) =>
         subscribe<ExportProgress>(EVENT_EXPORT_PROGRESS, (p) =>
-          cb({ jobId: p.job_id, phase: p.phase, done: p.done, total: p.total }),
+          cb({ jobId: p.job_id, phase: pdfPhase(p.phase), done: p.done, total: p.total }),
         ),
       segment: async (rgb) => {
         try {
@@ -399,6 +420,61 @@ export function createTauriAdapter(): PlatformAdapter {
       website: (request) => call('export_website', { request }),
       cancel: (jobId) => call<boolean>('cancel_export', { jobId }),
       onProgress: (cb) => subscribe<ExportProgress>(EVENT_EXPORT_PROGRESS, cb),
+    },
+    assets: {
+      tree: () => call('asset_tree'),
+      query: (query) => call('asset_query', { query }),
+      mkdir: (path) => call('asset_mkdir', { path }),
+      rename: (path, newName) => call('asset_rename', { path, newName }),
+      move: (path, destFolder) => call('asset_move', { path, destFolder }),
+      remove: (path) => call('asset_delete', { path }),
+      usage: (path) => call('asset_usage', { path }),
+      importFile: (sourcePath, folder) =>
+        call('asset_import', { sourcePath, folder: folder ?? null }),
+      read: async (path) => toBuffer(await call<ArrayBuffer | number[]>('asset_read', { path })),
+      thumbnail: async (path) =>
+        toBuffer(await call<ArrayBuffer | number[]>('asset_thumbnail', { path })),
+      absPath: (path) => call('asset_abs_path', { path }),
+      pickFiles: () => call('asset_pick_files'),
+      onFilesDropped: (cb) => {
+        const pending = getCurrentWindow().onDragDropEvent((event) => {
+          if (event.payload.type === 'drop') cb(event.payload.paths);
+        });
+        return () => void pending.then((off) => off());
+      },
+    },
+    video: {
+      list: () => call('video_list'),
+      get: (id) => call('video_get', { id }),
+      save: (project) => call('video_save', { project }),
+      snapshot: (id) => call('video_snapshot', { id }),
+      saveIf: (project, baseRevision) => call('video_save_if', { project, baseRevision }),
+      remove: (id) => call('video_remove', { id }),
+      create: (name) => call('video_new', { name }),
+      rename: (id, name) => call('video_rename', { id, name }),
+      duplicate: (id) => call('video_duplicate', { id }),
+      clipFrames: (assetPath, start, fps, count, maxSide) =>
+        call('video_clip_frames', { assetPath, start, fps, count, maxSide }),
+      probe: (assetPath) => call('video_probe', { assetPath }),
+      exportBundle: (id, suggestedName) => call('video_export_bundle', { id, suggestedName }),
+      importBundle: () => call('video_import_bundle'),
+      readClipFrame: async (key, index) =>
+        toBuffer(await call<ArrayBuffer | number[]>('video_read_clip_frame', { key, index })),
+      setActive: (id) => call('video_set_active', { id }),
+      importAsset: (id, sourcePath) => call('video_import_asset', { id, sourcePath }),
+      readAsset: async (id, file) =>
+        toBuffer(await call<ArrayBuffer | number[]>('video_read_asset', { id, file })),
+      exportBegin: (request) => call('video_export_begin', { request }),
+      // Raw body (not JSON): a frame is up to a few MB and the job id travels in a header.
+      exportFrame: (jobId, bytes) =>
+        invoke<void>('video_export_frame', bytes, { headers: { 'x-job-id': jobId } }).catch(
+          rethrow,
+        ),
+      exportFinish: (jobId, waitedMs) =>
+        call('video_export_finish', { jobId, startedMs: waitedMs }),
+      exportAbort: (jobId) => call('video_export_abort', { jobId }),
+      takeExport: (id) => call('video_take_export', { id }),
+      onChanged: (cb) => subscribe<{ id: string }>(EVENT_VIDEO_CHANGED, cb),
     },
     imaging: {
       chromaKey: (request) => call<ChromaKeyResponse>('chroma_key_image', { request }),

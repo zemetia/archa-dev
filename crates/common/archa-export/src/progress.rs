@@ -11,6 +11,10 @@ pub enum ExportPhase {
     Images,
     Page,
     Finish,
+    /// Video export: one frame rendered and handed to the encoder.
+    Frames,
+    /// Video export: the encoder is finishing the file.
+    Encode,
 }
 
 // Sent to the UI as the `export:progress` event (apps/desktop/src/events.rs). `job_id` lets the UI show one bar per job.

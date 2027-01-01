@@ -22,7 +22,19 @@ import type {
   RemoveBackgroundRequest,
   RemoveBackgroundResult,
   UpdateStatus,
+  AssetEntry,
+  ClipFrames,
+  BundleSummary,
+  VideoProbe,
+  AssetQuery,
+  AssetUse,
+  FolderNode,
+  VideoProject,
+  VideoSnapshot,
+  VideoSummary,
   WebsiteWriteOutcome,
+  ExportIntent as VideoExportIntent,
+  ExportRequest as VideoExportRequest,
 } from '@archa/bindings';
 
 import type { ArchaBridge } from './legacy/bridge';
@@ -117,6 +129,59 @@ export interface ExportApi {
   cancel(jobId: JobId): Promise<boolean>;
   /** Progress of every running `document(...)` job (Tauri: the `export:progress` event; each report has `job_id`). */
   onProgress(cb: (p: ExportProgress) => void): Unsubscribe;
+}
+
+/** Video AI (beta). Projects live in Rust; the webview renders frames and pushes them to the encoder. */
+export interface VideoApi {
+  list(): Promise<VideoSummary[]>;
+  get(id: string): Promise<VideoProject>;
+  /** Validates and stores the project (spec + scene code). Rejects with the list of problems. */
+  save(project: VideoProject): Promise<void>;
+  /** The project plus the revision a studio save names as its base. */
+  snapshot(id: string): Promise<VideoSnapshot>;
+  /** Saves only if the stored project is still at `baseRevision`; resolves to the new revision.
+   * Rejects with code `conflict` when the agent (or a relink) saved in between. */
+  saveIf(project: VideoProject, baseRevision: string): Promise<string>;
+  remove(id: string): Promise<void>;
+  /** A new project (9:16, one black 5 s scene); returns it. */
+  create(name: string): Promise<VideoProject>;
+  rename(id: string, name: string): Promise<void>;
+  /** Copies a project under a new id ("<name> copy"); returns the copy. */
+  duplicate(id: string): Promise<VideoProject>;
+  /** Extracts `count` frames of a library video at `fps` from `start` seconds (FFmpeg, cached). */
+  clipFrames(
+    assetPath: string,
+    start: number,
+    fps: number,
+    count: number,
+    maxSide: number,
+  ): Promise<ClipFrames>;
+  /** Duration and size of a library video (FFmpeg). */
+  probe(assetPath: string): Promise<VideoProbe>;
+  /** Asks where to save, then writes a portable `.archavideo` (project + the files it uses). `null` when cancelled. */
+  exportBundle(id: string, suggestedName: string): Promise<BundleSummary | null>;
+  /** Asks for a `.archavideo` and opens it as a new project. `null` when cancelled. */
+  importBundle(): Promise<VideoProject | null>;
+  /** One frame (JPEG) of a set made by `clipFrames`. */
+  readClipFrame(key: string, index: number): Promise<ArrayBuffer>;
+  /** The project the agent's `video_*` tools use when they get no id. `null` when the studio closes. */
+  setActive(id: string | null): Promise<void>;
+  /** Copies a picture into the video cache dir and returns the file name to use in `AssetRef.file`. */
+  importAsset(id: string, sourcePath: string): Promise<string>;
+  /** Bytes of a cached picture, for the sandbox (which has no file access). */
+  readAsset(id: string, file: string): Promise<ArrayBuffer>;
+  /** Starts FFmpeg for one export. Returns the job id (also used with `export.cancel` and `export.onProgress`). */
+  exportBegin(request: VideoExportRequest): Promise<JobId>;
+  /** Pushes frame `n` (JPEG or PNG bytes, in order). Progress arrives through `export.onProgress`. */
+  exportFrame(jobId: JobId, bytes: ArrayBuffer): Promise<void>;
+  /** Closes FFmpeg, writes the file and notifies the OS when appropriate. */
+  exportFinish(jobId: JobId, waitedMs?: number): Promise<ExportOutcome>;
+  /** Stops FFmpeg and removes the partial file (cancel or a failed render). */
+  exportAbort(jobId: JobId): Promise<void>;
+  /** An export the agent asked for with `video_export`; one-shot. */
+  takeExport(id: string): Promise<VideoExportIntent | null>;
+  /** The agent changed a video (`video_create` / `video_update` / `video_export`); reload it. */
+  onChanged(cb: (e: { id: string }) => void): Unsubscribe;
 }
 
 export interface BrowserApi {
@@ -302,6 +367,34 @@ export interface GlossaryApi {
 }
 
 /** The only door from UI code to the system. Features import this, never `window.archa` or `@tauri-apps/*`. */
+/** The asset library (`<data dir>/assets`). Paths are library-relative with `/`; Rust checks every one. */
+export interface AssetsApi {
+  tree(): Promise<FolderNode>;
+  /** A folder listing, or a search when `query.text` is set. */
+  query(query: AssetQuery): Promise<AssetEntry[]>;
+  mkdir(path: string): Promise<void>;
+  /** Returns the new path. */
+  rename(path: string, newName: string): Promise<string>;
+  /** Returns the new path. */
+  move(path: string, destFolder: string): Promise<string>;
+  /** Deletes a file or folder; resolves to how many indexed files went. */
+  remove(path: string): Promise<number>;
+  /** Video projects that use this file or folder. */
+  usage(path: string): Promise<AssetUse[]>;
+  /** Copies a file from the computer into the library (`folder` optional). */
+  importFile(sourcePath: string, folder?: string): Promise<AssetEntry>;
+  /** File bytes for previews (capped at 64 MB). */
+  read(path: string): Promise<ArrayBuffer>;
+  /** JPEG thumbnail of an image; rejects for other kinds. */
+  thumbnail(path: string): Promise<ArrayBuffer>;
+  /** Absolute path, for "show in folder" and "copy path". */
+  absPath(path: string): Promise<string>;
+  /** Native multi-file picker; `[]` when cancelled. */
+  pickFiles(): Promise<string[]>;
+  /** Files dropped on the window (absolute paths). */
+  onFilesDropped(cb: (paths: string[]) => void): Unsubscribe;
+}
+
 export interface PlatformAdapter {
   readonly kind: PlatformKind;
   // TAURI-PORT: legacy Electron preload shape (stubbed in Tauri/web until each stage lands).
@@ -309,6 +402,8 @@ export interface PlatformAdapter {
   documents: DocumentsApi;
   files: FilesApi;
   export: ExportApi;
+  video: VideoApi;
+  assets: AssetsApi;
   imaging: ImagingApi;
   glossary: GlossaryApi;
   plugins: PluginsApi;

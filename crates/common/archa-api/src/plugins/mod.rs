@@ -10,8 +10,8 @@ pub use installer::{
     plugin_dir, sha256_file, uninstall_plugin, validate_plugin_id,
 };
 pub use manifest::{
-    DEFAULT_PLUGIN_BASE_URL, PLUGIN_ID_BG_REMOVE, PluginCapabilities, PluginDownloadProgress,
-    PluginFile, PluginFileKind, PluginManifest, PluginState, PluginStatus, builtin_manifests,
-    is_valid_sha256_hex, resolve_base_url,
+    DEFAULT_PLUGIN_BASE_URL, PLUGIN_ID_BG_REMOVE, PLUGIN_ID_FFMPEG, PluginCapabilities,
+    PluginDownloadProgress, PluginFile, PluginFileKind, PluginManifest, PluginState, PluginStatus,
+    builtin_manifests, is_valid_sha256_hex, resolve_base_url,
 };
 pub use runner::{RemoveBackgroundRequest, RemoveBackgroundResult, run_bg_remove_sidecar};
