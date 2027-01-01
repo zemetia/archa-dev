@@ -198,6 +198,7 @@ mod tests {
                 shots: vec![shot],
                 version: crate::spec::SPEC_VERSION,
                 tracks: Vec::new(),
+                transitions: Vec::new(),
                 poster: None,
             },
             scenes: BTreeMap::from([("s1".to_owned(), "function renderAt(t, ctx) {}".to_owned())]),
@@ -244,6 +245,8 @@ mod tests {
                 rotation: 12.0,
                 opacity: 0.8,
             },
+            keyframes: std::collections::BTreeMap::new(),
+            effects: Vec::new(),
         };
         let mut text = clip("title", ClipKind::Text, 0.5);
         text.asset_path = None;

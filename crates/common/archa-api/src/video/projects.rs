@@ -42,6 +42,7 @@ impl Api {
             }],
             version: SPEC_VERSION,
             tracks: Vec::new(),
+            transitions: Vec::new(),
             poster: None,
         };
         archa_video::upgrade::upgrade(&mut spec);

@@ -150,6 +150,8 @@ mod tests {
             asset_path: Some("images/a.png".to_owned()),
             text: None,
             layout: ClipLayout::default(),
+        keyframes: std::collections::BTreeMap::new(),
+        effects: Vec::new(),
         }
     }
 

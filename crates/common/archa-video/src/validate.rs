@@ -253,6 +253,7 @@ mod tests {
             shots: vec![shot("s1")],
             version: crate::spec::SPEC_VERSION,
             tracks: Vec::new(),
+            transitions: Vec::new(),
             poster: None,
         }
     }

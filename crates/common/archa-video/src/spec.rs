@@ -4,6 +4,7 @@
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
+use crate::animation::Transition;
 use crate::timeline::Track;
 
 /// Visual style of the whole video.
@@ -132,12 +133,15 @@ pub struct VideoSpec {
     pub style: VideoStyle,
     /// The scene sources (code, camera, params). The timeline plays them through `scene` clips.
     pub shots: Vec<Shot>,
-    /// Spec version: 1 = shots only (older files), 2 = `tracks` (see `upgrade`). Files are upgraded on load.
+    /// Spec version: 1 = shots only (older files), 2 = `tracks`, 3 = keyframes, effects, transitions (see `upgrade`). Files are upgraded on load.
     #[serde(default = "legacy_version")]
     pub version: u32,
     /// The timeline, bottom track first.
     #[serde(default)]
     pub tracks: Vec<Track>,
+    /// Transitions between adjacent clips (spec version 3, ADR-0011).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub transitions: Vec<Transition>,
     /// Poster frame (JPEG data URL) taken by the studio for "Place on canvas".
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "ts", ts(optional))]
@@ -150,7 +154,7 @@ fn legacy_version() -> u32 {
 }
 
 /// Current spec version.
-pub const SPEC_VERSION: u32 = 2;
+pub const SPEC_VERSION: u32 = 3;
 
 fn default_resolution() -> u32 {
     crate::aspect::DEFAULT_RESOLUTION

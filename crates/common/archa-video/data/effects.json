@@ -1,0 +1,37 @@
+{
+  "keyframeLimits": { "perProperty": 64 },
+  "layoutProperties": ["x", "y", "scale", "rotation", "opacity"],
+  "textProperties": ["color"],
+  "transitionDuration": { "min": 0.1, "max": 3, "default": 0.8 },
+  "transitions": [
+    { "kind": "crossfade", "label": "Crossfade" },
+    { "kind": "slideLeft", "label": "Slide left" },
+    { "kind": "slideRight", "label": "Slide right" },
+    { "kind": "wipeLeft", "label": "Wipe left" },
+    { "kind": "wipeRight", "label": "Wipe right" }
+  ],
+  "textVariants": ["fade", "slideUp", "slideDown", "pop", "typewriter"],
+  "effects": [
+    { "kind": "fadeIn", "label": "Fade in", "clipKinds": ["scene", "video", "image", "text"], "params": [
+      { "key": "duration", "label": "Duration (s)", "min": 0.05, "max": 10, "step": 0.05, "default": 0.5 } ] },
+    { "kind": "fadeOut", "label": "Fade out", "clipKinds": ["scene", "video", "image", "text"], "params": [
+      { "key": "duration", "label": "Duration (s)", "min": 0.05, "max": 10, "step": 0.05, "default": 0.5 } ] },
+    { "kind": "blur", "label": "Blur", "clipKinds": ["scene", "video", "image", "text"], "params": [
+      { "key": "amount", "label": "Amount", "min": 0, "max": 1, "step": 0.01, "default": 0.3 } ] },
+    { "kind": "kenBurns", "label": "Zoom / pan (Ken Burns)", "clipKinds": ["scene", "video", "image"], "easing": true, "params": [
+      { "key": "scaleFrom", "label": "Zoom from", "min": 0.5, "max": 4, "step": 0.01, "default": 1 },
+      { "key": "scaleTo", "label": "Zoom to", "min": 0.5, "max": 4, "step": 0.01, "default": 1.25 },
+      { "key": "panXFrom", "label": "Pan X from", "min": -1, "max": 1, "step": 0.01, "default": 0 },
+      { "key": "panXTo", "label": "Pan X to", "min": -1, "max": 1, "step": 0.01, "default": 0.05 },
+      { "key": "panYFrom", "label": "Pan Y from", "min": -1, "max": 1, "step": 0.01, "default": 0 },
+      { "key": "panYTo", "label": "Pan Y to", "min": -1, "max": 1, "step": 0.01, "default": 0 } ] },
+    { "kind": "colorGrade", "label": "Color grade", "clipKinds": ["scene", "video", "image", "text"], "params": [
+      { "key": "brightness", "label": "Brightness", "min": 0, "max": 3, "step": 0.01, "default": 1 },
+      { "key": "contrast", "label": "Contrast", "min": 0, "max": 3, "step": 0.01, "default": 1 },
+      { "key": "saturation", "label": "Saturation", "min": 0, "max": 3, "step": 0.01, "default": 1 } ] },
+    { "kind": "textIn", "label": "Text in", "clipKinds": ["text"], "easing": true, "variant": "fade", "params": [
+      { "key": "duration", "label": "Duration (s)", "min": 0.05, "max": 10, "step": 0.05, "default": 0.6 } ] },
+    { "kind": "textOut", "label": "Text out", "clipKinds": ["text"], "easing": true, "variant": "fade", "params": [
+      { "key": "duration", "label": "Duration (s)", "min": 0.05, "max": 10, "step": 0.05, "default": 0.6 } ] }
+  ]
+}

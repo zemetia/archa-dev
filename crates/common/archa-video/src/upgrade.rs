@@ -87,6 +87,8 @@ fn append_scene_clip(spec: &mut VideoSpec, shot: &Shot) {
         source_duration: None,
         text: None,
         layout: ClipLayout::default(),
+        keyframes: std::collections::BTreeMap::new(),
+        effects: Vec::new(),
     });
 }
 
@@ -187,6 +189,7 @@ mod tests {
             shots,
             version: 1,
             tracks: Vec::new(),
+            transitions: Vec::new(),
             poster: None,
         }
     }

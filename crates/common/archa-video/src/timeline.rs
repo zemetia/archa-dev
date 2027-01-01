@@ -5,6 +5,9 @@
 //! composited over it in track order. All times are seconds and the composition is a pure function of time `t`.
 
 use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
+
+use crate::animation::{ClipEffect, Keyframe};
 
 /// What a clip shows.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -103,6 +106,13 @@ pub struct Clip {
     pub text: Option<TextStyle>,
     #[serde(default)]
     pub layout: ClipLayout,
+    /// Animated properties (ADR-0011): property key to keyframes sorted by time. A property without keyframes uses
+    /// its static value (`layout`, `text.color`, the shot's params, the effect's params).
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub keyframes: BTreeMap<String, Vec<Keyframe>>,
+    /// Effects applied in this order.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub effects: Vec<ClipEffect>,
 }
 
 impl Clip {

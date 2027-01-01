@@ -1,6 +1,7 @@
 //! Video AI (beta). See the README for the module map.
 #![cfg_attr(test, allow(clippy::assert_is_empty))]
 
+pub mod animation;
 pub mod aspect;
 pub mod encode;
 mod error;
@@ -22,4 +23,5 @@ pub use spec::{
     VideoSpec, VideoStyle,
 };
 pub use store::{VideoStore, VideoSummary};
+pub use animation::{ClipEffect, EffectKind, Keyframe, Transition, TransitionKind};
 pub use timeline::{Clip, ClipKind, ClipLayout, TextStyle, Track};
