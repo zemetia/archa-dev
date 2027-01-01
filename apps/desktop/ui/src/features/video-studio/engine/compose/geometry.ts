@@ -1,4 +1,5 @@
 import type { ClipLayout, TextStyle } from '@archa/bindings';
+import type { LayerStyle } from '../effects/style';
 
 export interface Size {
   width: number;
@@ -116,4 +117,58 @@ export function videoFrameIndex(
   if (raw <= 0) return 0;
   if (raw >= maxIndex) return maxIndex;
   return raw;
+}
+
+/**
+ * Applies a `LayerStyle` transform/opacity delta onto a base `ClipLayout`.
+ */
+export function styledLayout(layout: ClipLayout, style?: LayerStyle): ClipLayout {
+  if (!style) return layout;
+  return {
+    x: layout.x + style.offsetX,
+    y: layout.y + style.offsetY,
+    scale: layout.scale * style.scale,
+    rotation: layout.rotation + style.rotation,
+    opacity: layout.opacity * style.opacity,
+  };
+}
+
+function round2(value: number): number {
+  return Math.round(value * 100) / 100;
+}
+
+/**
+ * Formats a CSS/Canvas2D filter string for non-identity filter properties of `LayerStyle`.
+ * Returns `'none'` when no filter applies.
+ */
+export function filterString(style: LayerStyle | undefined, frame: Size): string {
+  if (!style) return 'none';
+  const parts: string[] = [];
+  if (style.blur > 0) {
+    const px = round2(style.blur * 0.05 * frame.height);
+    if (px > 0) parts.push(`blur(${px}px)`);
+  }
+  if (style.brightness !== 1) parts.push(`brightness(${round2(style.brightness)})`);
+  if (style.contrast !== 1) parts.push(`contrast(${round2(style.contrast)})`);
+  if (style.saturation !== 1) parts.push(`saturate(${round2(style.saturation)})`);
+  return parts.length > 0 ? parts.join(' ') : 'none';
+}
+
+/**
+ * Slices multi-line text to the first `Math.ceil(totalChars * reveal)` characters.
+ */
+export function revealTextLines(lines: readonly string[], reveal: number): string[] {
+  if (reveal >= 1) return [...lines];
+  if (reveal <= 0) return [];
+  const total = lines.reduce((sum, line) => sum + line.length, 0);
+  let remaining = Math.ceil(total * reveal);
+  if (remaining <= 0) return [];
+  const out: string[] = [];
+  for (const line of lines) {
+    if (remaining <= 0) break;
+    const slice = line.slice(0, remaining);
+    out.push(slice);
+    remaining -= slice.length;
+  }
+  return out;
 }

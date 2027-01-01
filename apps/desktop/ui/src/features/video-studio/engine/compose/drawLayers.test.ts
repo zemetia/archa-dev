@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { IDENTITY_STYLE } from '../effects/style';
 import { type Canvas2DLike, drawLayers } from './drawLayers';
 import { FONT_STACK } from './geometry';
 
@@ -11,12 +12,16 @@ function createFakeCtx(): { ctx: Canvas2DLike; calls: Call[] } {
   const calls: Call[] = [];
   const ctx: Canvas2DLike = {
     globalAlpha: 1,
+    filter: 'none',
     font: '',
     fillStyle: '#000000',
     textAlign: 'start',
     textBaseline: 'alphabetic',
     save: () => calls.push({ op: 'save', args: [] }),
     restore: () => calls.push({ op: 'restore', args: [] }),
+    beginPath: () => calls.push({ op: 'beginPath', args: [] }),
+    rect: (x, y, w, h) => calls.push({ op: 'rect', args: [x, y, w, h] }),
+    clip: () => calls.push({ op: 'clip', args: [] }),
     translate: (x, y) => calls.push({ op: 'translate', args: [x, y] }),
     rotate: (a) => calls.push({ op: 'rotate', args: [a] }),
     drawImage: (img, dx, dy, dw, dh) =>
@@ -82,5 +87,47 @@ describe('drawLayers', () => {
       },
     ]);
     expect(calls).toEqual([]);
+  });
+
+  it('applies reveal clip before translate and sets filter inside save/restore', () => {
+    const { ctx, calls } = createFakeCtx();
+    const fakeBitmap = {} as CanvasImageSource;
+    drawLayers(ctx, frame, [
+      {
+        kind: 'bitmap',
+        source: fakeBitmap,
+        natural: { width: 500, height: 500 },
+        layout: { x: 0.5, y: 0.5, scale: 1, rotation: 0, opacity: 1 },
+        style: {
+          ...IDENTITY_STYLE,
+          blur: 0.4,
+          reveal: { x0: 0.25, x1: 0.75 },
+        },
+      },
+    ]);
+    expect(ctx.filter).toBe('blur(10px)');
+    expect(calls.slice(0, 5)).toEqual([
+      { op: 'save', args: [] },
+      { op: 'beginPath', args: [] },
+      { op: 'rect', args: [250, 0, 500, 500] },
+      { op: 'clip', args: [] },
+      { op: 'translate', args: [500, 250] },
+    ]);
+  });
+
+  it('reveals text progressively across lines and applies colorOverride', () => {
+    const { ctx, calls } = createFakeCtx();
+    drawLayers(ctx, frame, [
+      {
+        kind: 'text',
+        style: { content: 'Hello\nWorld', size: 0.1, color: '#ffffff', weight: 700 },
+        colorOverride: '#00ff00',
+        layout: { x: 0.5, y: 0.5, scale: 1, rotation: 0, opacity: 1 },
+        layerStyle: { ...IDENTITY_STYLE, textReveal: 0.7 },
+      },
+    ]);
+    expect(ctx.fillStyle).toBe('#00ff00');
+    const textCalls = calls.filter((c) => c.op === 'fillText');
+    expect(textCalls.map((c) => c.args[0])).toEqual(['Hello', 'Wo']);
   });
 });

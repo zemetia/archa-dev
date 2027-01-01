@@ -145,7 +145,11 @@ export function removeShot(spec: VideoSpec, shotId: string): VideoSpec {
 function assetNameFor(file: string, taken: ReadonlySet<string>): string {
   const base = file.split(/[\\/]/).pop() ?? file;
   const stem = base.replace(/\.[^.]+$/, '');
-  const clean = stem.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || 'picture';
+  const clean =
+    stem
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/^-+|-+$/g, '') || 'picture';
   if (!taken.has(clean)) return clean;
   let n = 2;
   while (taken.has(`${clean}-${n}`)) n += 1;

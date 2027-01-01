@@ -1,6 +1,12 @@
 import type { Clip } from '@archa/bindings';
 import type { Layer } from '../engine/clips/index';
-import { type Canvas2DLike, type DrawItem, drawLayers, type Size } from '../engine/compose/index';
+import {
+  type Canvas2DLike,
+  type DrawItem,
+  drawLayers,
+  type PlannedLayer,
+  type Size,
+} from '../engine/compose/index';
 import type { DecodedBitmap } from './layerAssets';
 
 const JPEG_QUALITY = 0.95;
@@ -101,6 +107,54 @@ export async function resolveOverlayItems(
       }
     } else if (clip.kind === 'text' && clip.text) {
       items.push({ kind: 'text', style: clip.text, layout: clip.layout });
+    }
+  }
+  return items;
+}
+
+/**
+ * Resolves `PlannedLayer`s (with keyframed layout, text color, and evaluated style)
+ * to `DrawItem`s for a single frame using cached export assets.
+ */
+export async function resolvePlannedItems(
+  layers: readonly PlannedLayer[],
+  fps: number,
+  assets: FrameAssetResolver,
+): Promise<DrawItem[]> {
+  const items: DrawItem[] = [];
+  for (const layer of layers) {
+    const { clip } = layer;
+    if (clip.kind === 'image' && clip.assetPath) {
+      const img = assets.getImage(clip.assetPath);
+      if (img) {
+        items.push({
+          kind: 'bitmap',
+          source: img.source,
+          natural: img.natural,
+          layout: layer.layout,
+          style: layer.style,
+        });
+      }
+    } else if (clip.kind === 'video' && clip.assetPath) {
+      const frame = await assets.getVideoFrame(clip, layer.sourceT, fps);
+      if (frame) {
+        items.push({
+          kind: 'bitmap',
+          source: frame.source,
+          natural: frame.natural,
+          layout: layer.layout,
+          style: layer.style,
+        });
+      }
+    } else if (clip.kind === 'text' && clip.text) {
+      const textStyle =
+        layer.textColor !== undefined ? { ...clip.text, color: layer.textColor } : clip.text;
+      items.push({
+        kind: 'text',
+        style: textStyle,
+        layout: layer.layout,
+        layerStyle: layer.style,
+      });
     }
   }
   return items;
