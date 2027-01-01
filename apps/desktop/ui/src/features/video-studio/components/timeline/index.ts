@@ -29,6 +29,7 @@ export {
   snapToFrame,
   timeToPx,
 } from './geometry';
+export { KeyframeLane, KeyframeLaneHeader, type KeyframeLaneProps } from './KeyframeLane';
 export { TimelineRuler, type TimelineRulerProps } from './TimelineRuler';
 export { TimelineToolbar, type TimelineToolbarProps } from './TimelineToolbar';
 export { TrackHeader, type TrackHeaderProps } from './TrackHeader';

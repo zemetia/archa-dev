@@ -183,7 +183,20 @@ export function VideoStudio({ leftSlot, onExport, onPlaceOnCanvas, onClose }: Vi
               <div className="p-4 text-[11px] text-fg-muted">Open or create a video project.</div>
             ) : rightTab === 'properties' ? (
               <>
-                {selectedClip && <ClipProperties clip={selectedClip} onUpdateSpec={updateSpec} />}
+                {selectedClip && (
+                  <ClipProperties
+                    spec={project.spec}
+                    clip={selectedClip}
+                    shot={
+                      selectedClip.kind === 'scene' && selectedClip.shotId
+                        ? (project.spec.shots.find((s) => s.id === selectedClip.shotId) ?? null)
+                        : null
+                    }
+                    playhead={playhead}
+                    onSeek={seek}
+                    onUpdateSpec={updateSpec}
+                  />
+                )}
                 <Properties spec={project.spec} shot={selectedShot} onUpdateSpec={updateSpec} />
               </>
             ) : (

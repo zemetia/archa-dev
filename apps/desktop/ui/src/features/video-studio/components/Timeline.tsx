@@ -31,6 +31,8 @@ import {
   type DragResult,
   type DragState,
   HEADER_WIDTH,
+  KeyframeLane,
+  KeyframeLaneHeader,
   MAX_ZOOM,
   MIN_ZOOM,
   pxToTime,
@@ -44,6 +46,7 @@ import {
   TrackLane,
   timeToPx,
 } from './timeline/index';
+import { listTrackTransitions } from './transitions/transitionOptions';
 
 export interface TimelineProps {
   spec: VideoSpec;
@@ -99,6 +102,19 @@ export function Timeline({
 
   const total = useMemo(() => compositionDuration(spec), [spec]);
   const displayTracks = useMemo(() => [...spec.tracks].reverse(), [spec.tracks]);
+  const selectedFound = useMemo(
+    () => (selectedClipId ? findClip(spec, selectedClipId) : null),
+    [selectedClipId, spec],
+  );
+  const selectedClip = selectedFound?.clip ?? null;
+  const selectedShot = useMemo(() => {
+    if (selectedClip?.kind !== 'scene' || !selectedClip.shotId) return null;
+    return spec.shots.find((s) => s.id === selectedClip.shotId) ?? null;
+  }, [selectedClip, spec.shots]);
+  const hasSelectedKeyframes = useMemo(() => {
+    if (!selectedClip?.keyframes) return false;
+    return Object.values(selectedClip.keyframes).some((list) => list.length > 0);
+  }, [selectedClip]);
   const totalClips = useMemo(
     () => spec.tracks.reduce((sum, t) => sum + t.clips.length, 0),
     [spec.tracks],
@@ -352,7 +368,12 @@ export function Timeline({
             Tracks
           </div>
           {displayTracks.map((track) => (
-            <TrackHeader key={track.id} track={track} onToggleHidden={handleToggleHidden} />
+            <div key={track.id} className="flex flex-col">
+              <TrackHeader track={track} onToggleHidden={handleToggleHidden} />
+              {selectedFound?.track.id === track.id && selectedClip && hasSelectedKeyframes && (
+                <KeyframeLaneHeader clip={selectedClip} shot={selectedShot} />
+              )}
+            </div>
           ))}
         </div>
 
@@ -368,23 +389,36 @@ export function Timeline({
             />
 
             {displayTracks.map((track) => (
-              <TrackLane
-                key={track.id}
-                track={track}
-                widthPx={timelineWidth}
-                pxPerSecond={pxPerSecond}
-                fps={spec.fps}
-                selectedClipId={selectedClipId}
-                draft={draft}
-                isDropHover={assetDrop.hoverTrackId === track.id}
-                onSelectClip={onSelectClip}
-                onStartDrag={handleStartDrag}
-                onNudge={handleNudge}
-                onClearSelection={handleClearSelection}
-                onDragOver={assetDrop.onTrackDragOver}
-                onDragLeave={assetDrop.onTrackDragLeave}
-                onDrop={handleTrackDrop}
-              />
+              <div key={track.id} className="flex flex-col">
+                <TrackLane
+                  track={track}
+                  transitions={listTrackTransitions(spec, track)}
+                  widthPx={timelineWidth}
+                  pxPerSecond={pxPerSecond}
+                  fps={spec.fps}
+                  selectedClipId={selectedClipId}
+                  draft={draft}
+                  isDropHover={assetDrop.hoverTrackId === track.id}
+                  onSelectClip={onSelectClip}
+                  onStartDrag={handleStartDrag}
+                  onNudge={handleNudge}
+                  onClearSelection={handleClearSelection}
+                  onDragOver={assetDrop.onTrackDragOver}
+                  onDragLeave={assetDrop.onTrackDragLeave}
+                  onDrop={handleTrackDrop}
+                />
+                {selectedFound?.track.id === track.id && selectedClip && hasSelectedKeyframes && (
+                  <KeyframeLane
+                    clip={selectedClip}
+                    shot={selectedShot}
+                    widthPx={timelineWidth}
+                    pxPerSecond={pxPerSecond}
+                    fps={spec.fps}
+                    onSeek={onSeek}
+                    onUpdateSpec={onUpdateSpec}
+                  />
+                )}
+              </div>
             ))}
 
             <section

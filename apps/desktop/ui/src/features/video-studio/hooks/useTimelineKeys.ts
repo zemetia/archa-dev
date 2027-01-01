@@ -1,6 +1,8 @@
 import { useEffect } from 'react';
 import { ZOOM_STEP } from '../components/timeline/constants';
+import { removeKeyframe } from '../engine/animation';
 import { compositionDuration, duplicateClip, removeClip, splitAt } from '../engine/clips';
+import { useKeyframeSelectionStore } from '../state/keyframeSelectionStore';
 import { useStudioStore } from '../state/studioStore';
 import { useTimelineViewStore } from '../state/timelineViewStore';
 
@@ -66,6 +68,13 @@ export function useTimelineKeys(enabled: boolean): void {
       }
 
       if (key === 'Delete' || key === 'Backspace') {
+        const kfSel = useKeyframeSelectionStore.getState().selected;
+        if (kfSel) {
+          event.preventDefault();
+          studio.updateSpec((spec) => removeKeyframe(spec, kfSel.clipId, kfSel.property, kfSel.t));
+          useKeyframeSelectionStore.getState().clear();
+          return;
+        }
         if (!studio.selectedClipId) return;
         event.preventDefault();
         const clipId = studio.selectedClipId;

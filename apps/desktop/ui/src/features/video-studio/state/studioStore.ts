@@ -14,6 +14,7 @@ import {
   undoHistory,
 } from '../engine/clips';
 import { clampPlayhead } from './playhead';
+import { useKeyframeSelectionStore } from './keyframeSelectionStore';
 
 export type StudioStatus = 'idle' | 'loading' | 'error';
 
@@ -234,11 +235,15 @@ export const useStudioStore = create<StudioState>((set, get) => {
     },
 
     selectClip(id: string | null) {
-      const { project } = get();
+      const { project, selectedClipId } = get();
       const found = project && id ? findClip(project.spec, id) : null;
+      const nextClipId = found ? id : null;
+      if (nextClipId !== selectedClipId) {
+        useKeyframeSelectionStore.getState().clear();
+      }
       const shotId = found?.clip.kind === 'scene' ? (found.clip.shotId ?? null) : null;
       set((s) => ({
-        selectedClipId: found ? id : null,
+        selectedClipId: nextClipId,
         selectedShotId: shotId ?? s.selectedShotId,
       }));
     },
@@ -275,6 +280,7 @@ export const useStudioStore = create<StudioState>((set, get) => {
     },
 
     closeProject() {
+      useKeyframeSelectionStore.getState().clear();
       void flushPendingSave();
       void setActiveVideo(null).catch(() => {});
       set({

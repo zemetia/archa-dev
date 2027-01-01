@@ -1,8 +1,22 @@
-import type { Clip, ClipLayout, TextStyle, VideoSpec } from '@archa/bindings';
+import type { Clip, Shot, TextStyle, VideoSpec } from '@archa/bindings';
+import { useMemo } from 'react';
+import { resolveClip } from '../engine/animation';
 import { updateClip } from '../engine/clips';
+import { EffectsPanel } from './effects/EffectsPanel';
+import { AnimatedColorRow } from './keyframes/AnimatedColorRow';
+import { AnimatedSliderRow } from './keyframes/AnimatedSliderRow';
+import { KeyframeInspector } from './keyframes/KeyframeInspector';
+import { SceneParamsSection } from './keyframes/SceneParamsSection';
+import { SliderNumberRow } from './SliderNumberRow';
+import { clipTimeFromPlayhead } from './timeline/keyframeLaneMath';
+import { TransitionSection } from './transitions/TransitionSection';
 
 export interface ClipPropertiesProps {
+  spec: VideoSpec;
   clip: Clip;
+  shot: Shot | null;
+  playhead: number;
+  onSeek: (t: number) => void;
   onUpdateSpec: (fn: (spec: VideoSpec) => VideoSpec, opts?: { coalesceKey?: string }) => void;
 }
 
@@ -13,82 +27,27 @@ const DEFAULT_TEXT: TextStyle = {
   weight: 700,
 };
 
-function SliderNumberRow({
-  label,
-  value,
-  min,
-  max,
-  step,
-  suffix = '',
-  onChange,
-}: {
-  label: string;
-  value: number;
-  min: number;
-  max: number;
-  step: number;
-  suffix?: string;
-  onChange: (value: number) => void;
-}) {
-  const clamp = (n: number) => {
-    if (!Number.isFinite(n)) return value;
-    return Math.min(max, Math.max(min, n));
-  };
-  const formatted = Number.isInteger(step) ? String(Math.round(value)) : Number(value.toFixed(2));
-
-  return (
-    <div className="flex flex-col gap-1">
-      <div className="flex items-center justify-between gap-2 text-[11px]">
-        <span className="text-fg-muted">{label}</span>
-        <div className="flex items-center gap-1">
-          <input
-            type="number"
-            min={min}
-            max={max}
-            step={step}
-            value={formatted}
-            aria-label={`${label} value`}
-            onChange={(e) => onChange(clamp(Number(e.target.value)))}
-            className="h-5 w-14 rounded border border-line bg-panel-2 px-1 text-right text-[11px] tabular-nums text-fg outline-none focus:border-accent"
-          />
-          {suffix && <span className="text-[10px] text-fg-subtle">{suffix}</span>}
-        </div>
-      </div>
-      <input
-        type="range"
-        min={min}
-        max={max}
-        step={step}
-        value={value}
-        aria-label={label}
-        onChange={(e) => onChange(clamp(Number(e.target.value)))}
-        className="h-1.5 w-full cursor-pointer appearance-none rounded-lg bg-panel-3 accent-accent"
-      />
-    </div>
-  );
-}
-
-export function ClipProperties({ clip, onUpdateSpec }: ClipPropertiesProps) {
-  const hasLayout = clip.kind === 'image' || clip.kind === 'video' || clip.kind === 'text';
+export function ClipProperties({
+  spec,
+  clip,
+  shot,
+  playhead,
+  onSeek,
+  onUpdateSpec,
+}: ClipPropertiesProps) {
+  const hasLayout = clip.kind !== 'audio';
   const textStyle = clip.text ?? DEFAULT_TEXT;
+  const tc = clipTimeFromPlayhead(playhead, clip);
+  const resolved = useMemo(() => resolveClip(clip, tc), [clip, tc]);
 
   const setName = (name: string) => {
-    onUpdateSpec((spec) => updateClip(spec, clip.id, { name }), {
+    onUpdateSpec((s) => updateClip(s, clip.id, { name }), {
       coalesceKey: `clip:${clip.id}:name`,
     });
   };
 
-  const setLayoutField = <K extends keyof ClipLayout>(field: K, value: ClipLayout[K]) => {
-    onUpdateSpec(
-      (spec) => updateClip(spec, clip.id, { layout: { ...clip.layout, [field]: value } }),
-      {
-        coalesceKey: `clip:${clip.id}:${field}`,
-      },
-    );
-  };
-
   const setTextField = <K extends keyof TextStyle>(field: K, value: TextStyle[K]) => {
-    onUpdateSpec((spec) => updateClip(spec, clip.id, { text: { ...textStyle, [field]: value } }), {
+    onUpdateSpec((s) => updateClip(s, clip.id, { text: { ...textStyle, [field]: value } }), {
       coalesceKey: `clip:${clip.id}:text:${field}`,
     });
   };
@@ -128,51 +87,84 @@ export function ClipProperties({ clip, onUpdateSpec }: ClipPropertiesProps) {
         </div>
       </section>
 
+      <KeyframeInspector clip={clip} shot={shot} onSeek={onSeek} onUpdateSpec={onUpdateSpec} />
+
       {hasLayout && (
         <section className="flex flex-col gap-2.5 rounded-xl border border-line bg-panel p-3">
           <div className="text-[11px] font-semibold text-fg">Transform</div>
-          <SliderNumberRow
+          <AnimatedSliderRow
+            clip={clip}
+            property="x"
             label="Position X"
-            value={clip.layout.x}
+            value={resolved.layout.x}
+            tc={tc}
             min={0}
             max={1}
             step={0.01}
-            onChange={(v) => setLayoutField('x', v)}
+            onSeek={onSeek}
+            onUpdateSpec={onUpdateSpec}
           />
-          <SliderNumberRow
+          <AnimatedSliderRow
+            clip={clip}
+            property="y"
             label="Position Y"
-            value={clip.layout.y}
+            value={resolved.layout.y}
+            tc={tc}
             min={0}
             max={1}
             step={0.01}
-            onChange={(v) => setLayoutField('y', v)}
+            onSeek={onSeek}
+            onUpdateSpec={onUpdateSpec}
           />
-          <SliderNumberRow
+          <AnimatedSliderRow
+            clip={clip}
+            property="scale"
             label="Scale"
-            value={clip.layout.scale}
+            value={resolved.layout.scale}
+            tc={tc}
             min={0.1}
             max={4}
             step={0.05}
-            onChange={(v) => setLayoutField('scale', v)}
+            onSeek={onSeek}
+            onUpdateSpec={onUpdateSpec}
           />
-          <SliderNumberRow
+          <AnimatedSliderRow
+            clip={clip}
+            property="rotation"
             label="Rotation"
-            value={clip.layout.rotation}
+            value={resolved.layout.rotation}
+            tc={tc}
             min={-180}
             max={180}
             step={1}
             suffix="°"
-            onChange={(v) => setLayoutField('rotation', v)}
+            onSeek={onSeek}
+            onUpdateSpec={onUpdateSpec}
           />
-          <SliderNumberRow
+          <AnimatedSliderRow
+            clip={clip}
+            property="opacity"
             label="Opacity"
-            value={clip.layout.opacity}
+            value={resolved.layout.opacity}
+            tc={tc}
             min={0}
             max={1}
             step={0.01}
-            onChange={(v) => setLayoutField('opacity', v)}
+            onSeek={onSeek}
+            onUpdateSpec={onUpdateSpec}
           />
         </section>
+      )}
+
+      {clip.kind === 'scene' && shot && (
+        <SceneParamsSection
+          clip={clip}
+          shot={shot}
+          resolved={resolved}
+          tc={tc}
+          onSeek={onSeek}
+          onUpdateSpec={onUpdateSpec}
+        />
       )}
 
       {clip.kind === 'text' && (
@@ -196,19 +188,15 @@ export function ClipProperties({ clip, onUpdateSpec }: ClipPropertiesProps) {
             step={0.005}
             onChange={(v) => setTextField('size', v)}
           />
-          <label className="flex items-center justify-between gap-2 text-[11px]">
-            <span className="text-fg-muted">Colour</span>
-            <div className="flex items-center gap-1.5">
-              <span className="font-mono text-[10px] text-fg-muted">{textStyle.color}</span>
-              <input
-                type="color"
-                value={/^#[0-9a-f]{6}$/i.test(textStyle.color) ? textStyle.color : '#ffffff'}
-                aria-label="Text colour"
-                onChange={(e) => setTextField('color', e.target.value)}
-                className="h-6 w-8 cursor-pointer rounded border border-line bg-panel-2 p-0.5"
-              />
-            </div>
-          </label>
+          <AnimatedColorRow
+            clip={clip}
+            property="color"
+            label="Colour"
+            value={resolved.textColor ?? textStyle.color}
+            tc={tc}
+            onSeek={onSeek}
+            onUpdateSpec={onUpdateSpec}
+          />
           <label className="flex items-center justify-between gap-2 text-[11px]">
             <span className="text-fg-muted">Weight</span>
             <select
@@ -223,6 +211,15 @@ export function ClipProperties({ clip, onUpdateSpec }: ClipPropertiesProps) {
           </label>
         </section>
       )}
+
+      <EffectsPanel
+        clip={clip}
+        resolvedEffects={resolved.effects}
+        tc={tc}
+        onSeek={onSeek}
+        onUpdateSpec={onUpdateSpec}
+      />
+      <TransitionSection spec={spec} clip={clip} onUpdateSpec={onUpdateSpec} />
     </div>
   );
 }

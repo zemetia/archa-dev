@@ -1,10 +1,11 @@
 import type { Clip, ClipKind } from '@archa/bindings';
 import { Box, Film, Image, type LucideIcon, Music, Type } from 'lucide-react';
-import { memo, type PointerEvent } from 'react';
+import { memo, type PointerEvent, useMemo } from 'react';
 import { cn } from '../cn';
 import { HANDLE_WIDTH } from './constants';
 import type { DragMode } from './dragMath';
 import { timeToPx } from './geometry';
+import { allClipKeyframeTimes } from './keyframeLaneMath';
 
 const KIND_ICONS: Record<ClipKind, LucideIcon> = {
   scene: Box,
@@ -55,6 +56,8 @@ export const ClipBlock = memo(function ClipBlock({
   const isDragging = draftStart !== undefined || draftDuration !== undefined;
   const showTrimHint = (clip.kind === 'video' || clip.kind === 'scene') && width >= 64;
   const trimLabel = clip.trimIn > 0.01 ? `+${clip.trimIn.toFixed(1)}s` : '';
+  const hasEffects = Boolean(clip.effects && clip.effects.length > 0);
+  const kfTimes = useMemo(() => allClipKeyframeTimes(clip), [clip]);
 
   return (
     <button
@@ -103,8 +106,32 @@ export const ClipBlock = memo(function ClipBlock({
 
       <Icon className="h-3 w-3 shrink-0 opacity-80" />
       <span className="truncate font-medium">{clip.name}</span>
+      {hasEffects && (
+        <span
+          aria-hidden="true"
+          className="ml-auto shrink-0 rounded bg-accent/25 px-1 text-[9px] font-semibold uppercase leading-tight text-accent"
+        >
+          fx
+        </span>
+      )}
       {showTrimHint && trimLabel && (
-        <span className="ml-auto shrink-0 text-[10px] tabular-nums opacity-65">{trimLabel}</span>
+        <span
+          className={cn('shrink-0 text-[10px] tabular-nums opacity-65', !hasEffects && 'ml-auto')}
+        >
+          {trimLabel}
+        </span>
+      )}
+
+      {kfTimes.length > 0 && (
+        <span aria-hidden="true" className="pointer-events-none absolute inset-x-0 bottom-0 h-1.5">
+          {kfTimes.map((t) => (
+            <span
+              key={t}
+              style={{ left: timeToPx(t, pxPerSecond) }}
+              className="absolute bottom-0.5 h-1.5 w-1.5 -translate-x-1/2 rotate-45 bg-accent/85"
+            />
+          ))}
+        </span>
       )}
 
       <span

@@ -1,12 +1,15 @@
 import type { Clip, Track } from '@archa/bindings';
 import type { DragEvent, PointerEvent } from 'react';
 import { cn } from '../cn';
+import type { TrackTransitionMarker } from '../transitions/transitionOptions';
 import { ClipBlock } from './ClipBlock';
 import { ROW_HEIGHT } from './constants';
 import type { DragMode, DragResult } from './dragMath';
+import { timeToPx } from './geometry';
 
 export interface TrackLaneProps {
   track: Track;
+  transitions: readonly TrackTransitionMarker[];
   widthPx: number;
   pxPerSecond: number;
   fps: number;
@@ -24,6 +27,7 @@ export interface TrackLaneProps {
 
 export function TrackLane({
   track,
+  transitions,
   widthPx,
   pxPerSecond,
   fps,
@@ -69,6 +73,24 @@ export function TrackLane({
             onSelect={onSelectClip}
             onStartDrag={onStartDrag}
             onNudge={onNudge}
+          />
+        );
+      })}
+      {transitions.map((marker) => {
+        const cutX = timeToPx(marker.cut, pxPerSecond);
+        const label = `Transition ${marker.transition.kind} ${marker.transition.duration.toFixed(1)}s`;
+        return (
+          <button
+            key={marker.transition.id}
+            type="button"
+            aria-label={label}
+            title={label}
+            style={{ left: cutX }}
+            onClick={(e) => {
+              e.stopPropagation();
+              onSelectClip(marker.from.id);
+            }}
+            className="absolute top-1/2 z-20 h-3 w-3 -translate-x-1/2 -translate-y-1/2 rotate-45 border border-accent bg-panel transition-transform hover:scale-125 focus:outline-none focus:ring-2 focus:ring-accent"
           />
         );
       })}
