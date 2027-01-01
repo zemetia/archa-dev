@@ -369,7 +369,7 @@ describe('useStudioStore', () => {
 
       expect(useStudioStore.getState().project?.spec.name).toBe('Agent name');
       expect(useStudioStore.getState().dirty).toBe(false);
-      expect(useStudioStore.getState().notice).toMatch(/1 of your changes/);
+      expect(useStudioStore.getState().notice).toMatch(/One of your changes clashed/);
 
       useStudioStore.getState().undo();
       expect(useStudioStore.getState().project?.spec.name).toBe('Studio name');

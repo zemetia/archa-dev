@@ -37,10 +37,13 @@ export function reconcile(
     };
   }
   const { project, clashes } = mergeProjects(synced, local, theirs);
+  const lost =
+    clashes === 1
+      ? "One of your changes clashed with the agent's and was replaced"
+      : `${clashes} of your changes clashed with the agent's and were replaced`;
   const notice =
     clashes > 0
-      ? `The agent edited this video while you had unsaved changes. ${clashes} of your changes ` +
-        `clashed with the agent's and were replaced; Undo goes back to your version.`
+      ? `The agent edited this video while you had unsaved changes. ${lost}; Undo goes back to your version.`
       : 'The agent edited this video while you had unsaved changes; both were kept.';
   return { project, dirty: !deepEqual(project, theirs), notice };
 }
