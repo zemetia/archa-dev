@@ -85,7 +85,7 @@ impl DocumentState {
             (DocumentSource::Legacy, Some(p)) => {
                 let _ = writeln!(
                     out,
-                    "  from {p} (read-only original; save_document copies it into the ArchaDev store){}",
+                    "  from {p} (.archa file; save_document writes it back){}",
                     if d.dirty { " · unsaved changes" } else { "" }
                 );
             }

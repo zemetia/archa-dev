@@ -175,9 +175,11 @@ impl Drop for McpProcess {
 }
 
 #[test]
-fn stdio_headless_exercises_all_stage2_tools_and_keeps_archa_readonly() {
+fn stdio_headless_exercises_all_stage2_tools_and_save_writes_the_archa_back() {
     let data_dir = tempfile::tempdir().unwrap();
-    let archa_path = fixture_path("all-nodes.archa");
+    // Save writes the opened file, so the test works on a copy of the fixture.
+    let archa_path = data_dir.path().join("all-nodes.archa");
+    std::fs::copy(fixture_path("all-nodes.archa"), &archa_path).unwrap();
     let before_bytes = std::fs::read(&archa_path).unwrap();
 
     let mut proc = McpProcess::spawn(data_dir.path());
@@ -241,7 +243,7 @@ fn stdio_headless_exercises_all_stage2_tools_and_keeps_archa_readonly() {
     assert_eq!(state["isError"], false);
     let state_text = state["content"][0]["text"].as_str().unwrap();
     assert!(state_text.contains("Acme Coffee Co."));
-    assert!(state_text.contains("read-only original"));
+    assert!(state_text.contains(".archa file; save_document writes it back"));
 
     let frames = proc.call_tool("list_frames", &json!({}));
     assert_eq!(frames["isError"], false);
@@ -259,7 +261,22 @@ fn stdio_headless_exercises_all_stage2_tools_and_keeps_archa_readonly() {
     );
 
     drop(proc);
-    assert_eq!(before_bytes, std::fs::read(&archa_path).unwrap());
+    // the file was rewritten in place and still opens with the same content
+    assert_ne!(before_bytes, std::fs::read(&archa_path).unwrap());
+    let other_data = tempfile::tempdir().unwrap();
+    let mut again = McpProcess::spawn(other_data.path());
+    again.rpc("initialize", &json!({}));
+    let reopened = again.call_tool(
+        "open_document",
+        &json!({ "path": archa_path.display().to_string() }),
+    );
+    assert_eq!(reopened["isError"], false);
+    assert!(
+        reopened["content"][0]["text"]
+            .as_str()
+            .unwrap()
+            .contains("doc0all001")
+    );
 }
 
 #[derive(Default)]

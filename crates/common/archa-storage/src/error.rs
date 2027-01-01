@@ -20,6 +20,8 @@ pub enum StorageError {
         "the file uses format {found}, newer than the {supported} this app reads; update ArchaDev"
     )]
     FutureVersion { found: u32, supported: u32 },
+    #[error("cannot save {path}: {reason}")]
+    Save { path: String, reason: String },
     #[error("asset not found: {0}")]
     AssetNotFound(String),
     #[error("not implemented yet: {0}")]

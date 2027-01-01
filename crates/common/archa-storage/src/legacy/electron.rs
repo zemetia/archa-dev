@@ -1,11 +1,12 @@
-//! Opening documents written by the Electron app, read-only, plus the scan of its `ARCHA_HOME`.
+//! Opening and saving `.archa` documents (the Electron app's format), plus the scan of its `ARCHA_HOME`.
 
 use std::path::{Path, PathBuf};
 use std::time::UNIX_EPOCH;
 
 use archa_models::{Document, ImportReport};
 
-pub use super::archa_file::{Peek, decode, peek};
+pub use super::archa_file::{Peek, decode, encode, peek};
+pub use super::write::{copy_data_dir, normalize_target, save_file, write_atomic};
 use crate::{Result, StorageError};
 
 /// Prefix of an image source stored in the document's asset folder.
@@ -50,15 +51,16 @@ fn stem(path: &Path) -> Option<String> {
     Some(path.file_stem()?.to_string_lossy().into_owned())
 }
 
+/// `<dir>/<name>-data/`: everything that belongs to the document but not inside the `.archa` file.
+#[must_use]
+pub fn data_dir(archa: &Path) -> Option<PathBuf> {
+    Some(archa.parent()?.join(format!("{}-data", stem(archa)?)))
+}
+
 /// `<dir>/<name>-data/assets/` next to the file (since 1.7.3).
 #[must_use]
 pub fn assets_dir(archa: &Path) -> Option<PathBuf> {
-    Some(
-        archa
-            .parent()?
-            .join(format!("{}-data", stem(archa)?))
-            .join("assets"),
-    )
+    Some(data_dir(archa)?.join("assets"))
 }
 
 /// `<dir>/<name>-asset/` (before 1.7.3: images at its root).

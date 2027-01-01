@@ -542,7 +542,7 @@ export async function save(as = false) {
   }
   try {
     await client.call('doc.save', { docId: activeDocId, ...(path ? { path } : {}) });
-    toast('Saved');
+    toast(path ? `Saved to ${path.split(/[\\/]/).pop()}` : 'Saved');
   } catch (e) {
     toast((e as Error).message, 'error');
   }

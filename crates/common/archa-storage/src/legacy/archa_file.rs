@@ -2,7 +2,7 @@
 //! Read-only: nothing here writes next to, or into, the original.
 
 use std::collections::BTreeMap;
-use std::io::{Cursor, Read};
+use std::io::{Cursor, Read, Write};
 
 use archa_models::{
     Comment, Document, DocumentMeta, FORMAT_VERSION, ImportReport, Node, PageRef, Variable,
@@ -169,4 +169,65 @@ where
         out.push(item);
     }
     Ok(out)
+}
+
+/// Packs a document into `.archa` bytes, the layout of the Electron app's `encodeArcha`: `manifest.json`,
+/// `document.json` (meta, variables, comments) and one `pages/<id>.json` per page holding the subtree of its root.
+/// Nodes that no page reaches are not written (as in v1). Images stay as they are in the node (`asset:`, URL or `data:`).
+pub fn encode(doc: &Document) -> Result<Vec<u8>> {
+    let pages: Vec<_> = doc
+        .pages
+        .iter()
+        .map(|p| {
+            serde_json::json!({
+                "id": p.id,
+                "name": p.name,
+                "rootId": p.root_id,
+                "entry": format!("pages/{}.json", p.id),
+            })
+        })
+        .collect();
+    let manifest = serde_json::json!({
+        "format": "archa",
+        "formatVersion": FORMAT_VERSION,
+        "id": doc.meta.id,
+        "name": doc.meta.name,
+        "createdWith": doc.meta.created_with,
+        "pages": pages,
+    });
+    let meta = DocumentMeta {
+        format_version: FORMAT_VERSION,
+        ..doc.meta.clone()
+    };
+    let document = serde_json::json!({
+        "meta": meta,
+        "variables": doc.variables,
+        "comments": doc.comments,
+    });
+
+    let mut zip = zip::ZipWriter::new(Cursor::new(Vec::new()));
+    let opts = zip::write::SimpleFileOptions::default()
+        .compression_method(zip::CompressionMethod::Deflated);
+    let mut put = |name: &str, value: &Value| -> Result<()> {
+        let mut text = serde_json::to_string_pretty(value)?;
+        text.push('\n');
+        zip.start_file(name, opts)
+            .map_err(|e| bad(format!("{name}: {e}")))?;
+        zip.write_all(text.as_bytes())?;
+        Ok(())
+    };
+    put("manifest.json", &manifest)?;
+    put("document.json", &document)?;
+    for (page, entry) in doc.pages.iter().zip(&pages) {
+        let mut nodes = BTreeMap::new();
+        for id in doc.walk_subtree(&page.root_id) {
+            if let Some(node) = doc.nodes.get(&id) {
+                nodes.insert(id, node);
+            }
+        }
+        let body = serde_json::json!({ "rootId": page.root_id, "nodes": nodes });
+        put(entry["entry"].as_str().unwrap_or_default(), &body)?;
+    }
+    let cursor = zip.finish().map_err(|e| bad(format!("zip: {e}")))?;
+    Ok(cursor.into_inner())
 }
