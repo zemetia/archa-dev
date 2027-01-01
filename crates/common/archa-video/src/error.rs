@@ -19,7 +19,7 @@ pub enum VideoError {
 }
 
 impl VideoError {
-    pub(crate) fn io(path: &std::path::Path, e: &std::io::Error) -> Self {
+    pub fn io(path: &std::path::Path, e: &std::io::Error) -> Self {
         Self::Io {
             path: path.display().to_string(),
             reason: e.to_string(),

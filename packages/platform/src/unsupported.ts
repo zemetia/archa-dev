@@ -57,6 +57,8 @@ export function unsupportedAdapter(kind: PlatformKind): PlatformAdapter {
       exportBegin: fail('video.exportBegin'),
       exportFrame: fail('video.exportFrame'),
       exportFinish: fail('video.exportFinish'),
+      exportAbort: fail('video.exportAbort'),
+      takeExport: fail('video.takeExport'),
       onChanged: quiet(),
     },
     imaging: {

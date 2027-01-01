@@ -14,6 +14,8 @@ pub enum ApiError {
     #[error(transparent)]
     Tool(#[from] archa_tools::ToolError),
     #[error(transparent)]
+    Video(#[from] archa_video::VideoError),
+    #[error(transparent)]
     Imaging(#[from] archa_imaging::ImagingError),
     #[error(transparent)]
     Ai(#[from] archa_ai::AiError),
@@ -48,19 +50,22 @@ impl ApiError {
             Self::Storage(_) => "storage",
             Self::Export(archa_export::ExportError::NotImplemented(_))
             | Self::Ai(archa_ai::AiError::NotImplemented) => "not_implemented",
-            Self::Export(archa_export::ExportError::Cancelled) => "cancelled",
+            Self::Export(archa_export::ExportError::Cancelled)
+            | Self::Video(archa_video::VideoError::Cancelled) => "cancelled",
             Self::Export(_) => "export",
+            Self::Video(archa_video::VideoError::FfmpegMissing) => "ffmpeg_missing",
             Self::Tool(_) => "tool",
             Self::Imaging(_) => "imaging",
             Self::Ai(_) => "ai",
             Self::Json(_) => "json",
-            Self::NotFound(_) => "not_found",
+            Self::NotFound(_) | Self::Video(archa_video::VideoError::NotFound(_)) => "not_found",
             Self::Ambiguous(_) => "ambiguous",
             Self::Unsupported(_) => "unsupported",
             Self::JobRunning(_) => "job_running",
             Self::Conflict(_) => "conflict",
             Self::PluginNotInstalled(_) => "plugin_not_installed",
             Self::Ipc(_) => "ipc",
+            Self::Video(_) => "video",
             Self::Remote { code, .. } => match code.as_str() {
                 "core" => "core",
                 "model" => "model",
@@ -69,6 +74,8 @@ impl ApiError {
                 "cancelled" => "cancelled",
                 "export" => "export",
                 "tool" => "tool",
+                "video" => "video",
+                "ffmpeg_missing" => "ffmpeg_missing",
                 "imaging" => "imaging",
                 "ai" => "ai",
                 "json" => "json",

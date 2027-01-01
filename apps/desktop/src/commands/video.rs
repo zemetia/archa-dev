@@ -1,0 +1,112 @@
+use std::path::Path;
+use std::time::Instant;
+
+use archa_api::ExportIntent;
+use archa_api::{ExportOutcome, JobId, VideoExportRequest, VideoProject, VideoSummary};
+use tauri::ipc::{InvokeBody, Request, Response};
+use tauri::{AppHandle, State};
+
+use super::CommandError;
+use crate::{events, notifications, state::AppState};
+
+#[tauri::command]
+pub fn video_list(state: State<'_, AppState>) -> Result<Vec<VideoSummary>, CommandError> {
+    Ok(state.api.video_list()?)
+}
+
+#[tauri::command]
+pub fn video_get(state: State<'_, AppState>, id: String) -> Result<VideoProject, CommandError> {
+    Ok(state.api.video_get(&id)?)
+}
+
+#[tauri::command]
+pub fn video_save(state: State<'_, AppState>, project: VideoProject) -> Result<(), CommandError> {
+    Ok(state.api.video_save(&project)?)
+}
+
+#[tauri::command]
+pub fn video_remove(state: State<'_, AppState>, id: String) -> Result<(), CommandError> {
+    Ok(state.api.video_remove(&id)?)
+}
+
+#[tauri::command]
+pub fn video_set_active(state: State<'_, AppState>, id: Option<String>) {
+    state.api.video_set_active(id);
+}
+
+/// An export the agent asked for (`video_export`); the studio takes it once and renders it.
+#[tauri::command]
+pub fn video_take_export(state: State<'_, AppState>, id: String) -> Option<ExportIntent> {
+    state.api.video_take_export_intent(&id)
+}
+
+#[tauri::command]
+pub fn video_import_asset(
+    state: State<'_, AppState>,
+    id: String,
+    source_path: String,
+) -> Result<String, CommandError> {
+    Ok(state.api.video_import_asset(&id, Path::new(&source_path))?)
+}
+
+/// Picture bytes as a raw response (no JSON number array).
+#[tauri::command]
+pub fn video_read_asset(
+    state: State<'_, AppState>,
+    id: String,
+    file: String,
+) -> Result<Response, CommandError> {
+    Ok(Response::new(state.api.video_read_asset(&id, &file)?))
+}
+
+#[tauri::command]
+pub fn video_export_begin(
+    state: State<'_, AppState>,
+    request: VideoExportRequest,
+) -> Result<JobId, CommandError> {
+    Ok(state.api.video_export_begin(&request)?)
+}
+
+/// One frame as the raw request body; the job id travels in the `x-job-id` header. Emits `export:progress`.
+#[tauri::command]
+pub fn video_export_frame(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    request: Request<'_>,
+) -> Result<(), CommandError> {
+    let (InvokeBody::Raw(bytes), Some(job)) = (request.body(), request.headers().get("x-job-id"))
+    else {
+        return Err(CommandError::new(
+            "bad_request",
+            "frame needs a raw body and an x-job-id header",
+        ));
+    };
+    let job = JobId::parse(job.to_str().unwrap_or_default())
+        .map_err(|e| CommandError::new("bad_request", e.to_string()))?;
+    let mut on_progress = events::export_progress_sink(app);
+    Ok(state
+        .api
+        .video_export_frame(&job, bytes, &mut on_progress)?)
+}
+
+#[tauri::command(async)]
+pub fn video_export_finish(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    job_id: JobId,
+    started_ms: Option<u64>,
+) -> Result<ExportOutcome, CommandError> {
+    let mut on_progress = events::export_progress_sink(app.clone());
+    let started = Instant::now();
+    let outcome = state.api.video_export_finish(&job_id, &mut on_progress)?;
+    // The encode itself is short; the person waited for the frames too, which the UI reports in `started_ms`.
+    let waited = started.elapsed() + std::time::Duration::from_millis(started_ms.unwrap_or(0));
+    notifications::export_finished(&app, &outcome, waited);
+    Ok(outcome)
+}
+
+/// Stops FFmpeg and removes the partial file (cancel or a failed render).
+#[tauri::command]
+pub fn video_export_abort(state: State<'_, AppState>, job_id: JobId) {
+    state.api.video_export_abort(&job_id);
+}

@@ -71,7 +71,11 @@ impl VideoStore {
             if !project.spec.shots.iter().any(|s| &s.id == shot_id) {
                 issues.push(format!("scene code for unknown shot \"{shot_id}\""));
             }
-            issues.extend(validate_scene_code(code).into_iter().map(|i| format!("shot \"{shot_id}\": {i}")));
+            issues.extend(
+                validate_scene_code(code)
+                    .into_iter()
+                    .map(|i| format!("shot \"{shot_id}\": {i}")),
+            );
         }
         if !issues.is_empty() {
             return Err(VideoError::Invalid(issues.join("; ")));
@@ -82,17 +86,23 @@ impl VideoStore {
         for (shot_id, code) in &project.scenes {
             write_atomic(&scenes.join(format!("{shot_id}.js")), code.as_bytes())?;
         }
-        let json = serde_json::to_vec_pretty(&project.spec).map_err(|e| VideoError::Json(e.to_string()))?;
+        let json = serde_json::to_vec_pretty(&project.spec)
+            .map_err(|e| VideoError::Json(e.to_string()))?;
         write_atomic(&dir.join(SPEC_FILE), &json)?;
-        self.prune_scenes(&project.spec, &scenes)
+        Self::prune_scenes(&project.spec, &scenes)
     }
 
     /// Removes code files of shots that no longer exist.
-    fn prune_scenes(&self, spec: &VideoSpec, scenes: &Path) -> Result<()> {
-        let Ok(entries) = fs::read_dir(scenes) else { return Ok(()) };
+    fn prune_scenes(spec: &VideoSpec, scenes: &Path) -> Result<()> {
+        let Ok(entries) = fs::read_dir(scenes) else {
+            return Ok(());
+        };
         for entry in entries.flatten() {
             let path = entry.path();
-            let stem = path.file_stem().and_then(|s| s.to_str()).unwrap_or_default();
+            let stem = path
+                .file_stem()
+                .and_then(|s| s.to_str())
+                .unwrap_or_default();
             if !spec.shots.iter().any(|s| s.id == stem) {
                 fs::remove_file(&path).map_err(|e| VideoError::io(&path, &e))?;
             }
@@ -104,7 +114,8 @@ impl VideoStore {
         let dir = self.dir(id)?;
         let spec_path = dir.join(SPEC_FILE);
         let bytes = fs::read(&spec_path).map_err(|_| VideoError::NotFound(id.to_owned()))?;
-        let spec: VideoSpec = serde_json::from_slice(&bytes).map_err(|e| VideoError::Json(e.to_string()))?;
+        let spec: VideoSpec =
+            serde_json::from_slice(&bytes).map_err(|e| VideoError::Json(e.to_string()))?;
         let mut scenes = BTreeMap::new();
         for shot in &spec.shots {
             let path = dir.join(SCENES_DIR).join(format!("{}.js", shot.id));
@@ -116,7 +127,9 @@ impl VideoStore {
     }
 
     pub fn list(&self) -> Result<Vec<VideoSummary>> {
-        let Ok(entries) = fs::read_dir(&self.root) else { return Ok(Vec::new()) };
+        let Ok(entries) = fs::read_dir(&self.root) else {
+            return Ok(Vec::new());
+        };
         let mut out: Vec<VideoSummary> = entries
             .flatten()
             .filter_map(|e| e.file_name().to_str().map(str::to_owned))
@@ -174,7 +187,10 @@ mod tests {
                 id: id.to_owned(),
                 name: "Demo".to_owned(),
                 prompt: String::new(),
-                aspect: Aspect { width: 16, height: 9 },
+                aspect: Aspect {
+                    width: 16,
+                    height: 9,
+                },
                 fps: 30,
                 style: VideoStyle::ThreeD,
                 shots: vec![shot],
@@ -203,7 +219,10 @@ mod tests {
         let tmp = tempfile::tempdir().unwrap();
         let store = store(&tmp);
         let mut p = project("v1");
-        p.scenes.insert("s1".to_owned(), "function renderAt(){ Date.now(); }".to_owned());
+        p.scenes.insert(
+            "s1".to_owned(),
+            "function renderAt(){ Date.now(); }".to_owned(),
+        );
         assert!(matches!(store.save(&p), Err(VideoError::Invalid(_))));
         assert!(store.list().unwrap().is_empty());
     }

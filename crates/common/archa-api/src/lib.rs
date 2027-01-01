@@ -17,6 +17,7 @@ pub mod glossary;
 pub mod ipc;
 pub mod plugins;
 pub mod skills;
+mod video;
 mod website_source;
 
 pub use api::{Api, WorkerRunner};
@@ -37,6 +38,7 @@ pub use plugins::{
 pub use skills::{
     AgentReadSkillResult, SkillContent, SkillInfo, SkillSourceSummary, SkillsOverview,
 };
+pub use video::VideoRuntime;
 pub use website_source::{SiteAsset, SiteFile, SiteFont, WebsiteSourceRequest};
 
 // Callers (apps/desktop, apps/cli, archa-mcp) depend on this crate only; they get these re-exported.
@@ -67,3 +69,5 @@ pub use archa_models::{
     apply_ops,
 };
 pub use archa_tools::{BrowserControl, NoBrowser, Result as ToolResult, ToolError, ToolInfo};
+pub use archa_video::encode::{ExportIntent, ExportRequest as VideoExportRequest, VideoFormat};
+pub use archa_video::{VideoProject, VideoSummary};

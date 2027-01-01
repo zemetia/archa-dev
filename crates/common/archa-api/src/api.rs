@@ -64,6 +64,8 @@ pub struct Api {
     worker_runner: Option<Arc<WorkerRunner>>,
     /// Built-in skills directory (`resource_dir()/skills` in packaged builds, repo `skills/` in debug builds).
     pub(crate) builtin_skills_dir: Option<PathBuf>,
+    /// Video AI projects and export sessions.
+    pub(crate) video: crate::video::VideoRuntime,
 }
 
 impl Api {
@@ -72,6 +74,7 @@ impl Api {
         let chat_store = ChatStore::open(data_dir.as_deref());
         let memory_store = MemoryStore::open(data_dir.as_deref());
         let accounts = archa_ai::agent::AccountManager::open_default(data_dir.as_deref());
+        let video = crate::video::VideoRuntime::open(data_dir.as_deref());
         Self {
             storage,
             data_dir,
@@ -87,6 +90,7 @@ impl Api {
             orchestra: OrchestraHub::new(),
             worker_runner: None,
             builtin_skills_dir: crate::skills::default_dev_skills_dir(),
+            video,
         }
     }
 
@@ -452,6 +456,7 @@ impl Api {
         let mut tools = crate::documents::workspace_tools::list(bg_installed);
         tools.extend(crate::export_tools::list());
         tools.extend(crate::imaging_tools::list());
+        tools.extend(crate::video::tools::list());
         tools.extend(crate::ai_tools::list());
         tools.extend(crate::skills::list_tools());
         tools.extend(crate::glossary::list_tools());
@@ -470,6 +475,9 @@ impl Api {
         }
         if crate::imaging_tools::is_imaging_tool(name) {
             return self.call_imaging_tool(name, &input, doc);
+        }
+        if crate::video::tools::is_video_tool(name) {
+            return self.call_video_tool(name, &input);
         }
         if crate::ai_tools::is_ai_tool(name) {
             return self.call_ai_tool(name, &input);

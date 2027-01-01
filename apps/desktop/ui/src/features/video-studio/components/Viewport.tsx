@@ -1,0 +1,204 @@
+import type { VideoProject } from '@archa/bindings';
+import { AlertTriangle } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import { readVideoAsset } from '../api/videoApi';
+import { fitRect } from '../engine/aspect';
+import { cameraAt } from '../engine/camera/index';
+import type { LoadedAsset } from '../engine/sandbox/protocol';
+import { SandboxHost } from '../engine/sandbox/SandboxHost';
+import { locate, totalDuration } from '../engine/timeline';
+import { advancePlayhead, paramsFromShot } from '../state/playhead';
+import { useStudioStore } from '../state/studioStore';
+
+export interface ViewportProps {
+  project: VideoProject;
+  playhead: number;
+  playing: boolean;
+}
+
+const FRAME_PADDING = 24;
+
+export function Viewport({ project, playhead, playing }: ViewportProps) {
+  const outerRef = useRef<HTMLDivElement | null>(null);
+  const stageRef = useRef<HTMLDivElement | null>(null);
+  const hostRef = useRef<SandboxHost | null>(null);
+  const loadedKeyRef = useRef<string | null>(null);
+  const [boxSize, setBoxSize] = useState({ width: 0, height: 0 });
+  const [hostReady, setHostReady] = useState(false);
+  const [sceneError, setSceneError] = useState<string | null>(null);
+  const [deterministic, setDeterministic] = useState<boolean>(true);
+
+  const rect =
+    boxSize.width > 0 && boxSize.height > 0
+      ? fitRect(project.spec.aspect, boxSize.width, boxSize.height, FRAME_PADDING)
+      : { x: 0, y: 0, width: 0, height: 0 };
+
+  useEffect(() => {
+    const el = outerRef.current;
+    if (!el) return;
+    const observer = new ResizeObserver((entries) => {
+      const entry = entries[0];
+      if (!entry) return;
+      const { width, height } = entry.contentRect;
+      setBoxSize({ width, height });
+    });
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
+
+  useEffect(() => {
+    const parent = stageRef.current;
+    if (!parent) return;
+    let disposed = false;
+    let unsubError: (() => void) | null = null;
+    void SandboxHost.create({
+      parent,
+      width: Math.max(1, Math.round(parent.clientWidth || 640)),
+      height: Math.max(1, Math.round(parent.clientHeight || 360)),
+      pixelRatio: window.devicePixelRatio || 1,
+      visible: true,
+    }).then(
+      (host) => {
+        if (disposed) {
+          host.dispose();
+          return;
+        }
+        hostRef.current = host;
+        loadedKeyRef.current = null;
+        unsubError = host.onError((message) => setSceneError(message));
+        setHostReady(true);
+      },
+      (err: unknown) => {
+        if (!disposed) setSceneError(err instanceof Error ? err.message : String(err));
+      },
+    );
+    return () => {
+      disposed = true;
+      setHostReady(false);
+      unsubError?.();
+      hostRef.current?.dispose();
+      hostRef.current = null;
+      loadedKeyRef.current = null;
+    };
+  }, []);
+
+  useEffect(() => {
+    const host = hostRef.current;
+    if (!hostReady || !host || rect.width <= 0 || rect.height <= 0) return;
+    host.resize(Math.max(1, Math.round(rect.width)), Math.max(1, Math.round(rect.height)));
+  }, [hostReady, rect.width, rect.height]);
+
+  const currentLoc = locate(project.spec.shots, playhead);
+  const currentShot = project.spec.shots[currentLoc.index] ?? null;
+  const currentCode = currentShot ? (project.scenes[currentShot.id] ?? '') : '';
+
+  const renderAtTime = async (host: SandboxHost, targetProject: VideoProject, t: number) => {
+    const loc = locate(targetProject.spec.shots, t);
+    const shot = targetProject.spec.shots[loc.index];
+    if (!shot) return;
+    const code = targetProject.scenes[shot.id] ?? '';
+    const loadKey = `${targetProject.spec.id}:${shot.id}:${shot.duration}:${code}`;
+    if (loadedKeyRef.current !== loadKey) {
+      loadedKeyRef.current = loadKey;
+      setSceneError(null);
+      const assets: LoadedAsset[] = [];
+      for (const ref of shot.assets) {
+        try {
+          const buffer = await readVideoAsset(targetProject.spec.id, ref.file);
+          const bitmap = await createImageBitmap(new Blob([buffer]));
+          assets.push({ name: ref.name, depth: ref.depth ?? 0.5, bitmap });
+        } catch {
+          // Skip assets that fail to decode so scene errors stay visible.
+        }
+      }
+      await host.loadShot({
+        shotId: shot.id,
+        code,
+        params: paramsFromShot(shot),
+        assets,
+        duration: shot.duration,
+        seed: 1,
+      });
+      const isDet = await host.probe();
+      setDeterministic(isDet);
+    }
+    const pose = cameraAt(shot.camera, loc.localT, shot.duration);
+    await host.render({ t: loc.localT, pose, params: paramsFromShot(shot) });
+  };
+
+  useEffect(() => {
+    const host = hostRef.current;
+    if (!hostReady || !host || playing || !currentShot) return;
+    void renderAtTime(host, project, playhead).catch((err: unknown) => {
+      setSceneError(err instanceof Error ? err.message : String(err));
+    });
+  }, [hostReady, playing, project, playhead, currentShot, currentCode, rect.width, rect.height]);
+
+  useEffect(() => {
+    const host = hostRef.current;
+    if (!hostReady || !host || !playing) return;
+    let cancelled = false;
+    let rafId = 0;
+    let lastNow = performance.now();
+    let inFlight = false;
+
+    const tick = (now: number) => {
+      if (cancelled) return;
+      const dt = (now - lastNow) / 1000;
+      lastNow = now;
+      const state = useStudioStore.getState();
+      if (!state.project || !state.playing) return;
+      const total = totalDuration(state.project.spec.shots);
+      const next = advancePlayhead(state.playhead, dt, total);
+      useStudioStore.setState({ playhead: next.playhead, playing: next.playing });
+      if (!inFlight) {
+        inFlight = true;
+        void renderAtTime(host, state.project, next.playhead)
+          .catch((err: unknown) => setSceneError(err instanceof Error ? err.message : String(err)))
+          .finally(() => {
+            inFlight = false;
+          });
+      }
+      if (next.playing) rafId = requestAnimationFrame(tick);
+    };
+    rafId = requestAnimationFrame(tick);
+    return () => {
+      cancelled = true;
+      cancelAnimationFrame(rafId);
+    };
+  }, [hostReady, playing]);
+
+  return (
+    <div
+      ref={outerRef}
+      className="relative flex min-h-0 flex-1 items-center justify-center overflow-hidden rounded-xl border border-line bg-panel-2"
+    >
+      <div
+        ref={stageRef}
+        style={{
+          width: rect.width > 0 ? rect.width : undefined,
+          height: rect.height > 0 ? rect.height : undefined,
+        }}
+        className="relative overflow-hidden rounded-lg border border-line bg-black shadow-lg"
+      />
+      {!deterministic && !sceneError && (
+        <div
+          role="status"
+          className="absolute left-3 top-3 flex items-center gap-1.5 rounded-lg border border-amber-500/40 bg-amber-500/15 px-2.5 py-1 text-[11px] text-amber-200"
+        >
+          <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
+          <span>Scene may not be deterministic across renders.</span>
+        </div>
+      )}
+      {sceneError && (
+        <div
+          role="alert"
+          className="absolute inset-x-4 bottom-4 max-h-32 overflow-auto rounded-xl border border-red-500/50 bg-panel/95 p-3 text-[12px] text-red-300 shadow-lg"
+        >
+          <div className="mb-1 font-semibold text-red-200">Scene error</div>
+          <pre className="whitespace-pre-wrap font-mono text-[11px]">{sceneError}</pre>
+        </div>
+      )}
+    </div>
+  );
+}

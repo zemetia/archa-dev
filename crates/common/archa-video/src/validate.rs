@@ -27,7 +27,10 @@ pub fn is_safe_id(id: &str) -> bool {
 pub fn validate_spec(spec: &VideoSpec) -> Vec<String> {
     let mut issues = Vec::new();
     if !is_safe_id(&spec.id) {
-        issues.push(format!("id \"{}\" must use letters, digits, - and _ only", spec.id));
+        issues.push(format!(
+            "id \"{}\" must use letters, digits, - and _ only",
+            spec.id
+        ));
     }
     if spec.name.trim().is_empty() {
         issues.push("name is empty".to_owned());
@@ -42,10 +45,16 @@ pub fn validate_spec(spec: &VideoSpec) -> Vec<String> {
         issues.push(format!("fps {} must be one of {FPS_CHOICES:?}", spec.fps));
     }
     if spec.shots.is_empty() || spec.shots.len() > MAX_SHOTS {
-        issues.push(format!("a video needs 1 to {MAX_SHOTS} shots, got {}", spec.shots.len()));
+        issues.push(format!(
+            "a video needs 1 to {MAX_SHOTS} shots, got {}",
+            spec.shots.len()
+        ));
     }
     if spec.duration() > MAX_TOTAL_SECONDS {
-        issues.push(format!("total duration {:.1}s is above {MAX_TOTAL_SECONDS}s", spec.duration()));
+        issues.push(format!(
+            "total duration {:.1}s is above {MAX_TOTAL_SECONDS}s",
+            spec.duration()
+        ));
     }
     let mut seen = BTreeSet::new();
     for shot in &spec.shots {
@@ -64,7 +73,10 @@ fn validate_shot(shot: &Shot) -> Vec<String> {
         issues.push(at("id must use letters, digits, - and _ only".to_owned()));
     }
     if !(MIN_SHOT_SECONDS..=MAX_SHOT_SECONDS).contains(&shot.duration) {
-        issues.push(at(format!("duration {} must be {MIN_SHOT_SECONDS} to {MAX_SHOT_SECONDS} seconds", shot.duration)));
+        issues.push(at(format!(
+            "duration {} must be {MIN_SHOT_SECONDS} to {MAX_SHOT_SECONDS} seconds",
+            shot.duration
+        )));
     }
     let cam = &shot.camera;
     if presets::preset(&cam.preset).is_none() {
@@ -81,7 +93,10 @@ fn validate_shot(shot: &Shot) -> Vec<String> {
     let mut keys = BTreeSet::new();
     for p in &shot.params {
         if !is_safe_id(&p.key) || !keys.insert(p.key.as_str()) {
-            issues.push(at(format!("param key \"{}\" is invalid or repeated", p.key)));
+            issues.push(at(format!(
+                "param key \"{}\" is invalid or repeated",
+                p.key
+            )));
         }
         match &p.value {
             ParamValue::Number(n) => {
@@ -91,7 +106,10 @@ fn validate_shot(shot: &Shot) -> Vec<String> {
             }
             ParamValue::Color(c) => {
                 if !is_hex_color(c) {
-                    issues.push(at(format!("param \"{}\" colour \"{c}\" must look like #rrggbb", p.key)));
+                    issues.push(at(format!(
+                        "param \"{}\" colour \"{c}\" must look like #rrggbb",
+                        p.key
+                    )));
                 }
             }
         }
@@ -109,24 +127,37 @@ pub fn validate_scene_code(code: &str) -> Vec<String> {
     let rules = rules();
     let mut issues = Vec::new();
     if code.len() > rules.max_code_bytes {
-        issues.push(format!("scene code is {} bytes, the limit is {}", code.len(), rules.max_code_bytes));
+        issues.push(format!(
+            "scene code is {} bytes, the limit is {}",
+            code.len(),
+            rules.max_code_bytes
+        ));
     }
     let stripped = strip_comments(code);
     if !defines_entry(&stripped, &rules.entry) {
-        issues.push(format!("scene code must define `function {}(t, ctx)`", rules.entry));
+        issues.push(format!(
+            "scene code must define `function {}(t, ctx)`",
+            rules.entry
+        ));
     }
     for token in &rules.forbidden {
         if stripped.contains(token.as_str()) {
-            issues.push(format!("`{token}` is not allowed in scene code (animation must depend on t only)"));
+            issues.push(format!(
+                "`{token}` is not allowed in scene code (animation must depend on t only)"
+            ));
         }
     }
     issues
 }
 
 fn defines_entry(code: &str, entry: &str) -> bool {
-    [format!("function {entry}"), format!("{entry} ="), format!("{entry}=")]
-        .iter()
-        .any(|needle| code.contains(needle.as_str()))
+    [
+        format!("function {entry}"),
+        format!("{entry} ="),
+        format!("{entry}="),
+    ]
+    .iter()
+    .any(|needle| code.contains(needle.as_str()))
 }
 
 /// Drops `// line` and `/* block */` comments so words in comments do not trip the rules.
@@ -205,7 +236,10 @@ mod tests {
             id: "v1".to_owned(),
             name: "Perfume".to_owned(),
             prompt: String::new(),
-            aspect: Aspect { width: 9, height: 16 },
+            aspect: Aspect {
+                width: 9,
+                height: 16,
+            },
             fps: 30,
             style: VideoStyle::ThreeD,
             shots: vec![shot("s1")],
@@ -242,7 +276,10 @@ mod tests {
 
     #[test]
     fn scene_code_needs_render_at() {
-        assert!(validate_scene_code("function renderAt(t, ctx) { ctx.mesh.rotation.y = t; }").is_empty());
+        assert!(
+            validate_scene_code("function renderAt(t, ctx) { ctx.mesh.rotation.y = t; }")
+                .is_empty()
+        );
         assert!(validate_scene_code("const renderAt = (t, ctx) => {};").is_empty());
         assert!(!validate_scene_code("function setup() {}").is_empty());
     }

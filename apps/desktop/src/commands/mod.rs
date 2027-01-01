@@ -12,6 +12,7 @@ pub mod glossary;
 pub mod imaging;
 pub mod plugins;
 pub mod skills;
+pub mod video;
 
 /// Serialisable error returned to the UI: `{ code, message }`.
 #[derive(Debug, Serialize)]

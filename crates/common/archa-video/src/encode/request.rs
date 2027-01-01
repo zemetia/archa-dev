@@ -48,3 +48,16 @@ pub struct ExportRequest {
     #[serde(default)]
     pub frame_kind: FrameKind,
 }
+
+/// What `video_export` (the MCP tool) asks the open studio to render. The studio owns the frames, so the request waits
+/// in the host until the studio takes it.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[cfg_attr(feature = "ts", ts(export))]
+#[serde(rename_all = "camelCase")]
+pub struct ExportIntent {
+    pub video_id: String,
+    pub format: VideoFormat,
+    pub short_side: u32,
+    pub path: String,
+}

@@ -33,8 +33,9 @@ pub fn init(app: &mut App) -> Result<(), Box<dyn Error>> {
     let ipc = match IpcServer::start_in_dir_with_notifiers(
         api.clone(),
         &data_dir,
-        move |id, origin| {
-            events::emit_document_changed_by(&app_handle, id, origin);
+        move |id, origin| match id.strip_prefix("video:") {
+            Some(video_id) => events::emit_video_changed(&app_handle, video_id),
+            None => events::emit_document_changed_by(&app_handle, id, origin),
         },
         move |count| {
             events::emit_agents_changed(&app_handle_clients, count);

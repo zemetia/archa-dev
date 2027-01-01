@@ -16,7 +16,13 @@ import { presetOf } from '@archa/protocol';
 import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 import { getCurrentWindow } from '@tauri-apps/api/window';
-import type { DocumentChangedPayload, IpcStatus, PlatformAdapter, Unsubscribe } from './adapter';
+import type {
+  DocumentChangedPayload,
+  IpcStatus,
+  PdfProgress,
+  PlatformAdapter,
+  Unsubscribe,
+} from './adapter';
 import { PlatformError } from './errors';
 import { createTauriCore } from './legacy/tauri-core';
 import { unsupportedAdapter } from './unsupported';
@@ -65,6 +71,12 @@ function subscribe<T>(event: string, cb: (payload: T) => void): Unsubscribe {
   return () => {
     void stop.then((unlisten) => unlisten());
   };
+}
+
+/** The PDF card only knows the PDF phases; video phases (`frames`, `encode`) never reach it with its job ids. */
+function pdfPhase(phase: ExportProgress['phase']): PdfProgress['phase'] {
+  if (phase === 'frames') return 'page';
+  return phase === 'encode' ? 'finish' : phase;
 }
 
 const SEGMENT_SIZE = 1024;
@@ -329,7 +341,7 @@ export function createTauriAdapter(): PlatformAdapter {
       },
       onPdfProgress: (cb) =>
         subscribe<ExportProgress>(EVENT_EXPORT_PROGRESS, (p) =>
-          cb({ jobId: p.job_id, phase: p.phase, done: p.done, total: p.total }),
+          cb({ jobId: p.job_id, phase: pdfPhase(p.phase), done: p.done, total: p.total }),
         ),
       segment: async (rgb) => {
         try {
@@ -422,7 +434,9 @@ export function createTauriAdapter(): PlatformAdapter {
       // Raw body (not JSON): a frame is up to a few MB and the job id travels in a header.
       exportFrame: (jobId, bytes) =>
         invoke<void>('video_export_frame', bytes, { headers: { 'x-job-id': jobId } }).catch(rethrow),
-      exportFinish: (jobId) => call('video_export_finish', { jobId }),
+      exportFinish: (jobId, waitedMs) => call('video_export_finish', { jobId, startedMs: waitedMs }),
+      exportAbort: (jobId) => call('video_export_abort', { jobId }),
+      takeExport: (id) => call('video_take_export', { id }),
       onChanged: (cb) => subscribe<{ id: string }>(EVENT_VIDEO_CHANGED, cb),
     },
     imaging: {

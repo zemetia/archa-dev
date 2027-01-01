@@ -6,6 +6,8 @@ use tauri::{AppHandle, Emitter};
 pub const DOCUMENT_CHANGED: &str = "document:changed";
 /// Payload: number of connected local IPC clients (MCP proxies).
 pub const AGENTS_CHANGED: &str = "agents:changed";
+/// Payload: `{ id }` of a video project an agent tool changed or asked to export.
+pub const VIDEO_CHANGED: &str = "video:changed";
 /// Payload: `AgentEvent` streamed live from CLI runs (`claude`, `agy`, `codex`).
 pub const AGENT_EVENT: &str = "agent:event";
 /// Payload: `ExportProgress` (carries `job_id`, so the UI can show one bar per running export).
@@ -94,6 +96,12 @@ pub fn emit_document_changed_delta(app: &AppHandle, applied: &AppliedOps) {
     };
     if let Err(e) = app.emit(DOCUMENT_CHANGED, &payload) {
         tracing::warn!(error = %e, "failed to emit {DOCUMENT_CHANGED}");
+    }
+}
+
+pub fn emit_video_changed(app: &AppHandle, id: &str) {
+    if let Err(e) = app.emit(VIDEO_CHANGED, serde_json::json!({ "id": id })) {
+        tracing::warn!(error = %e, "failed to emit {VIDEO_CHANGED}");
     }
 }
 

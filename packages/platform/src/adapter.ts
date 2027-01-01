@@ -25,6 +25,7 @@ import type {
   VideoProject,
   VideoSummary,
   WebsiteWriteOutcome,
+  ExportIntent as VideoExportIntent,
   ExportRequest as VideoExportRequest,
 } from '@archa/bindings';
 
@@ -140,7 +141,11 @@ export interface VideoApi {
   /** Pushes frame `n` (JPEG or PNG bytes, in order). Progress arrives through `export.onProgress`. */
   exportFrame(jobId: JobId, bytes: ArrayBuffer): Promise<void>;
   /** Closes FFmpeg, writes the file and notifies the OS when appropriate. */
-  exportFinish(jobId: JobId): Promise<ExportOutcome>;
+  exportFinish(jobId: JobId, waitedMs?: number): Promise<ExportOutcome>;
+  /** Stops FFmpeg and removes the partial file (cancel or a failed render). */
+  exportAbort(jobId: JobId): Promise<void>;
+  /** An export the agent asked for with `video_export`; one-shot. */
+  takeExport(id: string): Promise<VideoExportIntent | null>;
   /** The agent changed a video (`video_create` / `video_update` / `video_export`); reload it. */
   onChanged(cb: (e: { id: string }) => void): Unsubscribe;
 }

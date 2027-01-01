@@ -23,7 +23,8 @@ pub struct Catalogue {
 
 pub fn catalogue() -> &'static Catalogue {
     static CATALOGUE: OnceLock<Catalogue> = OnceLock::new();
-    CATALOGUE.get_or_init(|| serde_json::from_str(CATALOGUE_JSON).expect("camera-presets.json is valid"))
+    CATALOGUE
+        .get_or_init(|| serde_json::from_str(CATALOGUE_JSON).expect("camera-presets.json is valid"))
 }
 
 #[must_use]

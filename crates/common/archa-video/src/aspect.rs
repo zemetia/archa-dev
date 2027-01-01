@@ -3,11 +3,41 @@
 use crate::spec::Aspect;
 
 pub const PRESETS: [(&str, Aspect); 5] = [
-    ("9:16", Aspect { width: 9, height: 16 }),
-    ("1:1", Aspect { width: 1, height: 1 }),
-    ("4:5", Aspect { width: 4, height: 5 }),
-    ("16:9", Aspect { width: 16, height: 9 }),
-    ("21:9", Aspect { width: 21, height: 9 }),
+    (
+        "9:16",
+        Aspect {
+            width: 9,
+            height: 16,
+        },
+    ),
+    (
+        "1:1",
+        Aspect {
+            width: 1,
+            height: 1,
+        },
+    ),
+    (
+        "4:5",
+        Aspect {
+            width: 4,
+            height: 5,
+        },
+    ),
+    (
+        "16:9",
+        Aspect {
+            width: 16,
+            height: 9,
+        },
+    ),
+    (
+        "21:9",
+        Aspect {
+            width: 21,
+            height: 9,
+        },
+    ),
 ];
 
 /// Largest side an export may have (keeps frames and FFmpeg memory sane).
@@ -51,8 +81,10 @@ impl Aspect {
     }
 }
 
+/// Rounds down to an even whole number; callers pass small positive values (a side is at most a few thousand).
+#[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
 fn even(v: f64) -> u32 {
-    let n = v as u32;
+    let n = v.max(0.0) as u32;
     n - n % 2
 }
 
@@ -66,31 +98,104 @@ mod tests {
 
     #[test]
     fn parses_presets_and_free_form() {
-        assert_eq!(Aspect::parse("9:16"), Some(Aspect { width: 9, height: 16 }));
-        assert_eq!(Aspect::parse("1920x1080"), Some(Aspect { width: 1920, height: 1080 }));
+        assert_eq!(
+            Aspect::parse("9:16"),
+            Some(Aspect {
+                width: 9,
+                height: 16
+            })
+        );
+        assert_eq!(
+            Aspect::parse("1920x1080"),
+            Some(Aspect {
+                width: 1920,
+                height: 1080
+            })
+        );
         assert_eq!(Aspect::parse("0:5"), None);
         assert_eq!(Aspect::parse("wide"), None);
     }
 
     #[test]
     fn label_reduces() {
-        assert_eq!(Aspect { width: 1920, height: 1080 }.label(), "16:9");
-        assert_eq!(Aspect { width: 9, height: 16 }.label(), "9:16");
+        assert_eq!(
+            Aspect {
+                width: 1920,
+                height: 1080
+            }
+            .label(),
+            "16:9"
+        );
+        assert_eq!(
+            Aspect {
+                width: 9,
+                height: 16
+            }
+            .label(),
+            "9:16"
+        );
     }
 
     #[test]
     fn pixels_are_even_and_keep_the_short_side() {
-        assert_eq!(Aspect { width: 16, height: 9 }.pixels(1080), Some((1920, 1080)));
-        assert_eq!(Aspect { width: 9, height: 16 }.pixels(1080), Some((1080, 1920)));
-        assert_eq!(Aspect { width: 1, height: 1 }.pixels(1080), Some((1080, 1080)));
-        assert_eq!(Aspect { width: 4, height: 5 }.pixels(1080), Some((1080, 1350)));
-        assert_eq!(Aspect { width: 21, height: 9 }.pixels(1080), Some((2520, 1080)));
-        let (w, h) = Aspect { width: 7, height: 3 }.pixels(721).unwrap();
+        assert_eq!(
+            Aspect {
+                width: 16,
+                height: 9
+            }
+            .pixels(1080),
+            Some((1920, 1080))
+        );
+        assert_eq!(
+            Aspect {
+                width: 9,
+                height: 16
+            }
+            .pixels(1080),
+            Some((1080, 1920))
+        );
+        assert_eq!(
+            Aspect {
+                width: 1,
+                height: 1
+            }
+            .pixels(1080),
+            Some((1080, 1080))
+        );
+        assert_eq!(
+            Aspect {
+                width: 4,
+                height: 5
+            }
+            .pixels(1080),
+            Some((1080, 1350))
+        );
+        assert_eq!(
+            Aspect {
+                width: 21,
+                height: 9
+            }
+            .pixels(1080),
+            Some((2520, 1080))
+        );
+        let (w, h) = Aspect {
+            width: 7,
+            height: 3,
+        }
+        .pixels(721)
+        .unwrap();
         assert!(w % 2 == 0 && h % 2 == 0);
     }
 
     #[test]
     fn extreme_ratio_is_refused() {
-        assert_eq!(Aspect { width: 100, height: 1 }.pixels(1080), None);
+        assert_eq!(
+            Aspect {
+                width: 100,
+                height: 1
+            }
+            .pixels(1080),
+            None
+        );
     }
 }
