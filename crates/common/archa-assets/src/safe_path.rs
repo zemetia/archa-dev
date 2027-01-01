@@ -78,8 +78,12 @@ pub fn sanitize_name(name: &str) -> String {
         })
         .collect();
     let cleaned = cleaned.trim_matches(['.', '-']).to_owned();
-    if cleaned.is_empty() || RESERVED.contains(&cleaned.to_ascii_lowercase().as_str()) {
+    // con.txt is refused by segments too, so the stem before the first dot is what counts.
+    let stem = cleaned.split('.').next().unwrap_or("").to_ascii_lowercase();
+    if cleaned.is_empty() {
         "file".to_owned()
+    } else if RESERVED.contains(&stem.as_str()) {
+        format!("file-{cleaned}")
     } else {
         cleaned
     }
@@ -134,6 +138,8 @@ mod tests {
     fn sanitize_keeps_names_plain() {
         assert_eq!(sanitize_name("My Photo (1).PNG"), "My-Photo--1-.PNG");
         assert_eq!(sanitize_name("..."), "file");
-        assert_eq!(sanitize_name("nul"), "file");
+        assert_eq!(sanitize_name("nul"), "file-nul");
+        assert_eq!(sanitize_name("con.txt"), "file-con.txt");
+        assert!(segments(&sanitize_name("COM1.png")).is_ok());
     }
 }
