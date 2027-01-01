@@ -1,7 +1,17 @@
 import type { VideoProject, VideoSpec } from '@archa/bindings';
 import { create } from 'zustand';
 import { getVideo, saveVideo, setActiveVideo } from '../api/videoApi';
-import { totalDuration } from '../engine/timeline';
+import {
+  canRedo,
+  canUndo,
+  createHistory,
+  findClip,
+  type History,
+  pushHistory,
+  redoHistory,
+  undoHistory,
+  compositionDuration,
+} from '../engine/clips';
 import { clampPlayhead } from './playhead';
 
 export type StudioStatus = 'idle' | 'loading' | 'error';
@@ -11,12 +21,21 @@ export interface StudioState {
   playhead: number;
   playing: boolean;
   selectedShotId: string | null;
+  /** The clip selected on the timeline (its scene's shot is `selectedShotId`). */
+  selectedClipId: string | null;
+  history: History<VideoProject> | null;
+  canUndo: boolean;
+  canRedo: boolean;
   dirty: boolean;
   status: StudioStatus;
   error: string | null;
   openProject: (id: string) => Promise<void>;
   applyExternal: (project: VideoProject) => void;
-  updateSpec: (fn: (spec: VideoSpec) => VideoSpec) => void;
+  /** Applies an edit; edits with the same `coalesceKey` within a second become one undo step (slider drags). */
+  updateSpec: (fn: (spec: VideoSpec) => VideoSpec, opts?: { coalesceKey?: string }) => void;
+  undo: () => void;
+  redo: () => void;
+  selectClip: (id: string | null) => void;
   play: () => void;
   pause: () => void;
   seek: (t: number) => void;
@@ -37,7 +56,19 @@ function clearSaveTimer(): void {
 
 function projectTotal(project: VideoProject | null): number {
   if (!project) return 0;
-  return totalDuration(project.spec.shots);
+  return compositionDuration(project.spec);
+}
+
+/** Scene code of shots that no longer exist goes away with them (the store refuses to save orphans). */
+function pruneScenes(project: VideoProject): VideoProject {
+  const ids = new Set(project.spec.shots.map((shot) => shot.id));
+  const kept = Object.entries(project.scenes).filter(([id]) => ids.has(id));
+  if (kept.length === Object.keys(project.scenes).length) return project;
+  return { ...project, scenes: Object.fromEntries(kept) };
+}
+
+function resolveClipId(project: VideoProject, preferred: string | null): string | null {
+  return preferred && findClip(project.spec, preferred) ? preferred : null;
 }
 
 function resolveShotId(project: VideoProject, preferred: string | null): string | null {
@@ -71,11 +102,37 @@ export const useStudioStore = create<StudioState>((set, get) => {
     }, SAVE_DEBOUNCE_MS);
   };
 
+  /** Selection and playhead that still make sense for `project`. */
+  const view = (prev: StudioState, project: VideoProject) => ({
+    project,
+    playhead: clampPlayhead(prev.playhead, projectTotal(project)),
+    selectedShotId: resolveShotId(project, prev.selectedShotId),
+    selectedClipId: resolveClipId(project, prev.selectedClipId),
+  });
+
+  const stepHistory = (history: History<VideoProject>) => {
+    const prev = get();
+    if (history === prev.history) return;
+    set({
+      ...view(prev, history.present),
+      history,
+      canUndo: canUndo(history),
+      canRedo: canRedo(history),
+      dirty: true,
+      error: null,
+    });
+    scheduleSave();
+  };
+
   return {
     project: null,
     playhead: 0,
     playing: false,
     selectedShotId: null,
+    selectedClipId: null,
+    history: null,
+    canUndo: false,
+    canRedo: false,
     dirty: false,
     status: 'idle',
     error: null,
@@ -91,6 +148,10 @@ export const useStudioStore = create<StudioState>((set, get) => {
           playhead: 0,
           playing: false,
           selectedShotId: resolveShotId(project, null),
+          selectedClipId: null,
+          history: createHistory(project),
+          canUndo: false,
+          canRedo: false,
           dirty: false,
           status: 'idle',
           error: null,
@@ -110,27 +171,57 @@ export const useStudioStore = create<StudioState>((set, get) => {
         playhead: sameProject ? clampPlayhead(prev.playhead, total) : 0,
         playing: sameProject ? prev.playing : false,
         selectedShotId: resolveShotId(project, sameProject ? prev.selectedShotId : null),
+        selectedClipId: resolveClipId(project, sameProject ? prev.selectedClipId : null),
+        // An edit by the agent starts a new history: undo never reaches across it.
+        history: createHistory(project),
+        canUndo: false,
+        canRedo: false,
         dirty: false,
         status: 'idle',
         error: null,
       });
     },
 
-    updateSpec(fn: (spec: VideoSpec) => VideoSpec) {
+    updateSpec(fn: (spec: VideoSpec) => VideoSpec, opts?: { coalesceKey?: string }) {
       const prev = get();
       if (!prev.project) return;
       const nextSpec = fn(prev.project.spec);
       if (nextSpec === prev.project.spec) return;
-      const nextProject: VideoProject = { ...prev.project, spec: nextSpec };
-      const total = projectTotal(nextProject);
+      const nextProject = pruneScenes({ ...prev.project, spec: nextSpec });
+      const history = pushHistory(prev.history ?? createHistory(prev.project), nextProject, {
+        key: opts?.coalesceKey,
+      });
       set({
-        project: nextProject,
-        playhead: clampPlayhead(prev.playhead, total),
-        selectedShotId: resolveShotId(nextProject, prev.selectedShotId),
+        ...view(prev, nextProject),
+        history,
+        canUndo: canUndo(history),
+        canRedo: canRedo(history),
         dirty: true,
         error: null,
       });
       scheduleSave();
+    },
+
+    undo() {
+      const prev = get();
+      if (!prev.history) return;
+      stepHistory(undoHistory(prev.history));
+    },
+
+    redo() {
+      const prev = get();
+      if (!prev.history) return;
+      stepHistory(redoHistory(prev.history));
+    },
+
+    selectClip(id: string | null) {
+      const { project } = get();
+      const found = project && id ? findClip(project.spec, id) : null;
+      const shotId = found?.clip.kind === 'scene' ? (found.clip.shotId ?? null) : null;
+      set((s) => ({
+        selectedClipId: found ? id : null,
+        selectedShotId: shotId ?? s.selectedShotId,
+      }));
     },
 
     play() {
@@ -172,6 +263,10 @@ export const useStudioStore = create<StudioState>((set, get) => {
         playhead: 0,
         playing: false,
         selectedShotId: null,
+        selectedClipId: null,
+        history: null,
+        canUndo: false,
+        canRedo: false,
         dirty: false,
         status: 'idle',
         error: null,

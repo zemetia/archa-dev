@@ -1,5 +1,6 @@
 import type { Aspect } from '@archa/bindings';
 import { listPresets } from './camera';
+import { retimeShot } from './clips';
 import { isEasingId } from './easing';
 import { resolutionError } from './format';
 import type { CameraSpec, ParamValue, Shot, VideoSpec } from './types';
@@ -52,7 +53,8 @@ export function setFps(spec: VideoSpec, fps: number): VideoSpec {
 export function setShotDuration(spec: VideoSpec, shotId: string, seconds: number): VideoSpec {
   if (!Number.isFinite(seconds)) return spec;
   const duration = clamp(seconds, MIN_DURATION, MAX_DURATION);
-  return updateShot(spec, shotId, (shot) => ({ ...shot, duration }));
+  // The clips that play the whole shot follow its new length and later clips on their track shift (ripple).
+  return retimeShot(spec, shotId, duration);
 }
 
 export function setShotCamera(
@@ -133,7 +135,11 @@ export function removeShot(spec: VideoSpec, shotId: string): VideoSpec {
   const index = spec.shots.findIndex((shot) => shot.id === shotId);
   if (index === -1) return spec;
   const shots = spec.shots.filter((shot) => shot.id !== shotId);
-  return { ...spec, shots };
+  const tracks = spec.tracks.map((track) => ({
+    ...track,
+    clips: track.clips.filter((clip) => clip.shotId !== shotId),
+  }));
+  return { ...spec, shots, tracks };
 }
 
 function assetNameFor(file: string, taken: ReadonlySet<string>): string {

@@ -4,6 +4,8 @@
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
+use crate::timeline::Track;
+
 /// Visual style of the whole video.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
@@ -128,22 +130,45 @@ pub struct VideoSpec {
     pub fps: u32,
     #[serde(default)]
     pub style: VideoStyle,
+    /// The scene sources (code, camera, params). The timeline plays them through `scene` clips.
     pub shots: Vec<Shot>,
+    /// Spec version: 1 = shots only (older files), 2 = `tracks` (see `upgrade`). Files are upgraded on load.
+    #[serde(default = "legacy_version")]
+    pub version: u32,
+    /// The timeline, bottom track first.
+    #[serde(default)]
+    pub tracks: Vec<Track>,
     /// Poster frame (JPEG data URL) taken by the studio for "Place on canvas".
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "ts", ts(optional))]
     pub poster: Option<String>,
 }
 
+/// Version of a file that has no `version` field.
+fn legacy_version() -> u32 {
+    1
+}
+
+/// Current spec version.
+pub const SPEC_VERSION: u32 = 2;
+
 fn default_resolution() -> u32 {
     crate::aspect::DEFAULT_RESOLUTION
 }
 
 impl VideoSpec {
-    /// Total length in seconds.
+    /// Total length in seconds: the end of the last clip (or the shots back to back while there is no timeline).
     #[must_use]
     pub fn duration(&self) -> f64 {
-        self.shots.iter().map(|s| s.duration).sum()
+        if self.tracks.is_empty() {
+            return self.shots.iter().map(|s| s.duration).sum();
+        }
+        self.tracks
+            .iter()
+            .filter(|t| !t.hidden)
+            .flat_map(|t| &t.clips)
+            .map(crate::timeline::Clip::end)
+            .fold(0.0, f64::max)
     }
 }
 

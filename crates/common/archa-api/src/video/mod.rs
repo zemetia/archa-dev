@@ -3,7 +3,10 @@
 
 mod assets;
 mod export;
+mod frames;
+mod projects;
 mod runtime;
 pub(crate) mod tools;
 
+pub use frames::{ClipFrames, VideoProbe};
 pub use runtime::VideoRuntime;

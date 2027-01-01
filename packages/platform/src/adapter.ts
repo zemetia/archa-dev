@@ -23,6 +23,8 @@ import type {
   RemoveBackgroundResult,
   UpdateStatus,
   AssetEntry,
+  ClipFrames,
+  VideoProbe,
   AssetQuery,
   AssetUse,
   FolderNode,
@@ -134,6 +136,17 @@ export interface VideoApi {
   /** Validates and stores the project (spec + scene code). Rejects with the list of problems. */
   save(project: VideoProject): Promise<void>;
   remove(id: string): Promise<void>;
+  /** A new project (9:16, one black 5 s scene); returns it. */
+  create(name: string): Promise<VideoProject>;
+  rename(id: string, name: string): Promise<void>;
+  /** Copies a project under a new id ("<name> copy"); returns the copy. */
+  duplicate(id: string): Promise<VideoProject>;
+  /** Extracts `count` frames of a library video at `fps` from `start` seconds (FFmpeg, cached). */
+  clipFrames(assetPath: string, start: number, fps: number, count: number, maxSide: number): Promise<ClipFrames>;
+  /** Duration and size of a library video (FFmpeg). */
+  probe(assetPath: string): Promise<VideoProbe>;
+  /** One frame (JPEG) of a set made by `clipFrames`. */
+  readClipFrame(key: string, index: number): Promise<ArrayBuffer>;
   /** The project the agent's `video_*` tools use when they get no id. `null` when the studio closes. */
   setActive(id: string | null): Promise<void>;
   /** Copies a picture into the video cache dir and returns the file name to use in `AssetRef.file`. */

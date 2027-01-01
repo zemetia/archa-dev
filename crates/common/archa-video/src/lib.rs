@@ -4,16 +4,22 @@
 pub mod aspect;
 pub mod encode;
 mod error;
+pub mod frames;
 pub mod patch;
 pub mod presets;
 pub mod rules;
 pub mod spec;
 pub mod store;
+pub mod timeline;
+pub mod timeline_check;
+pub mod upgrade;
 pub mod validate;
 
 pub use encode::{ExportRequest, FrameKind, VideoFormat};
 pub use error::{Result, VideoError};
 pub use spec::{
-    Aspect, AssetRef, CameraSpec, ParamSpec, ParamValue, Shot, VideoProject, VideoSpec, VideoStyle,
+    Aspect, AssetRef, CameraSpec, ParamSpec, ParamValue, SPEC_VERSION, Shot, VideoProject,
+    VideoSpec, VideoStyle,
 };
 pub use store::{VideoStore, VideoSummary};
+pub use timeline::{Clip, ClipKind, ClipLayout, TextStyle, Track};

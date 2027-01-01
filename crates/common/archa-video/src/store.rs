@@ -114,8 +114,9 @@ impl VideoStore {
         let dir = self.dir(id)?;
         let spec_path = dir.join(SPEC_FILE);
         let bytes = fs::read(&spec_path).map_err(|_| VideoError::NotFound(id.to_owned()))?;
-        let spec: VideoSpec =
+        let mut spec: VideoSpec =
             serde_json::from_slice(&bytes).map_err(|e| VideoError::Json(e.to_string()))?;
+        crate::upgrade::upgrade(&mut spec);
         let mut scenes = BTreeMap::new();
         for shot in &spec.shots {
             let path = dir.join(SCENES_DIR).join(format!("{}.js", shot.id));
@@ -195,6 +196,8 @@ mod tests {
                 fps: 30,
                 style: VideoStyle::ThreeD,
                 shots: vec![shot],
+                version: crate::spec::SPEC_VERSION,
+                tracks: Vec::new(),
                 poster: None,
             },
             scenes: BTreeMap::from([("s1".to_owned(), "function renderAt(t, ctx) {}".to_owned())]),
@@ -209,10 +212,24 @@ mod tests {
     fn save_then_load_round_trips() {
         let tmp = tempfile::tempdir().unwrap();
         let store = store(&tmp);
-        let p = project("v1");
+        let mut p = project("v1");
+        crate::upgrade::upgrade(&mut p.spec);
         store.save(&p).unwrap();
         assert_eq!(store.load("v1").unwrap(), p);
         assert_eq!(store.list().unwrap().len(), 1);
+    }
+
+    #[test]
+    fn an_old_project_file_opens_with_its_timeline_built() {
+        let tmp = tempfile::tempdir().unwrap();
+        let store = store(&tmp);
+        let mut old = project("v1");
+        old.spec.version = 1; // shots only, as written before the timeline existed
+        store.save(&old).unwrap();
+        let loaded = store.load("v1").unwrap();
+        assert_eq!(loaded.spec.version, crate::spec::SPEC_VERSION);
+        assert_eq!(loaded.spec.tracks[0].clips.len(), 1);
+        assert!((loaded.spec.duration() - 2.0).abs() < 1e-9);
     }
 
     #[test]

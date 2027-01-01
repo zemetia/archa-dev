@@ -41,6 +41,7 @@ pub use skills::{
     AgentReadSkillResult, SkillContent, SkillInfo, SkillSourceSummary, SkillsOverview,
 };
 pub use video::VideoRuntime;
+pub use video::{ClipFrames, VideoProbe};
 pub use website_source::{SiteAsset, SiteFile, SiteFont, WebsiteSourceRequest};
 
 // Callers (apps/desktop, apps/cli, archa-mcp) depend on this crate only; they get these re-exported.

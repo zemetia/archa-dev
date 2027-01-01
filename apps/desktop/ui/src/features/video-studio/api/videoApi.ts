@@ -1,8 +1,10 @@
 import type {
+  ClipFrames,
   ExportIntent as VideoExportIntent,
   ExportOutcome,
   ExportProgress,
   JobId,
+  VideoProbe,
   VideoProject,
   VideoSummary,
 } from '@archa/bindings';
@@ -49,6 +51,71 @@ export async function removeVideo(id: string): Promise<void> {
     await getPlatform().video.remove(id);
   } catch (err) {
     throw toError(err, `Failed to remove video project "${id}"`);
+  }
+}
+
+export async function createVideo(name: string): Promise<VideoProject> {
+  try {
+    return await getPlatform().video.create(name);
+  } catch (err) {
+    throw toError(err, 'Failed to create video project');
+  }
+}
+
+export async function renameVideo(id: string, name: string): Promise<void> {
+  try {
+    await getPlatform().video.rename(id, name);
+  } catch (err) {
+    throw toError(err, 'Failed to rename video project');
+  }
+}
+
+export async function duplicateVideo(id: string): Promise<VideoProject> {
+  try {
+    return await getPlatform().video.duplicate(id);
+  } catch (err) {
+    throw toError(err, 'Failed to duplicate video project');
+  }
+}
+
+/** Duration and size of a library video (needs FFmpeg). */
+export async function probeVideo(assetPath: string): Promise<VideoProbe> {
+  try {
+    return await getPlatform().video.probe(assetPath);
+  } catch (err) {
+    throw toError(err, `Failed to read "${assetPath}"`);
+  }
+}
+
+/** Extracts the frames of a library video for the export (cached by Rust). */
+export async function extractClipFrames(
+  assetPath: string,
+  start: number,
+  fps: number,
+  count: number,
+  maxSide: number,
+): Promise<ClipFrames> {
+  try {
+    return await getPlatform().video.clipFrames(assetPath, start, fps, count, maxSide);
+  } catch (err) {
+    throw toError(err, `Failed to extract frames of "${assetPath}"`);
+  }
+}
+
+export async function readClipFrame(key: string, index: number): Promise<ArrayBuffer> {
+  try {
+    return await getPlatform().video.readClipFrame(key, index);
+  } catch (err) {
+    throw toError(err, 'Failed to read a video frame');
+  }
+}
+
+/** Bytes of any library file (pictures, SVG, video for the preview; capped at 64 MB). */
+export async function readLibraryFile(path: string): Promise<ArrayBuffer> {
+  try {
+    return await getPlatform().assets.read(path);
+  } catch (err) {
+    throw toError(err, `Failed to read "${path}"`);
   }
 }
 

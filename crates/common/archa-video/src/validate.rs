@@ -69,6 +69,7 @@ pub fn validate_spec(spec: &VideoSpec) -> Vec<String> {
         }
         issues.extend(validate_shot(shot));
     }
+    issues.extend(crate::timeline_check::timeline_issues(spec));
     issues
 }
 
@@ -250,6 +251,8 @@ mod tests {
             fps: 30,
             style: VideoStyle::ThreeD,
             shots: vec![shot("s1")],
+            version: crate::spec::SPEC_VERSION,
+            tracks: Vec::new(),
             poster: None,
         }
     }

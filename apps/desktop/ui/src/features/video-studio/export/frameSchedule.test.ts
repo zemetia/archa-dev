@@ -20,6 +20,8 @@ const spec: VideoSpec = {
   fps: 30,
   resolution: 1080,
   style: '3d',
+  version: 2,
+  tracks: [],
   shots: [shot('a', 2), shot('b', 1)],
 };
 

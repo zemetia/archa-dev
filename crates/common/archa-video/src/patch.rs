@@ -90,6 +90,7 @@ pub fn apply(base: Option<VideoProject>, id: &str, patch: VideoPatch) -> Result<
         project.spec.shots.retain(|s| s.id != gone);
         project.scenes.remove(&gone);
     }
+    crate::upgrade::upgrade(&mut project.spec);
     Ok(project)
 }
 
@@ -107,6 +108,8 @@ fn blank(id: &str) -> VideoProject {
             fps: 30,
             style: VideoStyle::default(),
             shots: Vec::new(),
+            version: crate::spec::SPEC_VERSION,
+            tracks: Vec::new(),
             poster: None,
         },
         scenes: BTreeMap::new(),
@@ -133,7 +136,12 @@ fn merge_shot(project: &mut VideoProject, patch: ShotPatch) -> Result<()> {
         assets: patch.assets.unwrap_or(base.assets),
     };
     match existing {
-        Some(i) => project.spec.shots[i] = shot,
+        Some(i) => {
+            let old = project.spec.shots[i].duration;
+            let new = shot.duration;
+            project.spec.shots[i] = shot;
+            crate::upgrade::retime_shot(&mut project.spec, &patch.id, old, new);
+        }
         None => project.spec.shots.push(shot),
     }
     if let Some(code) = patch.code {

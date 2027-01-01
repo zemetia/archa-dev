@@ -30,6 +30,8 @@ function makeProject(id = 'p1'): VideoProject {
       fps: 30,
       resolution: 1080,
       style: '3d',
+      version: 2,
+      tracks: [],
       shots: [
         {
           id: 's1',

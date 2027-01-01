@@ -2,7 +2,9 @@ use std::path::Path;
 use std::time::Instant;
 
 use archa_api::ExportIntent;
-use archa_api::{ExportOutcome, JobId, VideoExportRequest, VideoProject, VideoSummary};
+use archa_api::{
+    ClipFrames, ExportOutcome, JobId, VideoExportRequest, VideoProbe, VideoProject, VideoSummary,
+};
 use tauri::ipc::{InvokeBody, Request, Response};
 use tauri::{AppHandle, State};
 
@@ -22,6 +24,62 @@ pub fn video_get(state: State<'_, AppState>, id: String) -> Result<VideoProject,
 #[tauri::command]
 pub fn video_save(state: State<'_, AppState>, project: VideoProject) -> Result<(), CommandError> {
     Ok(state.api.video_save(&project)?)
+}
+
+#[tauri::command]
+pub fn video_new(state: State<'_, AppState>, name: String) -> Result<VideoProject, CommandError> {
+    Ok(state.api.video_new(&name)?)
+}
+
+#[tauri::command]
+pub fn video_rename(
+    state: State<'_, AppState>,
+    id: String,
+    name: String,
+) -> Result<(), CommandError> {
+    Ok(state.api.video_rename(&id, &name)?)
+}
+
+#[tauri::command]
+pub fn video_duplicate(
+    state: State<'_, AppState>,
+    id: String,
+) -> Result<VideoProject, CommandError> {
+    Ok(state.api.video_duplicate(&id)?)
+}
+
+/// Extracts the frames of a library video for the export (FFmpeg, cached); can take a few seconds.
+#[tauri::command(async)]
+pub fn video_clip_frames(
+    state: State<'_, AppState>,
+    asset_path: String,
+    start: f64,
+    fps: u32,
+    count: u32,
+    max_side: u32,
+) -> Result<ClipFrames, CommandError> {
+    Ok(state
+        .api
+        .video_clip_frames(&asset_path, start, fps, count, max_side)?)
+}
+
+/// Length and size of a library video.
+#[tauri::command(async)]
+pub fn video_probe(
+    state: State<'_, AppState>,
+    asset_path: String,
+) -> Result<VideoProbe, CommandError> {
+    Ok(state.api.video_probe(&asset_path)?)
+}
+
+/// One extracted frame as raw bytes.
+#[tauri::command]
+pub fn video_read_clip_frame(
+    state: State<'_, AppState>,
+    key: String,
+    index: u32,
+) -> Result<Response, CommandError> {
+    Ok(Response::new(state.api.video_clip_frame(&key, index)?))
 }
 
 #[tauri::command]

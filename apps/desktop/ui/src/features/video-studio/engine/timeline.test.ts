@@ -23,6 +23,8 @@ function makeSpec(shots: Shot[], fps: number): VideoSpec {
     resolution: 1080,
     fps,
     style: '3d',
+    version: 2,
+    tracks: [],
     shots,
   };
 }

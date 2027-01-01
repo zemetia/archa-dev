@@ -447,6 +447,14 @@ export function createTauriAdapter(): PlatformAdapter {
       get: (id) => call('video_get', { id }),
       save: (project) => call('video_save', { project }),
       remove: (id) => call('video_remove', { id }),
+      create: (name) => call('video_new', { name }),
+      rename: (id, name) => call('video_rename', { id, name }),
+      duplicate: (id) => call('video_duplicate', { id }),
+      clipFrames: (assetPath, start, fps, count, maxSide) =>
+        call('video_clip_frames', { assetPath, start, fps, count, maxSide }),
+      probe: (assetPath) => call('video_probe', { assetPath }),
+      readClipFrame: async (key, index) =>
+        toBuffer(await call<ArrayBuffer | number[]>('video_read_clip_frame', { key, index })),
       setActive: (id) => call('video_set_active', { id }),
       importAsset: (id, sourcePath) => call('video_import_asset', { id, sourcePath }),
       readAsset: async (id, file) => toBuffer(await call<ArrayBuffer | number[]>('video_read_asset', { id, file })),
