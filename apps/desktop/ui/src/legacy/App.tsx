@@ -96,7 +96,7 @@ export function App() {
 function onPaste(e: ClipboardEvent) {
   const t = e.target as HTMLElement | null;
   if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable)) return;
-  if (useStore.getState().settingsOpen) return;
+  if (useStore.getState().settingsOpen || isVideoStudioOpen()) return;
   e.preventDefault();
   void pasteFrom(e.clipboardData);
 }
@@ -116,6 +116,8 @@ function onKey(e: KeyboardEvent) {
   // The settings dialog handles its own keys; canvas shortcuts stay off underneath it.
   if (useStore.getState().settingsOpen) return;
   if (mod && k === ',') return run(() => useStore.setState({ settingsOpen: true }));
+  // The video studio covers the canvas and has its own keys (Delete, undo, arrows): none may reach the hidden canvas.
+  if (isVideoStudioOpen()) return;
   // Physical key: Shift+\ reports '|' as e.key on most layouts.
   if (mod && e.code === 'Backslash') return run(() => togglePanel(e.shiftKey ? 'right' : 'left'));
 
