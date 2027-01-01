@@ -2,6 +2,7 @@
 //! Thin wrappers over `archa-assets` plus the parts that need other domains (downloads, usage in videos).
 
 mod download;
+mod relink;
 mod thumb;
 pub(crate) mod tools;
 
@@ -9,6 +10,8 @@ use std::path::{Path, PathBuf};
 
 use archa_assets::migrate::migrate_legacy;
 use archa_assets::{AssetEntry, AssetStore, Filter, FolderNode, ImportRequest, Origin, Sort};
+
+pub use relink::AssetRelocation;
 
 use crate::{Api, Result};
 
@@ -92,12 +95,20 @@ impl Api {
         Ok(self.assets.store.mkdir(rel)?)
     }
 
-    pub fn asset_rename(&self, rel: &str, new_name: &str) -> Result<String> {
-        Ok(self.assets.store.rename(rel, new_name)?)
+    /// Renames a file or folder and points the video projects that used it at the new path.
+    pub fn asset_rename(&self, rel: &str, new_name: &str) -> Result<AssetRelocation> {
+        let old = archa_assets::safe_path::normalize(rel)?;
+        let path = self.assets.store.rename(rel, new_name)?;
+        let videos = self.relink_videos(&old, &path)?;
+        Ok(AssetRelocation { path, videos })
     }
 
-    pub fn asset_move(&self, rel: &str, dest_folder: &str) -> Result<String> {
-        Ok(self.assets.store.move_to(rel, dest_folder)?)
+    /// Moves a file or folder and points the video projects that used it at the new path.
+    pub fn asset_move(&self, rel: &str, dest_folder: &str) -> Result<AssetRelocation> {
+        let old = archa_assets::safe_path::normalize(rel)?;
+        let path = self.assets.store.move_to(rel, dest_folder)?;
+        let videos = self.relink_videos(&old, &path)?;
+        Ok(AssetRelocation { path, videos })
     }
 
     pub fn asset_delete(&self, rel: &str) -> Result<usize> {

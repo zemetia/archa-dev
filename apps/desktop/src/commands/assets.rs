@@ -5,7 +5,7 @@ use tauri::ipc::Response;
 use tauri::{AppHandle, State};
 
 use super::CommandError;
-use crate::{dialogs, state::AppState};
+use crate::{dialogs, events, state::AppState};
 
 #[tauri::command]
 pub fn asset_tree(state: State<'_, AppState>) -> Result<FolderNode, CommandError> {
@@ -27,20 +27,26 @@ pub fn asset_mkdir(state: State<'_, AppState>, path: String) -> Result<(), Comma
 
 #[tauri::command]
 pub fn asset_rename(
+    app: AppHandle,
     state: State<'_, AppState>,
     path: String,
     new_name: String,
 ) -> Result<String, CommandError> {
-    Ok(state.api.asset_rename(&path, &new_name)?)
+    let moved = state.api.asset_rename(&path, &new_name)?;
+    events::emit_videos_changed(&app, &moved.videos);
+    Ok(moved.path)
 }
 
 #[tauri::command]
 pub fn asset_move(
+    app: AppHandle,
     state: State<'_, AppState>,
     path: String,
     dest_folder: String,
 ) -> Result<String, CommandError> {
-    Ok(state.api.asset_move(&path, &dest_folder)?)
+    let moved = state.api.asset_move(&path, &dest_folder)?;
+    events::emit_videos_changed(&app, &moved.videos);
+    Ok(moved.path)
 }
 
 #[tauri::command]

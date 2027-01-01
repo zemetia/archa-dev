@@ -105,6 +105,13 @@ pub fn emit_video_changed(app: &AppHandle, id: &str) {
     }
 }
 
+/// One `video:changed` per project rewritten outside the studio (e.g. an asset it uses was renamed).
+pub fn emit_videos_changed(app: &AppHandle, ids: &[String]) {
+    for id in ids {
+        emit_video_changed(app, id);
+    }
+}
+
 pub fn emit_agents_changed(app: &AppHandle, count: usize) {
     if let Err(e) = app.emit(AGENTS_CHANGED, count) {
         tracing::warn!(error = %e, "failed to emit {AGENTS_CHANGED}");

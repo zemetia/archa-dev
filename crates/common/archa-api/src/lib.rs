@@ -26,7 +26,7 @@ pub use archa_export::html::slug as website_slug;
 pub use archa_glossary::{
     GlossaryCategoryCount, GlossaryDomain, GlossaryEntry, GlossaryListResult, GlossarySummary,
 };
-pub use assets::{AssetQuery, AssetRuntime, AssetUse};
+pub use assets::{AssetQuery, AssetRelocation, AssetRuntime, AssetUse};
 pub use error::{ApiError, Result};
 pub use export_files::ExportFileInput;
 pub use imaging_tools::{
