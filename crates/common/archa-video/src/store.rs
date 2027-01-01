@@ -103,7 +103,8 @@ impl VideoStore {
                 .file_stem()
                 .and_then(|s| s.to_str())
                 .unwrap_or_default();
-            if !spec.shots.iter().any(|s| s.id == stem) {
+            // Dot files are temp files of a save that is still running.
+            if !stem.starts_with('.') && !spec.shots.iter().any(|s| s.id == stem) {
                 fs::remove_file(&path).map_err(|e| VideoError::io(&path, &e))?;
             }
         }
@@ -156,10 +157,21 @@ impl VideoStore {
     }
 }
 
+/// Writes to a unique temp file next to `path`, flushes it to disk, then renames it over `path`, so a crash or
+/// power loss mid-write leaves the previous file intact and two saves of one project never share a temp file.
 fn write_atomic(path: &Path, bytes: &[u8]) -> Result<()> {
-    let tmp = path.with_extension("tmp");
-    fs::write(&tmp, bytes).map_err(|e| VideoError::io(&tmp, &e))?;
-    fs::rename(&tmp, path).map_err(|e| VideoError::io(path, &e))
+    use std::io::Write as _;
+    let name = path.file_name().and_then(|n| n.to_str()).unwrap_or("file");
+    let tmp = path.with_file_name(format!(".{name}.{}.tmp", VideoStore::new_id()));
+    let written = fs::File::create(&tmp).and_then(|mut file| {
+        file.write_all(bytes)?;
+        file.sync_all()
+    });
+    if let Err(e) = written.and_then(|()| fs::rename(&tmp, path)) {
+        let _ = fs::remove_file(&tmp);
+        return Err(VideoError::io(path, &e));
+    }
+    Ok(())
 }
 
 #[cfg(test)]
