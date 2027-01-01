@@ -1,15 +1,43 @@
 import type { Clip, Shot, VideoSpec } from '@archa/bindings';
 import { Trash2 } from 'lucide-react';
+import { type InputHTMLAttributes, useId, useState } from 'react';
 import {
   addKeyframe,
   EASING_IDS,
   MATCH_EPS,
-  moveKeyframe,
   removeKeyframe,
   setKeyframeEasing,
   useKeyframeSelectionStore,
 } from '../engineBridge';
 import { propertyLabel } from '../timeline/keyframeLaneMath';
+import { moveSelectedKeyframe, parseField } from './keyframeInspectorLogic';
+
+type NumberFieldProps = Omit<InputHTMLAttributes<HTMLInputElement>, 'value' | 'onChange'> & {
+  value: number;
+  onCommit: (n: number) => void;
+};
+
+/** A number input that only applies real numbers: while it is empty (being retyped) nothing changes, and
+ * leaving it shows the value that is actually stored again. */
+function NumberField({ value, onCommit, onBlur, ...rest }: NumberFieldProps) {
+  const [draft, setDraft] = useState<string | null>(null);
+  return (
+    <input
+      {...rest}
+      type="number"
+      value={draft ?? String(value)}
+      onChange={(e) => {
+        setDraft(e.target.value);
+        const n = parseField(e.target.value);
+        if (n !== null) onCommit(n);
+      }}
+      onBlur={(e) => {
+        setDraft(null);
+        onBlur?.(e);
+      }}
+    />
+  );
+}
 
 export interface KeyframeInspectorProps {
   clip: Clip;
@@ -22,6 +50,8 @@ export function KeyframeInspector({ clip, shot, onSeek, onUpdateSpec }: Keyframe
   const selected = useKeyframeSelectionStore((s) => s.selected);
   const select = useKeyframeSelectionStore((s) => s.select);
   const clear = useKeyframeSelectionStore((s) => s.clear);
+  const timeId = useId();
+  const valueId = useId();
 
   if (!selected || selected.clipId !== clip.id) return null;
   const list = clip.keyframes?.[selected.property];
@@ -31,15 +61,22 @@ export function KeyframeInspector({ clip, shot, onSeek, onUpdateSpec }: Keyframe
 
   const label = propertyLabel(selected.property, clip, shot);
 
-  const handleTimeChange = (raw: string) => {
-    const next = Number(raw);
-    if (!Number.isFinite(next)) return;
-    const clamped = Math.max(0, Math.min(clip.duration, next));
-    onUpdateSpec((spec) => moveKeyframe(spec, clip.id, selected.property, kf.t, clamped), {
-      coalesceKey: `kf-time:${clip.id}:${selected.property}`,
-    });
-    select({ clipId: clip.id, property: selected.property, t: clamped });
-    onSeek(clip.start + clamped);
+  const handleTimeChange = (typed: number) => {
+    // The store applies the edit synchronously, so `movedTo` tells whether the move was accepted.
+    let movedTo: number | null = null;
+    onUpdateSpec(
+      (spec) => {
+        const moved = moveSelectedKeyframe(spec, clip, selected.property, kf.t, String(typed));
+        if (!moved) return spec;
+        movedTo = moved.t;
+        return moved.spec;
+      },
+      { coalesceKey: `kf-time:${clip.id}:${selected.property}` },
+    );
+    // A refused move (another keyframe already sits there) keeps the selection on this keyframe.
+    if (movedTo === null) return;
+    select({ clipId: clip.id, property: selected.property, t: movedTo });
+    onSeek(clip.start + movedTo);
   };
 
   const handleValueChange = (val: number | string) => {
@@ -69,32 +106,29 @@ export function KeyframeInspector({ clip, shot, onSeek, onUpdateSpec }: Keyframe
         </button>
       </div>
 
-      <label className="flex items-center justify-between gap-2 text-[11px]">
+      <label htmlFor={timeId} className="flex items-center justify-between gap-2 text-[11px]">
         <span className="text-fg-muted">Time (s)</span>
-        <input
-          type="number"
+        <NumberField
           min={0}
           max={clip.duration}
           step={0.01}
           value={Number(kf.t.toFixed(3))}
+          id={timeId}
           aria-label="Keyframe time"
-          onChange={(e) => handleTimeChange(e.target.value)}
+          onCommit={handleTimeChange}
           className="h-6 w-20 rounded border border-line bg-panel-2 px-1.5 text-right text-[11px] tabular-nums text-fg outline-none focus:border-accent"
         />
       </label>
 
       {typeof kf.value === 'number' ? (
-        <label className="flex items-center justify-between gap-2 text-[11px]">
+        <label htmlFor={valueId} className="flex items-center justify-between gap-2 text-[11px]">
           <span className="text-fg-muted">Value</span>
-          <input
-            type="number"
+          <NumberField
             step={0.01}
             value={Number(kf.value.toFixed(3))}
+            id={valueId}
             aria-label="Keyframe value"
-            onChange={(e) => {
-              const n = Number(e.target.value);
-              if (Number.isFinite(n)) handleValueChange(n);
-            }}
+            onCommit={handleValueChange}
             className="h-6 w-20 rounded border border-line bg-panel-2 px-1.5 text-right text-[11px] tabular-nums text-fg outline-none focus:border-accent"
           />
         </label>
