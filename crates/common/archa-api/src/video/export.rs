@@ -90,6 +90,7 @@ impl Api {
         let result = session.encoder.finish();
         self.end_job(job);
         let out = result?;
+        self.asset_register_export(&out.path);
         let warnings = if out.frames < total {
             vec![format!(
                 "only {} of {total} frames were rendered",

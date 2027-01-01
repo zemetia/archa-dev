@@ -66,16 +66,19 @@ pub struct Api {
     pub(crate) builtin_skills_dir: Option<PathBuf>,
     /// Video AI projects and export sessions.
     pub(crate) video: crate::video::VideoRuntime,
+    /// The asset library (`<data dir>/assets`).
+    pub(crate) assets: crate::assets::AssetRuntime,
 }
 
 impl Api {
-    fn from_storage(storage: Storage, data_dir: Option<PathBuf>) -> Self {
+    fn from_storage(storage: Storage, data_dir: Option<PathBuf>) -> Result<Self> {
         let providers = ProviderStore::open(data_dir.as_deref());
         let chat_store = ChatStore::open(data_dir.as_deref());
         let memory_store = MemoryStore::open(data_dir.as_deref());
         let accounts = archa_ai::agent::AccountManager::open_default(data_dir.as_deref());
         let video = crate::video::VideoRuntime::open(data_dir.as_deref());
-        Self {
+        let assets = crate::assets::AssetRuntime::open(data_dir.as_deref())?;
+        Ok(Self {
             storage,
             data_dir,
             tools: ToolRegistry::with_builtins(),
@@ -91,7 +94,8 @@ impl Api {
             worker_runner: None,
             builtin_skills_dir: crate::skills::default_dev_skills_dir(),
             video,
-        }
+            assets,
+        })
     }
 
     /// Sets the directory containing bundled built-in skills (e.g. Tauri `resource_dir()/skills`).
@@ -117,22 +121,19 @@ impl Api {
     /// Opens (and migrates) the database at `db_path`.
     pub fn open(db_path: &Path) -> Result<Self> {
         let dir = db_path.parent().map(Path::to_path_buf);
-        Ok(Self::from_storage(Storage::open(db_path)?, dir))
+        Self::from_storage(Storage::open(db_path)?, dir)
     }
 
     /// Opens the database inside `dir`, creating the directory if needed.
     pub fn open_in_dir(dir: &Path) -> Result<Self> {
-        Ok(Self::from_storage(
-            Storage::open_in_dir(dir)?,
-            Some(dir.to_path_buf()),
-        ))
+        Self::from_storage(Storage::open_in_dir(dir)?, Some(dir.to_path_buf()))
     }
 
     /// Opens the database in the shared data directory (`ARCHA_DATA_DIR` or the per-OS default): the same file the
     /// desktop app, the CLI and the MCP server all use.
     pub fn open_default() -> Result<Self> {
         let dir = archa_storage::data_dir::default_data_dir()?;
-        Ok(Self::from_storage(Storage::open_in_dir(&dir)?, Some(dir)))
+        Self::from_storage(Storage::open_in_dir(&dir)?, Some(dir))
     }
 
     /// The shared data directory (see [`Api::open_default`]).
@@ -142,7 +143,7 @@ impl Api {
 
     /// Private in-memory database, for tests.
     pub fn in_memory() -> Result<Self> {
-        Ok(Self::from_storage(Storage::in_memory()?, None))
+        Self::from_storage(Storage::in_memory()?, None)
     }
 
     // ---- plugins
@@ -457,6 +458,7 @@ impl Api {
         tools.extend(crate::export_tools::list());
         tools.extend(crate::imaging_tools::list());
         tools.extend(crate::video::tools::list());
+        tools.extend(crate::assets::tools::list());
         tools.extend(crate::ai_tools::list());
         tools.extend(crate::skills::list_tools());
         tools.extend(crate::glossary::list_tools());
@@ -478,6 +480,9 @@ impl Api {
         }
         if crate::video::tools::is_video_tool(name) {
             return self.call_video_tool(name, &input);
+        }
+        if crate::assets::tools::is_asset_tool(name) {
+            return self.call_asset_tool(name, &input);
         }
         if crate::ai_tools::is_ai_tool(name) {
             return self.call_ai_tool(name, &input);

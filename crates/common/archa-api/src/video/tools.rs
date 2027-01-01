@@ -91,7 +91,7 @@ pub(crate) fn list() -> Vec<ToolInfo> {
         },
         ToolInfo {
             name: ADD_PICTURE,
-            description: "Copy a picture (png, jpg or webp, up to 25 MB) into a video project's asset cache. Returns `file`; then call video_update with a shot `assets` entry { name, file, depth } that the scene reads via ctx.assets[name]. Use it for 2.5D shots built from a photo.",
+            description: "Copy a picture (png, jpg or webp, up to 25 MB) into the asset library (images/). Returns `file`, a library path such as images/photo.png; then call video_update with a shot `assets` entry { name, file, depth } that the scene reads via ctx.assets[name]. Use it for 2.5D shots built from a photo.",
             input_schema: json!({
                 "type": "object",
                 "properties": {
@@ -111,7 +111,7 @@ pub(crate) fn list() -> Vec<ToolInfo> {
                     "id": id,
                     "format": { "type": "string", "enum": ["mp4", "gif"] },
                     "shortSide": { "type": "integer", "description": "Pixels of the shorter side; default the project's resolution" },
-                    "path": { "type": "string", "description": "Output file; default <data dir>/exports/video" }
+                    "path": { "type": "string", "description": "Output file; default <data dir>/assets/generated/video" }
                 },
                 "required": ["format"]
             }),
@@ -248,7 +248,11 @@ impl Api {
             aspect.label().replace(':', "x"),
             format.extension()
         );
-        Ok(base.join("exports").join("video").join(file))
+        Ok(base
+            .join("assets")
+            .join("generated")
+            .join("video")
+            .join(file))
     }
 }
 

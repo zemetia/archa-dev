@@ -70,7 +70,7 @@ fn scene_code_with_forbidden_tokens_is_rejected() {
 }
 
 #[test]
-fn add_picture_copies_into_the_cache_and_rejects_other_files() {
+fn add_picture_copies_into_the_library_and_rejects_other_files() {
     let dir = tempfile::tempdir().unwrap();
     let api = Api::open_in_dir(dir.path()).unwrap();
     let id = create(&api);
@@ -83,8 +83,14 @@ fn add_picture_copies_into_the_cache_and_rejects_other_files() {
             json!({ "id": id, "path": photo.display().to_string() }),
         )
         .unwrap();
-    assert_eq!(out["file"], "My-Photo.png");
-    assert_eq!(api.video_read_asset(&id, "My-Photo.png").unwrap().len(), 4);
+    assert_eq!(out["file"], "images/My-Photo.png");
+    assert_eq!(
+        api.video_read_asset(&id, "images/My-Photo.png")
+            .unwrap()
+            .len(),
+        4
+    );
+    assert!(api.video_read_asset(&id, "../archa.db").is_err());
 
     let text = dir.path().join("notes.txt");
     std::fs::write(&text, "x").unwrap();

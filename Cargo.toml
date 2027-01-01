@@ -16,6 +16,7 @@ archa-database = { path = "crates/common/archa-database" }
 archa-storage = { path = "crates/common/archa-storage" }
 archa-export = { path = "crates/common/archa-export" }
 archa-video = { path = "crates/common/archa-video" }
+archa-assets = { path = "crates/common/archa-assets" }
 archa-imaging = { path = "crates/common/archa-imaging" }
 archa-glossary = { path = "crates/common/archa-glossary" }
 archa-ai = { path = "crates/common/archa-ai" }

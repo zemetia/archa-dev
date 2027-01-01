@@ -16,6 +16,8 @@ pub enum ApiError {
     #[error(transparent)]
     Video(#[from] archa_video::VideoError),
     #[error(transparent)]
+    Asset(#[from] archa_assets::AssetError),
+    #[error(transparent)]
     Imaging(#[from] archa_imaging::ImagingError),
     #[error(transparent)]
     Ai(#[from] archa_ai::AiError),
@@ -58,7 +60,9 @@ impl ApiError {
             Self::Imaging(_) => "imaging",
             Self::Ai(_) => "ai",
             Self::Json(_) => "json",
-            Self::NotFound(_) | Self::Video(archa_video::VideoError::NotFound(_)) => "not_found",
+            Self::NotFound(_)
+            | Self::Video(archa_video::VideoError::NotFound(_))
+            | Self::Asset(archa_assets::AssetError::NotFound(_)) => "not_found",
             Self::Ambiguous(_) => "ambiguous",
             Self::Unsupported(_) => "unsupported",
             Self::JobRunning(_) => "job_running",
@@ -66,6 +70,7 @@ impl ApiError {
             Self::PluginNotInstalled(_) => "plugin_not_installed",
             Self::Ipc(_) => "ipc",
             Self::Video(_) => "video",
+            Self::Asset(_) => "asset",
             Self::Remote { code, .. } => match code.as_str() {
                 "core" => "core",
                 "model" => "model",
@@ -75,6 +80,7 @@ impl ApiError {
                 "export" => "export",
                 "tool" => "tool",
                 "video" => "video",
+                "asset" => "asset",
                 "ffmpeg_missing" => "ffmpeg_missing",
                 "imaging" => "imaging",
                 "ai" => "ai",

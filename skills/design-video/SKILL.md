@@ -118,11 +118,21 @@ When `id` is omitted, the tool targets the video currently open in Video Studio.
 - **`video_get { id? }`** — returns the full spec plus every shot's scene code. Always call before revising.
 - **`video_list {}`** — lists all video projects.
 - **`video_add_picture { id?, path }`** — copies a user photo (png/jpg/webp, ≤ 25 MB) into the
-  project's asset cache and returns `file`. Then `video_update` the shot with
+  asset library (`images/`) and returns `file` (a library path such as `images/photo.png`). Then `video_update` the shot with
   `assets: [{ name, file, depth }]`; the scene reads it via `ctx.lib.layer(name, z)`. Needed for 2.5D.
 - **`video_export { id?, format: "mp4" | "gif", shortSide?, path? }`** — asks the open
   studio to render and encode via FFmpeg (`shortSide` defaults to the project's `resolution`). A progress toast appears
   for the person; returns the job info.
+
+## Asset library
+
+Everything lives under one tree, `<data dir>/assets/`: `images/ svg/ video/ audio/ models3d/ textures/ fonts/ scenes/ downloads/ misc/`
+and `generated/{video,images,models3d}/` (exports and AI output). Each file is indexed (kind, origin, size, hash, size in pixels).
+
+- **`asset_list { folder?, query?, kind?, origin?, sort? }`** — browse or search; returns entries with a library `path`.
+- **`asset_add { path, folder?, name?, origin? }`** — copy a local file in (identical content is stored once). Use `origin: "ai-generated"` for files you made.
+- **`asset_download { url, folder?, name? }`** — fetch a public http(s) file (≤ 50 MB) into `downloads/`. Private and local addresses are refused.
+- Use the library `path` as the `file` of a shot asset. Exports land in `generated/video/` automatically.
 
 ## Format controls (ratio, resolution, fps)
 

@@ -5,6 +5,7 @@ mod accounts;
 mod agent_runs;
 mod ai_tools;
 mod api;
+mod assets;
 mod documents;
 mod error;
 mod export_tools;
@@ -25,6 +26,7 @@ pub use archa_export::html::slug as website_slug;
 pub use archa_glossary::{
     GlossaryCategoryCount, GlossaryDomain, GlossaryEntry, GlossaryListResult, GlossarySummary,
 };
+pub use assets::{AssetRuntime, AssetUse};
 pub use error::{ApiError, Result};
 pub use export_files::ExportFileInput;
 pub use imaging_tools::{
@@ -58,6 +60,10 @@ pub use archa_ai::providers::{Capability, ModelInfo, ModelPricing, ProviderMeta}
 pub use archa_ai::{
     AiError, ChatRequest, DecisionOption, DecisionRequest, DecisionResponse, GeneratedImage,
     ImageRequest, ImageResponse, LlmResponse, Message, Role, Usage,
+};
+pub use archa_assets::{
+    AssetEntry, AssetKind, Filter as AssetFilter, FolderNode, Origin as AssetOrigin,
+    Sort as AssetSort,
 };
 pub use archa_core::{CancelToken, Id, JobId};
 pub use archa_export::{
