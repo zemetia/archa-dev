@@ -8,6 +8,8 @@ use serde_json::json;
 use zip::write::SimpleFileOptions;
 use zip::{CompressionMethod, ZipWriter};
 
+type Entries<'a> = &'a [(&'a str, &'a [u8])];
+
 fn scene_code() -> &'static str {
     "function renderAt(t, ctx) { ctx.scene.rotation.y = t; }"
 }
@@ -96,7 +98,7 @@ fn round_trip_exports_and_imports_into_fresh_api() {
     let summary = api1.video_export_bundle(&id, &bundle_path).unwrap();
     assert!(summary.path.ends_with(".archavideo"));
     assert_eq!(summary.assets, 1);
-    assert!(summary.missing.is_empty());
+    assert_eq!(summary.missing.len(), 0);
     assert!(summary.bytes > 0);
 
     let api2 = Api::open_in_dir(dst_dir.path()).unwrap();
@@ -152,7 +154,7 @@ fn import_rejects_bad_and_unsafe_bundles_leaving_library_empty() {
     let bad_format = br#"{"format":"other","version":1,"name":"X","exportedAt":1,"assets":0}"#;
     let future_ver = br#"{"format":"archavideo","version":2,"name":"X","exportedAt":1,"assets":0}"#;
 
-    let cases: [(&str, &[(&str, &[u8])]); 5] = [
+    let cases: [(&str, Entries); 5] = [
         (
             "traversal.archavideo",
             &[
@@ -188,8 +190,8 @@ fn import_rejects_bad_and_unsafe_bundles_leaving_library_empty() {
     let all_assets = api
         .asset_list("", true, &AssetFilter::default(), AssetSort::default())
         .unwrap();
-    assert!(all_assets.is_empty());
-    assert!(api.video_list().unwrap().is_empty());
+    assert_eq!(all_assets.len(), 0);
+    assert_eq!(api.video_list().unwrap().len(), 0);
 }
 
 #[test]

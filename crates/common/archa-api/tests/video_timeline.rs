@@ -52,6 +52,7 @@ fn setup() -> (tempfile::TempDir, Api, String) {
     (data, api, id)
 }
 
+#[allow(clippy::needless_pass_by_value)] // call sites pass json! literals
 fn timeline(api: &Api, id: &str, ops: Value) -> Result<Value, archa_api::ApiError> {
     api.call_tool(None, "video_timeline", json!({ "id": id, "ops": ops }))
 }

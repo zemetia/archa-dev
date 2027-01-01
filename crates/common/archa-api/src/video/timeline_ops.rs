@@ -10,7 +10,7 @@ use archa_video::edit::{self, ClipPatch, Edge, NewClip};
 use archa_video::effects::catalogue;
 use archa_video::spec::ParamValue;
 use archa_video::timeline::{ClipKind, ClipLayout, TextStyle};
-use archa_video::{EffectKind, TransitionKind, VideoProject};
+use archa_video::{EffectKind, TransitionKind, VideoProject, VideoSpec};
 use serde::Deserialize;
 use serde_json::{Value, json};
 
@@ -25,7 +25,7 @@ pub(super) enum EdgeArg {
     End,
 }
 
-#[derive(Debug, Default, Deserialize)]
+#[derive(Clone, Copy, Debug, Default, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(super) struct LayoutArg {
     x: Option<f64>,
@@ -235,6 +235,27 @@ pub(super) fn apply_all(
 
 fn apply(api: &Api, project: &mut VideoProject, op: Op) -> Result<Value, String> {
     let spec = &mut project.spec;
+    match op {
+        Op::AddTrack { .. } | Op::SetTrack { .. } | Op::RemoveTrack { .. } => apply_track(spec, op),
+        Op::AddClip { .. } | Op::SetClip { .. } => apply_new_clip(api, spec, op),
+        Op::SplitClip { .. }
+        | Op::TrimClip { .. }
+        | Op::MoveClip { .. }
+        | Op::DuplicateClip { .. }
+        | Op::RemoveClip { .. } => apply_clip(spec, op),
+        Op::AddKeyframe { .. }
+        | Op::RemoveKeyframe { .. }
+        | Op::MoveKeyframe { .. }
+        | Op::SetKeyframeEasing { .. } => apply_keyframe(spec, op),
+        Op::AddEffect { .. }
+        | Op::SetEffect { .. }
+        | Op::RemoveEffect { .. }
+        | Op::SetTransition { .. }
+        | Op::RemoveTransition { .. } => apply_effect(spec, op),
+    }
+}
+
+fn apply_track(spec: &mut VideoSpec, op: Op) -> Result<Value, String> {
     let err = |e: archa_video::VideoError| e.to_string();
     Ok(match op {
         Op::AddTrack { id, name, index } => {
@@ -254,6 +275,58 @@ fn apply(api: &Api, project: &mut VideoProject, op: Op) -> Result<Value, String>
             edit::remove_track(spec, &track_id).map_err(err)?;
             json!({ "op": "removeTrack", "trackId": track_id })
         }
+        other => {
+            return Err(format!(
+                "step {} was routed to the wrong group",
+                other.name()
+            ));
+        }
+    })
+}
+
+fn apply_clip(spec: &mut VideoSpec, op: Op) -> Result<Value, String> {
+    let err = |e: archa_video::VideoError| e.to_string();
+    Ok(match op {
+        Op::SplitClip { clip_id, at } => {
+            let (left, right) = edit::split_clip(spec, &clip_id, at).map_err(err)?;
+            json!({ "op": "splitClip", "leftId": left, "rightId": right })
+        }
+        Op::TrimClip { clip_id, edge, to } => {
+            let edge = match edge {
+                EdgeArg::Start => Edge::Start,
+                EdgeArg::End => Edge::End,
+            };
+            edit::trim_clip(spec, &clip_id, edge, to).map_err(err)?;
+            json!({ "op": "trimClip", "clipId": clip_id })
+        }
+        Op::MoveClip {
+            clip_id,
+            start,
+            track_id,
+        } => {
+            edit::move_clip(spec, &clip_id, start, track_id.as_deref()).map_err(err)?;
+            json!({ "op": "moveClip", "clipId": clip_id })
+        }
+        Op::DuplicateClip { clip_id } => {
+            let copy = edit::duplicate_clip(spec, &clip_id).map_err(err)?;
+            json!({ "op": "duplicateClip", "clipId": copy })
+        }
+        Op::RemoveClip { clip_id, ripple } => {
+            edit::remove_clip(spec, &clip_id, ripple.unwrap_or(false)).map_err(err)?;
+            json!({ "op": "removeClip", "clipId": clip_id })
+        }
+        other => {
+            return Err(format!(
+                "step {} was routed to the wrong group",
+                other.name()
+            ));
+        }
+    })
+}
+
+fn apply_new_clip(api: &Api, spec: &mut VideoSpec, op: Op) -> Result<Value, String> {
+    let err = |e: archa_video::VideoError| e.to_string();
+    Ok(match op {
         Op::AddClip {
             id,
             kind,
@@ -296,34 +369,6 @@ fn apply(api: &Api, project: &mut VideoProject, op: Op) -> Result<Value, String>
                 .find(|c| c.id == id);
             json!({ "op": "addClip", "clipId": id, "start": clip.map(|c| c.start), "end": clip.map(archa_video::Clip::end) })
         }
-        Op::SplitClip { clip_id, at } => {
-            let (left, right) = edit::split_clip(spec, &clip_id, at).map_err(err)?;
-            json!({ "op": "splitClip", "leftId": left, "rightId": right })
-        }
-        Op::TrimClip { clip_id, edge, to } => {
-            let edge = match edge {
-                EdgeArg::Start => Edge::Start,
-                EdgeArg::End => Edge::End,
-            };
-            edit::trim_clip(spec, &clip_id, edge, to).map_err(err)?;
-            json!({ "op": "trimClip", "clipId": clip_id })
-        }
-        Op::MoveClip {
-            clip_id,
-            start,
-            track_id,
-        } => {
-            edit::move_clip(spec, &clip_id, start, track_id.as_deref()).map_err(err)?;
-            json!({ "op": "moveClip", "clipId": clip_id })
-        }
-        Op::DuplicateClip { clip_id } => {
-            let copy = edit::duplicate_clip(spec, &clip_id).map_err(err)?;
-            json!({ "op": "duplicateClip", "clipId": copy })
-        }
-        Op::RemoveClip { clip_id, ripple } => {
-            edit::remove_clip(spec, &clip_id, ripple.unwrap_or(false)).map_err(err)?;
-            json!({ "op": "removeClip", "clipId": clip_id })
-        }
         Op::SetClip {
             clip_id,
             name,
@@ -356,6 +401,18 @@ fn apply(api: &Api, project: &mut VideoProject, op: Op) -> Result<Value, String>
             edit::set_clip(spec, &clip_id, patch).map_err(err)?;
             json!({ "op": "setClip", "clipId": clip_id })
         }
+        other => {
+            return Err(format!(
+                "step {} was routed to the wrong group",
+                other.name()
+            ));
+        }
+    })
+}
+
+fn apply_keyframe(spec: &mut VideoSpec, op: Op) -> Result<Value, String> {
+    let err = |e: archa_video::VideoError| e.to_string();
+    Ok(match op {
         Op::AddKeyframe {
             clip_id,
             property,
@@ -393,6 +450,18 @@ fn apply(api: &Api, project: &mut VideoProject, op: Op) -> Result<Value, String>
             animate::set_keyframe_easing(spec, &clip_id, &property, t, &easing).map_err(err)?;
             json!({ "op": "setKeyframeEasing", "clipId": clip_id, "property": property })
         }
+        other => {
+            return Err(format!(
+                "step {} was routed to the wrong group",
+                other.name()
+            ));
+        }
+    })
+}
+
+fn apply_effect(spec: &mut VideoSpec, op: Op) -> Result<Value, String> {
+    let err = |e: archa_video::VideoError| e.to_string();
+    Ok(match op {
         Op::AddEffect {
             clip_id,
             kind,
@@ -444,6 +513,12 @@ fn apply(api: &Api, project: &mut VideoProject, op: Op) -> Result<Value, String>
             };
             animate::remove_transition(spec, &id).map_err(err)?;
             json!({ "op": "removeTransition", "transitionId": id })
+        }
+        other => {
+            return Err(format!(
+                "step {} was routed to the wrong group",
+                other.name()
+            ));
         }
     })
 }
