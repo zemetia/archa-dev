@@ -1,19 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { PendingRequests, resolveRuntimeUrl } from './SandboxHost';
-
-describe('resolveRuntimeUrl', () => {
-  it('resolves relative URLs against the parent page href', () => {
-    expect(resolveRuntimeUrl('/assets/runtime.js', 'http://localhost:1420/index.html')).toBe(
-      'http://localhost:1420/assets/runtime.js',
-    );
-  });
-
-  it('preserves absolute URLs', () => {
-    expect(
-      resolveRuntimeUrl('http://127.0.0.1:1420/runtime.js', 'http://localhost:1420/'),
-    ).toBe('http://127.0.0.1:1420/runtime.js');
-  });
-});
+import { PendingRequests } from './SandboxHost';
 
 describe('PendingRequests', () => {
   it('matches loadShot replies by shotId', async () => {
@@ -27,9 +13,7 @@ describe('PendingRequests', () => {
   it('rejects pending load on load/setup error', async () => {
     const pending = new PendingRequests();
     const p = pending.trackLoad('shot-1');
-    expect(
-      pending.settle({ type: 'error', stage: 'setup', message: 'boom' }),
-    ).toBe(true);
+    expect(pending.settle({ type: 'error', stage: 'setup', message: 'boom' })).toBe(true);
     await expect(p).rejects.toThrow('boom');
   });
 

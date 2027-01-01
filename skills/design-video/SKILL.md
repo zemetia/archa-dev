@@ -27,9 +27,9 @@ Violating these rules breaks deterministic scrubbing or fails validation:
    every frame. Pick the right preset (`push-in`, `orbit`, `slow-drift`, etc.) instead.
 5. **Read `ctx.params[key]` inside `renderAt`.** Never cache slider values in `setup`. Expose every
    value the person may want to tweak (colors, speed, intensity, glow, text size) in `params`.
-6. **Adapt layout to `ctx.aspect`.** Both `9:16` and `16:9` must frame the subject cleanly (e.g.
-   scale hero content by `Math.min(1, ctx.aspect / (16 / 9))` on tall frames) and keep 8% safe
-   margins for `9:16`.
+6. **Adapt layout to `ctx.aspect`.** Both `9:16` and `16:9` must frame the subject cleanly (the
+   camera keeps the 16:9 horizontal FOV, so width already fits; on tall frames scale the hero
+   **up**, about 1.6–2×, never down) and keep 8% safe margins for `9:16`.
 7. **World scale conventions.** Keep the subject about **2 units tall** centered around `[0, 0, 0]`;
    the camera starts at `[0, 0, 6]` (40° vertical FOV at 16:9).
 8. **3D text via `ctx.lib.text3d`.** Do not attempt to load external fonts or `FontLoader` JSON.
@@ -115,6 +115,9 @@ When `id` is omitted, the tool targets the video currently open in Video Studio.
 
 - **`video_get { id? }`** — returns the full spec plus every shot's scene code. Always call before revising.
 - **`video_list {}`** — lists all video projects.
+- **`video_add_picture { id?, path }`** — copies a user photo (png/jpg/webp, ≤ 25 MB) into the
+  project's asset cache and returns `file`. Then `video_update` the shot with
+  `assets: [{ name, file, depth }]`; the scene reads it via `ctx.lib.layer(name, z)`. Needed for 2.5D.
 - **`video_export { id?, format: "mp4" | "gif", shortSide?: 720 | 1080, path? }`** — asks the open
   studio to render and encode via FFmpeg (`shortSide` defaults to `1080`). A progress toast appears
   for the person; returns the job info.

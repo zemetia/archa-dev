@@ -1,8 +1,6 @@
 import type { SceneContext, SceneModule } from '../sceneContext';
 
-export type CompileResult =
-  | { ok: true; module: SceneModule }
-  | { ok: false; message: string };
+export type CompileResult = { ok: true; module: SceneModule } | { ok: false; message: string };
 
 export type RunResult = { ok: true } | { ok: false; message: string };
 
@@ -26,7 +24,8 @@ export function compileScene(code: string): CompileResult {
       return { ok: false, message: 'scene must define function renderAt(t, ctx)' };
     }
 
-    const setup = typeof exported.setup === 'function' ? (exported.setup as SceneModule['setup']) : undefined;
+    const setup =
+      typeof exported.setup === 'function' ? (exported.setup as SceneModule['setup']) : undefined;
     const renderAt = exported.renderAt as SceneModule['renderAt'];
     return { ok: true, module: { setup, renderAt } };
   } catch (err) {

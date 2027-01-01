@@ -1,0 +1,99 @@
+use archa_api::Api;
+use serde_json::json;
+
+fn scene() -> &'static str {
+    "function renderAt(t, ctx) { ctx.scene.rotation.y = t; }"
+}
+
+fn create(api: &Api) -> String {
+    let out = api
+        .call_tool(
+            None,
+            "video_create",
+            json!({
+                "name": "Spin",
+                "aspect": "16:9",
+                "shots": [{
+                    "id": "s1",
+                    "duration": 2.0,
+                    "camera": { "preset": "dolly-in" },
+                    "code": scene()
+                }]
+            }),
+        )
+        .unwrap();
+    out["id"].as_str().unwrap().to_owned()
+}
+
+#[test]
+fn create_update_get_roundtrip_through_tools() {
+    let dir = tempfile::tempdir().unwrap();
+    let api = Api::open_in_dir(dir.path()).unwrap();
+    let id = create(&api);
+    api.call_tool(
+        None,
+        "video_update",
+        json!({ "id": id, "shots": [{ "id": "s1", "duration": 3.0 }] }),
+    )
+    .unwrap();
+    let got = api
+        .call_tool(None, "video_get", json!({ "id": id }))
+        .unwrap();
+    assert_eq!(got["spec"]["shots"][0]["duration"], 3.0);
+    assert_eq!(
+        api.call_tool(None, "video_list", json!({})).unwrap()[0]["id"],
+        id
+    );
+}
+
+#[test]
+fn scene_code_with_forbidden_tokens_is_rejected() {
+    let dir = tempfile::tempdir().unwrap();
+    let api = Api::open_in_dir(dir.path()).unwrap();
+    let err = api
+        .call_tool(
+            None,
+            "video_create",
+            json!({
+                "name": "Bad",
+                "aspect": "1:1",
+                "shots": [{
+                    "id": "s1",
+                    "duration": 2.0,
+                    "camera": { "preset": "orbit" },
+                    "code": "function renderAt(t){ fetch('https://x'); }"
+                }]
+            }),
+        )
+        .unwrap_err();
+    assert_eq!(err.code(), "video");
+}
+
+#[test]
+fn add_picture_copies_into_the_cache_and_rejects_other_files() {
+    let dir = tempfile::tempdir().unwrap();
+    let api = Api::open_in_dir(dir.path()).unwrap();
+    let id = create(&api);
+    let photo = dir.path().join("My Photo.png");
+    std::fs::write(&photo, [0x89, b'P', b'N', b'G']).unwrap();
+    let out = api
+        .call_tool(
+            None,
+            "video_add_picture",
+            json!({ "id": id, "path": photo.display().to_string() }),
+        )
+        .unwrap();
+    assert_eq!(out["file"], "My-Photo.png");
+    assert_eq!(api.video_read_asset(&id, "My-Photo.png").unwrap().len(), 4);
+
+    let text = dir.path().join("notes.txt");
+    std::fs::write(&text, "x").unwrap();
+    assert!(
+        api.call_tool(
+            None,
+            "video_add_picture",
+            json!({ "id": id, "path": text.display().to_string() })
+        )
+        .is_err()
+    );
+}

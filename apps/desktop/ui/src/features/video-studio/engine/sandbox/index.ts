@@ -8,14 +8,18 @@ export {
 } from './protocol';
 export {
   PendingRequests,
-  resolveRuntimeUrl,
   SandboxHost,
   type LoadShotOptions,
   type RenderArgs,
   type SandboxHostOptions,
   type SnapshotArgs,
 } from './SandboxHost';
-export { buildSandboxCsp, buildSandboxDocument } from './sandboxDocument';
+export {
+  buildSandboxCsp,
+  buildSandboxDocument,
+  SANDBOX_DOCUMENT_PATH,
+  SANDBOX_RUNTIME_PATH,
+} from './sandboxDocument';
 export type {
   ParticleOptions,
   PostSettings,

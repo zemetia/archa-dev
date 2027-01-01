@@ -1,20 +1,20 @@
 import { describe, expect, it } from 'vitest';
 import { buildSandboxCsp, buildSandboxDocument } from './sandboxDocument';
 
-const RUNTIME_URL = 'http://localhost:1420/assets/runtime.entry.js';
+const RUNTIME_URL = '/video-sandbox-runtime.js';
 
 describe('buildSandboxCsp', () => {
   it('contains strict default-src, connect-src, img-src, style-src and scoped script-src', () => {
-    const csp = buildSandboxCsp(RUNTIME_URL);
+    const csp = buildSandboxCsp();
     expect(csp).toContain("default-src 'none'");
-    expect(csp).toContain(`script-src 'unsafe-eval' ${RUNTIME_URL}`);
+    expect(csp).toContain("script-src 'self' 'unsafe-eval'");
     expect(csp).toContain('img-src data: blob:');
     expect(csp).toContain("style-src 'unsafe-inline'");
     expect(csp).toContain("connect-src 'none'");
   });
 
   it('does not allow wildcard script sources or external connections', () => {
-    const csp = buildSandboxCsp(RUNTIME_URL);
+    const csp = buildSandboxCsp();
     expect(csp).not.toContain('script-src *');
     expect(csp).not.toContain('https:');
   });
@@ -22,7 +22,7 @@ describe('buildSandboxCsp', () => {
 
 describe('buildSandboxDocument', () => {
   it('embeds the CSP meta tag, a canvas, and exactly one classic runtime script tag', () => {
-    const doc = buildSandboxDocument(RUNTIME_URL);
+    const doc = buildSandboxDocument();
     expect(doc).toContain('<meta http-equiv="Content-Security-Policy"');
     expect(doc).toContain('<canvas id="stage"></canvas>');
     expect(doc).toContain(`<script src="${RUNTIME_URL}"></script>`);

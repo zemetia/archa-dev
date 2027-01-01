@@ -6,7 +6,7 @@ import { ChatComposer, ChatThread } from '../ChatPanel';
 import {
   VideoStudio,
   closeVideoStudio,
-  getVideo,
+  openVideoStudio,
   onVideoChanged,
   renderPosterDataUrl,
   takeAgentExport,
@@ -41,24 +41,43 @@ async function placeOnCanvas() {
 
 /** Runs exports the agent asked for (`video_export`), whether or not the studio is open. */
 export function VideoExportBridge() {
-  useEffect(() => onVideoChanged(({ id }) => {
-    void takeAgentExport(id).then((intent) => { if (intent) void runAgentExport(intent); });
-  }), []);
+  useEffect(
+    () =>
+      onVideoChanged(({ id }) => {
+        void takeAgentExport(id).then((intent) => {
+          if (intent) void runAgentExport(intent);
+        });
+      }),
+    [],
+  );
   return null;
 }
 
 export function VideoStudioHost() {
   const open = useStudioOpen();
-  // A project the agent made opens in the studio even when the person was on the canvas.
-  useEffect(() => onVideoChanged(({ id }) => {
-    const studio = useStudioStore.getState();
-    if (studio.project?.spec.id === id) void getVideo(id).then(studio.applyExternal).catch(() => {});
-  }), []);
+  // The studio follows the agent: a video it creates or edits opens here (the open one reloads by itself).
+  useEffect(
+    () =>
+      onVideoChanged(({ id }) => {
+        const studio = useStudioStore.getState();
+        if (studio.project?.spec.id === id) return;
+        openVideoStudio();
+        void studio.openProject(id);
+      }),
+    [],
+  );
   if (!open) return null;
   return (
-    <div className="absolute inset-0 z-40 bg-app">
+    <div className="fixed inset-x-0 bottom-0 top-12 z-40 bg-app">
       <VideoStudio
-        leftSlot={<div className="flex h-full min-h-0 flex-col gap-2"><div className="min-h-0 flex-1 overflow-y-auto"><ChatThread /></div><ChatComposer /></div>}
+        leftSlot={
+          <div className="flex h-full min-h-0 flex-col gap-2">
+            <div className="min-h-0 flex-1 overflow-y-auto">
+              <ChatThread />
+            </div>
+            <ChatComposer />
+          </div>
+        }
         onExport={(choice) => void exportCurrent(choice)}
         onPlaceOnCanvas={() => void placeOnCanvas()}
         onClose={closeVideoStudio}

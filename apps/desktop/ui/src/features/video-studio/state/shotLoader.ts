@@ -14,7 +14,9 @@ async function decodeAssets(
   const out: LoadedAsset[] = [];
   for (const ref of shot.assets) {
     try {
-      const bitmap = await createImageBitmap(new Blob([await readAsset(ref.file)]));
+      const bitmap = await createImageBitmap(new Blob([await readAsset(ref.file)]), {
+        imageOrientation: 'flipY', // three.js ignores Texture.flipY for ImageBitmap
+      });
       out.push({ name: ref.name, depth: ref.depth ?? 0.5, bitmap });
     } catch {
       /* skipped: see above */

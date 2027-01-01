@@ -152,10 +152,9 @@ function renderAt(t, ctx) {
   const spinSpeed = Number(ctx.params.spinSpeed ?? 0.45);
   const glow = Number(ctx.params.glow ?? 0.42);
 
-  // Adapt framing so both 9:16 and 16:9 keep the bottle comfortably inside safe margins
-  const fitScale = Math.min(1, ctx.aspect / (16 / 9));
-  const portraitBoost = ctx.aspect < 1 ? 1.45 : 1.0;
-  stage.scale.setScalar(fitScale * portraitBoost);
+  // The engine keeps the horizontal FOV constant across ratios, so only a gentle boost is
+  // needed to make the bottle fill the frame in tall formats.
+  stage.scale.setScalar(ctx.aspect < 1 ? 1.9 : 1.2);
 
   // Pure time-driven rotation and subtle float
   const u = ctx.lib.clamp(t / Math.max(ctx.duration, 0.001), 0, 1);

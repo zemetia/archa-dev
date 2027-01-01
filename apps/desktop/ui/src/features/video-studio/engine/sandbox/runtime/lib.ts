@@ -21,10 +21,13 @@ export function createSceneLib(deps: SceneLibDeps): SceneLib {
   return {
     text3d: (text, options) => createText3d(text, options),
     particles: (options) => createParticles(options, deps.rand),
-    layer: (asset, z, options) =>
-      createLayer(asset, z, deps.assets, deps.camera, deps.getAspect(), options),
+    layer: (asset, z, options) => createLayer(asset, z, deps.assets, deps.getAspect(), options),
     background: (top, bottom) => applyBackground(deps.scene, top, bottom),
-    lightRig: (options) => createLightRig(options),
+    lightRig: (options) => {
+      const rig = createLightRig(options);
+      deps.scene.add(rig);
+      return rig;
+    },
     ease,
     clamp,
     lerp,

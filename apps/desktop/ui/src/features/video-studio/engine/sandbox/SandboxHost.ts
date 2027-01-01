@@ -6,8 +6,7 @@ import {
   type SandboxMessage,
   type SnapshotRequest,
 } from './protocol';
-import runtimeUrl from './runtime.entry.ts?worker&url';
-import { buildSandboxDocument } from './sandboxDocument';
+import { SANDBOX_DOCUMENT_PATH } from './sandboxDocument';
 
 const READY_TIMEOUT_MS = 10_000;
 
@@ -42,11 +41,6 @@ export interface SnapshotArgs extends RenderArgs {
 interface Deferred<T> {
   resolve: (value: T) => void;
   reject: (reason: Error) => void;
-}
-
-/** Resolves a possibly-relative Vite worker asset URL against a document base URL. */
-export function resolveRuntimeUrl(url: string, baseHref: string): string {
-  return new URL(url, baseHref).href;
 }
 
 /**
@@ -180,17 +174,21 @@ export class SandboxHost {
     iframe.style.height = `${Math.max(1, options.height)}px`;
 
     if (options.visible === false) {
+      // Not moved off screen: Chromium throttles frames outside the viewport (about 1 frame per second), which
+      // would make the export crawl. Transparent and below everything instead.
       iframe.style.position = 'fixed';
-      iframe.style.left = '-99999px';
+      iframe.style.left = '0';
       iframe.style.top = '0';
+      iframe.style.opacity = '0';
+      iframe.style.pointerEvents = 'none';
+      iframe.style.zIndex = '-1';
     } else {
       iframe.style.display = 'block';
       iframe.style.width = '100%';
       iframe.style.height = '100%';
     }
 
-    const absoluteRuntimeUrl = resolveRuntimeUrl(runtimeUrl, window.location.href);
-    iframe.srcdoc = buildSandboxDocument(absoluteRuntimeUrl);
+    iframe.src = SANDBOX_DOCUMENT_PATH;
 
     return new Promise<SandboxHost>((resolve, reject) => {
       let host: SandboxHost | null = null;

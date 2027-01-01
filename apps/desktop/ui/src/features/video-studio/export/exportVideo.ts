@@ -77,7 +77,12 @@ export async function exportVideo(opts: VideoExportOptions): Promise<ExportOutco
   }
 }
 
-async function renderFrames(host: SandboxHost, opts: VideoExportOptions, jobId: string, total: number) {
+async function renderFrames(
+  host: SandboxHost,
+  opts: VideoExportOptions,
+  jobId: string,
+  total: number,
+) {
   const { project, signal } = opts;
   const { spec } = project;
   let loadedShot = -1;

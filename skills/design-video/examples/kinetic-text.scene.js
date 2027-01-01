@@ -92,9 +92,8 @@ function renderAt(t, ctx) {
   const textScale = Number(ctx.params.textScale ?? 1.0);
   const glow = Number(ctx.params.glow ?? 0.32);
 
-  // Fit cleanly across 1:1, 9:16, and 16:9 ratios
-  const fitScale = Math.min(1, ctx.aspect / (16 / 9));
-  group.scale.setScalar(fitScale * (ctx.aspect < 1.2 ? 1.2 : 1.0) * textScale);
+  // The camera keeps the horizontal field of view across ratios, so text width already fits
+  group.scale.setScalar(textScale);
 
   // Staggered kinetic entrance driven strictly by t
   const p1 = ease.expo(clamp(t / 0.85, 0, 1));

@@ -47,9 +47,7 @@ export function VideoStudio({ leftSlot, onExport, onPlaceOnCanvas, onClose }: Vi
   const selectedShot = useMemo(() => {
     if (!project) return null;
     return (
-      project.spec.shots.find((shot) => shot.id === selectedShotId) ??
-      project.spec.shots[0] ??
-      null
+      project.spec.shots.find((shot) => shot.id === selectedShotId) ?? project.spec.shots[0] ?? null
     );
   }, [project, selectedShotId]);
 
@@ -153,9 +151,7 @@ export function VideoStudio({ leftSlot, onExport, onPlaceOnCanvas, onClose }: Vi
                 onClick={() => setRightTab(tab)}
                 className={cn(
                   'rounded-lg py-1.5 text-[11px] font-medium capitalize transition-colors',
-                  rightTab === tab
-                    ? 'bg-panel-3 text-fg'
-                    : 'text-fg-muted hover:text-fg',
+                  rightTab === tab ? 'bg-panel-3 text-fg' : 'text-fg-muted hover:text-fg',
                 )}
               >
                 {tab}

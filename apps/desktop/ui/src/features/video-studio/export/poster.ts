@@ -33,7 +33,9 @@ export async function renderPosterDataUrl(project: VideoProject): Promise<string
     visible: false,
   });
   try {
-    await loadShotInto(host, shot, project.scenes[shot.id] ?? '', (file) => readVideoAsset(spec.id, file));
+    await loadShotInto(host, shot, project.scenes[shot.id] ?? '', (file) =>
+      readVideoAsset(spec.id, file),
+    );
     const t = shot.duration * POSTER_POSITION;
     const bytes = await host.snapshot({
       t,

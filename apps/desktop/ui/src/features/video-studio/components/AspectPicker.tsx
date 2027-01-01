@@ -32,7 +32,10 @@ export function AspectPicker({ value, onChange }: AspectPickerProps) {
   };
 
   return (
-    <fieldset className="m-0 flex min-w-0 items-center gap-1.5 border-0 p-0" aria-label="Aspect ratio">
+    <fieldset
+      className="m-0 flex min-w-0 items-center gap-1.5 border-0 p-0"
+      aria-label="Aspect ratio"
+    >
       <div className="flex items-center gap-0.5 rounded-lg border border-line bg-panel-2 p-0.5">
         {ASPECT_PRESETS.map((preset) => {
           const active =
@@ -47,9 +50,7 @@ export function AspectPicker({ value, onChange }: AspectPickerProps) {
               onClick={() => onChange({ width: preset.aspect.width, height: preset.aspect.height })}
               className={cn(
                 'rounded-md px-2 py-1 text-[11px] font-medium transition-colors',
-                active
-                  ? 'bg-accent text-white'
-                  : 'text-fg-muted hover:bg-panel-3 hover:text-fg',
+                active ? 'bg-accent text-white' : 'text-fg-muted hover:bg-panel-3 hover:text-fg',
               )}
             >
               {preset.label}

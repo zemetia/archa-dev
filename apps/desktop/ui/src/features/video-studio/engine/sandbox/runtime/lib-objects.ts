@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import type { ParticleOptions, Text3dOptions } from '../sceneContext';
-import { layerFrameSize } from './math';
+import { layerFrameSize, vfovFor } from './math';
 
 /**
  * Creates a crisp 3D-extruded text object using a high-resolution `CanvasTexture`.
@@ -121,16 +121,31 @@ export function createParticles(
   return { object, update };
 }
 
+/** Crops the picture to fill a plane of `planeAspect` without stretching it (CSS `object-fit: cover`). */
+function coverCrop(texture: THREE.Texture, planeAspect: number): void {
+  const image = texture.image as { width?: number; height?: number } | undefined;
+  if (!image?.width || !image.height) return;
+  const imageAspect = image.width / image.height;
+  texture.repeat.set(1, 1);
+  texture.offset.set(0, 0);
+  if (imageAspect > planeAspect) {
+    texture.repeat.x = planeAspect / imageAspect;
+    texture.offset.x = (1 - texture.repeat.x) / 2;
+  } else {
+    texture.repeat.y = imageAspect / planeAspect;
+    texture.offset.y = (1 - texture.repeat.y) / 2;
+  }
+}
+
 export function createLayer(
   asset: string,
   z: number,
   assets: Record<string, THREE.Texture>,
-  camera: THREE.PerspectiveCamera,
   aspect: number,
   options: { scale?: number; x?: number; y?: number } = {},
 ): THREE.Mesh {
   const texture = assets[asset];
-  const { width, height } = layerFrameSize(camera.fov, aspect, z);
+  const { width, height } = layerFrameSize(vfovFor(aspect), aspect, z);
   const scale = options.scale ?? 1;
   const geometry = new THREE.PlaneGeometry(width * scale, height * scale);
   const material = new THREE.MeshBasicMaterial({
@@ -139,6 +154,7 @@ export function createLayer(
     transparent: true,
     side: THREE.DoubleSide,
   });
+  if (texture) coverCrop(texture, (width * scale) / (height * scale));
   const mesh = new THREE.Mesh(geometry, material);
   mesh.position.set(options.x ?? 0, options.y ?? 0, z);
   return mesh;

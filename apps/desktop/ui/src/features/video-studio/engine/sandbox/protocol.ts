@@ -53,5 +53,9 @@ export type SandboxMessage =
   | { type: 'error'; id?: number; stage: SandboxStage; message: string };
 
 export function isSandboxMessage(data: unknown): data is SandboxMessage {
-  return typeof data === 'object' && data !== null && typeof (data as { type?: unknown }).type === 'string';
+  return (
+    typeof data === 'object' &&
+    data !== null &&
+    typeof (data as { type?: unknown }).type === 'string'
+  );
 }

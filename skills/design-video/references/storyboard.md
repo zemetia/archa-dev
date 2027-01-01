@@ -44,7 +44,7 @@ When the person asks for changes:
 - [ ] `ctx.camera` is never moved or mutated by scene code.
 - [ ] `ctx.params[key]` is read **inside `renderAt`**, never cached in `setup`.
 - [ ] Every user-tweakable value (colors, spin speed, glow/bloom intensity, text size) is declared in `params` with valid `min`/`max`/`step` or `#rrggbb` hex.
-- [ ] Layout adapts to `ctx.aspect` (e.g. `Math.min(1, ctx.aspect / (16 / 9))` for tall frames).
+- [ ] Layout adapts to `ctx.aspect` (horizontal FOV is constant, so scale the hero up on tall frames, never down).
 - [ ] Subject is ~2 units tall around `[0, 0, 0]`; camera starts at `[0, 0, 6]`.
 - [ ] Lights are added via `ctx.lib.lightRig(...)` so PBR materials are not black.
 - [ ] Bloom and DOF are configured only through `ctx.post`.

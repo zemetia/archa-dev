@@ -4,21 +4,21 @@
 
 The studio can switch between `9:16`, `1:1`, `4:5`, `16:9`, and `21:9` without rewriting code. Never hard-code positions assuming `16:9`.
 
+The engine keeps the **horizontal** field of view of 16:9 on every ratio (the vertical FOV widens on tall frames, up to 100°). So content that fits the width in 16:9 fits the width in 9:16 too, and **you do not need to shrink it**. A tall frame just shows extra space above and below.
+
 ```js
-// Keep the hero inside the frame on tall/narrow ratios (9:16, 4:5, 1:1)
-var refRatio = 16 / 9;
-var fitScale = Math.min(1, ctx.aspect / refRatio);
-heroGroup.scale.setScalar(fitScale);
+// Tall frames: the hero looks small at 16:9 size, so make it bigger instead of smaller
+heroGroup.scale.setScalar(ctx.aspect < 1 ? 1.9 : 1.2);
 ```
 
-- For **tall frames (`9:16`, `4:5`)**: keep **8% safe margins** on all sides (especially bottom and top where social UI overlays appear). Scale horizontal spreads (text width, particle X spread) down by `fitScale`.
+- For **tall frames (`9:16`, `4:5`)**: scale the hero up (about 1.6–2×) so it fills the frame, and keep **8% safe margins** on all sides (especially top and bottom where social UI overlays appear). Never scale down by `ctx.aspect / (16 / 9)`: that double-compensates and leaves the subject tiny.
 - For **wide frames (`16:9`, `21:9`)**: use negative space intentionally; place the hero slightly off-center (rule of thirds) when framing typography or product details.
 - For **square (`1:1`)**: center hero type or scale to ~70–80% of frame width.
 
 ## Visual craft rules
 
 1. **One hero per shot, at strong scale.** Around **2 units tall** near `[0, 0, 0]`, filling roughly 45–65% of the frame height.
-2. **Rule of thirds via subtle offsets.** When pairing a product with space or negative area, nudge the group by `x = ±0.35 * fitScale` or `y = ±0.15` rather than leaving everything dead-center in every shot.
+2. **Rule of thirds via subtle offsets.** When pairing a product with space or negative area, nudge the group by `x = ±0.35` or `y = ±0.15` rather than leaving everything dead-center in every shot.
 3. **Color budget: at most 2 accent colors.** Use a disciplined dark or light background gradient (`ctx.lib.background`), one primary material tone, and 1–2 accents exposed via `ctx.params`.
 4. **High contrast between hero and backdrop.** Dark glass or chrome needs a bright rim light (`intensity` high, warm/cool contrast) and a gradient backdrop that separates the silhouette.
 5. **Always light `MeshStandardMaterial` and `MeshPhysicalMaterial`.** Call `ctx.lib.lightRig({ key, fill, rim, intensity })` in `setup(ctx)` — without lights, PBR materials render completely black.

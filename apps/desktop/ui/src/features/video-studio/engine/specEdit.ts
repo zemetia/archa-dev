@@ -16,11 +16,7 @@ function clamp(value: number, min: number, max: number): number {
   return Math.min(max, Math.max(min, value));
 }
 
-function updateShot(
-  spec: VideoSpec,
-  shotId: string,
-  updater: (shot: Shot) => Shot,
-): VideoSpec {
+function updateShot(spec: VideoSpec, shotId: string, updater: (shot: Shot) => Shot): VideoSpec {
   const index = spec.shots.findIndex((shot) => shot.id === shotId);
   if (index === -1) return spec;
   const current = spec.shots[index];

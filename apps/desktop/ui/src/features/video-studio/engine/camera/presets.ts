@@ -104,8 +104,7 @@ export const PRESETS: Readonly<Record<string, PresetFn>> = {
     const amp = shake * 0.08 * d;
     const ox =
       amp *
-      ((Math.sin(s * 1.7320508) + Math.sin(s * Math.PI + 1.1) + Math.sin(s * 5.2360679 + 2.3)) /
-        3);
+      ((Math.sin(s * 1.7320508) + Math.sin(s * Math.PI + 1.1) + Math.sin(s * 5.2360679 + 2.3)) / 3);
     const oy =
       amp *
       ((Math.sin(s * 2.2360679 + 0.7) +
@@ -119,9 +118,7 @@ export const PRESETS: Readonly<Record<string, PresetFn>> = {
         Math.sin(s * 4.6904157 + 2.7)) /
         3);
     const roll =
-      shake *
-      0.012 *
-      ((Math.sin(s * 1.6180339 + 0.5) + Math.sin(s * 3.3166248 + 1.7)) / 2);
+      shake * 0.012 * ((Math.sin(s * 1.6180339 + 0.5) + Math.sin(s * 3.3166248 + 1.7)) / 2);
     return {
       position: [HOME_POSITION[0] + ox, HOME_POSITION[1] + oy, HOME_POSITION[2] + oz],
       target: HOME_TARGET,

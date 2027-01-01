@@ -59,7 +59,7 @@ function hash32(n: number): number {
 export function createRand(seed: number): (n: number) => number {
   const s = seed | 0;
   return (n: number) => {
-    const input = Number.isInteger(n) ? (n | 0) : Math.imul(Math.floor(n * 4096), 0x9e3779b1);
+    const input = Number.isInteger(n) ? n | 0 : Math.imul(Math.floor(n * 4096), 0x9e3779b1);
     return hash32(input ^ Math.imul(s + 1, 0x9e3779b9));
   };
 }
@@ -69,9 +69,7 @@ export const rand: (n: number) => number = createRand(0);
 
 function hash3(ix: number, iy: number, iz: number): number {
   const h =
-    Math.imul(ix | 0, 374761393) ^
-    Math.imul(iy | 0, 668265263) ^
-    Math.imul(iz | 0, 2147483647);
+    Math.imul(ix | 0, 374761393) ^ Math.imul(iy | 0, 668265263) ^ Math.imul(iz | 0, 2147483647);
   return hash32(h);
 }
 

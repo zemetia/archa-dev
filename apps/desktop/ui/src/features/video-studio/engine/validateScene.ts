@@ -8,9 +8,7 @@ function byteLength(text: string): number {
 
 function definesEntry(code: string, entry: string): boolean {
   return (
-    code.includes(`function ${entry}`) ||
-    code.includes(`${entry} =`) ||
-    code.includes(`${entry}=`)
+    code.includes(`function ${entry}`) || code.includes(`${entry} =`) || code.includes(`${entry}=`)
   );
 }
 
@@ -65,9 +63,7 @@ export function validateSceneCode(code: string): string[] {
   }
   for (const token of sceneRules.forbidden) {
     if (stripped.includes(token)) {
-      issues.push(
-        `\`${token}\` is not allowed in scene code (animation must depend on t only)`,
-      );
+      issues.push(`\`${token}\` is not allowed in scene code (animation must depend on t only)`);
     }
   }
   return issues;

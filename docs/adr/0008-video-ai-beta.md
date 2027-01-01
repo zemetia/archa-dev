@@ -22,8 +22,9 @@ Rendering needs WebGL, which only the webview has; encoding needs FFmpeg.
    call the same function with `t = n / fps`, so the export is the preview frame for frame. The sandbox shadows
    `Date.now`, `performance.now`, `Math.random`, timers and network APIs, and a probe renders one frame twice and warns
    when the pixels differ.
-4. **Sandbox.** Scene code runs in an `<iframe sandbox="allow-scripts">` (opaque origin, no parent, no storage) whose
-   document carries its own CSP (`default-src 'none'`, `connect-src 'none'`). three.js is bundled locally (a classic IIFE
+4. **Sandbox.** Scene code runs in an `<iframe sandbox="allow-scripts">` (opaque origin, no parent, no storage) that
+   navigates to `/video-sandbox.html` (a real document emitted by Vite, *not* `srcdoc`: in the packaged WebView2 app a
+   `srcdoc` frame's script request bypasses the Tauri protocol and dies with `ERR_CONNECTION_REFUSED`). The document carries its own CSP (`default-src 'none'`, `connect-src 'none'`). three.js is bundled locally (a classic IIFE
    script built by Vite), never loaded from a CDN. The app CSP gains `frame-src 'self' blob:`.
 5. **Export route.** The webview renders each frame in a hidden sandbox at the export size and pushes it as a **raw
    IPC body** (`video_export_frame`, job id in a header) to Rust, which writes it to FFmpeg's stdin. This is the one
@@ -33,9 +34,14 @@ Rendering needs WebGL, which only the webview has; encoding needs FFmpeg.
    palette GIF.
 6. **FFmpeg.** Looked up at `<data_dir>/plugins/ffmpeg/bin/ffmpeg.exe` (an official plugin, downloaded on first use, not
    bundled: the installer does not grow) and then on `PATH`.
-7. **Agent tools** `video_create`, `video_update`, `video_get`, `video_list`, `video_export` go through `archa-api`
+7. **Agent tools** `video_create`, `video_update`, `video_get`, `video_list`, `video_add_picture` (copies a photo into
+   the asset cache, for 2.5D) and `video_export` go through `archa-api`
    like every tool; the IPC server tells the desktop (`video:changed`), and `video_export` parks an export intent the
    open UI takes and runs as a normal export job card.
+
+8. **Framing across ratios.** The camera keeps the horizontal FOV of 16:9 on every ratio (vertical FOV grows on tall
+   frames, capped at 100 degrees), so a scene never needs shrinking for 9:16; 2.5D layers are sized from that FOV and
+   cover-cropped so a photo is never stretched.
 
 ## Consequences
 

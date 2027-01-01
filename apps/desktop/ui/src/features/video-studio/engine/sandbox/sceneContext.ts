@@ -36,8 +36,16 @@ export interface SceneLib {
   /** Soft vertical gradient behind everything. */
   background(top: string, bottom: string): void;
   /** Key, fill and rim light around the origin. */
-  lightRig(options?: { key?: string; fill?: string; rim?: string; intensity?: number }): THREE.Group;
-  ease: Record<'linear' | 'easeIn' | 'easeOut' | 'easeInOut' | 'cubic' | 'expo', (x: number) => number>;
+  lightRig(options?: {
+    key?: string;
+    fill?: string;
+    rim?: string;
+    intensity?: number;
+  }): THREE.Group;
+  ease: Record<
+    'linear' | 'easeIn' | 'easeOut' | 'easeInOut' | 'cubic' | 'expo',
+    (x: number) => number
+  >;
   clamp(x: number, a: number, b: number): number;
   lerp(a: number, b: number, x: number): number;
   /** Smooth value noise in 1 to 3 dimensions, deterministic. */

@@ -34,8 +34,12 @@ describe('OrderedQueue', () => {
     await q.push(async () => {
       throw new Error('boom');
     });
-    await expect(q.push(async () => { ran = true; })).rejects.toThrow('boom');
     await expect(q.drain()).rejects.toThrow('boom');
+    await expect(
+      q.push(async () => {
+        ran = true;
+      }),
+    ).rejects.toThrow('boom');
     expect(ran).toBe(false);
   });
 });

@@ -63,10 +63,6 @@ function renderAt(t, ctx) {
   const dustColor = String(ctx.params.dustColor || '#ffe6bd');
   const driftBoost = Number(ctx.params.driftBoost ?? 1.0);
 
-  // Keep framing balanced if the person previews in a taller ratio
-  const fitScale = Math.min(1, ctx.aspect / (16 / 9));
-  world.scale.setScalar(ctx.aspect < 1 ? fitScale * 1.35 : 1.0);
-
   // Adjust parallax z-spacing from the live slider
   bgLayer.position.z = -3.6 * depthSpread;
   midLayer.position.z = -1.2 * depthSpread;

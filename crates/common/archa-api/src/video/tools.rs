@@ -16,9 +16,10 @@ const UPDATE: &str = "video_update";
 const GET: &str = "video_get";
 const LIST: &str = "video_list";
 const EXPORT: &str = "video_export";
+const ADD_PICTURE: &str = "video_add_picture";
 
 pub(crate) fn is_video_tool(name: &str) -> bool {
-    matches!(name, CREATE | UPDATE | GET | LIST | EXPORT)
+    matches!(name, CREATE | UPDATE | GET | LIST | EXPORT | ADD_PICTURE)
 }
 
 /// Tools that change what the studio shows, so the desktop refreshes it (see the IPC server).
@@ -87,6 +88,19 @@ pub(crate) fn list() -> Vec<ToolInfo> {
             scope: ToolScope::Global,
         },
         ToolInfo {
+            name: ADD_PICTURE,
+            description: "Copy a picture (png, jpg or webp, up to 25 MB) into a video project's asset cache. Returns `file`; then call video_update with a shot `assets` entry { name, file, depth } that the scene reads via ctx.assets[name]. Use it for 2.5D shots built from a photo.",
+            input_schema: json!({
+                "type": "object",
+                "properties": {
+                    "id": id,
+                    "path": { "type": "string", "description": "Absolute path of the picture on this computer" }
+                },
+                "required": ["path"]
+            }),
+            scope: ToolScope::Global,
+        },
+        ToolInfo {
             name: EXPORT,
             description: "Export a video to MP4 or GIF. The open studio renders frame by frame and FFmpeg encodes; the person sees a progress toast and an OS notification. Returns the planned file path and size.",
             input_schema: json!({
@@ -112,6 +126,7 @@ impl Api {
             GET => self.tool_video_get(input),
             LIST => Ok(serde_json::to_value(self.video_list()?)?),
             EXPORT => self.tool_video_export(input),
+            ADD_PICTURE => self.tool_video_add_picture(input),
             other => Err(ToolError::Unknown(other.to_owned()).into()),
         }
     }
@@ -138,6 +153,18 @@ impl Api {
         Ok(
             json!({ "id": id, "shots": project.spec.shots.len(), "duration": project.spec.duration() }),
         )
+    }
+
+    fn tool_video_add_picture(&self, input: &Value) -> Result<Value> {
+        let id = self.video_target(input)?;
+        let path = input
+            .get("path")
+            .and_then(Value::as_str)
+            .map(str::trim)
+            .filter(|p| !p.is_empty())
+            .ok_or_else(|| bad(ADD_PICTURE, "`path` is required"))?;
+        let file = self.video_import_asset(&id, &PathBuf::from(path))?;
+        Ok(json!({ "id": id, "file": file }))
     }
 
     fn tool_video_get(&self, input: &Value) -> Result<Value> {

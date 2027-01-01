@@ -23,6 +23,17 @@ function defineConstant(target: object, key: string, value: unknown): void {
   }
 }
 
+/** mulberry32 with a fixed seed: the same sequence on every load of the sandbox. */
+function fixedSeedRandom(): () => number {
+  let state = 0x9e3779b9;
+  return () => {
+    state = (state + 0x6d2b79f5) | 0;
+    let t = Math.imul(state ^ (state >>> 15), 1 | state);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
 function throwBlocked(name: string, hint?: string): () => never {
   return () => {
     throw new Error(hint ?? `${name} is disabled inside the deterministic video sandbox.`);
@@ -41,11 +52,9 @@ export function installSandboxGuards(): void {
   if (typeof performance !== 'undefined') {
     defineConstant(performance, 'now', () => 0);
   }
-  defineConstant(
-    Math,
-    'random',
-    throwBlocked('Math.random', 'Math.random is disabled; use ctx.rand(n) for deterministic randomness.'),
-  );
+  // three.js itself calls Math.random (UUIDs), so it cannot throw. It becomes a fixed-seed sequence: nothing visible
+  // depends on it, and scene code that names it is refused before it is stored (scene-rules.json).
+  defineConstant(Math, 'random', fixedSeedRandom());
 
   const scope = globalThis as Record<string, unknown>;
   defineConstant(scope, 'requestAnimationFrame', throwBlocked('requestAnimationFrame'));

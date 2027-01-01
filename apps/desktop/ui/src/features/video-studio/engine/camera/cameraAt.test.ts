@@ -20,7 +20,11 @@ describe('cameraAt', () => {
     const jsonIds = cameraPresets.presets.map((p) => p.id).sort();
     const implIds = Object.keys(PRESETS).sort();
     expect(implIds).toEqual(jsonIds);
-    expect(listPresets().map((p) => p.id).sort()).toEqual(jsonIds);
+    expect(
+      listPresets()
+        .map((p) => p.id)
+        .sort(),
+    ).toEqual(jsonIds);
   });
 
   it('returns finite values for every preset across 0..duration and is deterministic', () => {

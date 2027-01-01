@@ -211,24 +211,23 @@ function handleRender(msg: Extract<HostMessage, { type: 'render' }>): void {
     return;
   }
 
-  canvas.toBlob(
-    (blob) => {
-      if (!blob) {
-        reply({ type: 'error', id: msg.id, stage: 'render', message: 'failed to encode snapshot' });
-        return;
-      }
-      blob
-        .arrayBuffer()
-        .then((buffer) => {
-          reply({ type: 'rendered', id: msg.id, buffer }, [buffer]);
-        })
-        .catch((blobErr: unknown) => {
-          replyError('render', blobErr, msg.id);
-        });
-    },
-    msg.snapshot.mime,
-    msg.snapshot.quality,
-  );
+  // Synchronous on purpose: `toBlob` encodes in idle time, which a page that is not animating (an export
+  // running in the background) hardly ever gets, so frames arrived about one every few seconds.
+  try {
+    const buffer = dataUrlToBuffer(canvas.toDataURL(msg.snapshot.mime, msg.snapshot.quality));
+    reply({ type: 'rendered', id: msg.id, buffer }, [buffer]);
+  } catch (snapshotErr) {
+    replyError('render', snapshotErr, msg.id);
+  }
+}
+
+function dataUrlToBuffer(url: string): ArrayBuffer {
+  const comma = url.indexOf(',');
+  if (comma < 0) throw new Error('failed to encode snapshot');
+  const binary = atob(url.slice(comma + 1));
+  const bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i += 1) bytes[i] = binary.charCodeAt(i);
+  return bytes.buffer;
 }
 
 function handleDispose(): void {
