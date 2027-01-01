@@ -21,6 +21,10 @@ function mimeFor(path: string): string {
   return 'audio/mpeg';
 }
 
+function voiceKey(plan: { clipId: string; assetPath: string }): string {
+  return `${plan.clipId}\u0000${plan.assetPath}`;
+}
+
 /**
  * Plays the sounds of the timeline in step with the playhead: one `<audio>` element per clip, started, corrected when it
  * drifts (`MAX_DRIFT`) and stopped from the pure plan `planPreviewAudio`. Silent while scrubbing or paused. The preview
@@ -38,26 +42,28 @@ export function useAudioPreview(spec: VideoSpec | null, playhead: number, playin
       return;
     }
     const wanted = planPreviewAudio(spec, playhead);
-    const wantedIds = new Set(wanted.map((v) => v.clipId));
-    for (const [id, voice] of map) {
-      if (!wantedIds.has(id)) voice.element.pause();
+    // Keyed by clip and file: clip ids are reused (another project, a deleted clip) and must not play the old sound.
+    const wantedKeys = new Set(wanted.map(voiceKey));
+    for (const [key, voice] of map) {
+      if (!wantedKeys.has(key)) voice.element.pause();
     }
     for (const plan of wanted) {
-      const have = map.get(plan.clipId);
+      const key = voiceKey(plan);
+      const have = map.get(key);
       if (!have) {
-        if (pending.has(plan.clipId)) continue;
-        pending.add(plan.clipId);
+        if (pending.has(key)) continue;
+        pending.add(key);
         void readLibraryFile(plan.assetPath)
           .then((bytes) => {
             const url = URL.createObjectURL(new Blob([bytes], { type: mimeFor(plan.assetPath) }));
             const element = new Audio(url);
             element.preload = 'auto';
-            map.set(plan.clipId, { element, url, ready: true });
+            map.set(key, { element, url, ready: true });
           })
           .catch(() => {
             // A sound that cannot be read stays silent in the preview; the export reports it.
           })
-          .finally(() => pending.delete(plan.clipId));
+          .finally(() => pending.delete(key));
         continue;
       }
       have.element.volume = Math.max(0, Math.min(1, plan.gain));

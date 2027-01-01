@@ -37,6 +37,13 @@ function mimeForVideo(path: string): string {
   return 'video/mp4';
 }
 
+function disposeVideo(vid: PreviewVideoSource): void {
+  vid.element.pause();
+  vid.element.removeAttribute('src');
+  vid.element.load();
+  URL.revokeObjectURL(vid.url);
+}
+
 async function decodePreviewImage(bytes: ArrayBuffer, path: string): Promise<PreviewImageSource> {
   if (isSvgPath(path)) {
     const url = URL.createObjectURL(new Blob([bytes], { type: 'image/svg+xml' }));
@@ -70,6 +77,8 @@ async function decodePreviewImage(bytes: ArrayBuffer, path: string): Promise<Pre
 export function useLayerSources(project: VideoProject): LayerSourcesState {
   const imagesRef = useRef(new Map<string, PreviewImageSource>());
   const videosRef = useRef(new Map<string, PreviewVideoSource>());
+  /** The file each cached video was read from: clip ids are reused (another project, a deleted clip). */
+  const videoPathsRef = useRef(new Map<string, string>());
   const pendingRef = useRef(new Set<string>());
   const errorsRef = useRef(new Map<string, string>());
   const [version, setVersion] = useState(0);
@@ -113,6 +122,16 @@ export function useLayerSources(project: VideoProject): LayerSourcesState {
         });
     }
 
+    // Drop videos whose clip is gone or now shows another file, so a reused clip id never plays the old one.
+    const wanted = new Map(needed.videos.map((c) => [c.id, c.assetPath ?? '']));
+    for (const [id, vid] of videosRef.current) {
+      if (wanted.get(id) === videoPathsRef.current.get(id)) continue;
+      disposeVideo(vid);
+      videosRef.current.delete(id);
+      videoPathsRef.current.delete(id);
+      errorsRef.current.delete(`vid:${id}`);
+    }
+
     for (const clip of needed.videos) {
       const path = clip.assetPath;
       if (!path) continue;
@@ -137,6 +156,7 @@ export function useLayerSources(project: VideoProject): LayerSourcesState {
           element.src = url;
           const entry: PreviewVideoSource = { element, url, ready: false };
           videosRef.current.set(clip.id, entry);
+          videoPathsRef.current.set(clip.id, path);
           const onReady = () => {
             entry.ready = true;
             bump();
@@ -170,13 +190,9 @@ export function useLayerSources(project: VideoProject): LayerSourcesState {
         img.close();
       }
       imagesRef.current.clear();
-      for (const vid of videosRef.current.values()) {
-        vid.element.pause();
-        vid.element.removeAttribute('src');
-        vid.element.load();
-        URL.revokeObjectURL(vid.url);
-      }
+      for (const vid of videosRef.current.values()) disposeVideo(vid);
       videosRef.current.clear();
+      videoPathsRef.current.clear();
       pendingRef.current.clear();
       errorsRef.current.clear();
     };
