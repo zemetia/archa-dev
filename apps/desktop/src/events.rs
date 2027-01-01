@@ -105,9 +105,10 @@ pub fn emit_video_changed(app: &AppHandle, id: &str) {
     }
 }
 
-/// One `video:changed` per project rewritten outside the studio (e.g. an asset it uses was renamed).
-pub fn emit_videos_changed(app: &AppHandle, ids: &[String]) {
-    for id in ids {
+/// `video:changed` for the open project when a relink rewrote it. Only that one: the studio opens any other project
+/// that announces a change (it follows the agent), and the others are read fresh from disk when opened.
+pub fn emit_relinked(app: &AppHandle, ids: &[String], open: Option<&str>) {
+    if let Some(id) = open.filter(|open| ids.iter().any(|id| id == open)) {
         emit_video_changed(app, id);
     }
 }

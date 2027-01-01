@@ -116,6 +116,11 @@ impl Api {
         self.video.set_active(id);
     }
 
+    /// The project open in the studio, if any.
+    pub fn video_active(&self) -> Option<String> {
+        self.video.active()
+    }
+
     /// An export the agent asked for, once the studio is ready to render it. One-shot.
     pub fn video_take_export_intent(&self, id: &str) -> Option<ExportIntent> {
         self.video.take_intent(id)

@@ -33,7 +33,7 @@ pub fn asset_rename(
     new_name: String,
 ) -> Result<String, CommandError> {
     let moved = state.api.asset_rename(&path, &new_name)?;
-    events::emit_videos_changed(&app, &moved.videos);
+    events::emit_relinked(&app, &moved.videos, state.api.video_active().as_deref());
     Ok(moved.path)
 }
 
@@ -45,7 +45,7 @@ pub fn asset_move(
     dest_folder: String,
 ) -> Result<String, CommandError> {
     let moved = state.api.asset_move(&path, &dest_folder)?;
-    events::emit_videos_changed(&app, &moved.videos);
+    events::emit_relinked(&app, &moved.videos, state.api.video_active().as_deref());
     Ok(moved.path)
 }
 
