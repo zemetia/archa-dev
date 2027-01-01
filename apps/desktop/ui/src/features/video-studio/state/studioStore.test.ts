@@ -157,6 +157,18 @@ describe('useStudioStore', () => {
     expect(apiMocks.saveVideo.mock.calls[0]?.[0].spec.fps).toBe(24);
   });
 
+  it('clears "could not save" once a later write works', async () => {
+    useStudioStore.getState().applyExternal(makeProject());
+    apiMocks.saveVideo.mockRejectedValueOnce(new Error('disk full'));
+    useStudioStore.getState().updateSpec((spec) => ({ ...spec, fps: 24 }));
+    await useStudioStore.getState().saveNow();
+    expect(useStudioStore.getState().status).toBe('error');
+    useStudioStore.getState().updateSpec((spec) => ({ ...spec, fps: 60 }));
+    await useStudioStore.getState().saveNow();
+    expect(useStudioStore.getState().status).toBe('idle');
+    expect(useStudioStore.getState().error).toBeNull();
+  });
+
   describe('timeline history', () => {
     function withTimeline(): VideoProject {
       const project = makeProject();

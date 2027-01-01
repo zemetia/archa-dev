@@ -104,6 +104,8 @@ export const useStudioStore = create<StudioState>((set, get) => {
         saving: false,
         dirty: get().project !== current,
         lastSavedAt: Date.now(),
+        // A write that works again clears an earlier "Could not save".
+        status: 'idle',
         error: null,
       });
     } catch (err: unknown) {
