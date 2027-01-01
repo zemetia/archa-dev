@@ -80,7 +80,7 @@ export function AssetGrid({ onDeleteRequest, onContextMenuRequest }: AssetGridPr
   const handleDragStart = (event: DragEvent<HTMLButtonElement>, entry: AssetEntry) => {
     const payload = selectedSet.has(entry.path) ? selected : [entry.path];
     event.dataTransfer.setData(ASSET_DRAG_TYPE, JSON.stringify(payload));
-    event.dataTransfer.effectAllowed = 'move';
+    event.dataTransfer.effectAllowed = 'copyMove';
   };
 
   return (
