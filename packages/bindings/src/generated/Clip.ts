@@ -41,4 +41,12 @@ keyframes?: { [key in string]: Array<Keyframe> },
 /**
  * Effects applied in this order.
  */
-effects?: Array<ClipEffect>, };
+effects?: Array<ClipEffect>, 
+/**
+ * Sound level of an `audio` or `video` clip, 0..=2 (1 = as recorded). Can be keyframed as `volume`.
+ */
+volume?: number, 
+/**
+ * A muted clip keeps its picture but adds no sound to the preview or the export.
+ */
+muted?: boolean, };

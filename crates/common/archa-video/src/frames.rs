@@ -94,15 +94,18 @@ pub fn poster(ffmpeg: &Path, source: &Path, out: &Path, edge: u32) -> Result<()>
     }
 }
 
-/// Length and size of a video, read from the banner `ffmpeg -i` prints (no `ffprobe` needed).
+/// Length, size and sound of a media file, read from the banner `ffmpeg -i` prints (no `ffprobe` needed).
+/// A sound-only file has `width` and `height` 0.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Probe {
     pub duration: f64,
     pub width: u32,
     pub height: u32,
+    /// The file has an audio stream.
+    pub has_audio: bool,
 }
 
-/// Probes `source`; `None` when FFmpeg cannot read it as a video.
+/// Probes `source`; `None` when FFmpeg cannot read it as a video or a sound.
 pub fn probe(ffmpeg: &Path, source: &Path) -> Result<Option<Probe>> {
     let mut cmd = Command::new(ffmpeg);
     cmd.args(["-hide_banner", "-i"])
@@ -129,18 +132,27 @@ pub fn parse_probe(banner: &str) -> Option<Probe> {
     let h: f64 = parts.next()?.parse().ok()?;
     let m: f64 = parts.next()?.parse().ok()?;
     let s: f64 = parts.next()?.parse().ok()?;
-    let video = banner.split("Video: ").nth(1)?.lines().next()?;
-    let (width, height) = video.split([',', ' ']).find_map(|tok| {
-        let (w, rest) = tok.split_once('x')?;
-        let h: String = rest.chars().take_while(char::is_ascii_digit).collect();
-        // `0x31637661` (a codec tag) is not a size.
-        let (w, h) = (w.parse::<u32>().ok()?, h.parse::<u32>().ok()?);
-        (w > 0 && h > 0).then_some((w, h))
-    })?;
+    let has_audio = banner.contains("Audio: ");
+    let (width, height) = match banner
+        .split("Video: ")
+        .nth(1)
+        .and_then(|v| v.lines().next())
+    {
+        Some(video) => video.split([',', ' ']).find_map(|tok| {
+            let (w, rest) = tok.split_once('x')?;
+            let h: String = rest.chars().take_while(char::is_ascii_digit).collect();
+            // `0x31637661` (a codec tag) is not a size.
+            let (w, h) = (w.parse::<u32>().ok()?, h.parse::<u32>().ok()?);
+            (w > 0 && h > 0).then_some((w, h))
+        })?,
+        None if has_audio => (0, 0),
+        None => return None,
+    };
     Some(Probe {
         duration: h * 3600.0 + m * 60.0 + s,
         width,
         height,
+        has_audio,
     })
 }
 
@@ -175,7 +187,16 @@ mod tests {
         let p = parse_probe(banner).unwrap();
         assert!((p.duration - 65.5).abs() < 1e-9);
         assert_eq!((p.width, p.height), (1920, 1080));
+        assert!(!p.has_audio);
         assert_eq!(parse_probe("nothing useful"), None);
+        let song = "Duration: 00:03:10.00, start: 0.0
+  Stream #0:0: Audio: mp3, 44100 Hz, stereo, fltp, 128 kb/s";
+        let s = parse_probe(song).unwrap();
+        assert!(s.has_audio && (s.width, s.height) == (0, 0) && (s.duration - 190.0).abs() < 1e-9);
+        let with_sound = "Duration: 00:00:05.00, start: 0.0
+ Stream #0:0: Video: h264, yuv420p, 640x360, 30 fps
+ Stream #0:1: Audio: aac, 48000 Hz";
+        assert!(parse_probe(with_sound).unwrap().has_audio);
         let tagged = "Duration: 00:00:02.00, x
  Stream #0:0: Video: h264 (High) (avc1 / 0x31637661), yuv420p, 320x180, 30 fps";
         assert_eq!(

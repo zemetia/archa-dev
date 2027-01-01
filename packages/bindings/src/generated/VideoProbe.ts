@@ -3,4 +3,8 @@
 /**
  * Length and size of a library video.
  */
-export type VideoProbe = { duration: number, width: number, height: number, };
+export type VideoProbe = { duration: number, width: number, height: number, 
+/**
+ * The file has an audio stream (a sound file has size 0 x 0).
+ */
+hasAudio: boolean, };

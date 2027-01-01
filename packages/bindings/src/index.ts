@@ -7,6 +7,7 @@ export type { AssetKind } from './generated/AssetKind';
 export type { AssetQuery } from './generated/AssetQuery';
 export type { AssetRef } from './generated/AssetRef';
 export type { AssetUse } from './generated/AssetUse';
+export type { AudioSegment } from './generated/AudioSegment';
 export type { Blur } from './generated/Blur';
 export type { BrowserStatus } from './generated/BrowserStatus';
 export type { CameraSpec } from './generated/CameraSpec';

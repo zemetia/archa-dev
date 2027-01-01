@@ -1,6 +1,6 @@
 import type { Clip, Shot, TextStyle, VideoSpec } from '@archa/bindings';
 import { useMemo } from 'react';
-import { resolveClip } from '../engine/animation';
+import { MAX_VOLUME, resolveClip } from '../engine/animation';
 import { updateClip } from '../engine/clips';
 import { EffectsPanel } from './effects/EffectsPanel';
 import { AnimatedColorRow } from './keyframes/AnimatedColorRow';
@@ -153,6 +153,37 @@ export function ClipProperties({
             onSeek={onSeek}
             onUpdateSpec={onUpdateSpec}
           />
+        </section>
+      )}
+
+      {(clip.kind === 'audio' || clip.kind === 'video') && (
+        <section className="flex flex-col gap-2.5 rounded-xl border border-line bg-panel p-3">
+          <div className="text-[11px] font-semibold text-fg">Audio</div>
+          <AnimatedSliderRow
+            clip={clip}
+            property="volume"
+            label="Volume"
+            value={resolved.volume}
+            tc={tc}
+            min={0}
+            max={MAX_VOLUME}
+            step={0.01}
+            onSeek={onSeek}
+            onUpdateSpec={onUpdateSpec}
+          />
+          <label className="flex items-center justify-between gap-2 text-[11px]">
+            <span className="text-fg-muted">Mute this clip</span>
+            <input
+              type="checkbox"
+              checked={clip.muted === true}
+              aria-label="Mute clip"
+              onChange={(e) => onUpdateSpec((s) => updateClip(s, clip.id, { muted: e.target.checked }))}
+            />
+          </label>
+          <p className="text-[10px] leading-snug text-fg-subtle">
+            Fade in / out are in Effects. The export mixes every clip; the preview plays the sound
+            in step with the playhead (up to 100% volume).
+          </p>
         </section>
       )}
 

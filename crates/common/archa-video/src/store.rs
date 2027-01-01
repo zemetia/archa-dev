@@ -247,6 +247,8 @@ mod tests {
             },
             keyframes: std::collections::BTreeMap::new(),
             effects: Vec::new(),
+            volume: 1.0,
+            muted: false,
         };
         let mut text = clip("title", ClipKind::Text, 0.5);
         text.asset_path = None;

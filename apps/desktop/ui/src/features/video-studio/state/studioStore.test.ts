@@ -250,6 +250,33 @@ describe('useStudioStore', () => {
       expect(useStudioStore.getState().project?.spec.transitions).toBeUndefined();
     });
 
+    it('makes an edit by the agent one undo step, and undo saves the older project', async () => {
+      useStudioStore.getState().applyExternal(withTimeline());
+      expect(useStudioStore.getState().canUndo).toBe(false);
+      const edited = withTimeline();
+      edited.spec.name = 'Agent title';
+      useStudioStore.getState().applyExternal(edited);
+      expect(useStudioStore.getState().project?.spec.name).toBe('Agent title');
+      expect(useStudioStore.getState().canUndo).toBe(true);
+      expect(useStudioStore.getState().dirty).toBe(false); // Rust saved it already
+
+      useStudioStore.getState().undo();
+      expect(useStudioStore.getState().project?.spec.name).not.toBe('Agent title');
+      await vi.advanceTimersByTimeAsync(400);
+      expect(apiMocks.saveVideo.mock.calls.at(-1)?.[0].spec.name).not.toBe('Agent title');
+      useStudioStore.getState().redo();
+      expect(useStudioStore.getState().project?.spec.name).toBe('Agent title');
+    });
+
+    it('starts a fresh history when another project is refreshed', () => {
+      useStudioStore.getState().applyExternal(withTimeline());
+      useStudioStore.getState().updateSpec((spec) => ({ ...spec, fps: 24 }));
+      const other = withTimeline();
+      other.spec.id = 'other';
+      useStudioStore.getState().applyExternal(other);
+      expect(useStudioStore.getState().canUndo).toBe(false);
+    });
+
     it('keeps the history when the agent refreshes an unchanged project', async () => {
       useStudioStore.getState().applyExternal(withTimeline());
       useStudioStore.getState().updateSpec((spec) => ({ ...spec, fps: 24 }));

@@ -7,6 +7,7 @@ import {
   readVideoAsset,
 } from '../api/videoApi';
 import { exportSize } from '../engine/aspect';
+import { planAudio } from '../engine/audio';
 import { cameraAt } from '../engine/camera/index';
 import { totalFrames } from '../engine/clips/index';
 import { planFrame, type Size } from '../engine/compose/index';
@@ -56,6 +57,7 @@ export async function exportVideo(opts: VideoExportOptions): Promise<ExportOutco
     totalFrames: total,
     path: opts.path,
     frameKind: 'jpeg',
+    audio: opts.format === 'mp4' ? planAudio(spec) : [],
   });
   opts.onJob(jobId);
   const startedAt = performance.now();

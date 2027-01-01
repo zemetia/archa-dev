@@ -3,6 +3,7 @@ import { type ReactNode, useMemo, useState } from 'react';
 import { type AssetEntry, AssetsPanel } from '../../assets';
 import { findClip } from '../engine/clips';
 import { addShotAsset } from '../engine/specEdit';
+import { useAudioPreview } from '../hooks/useAudioPreview';
 import { useSpaceToggle } from '../hooks/useSpaceToggle';
 import { useTimelineKeys } from '../hooks/useTimelineKeys';
 import { useVideoProjects } from '../hooks/useVideoProjects';
@@ -53,6 +54,7 @@ export function VideoStudio({ leftSlot, onExport, onPlaceOnCanvas, onClose }: Vi
   useVideoSync(() => {
     void reload();
   });
+  useAudioPreview(project?.spec ?? null, playhead, playing);
   useSpaceToggle(Boolean(project));
   useTimelineKeys(Boolean(project));
 

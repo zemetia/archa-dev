@@ -21,8 +21,10 @@ export {
 } from './edit';
 export { colorAt, numberAt, valueAt } from './interpolate';
 export {
+  AUDIO_KEYS,
   fxKey,
   LAYOUT_KEYS,
+  MAX_VOLUME,
   type LayoutKey,
   type ParsedPropertyKey,
   paramKey,

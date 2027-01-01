@@ -2,7 +2,7 @@ import type { Clip, EffectKind, ParamSpec, ParamValue, VideoSpec } from '@archa/
 import effectsData from '@video-data/effects.json';
 import { isEasingId } from '../easing';
 import { effectInfo } from '../effects/catalog';
-import { parsePropertyKey } from './keys';
+import { MAX_VOLUME, parsePropertyKey } from './keys';
 
 /** Tolerance for matching an existing keyframe by time (seconds). */
 export const MATCH_EPS = 1e-3;
@@ -20,6 +20,7 @@ const HEX_COLOR_RE = /^#[0-9a-f]{6}$/i;
 export type PropertySpec =
   | { readonly kind: 'layout'; readonly name: string }
   | { readonly kind: 'color' }
+  | { readonly kind: 'volume' }
   | { readonly kind: 'shotParam'; readonly param: ParamSpec }
   | { readonly kind: 'effectParam'; readonly min: number; readonly max: number };
 
@@ -73,6 +74,9 @@ export function resolveProperty(spec: VideoSpec, clip: Clip, prop: string): Prop
   if (parsed.kind === 'color') {
     return clip.kind === 'text' ? { kind: 'color' } : null;
   }
+  if (parsed.kind === 'volume') {
+    return clip.kind === 'audio' || clip.kind === 'video' ? { kind: 'volume' } : null;
+  }
   if (parsed.kind === 'param') {
     if (clip.kind !== 'scene' || !clip.shotId) return null;
     const shot = spec.shots.find((s) => s.id === clip.shotId);
@@ -93,6 +97,8 @@ export function isValidKeyframeValue(pspec: PropertySpec, value: ParamValue): bo
       if (pspec.name === 'scale') return value > 0;
       return true;
     }
+    case 'volume':
+      return typeof value === 'number' && Number.isFinite(value) && value >= 0 && value <= MAX_VOLUME;
     case 'color':
       return typeof value === 'string' && isHexColor(value);
     case 'shotParam': {

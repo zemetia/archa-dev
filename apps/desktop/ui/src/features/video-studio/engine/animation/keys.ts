@@ -5,13 +5,18 @@ export type LayoutKey = keyof ClipLayout;
 
 export const LAYOUT_KEYS: readonly LayoutKey[] = effectsData.layoutProperties as LayoutKey[];
 export const TEXT_KEYS: readonly string[] = effectsData.textProperties;
+export const AUDIO_KEYS: readonly string[] = effectsData.audioProperties;
+/** Highest sound level of a clip (mirrors `MAX_VOLUME` in `archa-video`). */
+export const MAX_VOLUME = 2;
 
 const LAYOUT_KEY_SET: ReadonlySet<string> = new Set(LAYOUT_KEYS);
 const TEXT_KEY_SET: ReadonlySet<string> = new Set(TEXT_KEYS);
+const AUDIO_KEY_SET: ReadonlySet<string> = new Set(AUDIO_KEYS);
 
 export type ParsedPropertyKey =
   | { readonly kind: 'layout'; readonly key: LayoutKey }
   | { readonly kind: 'color' }
+  | { readonly kind: 'volume' }
   | { readonly kind: 'param'; readonly key: string }
   | { readonly kind: 'fx'; readonly effectId: string; readonly param: string };
 
@@ -29,6 +34,9 @@ export function parsePropertyKey(key: string): ParsedPropertyKey | null {
   }
   if (TEXT_KEY_SET.has(key)) {
     return { kind: 'color' };
+  }
+  if (AUDIO_KEY_SET.has(key)) {
+    return { kind: 'volume' };
   }
   if (key.startsWith('param.')) {
     const rest = key.slice('param.'.length);

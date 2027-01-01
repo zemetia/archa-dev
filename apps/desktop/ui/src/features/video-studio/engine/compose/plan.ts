@@ -126,17 +126,20 @@ export function planFrame(spec: VideoSpec, t: number): FramePlan {
       ),
     );
   } else {
-    for (const layer of active) {
-      if (!hasValidShot(layer.clip)) continue;
+    // One scene is the base. Candidates include the scene of a transition to/from a non-scene clip: that scene is
+    // held (last or first frame) for the half of the transition outside its own clip, so it must still be drawn.
+    const base = [...candidateMap.values()]
+      .filter((entry) => hasValidShot(entry.clip))
+      .sort((a, b) => a.trackIndex - b.trackIndex || a.clip.start - b.clip.start)[0];
+    if (base) {
       scenes.push(
         buildPlannedLayer(
-          layer.clip,
-          layer.trackIndex,
+          base.clip,
+          base.trackIndex,
           t,
-          extraStyles.get(layer.clip.id) ?? IDENTITY_STYLE,
+          extraStyles.get(base.clip.id) ?? IDENTITY_STYLE,
         ),
       );
-      break;
     }
   }
 

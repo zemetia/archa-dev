@@ -90,6 +90,8 @@ fn append_scene_clip(spec: &mut VideoSpec, shot: &Shot) {
         layout: ClipLayout::default(),
         keyframes: std::collections::BTreeMap::new(),
         effects: Vec::new(),
+        volume: 1.0,
+        muted: false,
     });
 }
 

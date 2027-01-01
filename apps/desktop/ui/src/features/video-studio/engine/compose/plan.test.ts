@@ -1,4 +1,4 @@
-import type { Shot, VideoSpec } from '@archa/bindings';
+import type { Clip, Shot, VideoSpec } from '@archa/bindings';
 import { describe, expect, it } from 'vitest';
 import { IDENTITY_STYLE } from '../effects/style';
 import { planFrame, sceneNeedsSnapshot } from './plan';
@@ -142,6 +142,56 @@ describe('planFrame', () => {
       expect(sceneNeedsSnapshot(from, plan)).toBe(true);
       expect(sceneNeedsSnapshot(to, plan)).toBe(true);
     }
+  });
+
+  it('keeps a scene drawn during the half of a transition to a non-scene clip', () => {
+    const spec = makeSpec(false);
+    const image = {
+      id: 'img',
+      kind: 'image' as const,
+      name: 'Photo',
+      start: 4,
+      duration: 3,
+      trimIn: 0,
+      assetPath: 'images/p.png',
+      layout: defaultLayout,
+    };
+    const track = spec.tracks[0];
+    if (!track) throw new Error('expected track');
+    track.clips = [track.clips[0] as (typeof track.clips)[0], image];
+    spec.transitions = [
+      { id: 'tr1', from: 'c1', to: 'img', kind: 'crossfade', duration: 1, easing: 'linear' },
+    ];
+    const after = planFrame(spec, 4.25); // past the end of c1, still inside the transition
+    expect(after.scenes.map((s) => s.clip.id)).toEqual(['c1']);
+    expect(after.scenes[0]?.clipT).toBe(4); // last frame held
+    expect(after.overlays.map((o) => o.clip.id)).toContain('img');
+    expect(after.overlays.find((o) => o.clip.id === 'img')?.style.opacity).toBeCloseTo(0.75);
+    expect(planFrame(spec, 4.6).scenes).toHaveLength(0); // transition over: no scene under the photo
+  });
+
+  it('draws the incoming scene for the first half of a transition from a non-scene clip', () => {
+    const spec = makeSpec(false);
+    const image = {
+      id: 'img',
+      kind: 'image' as const,
+      name: 'Photo',
+      start: 0,
+      duration: 4,
+      trimIn: 0,
+      assetPath: 'images/p.png',
+      layout: defaultLayout,
+    };
+    const scene = { ...makeSpec(false).tracks[0]?.clips[1], start: 4 } as Clip;
+    const track = spec.tracks[0];
+    if (!track) throw new Error('expected track');
+    track.clips = [image, scene];
+    spec.transitions = [
+      { id: 'tr1', from: 'img', to: 'c2', kind: 'crossfade', duration: 1, easing: 'linear' },
+    ];
+    const before = planFrame(spec, 3.75);
+    expect(before.scenes.map((s) => s.clip.id)).toEqual(['c2']);
+    expect(before.scenes[0]?.sourceT).toBe(1); // first frame held
   });
 
   it('flags sceneNeedsSnapshot for non-identity style or non-default layout', () => {

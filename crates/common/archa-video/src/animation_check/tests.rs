@@ -23,6 +23,8 @@ fn base_clip(id: &str, kind: ClipKind, start: f64, duration: f64) -> Clip {
         layout: ClipLayout::default(),
         keyframes: BTreeMap::new(),
         effects: Vec::new(),
+        volume: 1.0,
+        muted: false,
     }
 }
 

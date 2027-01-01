@@ -56,6 +56,7 @@ fn req(format: VideoFormat, frame_kind: FrameKind, path: &Path) -> ExportRequest
         total_frames: FRAMES,
         path: path.to_string_lossy().into_owned(),
         frame_kind,
+        audio: Vec::new(),
     }
 }
 

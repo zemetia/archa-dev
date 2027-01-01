@@ -83,6 +83,12 @@ fn clip_issues(spec: &VideoSpec, clip: &Clip) -> Vec<String> {
             "clip \"{id}\": opacity must be 0..1 and scale above 0"
         ));
     }
+    if !(0.0..=crate::timeline::MAX_VOLUME).contains(&clip.volume) {
+        issues.push(format!(
+            "clip \"{id}\": volume must be between 0 and {}",
+            crate::timeline::MAX_VOLUME
+        ));
+    }
     match clip.kind {
         ClipKind::Scene => match clip.shot_id.as_deref() {
             Some(shot_id) => match spec.shots.iter().find(|s| s.id == shot_id) {
@@ -153,6 +159,8 @@ mod tests {
             layout: ClipLayout::default(),
             keyframes: std::collections::BTreeMap::new(),
             effects: Vec::new(),
+            volume: 1.0,
+            muted: false,
         }
     }
 

@@ -1,5 +1,7 @@
 use serde::{Deserialize, Serialize};
 
+use super::audio::AudioSegment;
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 #[cfg_attr(feature = "ts", ts(export))]
@@ -47,6 +49,9 @@ pub struct ExportRequest {
     pub path: String,
     #[serde(default)]
     pub frame_kind: FrameKind,
+    /// Sounds to mix into an MP4 (ADR-0012); empty = silent video. Ignored for GIF.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub audio: Vec<AudioSegment>,
 }
 
 /// What `video_export` (the MCP tool) asks the open studio to render. The studio owns the frames, so the request waits

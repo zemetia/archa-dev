@@ -9,7 +9,12 @@ pub(crate) enum PropertySpec<'a> {
     Layout(&'a str),
     Color,
     ShotParam(&'a ParamSpec),
-    EffectParam { min: f64, max: f64 },
+    EffectParam {
+        min: f64,
+        max: f64,
+    },
+    /// Sound level of an audio or video clip.
+    Volume,
 }
 
 pub(crate) fn resolve_property<'a>(
@@ -23,6 +28,10 @@ pub(crate) fn resolve_property<'a>(
     }
     if cat.text_properties.iter().any(|p| p == prop) {
         return (clip.kind == ClipKind::Text).then_some(PropertySpec::Color);
+    }
+    if cat.audio_properties.iter().any(|p| p == prop) {
+        return matches!(clip.kind, ClipKind::Audio | ClipKind::Video)
+            .then_some(PropertySpec::Volume);
     }
     if let Some(key) = prop.strip_prefix("param.") {
         if clip.kind != ClipKind::Scene {

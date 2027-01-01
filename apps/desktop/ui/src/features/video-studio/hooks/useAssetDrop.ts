@@ -105,7 +105,7 @@ export function useAssetDrop(
           }
 
           let duration = entry.duration ?? null;
-          if (entry.kind === 'video' && (!duration || duration <= 0)) {
+          if ((entry.kind === 'video' || entry.kind === 'audio') && (!duration || duration <= 0)) {
             const probed = await probeVideo(path).catch(() => null);
             if (probed && probed.duration > 0) {
               duration = probed.duration;

@@ -67,6 +67,7 @@ pub struct Catalogue {
     pub keyframe_limits: KeyframeLimits,
     pub layout_properties: Vec<String>,
     pub text_properties: Vec<String>,
+    pub audio_properties: Vec<String>,
     pub transition_duration: TransitionDuration,
     pub transitions: Vec<TransitionInfo>,
     pub text_variants: Vec<String>,

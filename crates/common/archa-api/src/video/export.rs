@@ -1,6 +1,7 @@
 //! Frame-by-frame export: begin (FFmpeg starts), frame (pushed in order), finish (file written) or abort.
 //! The webview renders each frame at time `n / fps`; Rust owns the file, the job id and cancellation.
 
+use std::path::Path;
 use std::sync::{Arc, Mutex, PoisonError};
 
 use archa_core::JobId;
@@ -14,6 +15,7 @@ impl Api {
     /// Starts FFmpeg for `request` and returns the job id the frames, cancel and progress events use.
     pub fn video_export_begin(&self, request: &ExportRequest) -> Result<JobId> {
         let ffmpeg = locate_ffmpeg(&self.plugins_dir()?)?;
+        let request = &self.with_audio_files(&ffmpeg, request)?;
         let id = JobId::new();
         let job = self.start_job(&id)?;
         let encoder = match Encoder::start(&ffmpeg, request) {
@@ -36,6 +38,23 @@ impl Api {
                 })),
             );
         Ok(id)
+    }
+
+    /// The request with every sound's library path swapped for the real file; sounds of files without an audio stream
+    /// (a video recorded without sound) are left out, so the mix never fails on them.
+    fn with_audio_files(&self, ffmpeg: &Path, request: &ExportRequest) -> Result<ExportRequest> {
+        let mut request = request.clone();
+        let mut segments = Vec::with_capacity(request.audio.len());
+        for mut segment in request.audio {
+            let file = self.asset_abs_path(&segment.path)?;
+            let has_audio = archa_video::frames::probe(ffmpeg, &file)?.is_some_and(|p| p.has_audio);
+            if has_audio {
+                segment.path = file.display().to_string();
+                segments.push(segment);
+            }
+        }
+        request.audio = segments;
+        Ok(request)
     }
 
     /// Pushes the next frame. After `cancel_export` the session is torn down and this answers `Cancelled`.

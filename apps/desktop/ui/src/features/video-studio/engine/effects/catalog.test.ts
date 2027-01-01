@@ -28,8 +28,9 @@ describe('effects catalog', () => {
     expect(textKinds).toContain('textOut');
     expect(textKinds).not.toContain('kenBurns');
 
-    const audioKinds = effectsForClipKind('audio');
-    expect(audioKinds).toEqual([]);
+    // Sound clips only get fades (ADR-0012).
+    const audioKinds = effectsForClipKind('audio').map((e) => e.kind);
+    expect(audioKinds).toEqual(['fadeIn', 'fadeOut']);
   });
 
   it('exposes transition options, durations, and text variants', () => {

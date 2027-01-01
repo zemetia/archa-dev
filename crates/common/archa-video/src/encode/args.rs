@@ -2,6 +2,7 @@
 
 use std::ffi::OsString;
 
+use crate::encode::audio::audio_graph;
 use crate::encode::request::{ExportRequest, FrameKind, VideoFormat};
 
 const MAX_GIF_FPS: u32 = 30;
@@ -36,6 +37,31 @@ pub fn build_args(req: &ExportRequest) -> Vec<OsString> {
     args.push(OsString::from("-i"));
     args.push(OsString::from("-"));
 
+    let graph = match req.format {
+        VideoFormat::Mp4 => {
+            audio_graph(&req.audio, f64::from(req.total_frames) / f64::from(req.fps))
+        }
+        VideoFormat::Gif => None,
+    };
+    if let Some(graph) = &graph {
+        for input in &graph.inputs {
+            args.push(OsString::from("-i"));
+            args.push(OsString::from(input));
+        }
+        args.extend(
+            [
+                "-filter_complex",
+                graph.filter.as_str(),
+                "-map",
+                "0:v",
+                "-map",
+                "[aout]",
+            ]
+            .into_iter()
+            .map(OsString::from),
+        );
+    }
+
     match req.format {
         VideoFormat::Mp4 => {
             args.extend(
@@ -50,11 +76,19 @@ pub fn build_args(req: &ExportRequest) -> Vec<OsString> {
                     "yuv420p",
                     "-movflags",
                     "+faststart",
-                    "-an",
                 ]
                 .into_iter()
                 .map(OsString::from),
             );
+            if graph.is_some() {
+                args.extend(
+                    ["-c:a", "aac", "-b:a", "192k", "-ar", "48000", "-ac", "2"]
+                        .into_iter()
+                        .map(OsString::from),
+                );
+            } else {
+                args.push(OsString::from("-an"));
+            }
         }
         VideoFormat::Gif => {
             let gif_fps = req.fps.min(MAX_GIF_FPS);
@@ -86,6 +120,7 @@ mod tests {
             total_frames: 20,
             path: path.to_owned(),
             frame_kind,
+            audio: Vec::new(),
         }
     }
 

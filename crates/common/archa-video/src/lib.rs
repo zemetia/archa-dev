@@ -5,6 +5,7 @@ pub mod animate;
 pub mod animation;
 pub mod animation_check;
 pub mod aspect;
+pub mod edit;
 pub mod effects;
 pub mod encode;
 mod error;
@@ -27,4 +28,4 @@ pub use spec::{
     VideoSpec, VideoStyle,
 };
 pub use store::{VideoStore, VideoSummary};
-pub use timeline::{Clip, ClipKind, ClipLayout, TextStyle, Track};
+pub use timeline::{Clip, ClipKind, ClipLayout, MAX_VOLUME, TextStyle, Track};

@@ -3,7 +3,7 @@
 use crate::animation::Keyframe;
 use crate::effects::catalogue;
 use crate::spec::{ParamValue, VideoSpec};
-use crate::timeline::Clip;
+use crate::timeline::{Clip, MAX_VOLUME};
 use crate::validate::is_hex_color;
 
 use super::property::{PropertySpec, resolve_property};
@@ -99,6 +99,12 @@ fn value_issue(
             }
             _ => Some(format!(
                 "clip \"{cid}\": keyframe on \"{prop}\" must be a finite number"
+            )),
+        },
+        PropertySpec::Volume => match value {
+            ParamValue::Number(n) if n.is_finite() && (0.0..=MAX_VOLUME).contains(n) => None,
+            _ => Some(format!(
+                "clip \"{cid}\": keyframe on \"{prop}\" must be a number between 0 and {MAX_VOLUME}"
             )),
         },
         PropertySpec::Color => match value {

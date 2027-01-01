@@ -1,7 +1,7 @@
 import type { Clip, ClipEffect, ClipLayout, ParamValue } from '@archa/bindings';
 import { effectInfo } from '../effects/catalog';
 import { colorAt, numberAt, valueAt } from './interpolate';
-import { fxKey, parsePropertyKey } from './keys';
+import { fxKey, MAX_VOLUME, parsePropertyKey } from './keys';
 
 export interface ResolvedEffect {
   readonly effect: ClipEffect;
@@ -10,6 +10,8 @@ export interface ResolvedEffect {
 
 export interface ResolvedClip {
   readonly layout: ClipLayout;
+  /** Sound level 0..2 (audio and video clips; 1 for the others). */
+  readonly volume: number;
   readonly textColor?: string;
   readonly params: Record<string, ParamValue>;
   readonly effects: ResolvedEffect[];
@@ -37,6 +39,8 @@ export function resolveClip(clip: Clip, tc: number): ResolvedClip {
     rotation: numberAt(keyframes.rotation ?? [], clampedTc, clip.layout.rotation),
     opacity: clamp(numberAt(keyframes.opacity ?? [], clampedTc, clip.layout.opacity), 0, 1),
   };
+
+  const volume = clamp(numberAt(keyframes.volume ?? [], clampedTc, clip.volume ?? 1), 0, MAX_VOLUME);
 
   const textColor = clip.text
     ? colorAt(keyframes.color ?? [], clampedTc, clip.text.color)
@@ -71,7 +75,7 @@ export function resolveClip(clip: Clip, tc: number): ResolvedClip {
   });
 
   if (textColor !== undefined) {
-    return { layout, textColor, params, effects };
+    return { layout, volume, textColor, params, effects };
   }
-  return { layout, params, effects };
+  return { layout, volume, params, effects };
 }

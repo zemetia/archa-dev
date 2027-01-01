@@ -217,6 +217,10 @@ fn validate_request(req: &ExportRequest) -> Result<()> {
     if req.path.trim().is_empty() {
         return Err(VideoError::Invalid("output path is empty".to_owned()));
     }
+    let audio = crate::encode::audio_issues(&req.audio);
+    if !audio.is_empty() {
+        return Err(VideoError::Invalid(audio.join("; ")));
+    }
     Ok(())
 }
 
@@ -257,6 +261,7 @@ mod tests {
             total_frames: 20,
             path: "out.mp4".to_owned(),
             frame_kind: FrameKind::Jpeg,
+            audio: Vec::new(),
         }
     }
 

@@ -60,6 +60,8 @@ fn make_spec() -> VideoSpec {
                     layout: ClipLayout::default(),
                     keyframes: BTreeMap::new(),
                     effects: Vec::new(),
+                    volume: 1.0,
+                    muted: false,
                 },
                 Clip {
                     id: "c2".to_owned(),
@@ -75,6 +77,8 @@ fn make_spec() -> VideoSpec {
                     layout: ClipLayout::default(),
                     keyframes: BTreeMap::new(),
                     effects: Vec::new(),
+                    volume: 1.0,
+                    muted: false,
                 },
                 Clip {
                     id: "txt".to_owned(),
@@ -95,6 +99,8 @@ fn make_spec() -> VideoSpec {
                     layout: ClipLayout::default(),
                     keyframes: BTreeMap::new(),
                     effects: Vec::new(),
+                    volume: 1.0,
+                    muted: false,
                 },
             ],
         }],

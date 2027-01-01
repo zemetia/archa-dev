@@ -2,6 +2,7 @@
   "keyframeLimits": { "perProperty": 64 },
   "layoutProperties": ["x", "y", "scale", "rotation", "opacity"],
   "textProperties": ["color"],
+  "audioProperties": ["volume"],
   "transitionDuration": { "min": 0.1, "max": 3, "default": 0.8 },
   "transitions": [
     { "kind": "crossfade", "label": "Crossfade" },
@@ -12,9 +13,9 @@
   ],
   "textVariants": ["fade", "slideUp", "slideDown", "pop", "typewriter"],
   "effects": [
-    { "kind": "fadeIn", "label": "Fade in", "clipKinds": ["scene", "video", "image", "text"], "params": [
+    { "kind": "fadeIn", "label": "Fade in", "clipKinds": ["scene", "video", "image", "text", "audio"], "params": [
       { "key": "duration", "label": "Duration (s)", "min": 0.05, "max": 10, "step": 0.05, "default": 0.5 } ] },
-    { "kind": "fadeOut", "label": "Fade out", "clipKinds": ["scene", "video", "image", "text"], "params": [
+    { "kind": "fadeOut", "label": "Fade out", "clipKinds": ["scene", "video", "image", "text", "audio"], "params": [
       { "key": "duration", "label": "Duration (s)", "min": 0.05, "max": 10, "step": 0.05, "default": 0.5 } ] },
     { "kind": "blur", "label": "Blur", "clipKinds": ["scene", "video", "image", "text"], "params": [
       { "key": "amount", "label": "Amount", "min": 0, "max": 1, "step": 0.01, "default": 0.3 } ] },

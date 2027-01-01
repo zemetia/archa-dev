@@ -24,6 +24,8 @@ pub struct VideoProbe {
     pub duration: f64,
     pub width: u32,
     pub height: u32,
+    /// The file has an audio stream (a sound file has size 0 x 0).
+    pub has_audio: bool,
 }
 
 /// A ready set of frames: `key` names the cache folder, `count` is how many exist.
@@ -91,17 +93,18 @@ impl Api {
         })
     }
 
-    /// Duration and size of a library video (FFmpeg).
+    /// Duration, size and sound of a library video or sound file (FFmpeg).
     pub fn video_probe(&self, asset_path: &str) -> Result<VideoProbe> {
         let ffmpeg = locate_ffmpeg(&self.plugins_dir()?)?;
         let source = self.asset_abs_path(asset_path)?;
         let probe = archa_video::frames::probe(&ffmpeg, &source)?.ok_or_else(|| {
-            ApiError::Unsupported(format!("\"{asset_path}\" is not a readable video"))
+            ApiError::Unsupported(format!("\"{asset_path}\" is not a readable video or sound"))
         })?;
         Ok(VideoProbe {
             duration: probe.duration,
             width: probe.width,
             height: probe.height,
+            has_audio: probe.has_audio,
         })
     }
 

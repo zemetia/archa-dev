@@ -23,7 +23,7 @@ pub enum ClipKind {
     Image,
     /// Text drawn over the picture (`text`).
     Text,
-    /// A sound file (`asset_path`). Placeholder in C1: kept and shown, not mixed yet.
+    /// A sound file (`asset_path`), mixed into the preview and the MP4 export (ADR-0012).
     Audio,
 }
 
@@ -113,6 +113,29 @@ pub struct Clip {
     /// Effects applied in this order.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub effects: Vec<ClipEffect>,
+    /// Sound level of an `audio` or `video` clip, 0..=2 (1 = as recorded). Can be keyframed as `volume`.
+    #[serde(default = "unit_volume", skip_serializing_if = "is_unit_volume")]
+    pub volume: f64,
+    /// A muted clip keeps its picture but adds no sound to the preview or the export.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub muted: bool,
+}
+
+/// Highest `volume` a clip can have (2 = +6 dB).
+pub const MAX_VOLUME: f64 = 2.0;
+
+fn unit_volume() -> f64 {
+    1.0
+}
+
+#[allow(clippy::trivially_copy_pass_by_ref)] // the signature serde's `skip_serializing_if` needs
+fn is_unit_volume(v: &f64) -> bool {
+    (*v - 1.0).abs() < f64::EPSILON
+}
+
+#[allow(clippy::trivially_copy_pass_by_ref)] // the signature serde's `skip_serializing_if` needs
+fn is_false(v: &bool) -> bool {
+    !*v
 }
 
 impl Clip {

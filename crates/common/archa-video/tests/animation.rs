@@ -25,6 +25,8 @@ fn scene_clip(id: &str, name: &str, start: f64) -> Clip {
         layout: ClipLayout::default(),
         keyframes: BTreeMap::new(),
         effects: Vec::new(),
+        volume: 1.0,
+        muted: false,
     }
 }
 

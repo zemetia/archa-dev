@@ -82,6 +82,7 @@ export function propertyLabel(property: string, clip?: Clip | null, shot?: Shot 
   if (!parsed) return property;
   if (parsed.kind === 'layout') return LAYOUT_LABELS[parsed.key] ?? parsed.key;
   if (parsed.kind === 'color') return 'Text color';
+  if (parsed.kind === 'volume') return 'Volume';
   if (parsed.kind === 'param') {
     const found = shot?.params.find((p) => p.key === parsed.key);
     return found?.label ?? parsed.key;

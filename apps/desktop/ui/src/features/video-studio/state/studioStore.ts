@@ -185,16 +185,20 @@ export const useStudioStore = create<StudioState>((set, get) => {
       }
       clearSaveTimer();
       const total = projectTotal(project);
+      const history =
+        sameProject && prev.history
+          ? pushHistory(prev.history, project)
+          : createHistory(project);
       set({
         project,
         playhead: sameProject ? clampPlayhead(prev.playhead, total) : 0,
         playing: sameProject ? prev.playing : false,
         selectedShotId: resolveShotId(project, sameProject ? prev.selectedShotId : null),
         selectedClipId: resolveClipId(project, sameProject ? prev.selectedClipId : null),
-        // An edit by the agent starts a new history: undo never reaches across it.
-        history: createHistory(project),
-        canUndo: false,
-        canRedo: false,
+        // An edit by the agent is one undo step of the same project (ADR-0012); another project starts a new history.
+        history,
+        canUndo: canUndo(history),
+        canRedo: canRedo(history),
         dirty: false,
         status: 'idle',
         error: null,

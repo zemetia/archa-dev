@@ -159,7 +159,7 @@ export function addClip(
 export function updateClip(
   spec: VideoSpec,
   clipId: string,
-  patch: Partial<Pick<Clip, 'name' | 'layout' | 'text'>>,
+  patch: Partial<Pick<Clip, 'name' | 'layout' | 'text' | 'muted'>>,
 ): VideoSpec {
   const found = findClip(spec, clipId);
   if (!found) return spec;
@@ -168,6 +168,7 @@ export function updateClip(
   const updated: Clip = {
     ...clip,
     ...(patch.name !== undefined ? { name: patch.name } : {}),
+    ...(patch.muted !== undefined ? { muted: patch.muted } : {}),
     ...(patch.layout !== undefined ? { layout: { ...clip.layout, ...patch.layout } } : {}),
     ...(patch.text !== undefined
       ? { text: clip.text ? { ...clip.text, ...patch.text } : { ...patch.text } }

@@ -10,6 +10,7 @@ use archa_video::patch::{self, VideoPatch};
 use archa_video::{Aspect, VideoStore};
 use serde_json::{Value, json};
 
+use super::timeline_tools::{self, TIMELINE, is_timeline_tool, timeline_digest};
 use crate::{Api, Result};
 
 const CREATE: &str = "video_create";
@@ -20,12 +21,12 @@ const EXPORT: &str = "video_export";
 const ADD_PICTURE: &str = "video_add_picture";
 
 pub(crate) fn is_video_tool(name: &str) -> bool {
-    matches!(name, CREATE | UPDATE | GET | LIST | EXPORT | ADD_PICTURE)
+    matches!(name, CREATE | UPDATE | GET | LIST | EXPORT | ADD_PICTURE) || is_timeline_tool(name)
 }
 
 /// Tools that change what the studio shows, so the desktop refreshes it (see the IPC server).
 pub(crate) fn changes_studio(name: &str) -> bool {
-    matches!(name, CREATE | UPDATE | EXPORT)
+    matches!(name, CREATE | UPDATE | EXPORT | TIMELINE)
 }
 
 fn shot_schema() -> Value {
@@ -79,7 +80,7 @@ pub(crate) fn list() -> Vec<ToolInfo> {
         },
         ToolInfo {
             name: GET,
-            description: "Read a Video AI project: the spec plus every shot's scene code. Call it before revising.",
+            description: "Read a Video AI project: the spec plus every shot's scene code, and `timeline`: tracks, clips (ids, times, assets, effects, keyframes) and transitions. Call it before revising; edit the timeline with video_timeline.",
             input_schema: json!({ "type": "object", "properties": { "id": id.clone() } }),
             scope: ToolScope::Global,
         },
@@ -118,6 +119,9 @@ pub(crate) fn list() -> Vec<ToolInfo> {
             scope: ToolScope::Global,
         },
     ]
+    .into_iter()
+    .chain(timeline_tools::list())
+    .collect()
 }
 
 impl Api {
@@ -129,6 +133,7 @@ impl Api {
             LIST => Ok(serde_json::to_value(self.video_list()?)?),
             EXPORT => self.tool_video_export(input),
             ADD_PICTURE => self.tool_video_add_picture(input),
+            t if is_timeline_tool(t) => self.call_timeline_tool(t, input),
             other => Err(ToolError::Unknown(other.to_owned()).into()),
         }
     }
@@ -171,7 +176,13 @@ impl Api {
 
     fn tool_video_get(&self, input: &Value) -> Result<Value> {
         let id = self.video_target(input)?;
-        Ok(serde_json::to_value(self.video_get(&id)?)?)
+        let project = self.video_get(&id)?;
+        let mut out = serde_json::to_value(&project)?;
+        if let Some(map) = out.as_object_mut() {
+            map.insert("timeline".to_owned(), timeline_digest(&project.spec));
+            map.insert("duration".to_owned(), json!(project.spec.duration()));
+        }
+        Ok(out)
     }
 
     fn tool_video_export(&self, input: &Value) -> Result<Value> {
@@ -217,7 +228,7 @@ impl Api {
         }))
     }
 
-    fn video_target(&self, input: &Value) -> Result<String> {
+    pub(super) fn video_target(&self, input: &Value) -> Result<String> {
         match input
             .get("id")
             .and_then(Value::as_str)
@@ -256,7 +267,7 @@ impl Api {
     }
 }
 
-fn bad(tool: &'static str, reason: &str) -> crate::ApiError {
+pub(super) fn bad(tool: &'static str, reason: &str) -> crate::ApiError {
     ToolError::BadInput {
         tool,
         reason: reason.to_owned(),

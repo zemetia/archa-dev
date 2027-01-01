@@ -6,6 +6,8 @@ mod export;
 mod frames;
 mod projects;
 mod runtime;
+mod timeline_ops;
+mod timeline_tools;
 pub(crate) mod tools;
 
 pub use frames::{ClipFrames, VideoProbe};

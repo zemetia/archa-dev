@@ -5,6 +5,7 @@ import { evaluateEffects } from './evaluate';
 function makeResolved(effects: ResolvedClip['effects']): ResolvedClip {
   return {
     layout: { x: 0.5, y: 0.5, scale: 1, rotation: 0, opacity: 1 },
+    volume: 1,
     params: {},
     effects,
   };

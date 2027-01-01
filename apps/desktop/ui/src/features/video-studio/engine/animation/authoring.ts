@@ -1,7 +1,7 @@
 import type { Clip, Keyframe, ParamValue, VideoSpec } from '@archa/bindings';
 import { setEffectParam } from './editEffects';
 import { addKeyframe, removeKeyframe } from './editKeyframes';
-import { parsePropertyKey } from './keys';
+import { MAX_VOLUME, parsePropertyKey } from './keys';
 import {
   findClipLocation,
   isHexColor,
@@ -76,6 +76,14 @@ export function editValue(
       ...loc.clip,
       layout: { ...loc.clip.layout, [parsed.key]: value },
     });
+  }
+
+  if (parsed.kind === 'volume') {
+    if (typeof value !== 'number' || !Number.isFinite(value) || value < 0 || value > MAX_VOLUME) {
+      return spec;
+    }
+    if (loc.clip.kind !== 'audio' && loc.clip.kind !== 'video') return spec;
+    return replaceClipAt(spec, loc, { ...loc.clip, volume: value });
   }
 
   if (parsed.kind === 'color') {
