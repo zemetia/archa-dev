@@ -45,6 +45,7 @@ pub fn reconcile(spec: &mut VideoSpec) {
             append_scene_clip(spec, shot);
         }
     }
+    crate::animate::sanitize(spec);
 }
 
 fn clamp_to_source(clip: &mut Clip, shot: &Shot) {
@@ -267,5 +268,64 @@ mod tests {
         spec.shots[0].duration = 6.0;
         retime_shot(&mut spec, "a", 4.0, 6.0);
         assert_eq!(clips(&spec), vec![("c-a", 0.0, 1.0)]);
+    }
+
+    #[test]
+    fn a_v2_spec_upgrades_to_v3_without_emitting_empty_fields() {
+        let json = r#"{
+            "id": "v2proj",
+            "name": "Stage C1",
+            "aspect": { "width": 16, "height": 9 },
+            "fps": 30,
+            "version": 2,
+            "shots": [
+                {
+                    "id": "s1",
+                    "title": "Intro",
+                    "duration": 3.0,
+                    "camera": { "preset": "orbit", "speed": 1.0, "distance": 1.0, "easing": "linear" }
+                }
+            ],
+            "tracks": [
+                {
+                    "id": "t1",
+                    "name": "Scenes",
+                    "hidden": false,
+                    "clips": [
+                        {
+                            "id": "c-s1",
+                            "kind": "scene",
+                            "name": "Intro",
+                            "start": 0.0,
+                            "duration": 3.0,
+                            "trimIn": 0.0,
+                            "shotId": "s1",
+                            "layout": { "x": 0.5, "y": 0.5, "scale": 1.0, "rotation": 0.0, "opacity": 1.0 }
+                        }
+                    ]
+                }
+            ]
+        }"#;
+        let mut spec: VideoSpec = serde_json::from_str(json).unwrap();
+        assert_eq!(spec.version, 2);
+        let original_tracks = spec.tracks.clone();
+        upgrade(&mut spec);
+        assert_eq!(spec.version, 3);
+        assert_eq!(spec.tracks, original_tracks);
+        assert!(spec.transitions.is_empty());
+
+        let out = serde_json::to_string(&spec).unwrap();
+        assert!(!out.contains("\"keyframes\""));
+        assert!(!out.contains("\"effects\""));
+        assert!(!out.contains("\"transitions\""));
+    }
+
+    #[test]
+    fn a_v1_spec_upgrades_directly_to_v3() {
+        let mut spec = legacy(vec![shot("a", 2.0), shot("b", 1.5)]);
+        upgrade(&mut spec);
+        assert_eq!(spec.version, 3);
+        assert_eq!(clips(&spec), vec![("c-a", 0.0, 2.0), ("c-b", 2.0, 1.5)]);
+        assert!(spec.transitions.is_empty());
     }
 }

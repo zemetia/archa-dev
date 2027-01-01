@@ -2,6 +2,7 @@
 import type { Aspect } from "./Aspect";
 import type { Shot } from "./Shot";
 import type { Track } from "./Track";
+import type { Transition } from "./Transition";
 import type { VideoStyle } from "./VideoStyle";
 
 /**
@@ -17,13 +18,17 @@ resolution: number, fps: number, style: VideoStyle,
  */
 shots: Array<Shot>, 
 /**
- * Spec version: 1 = shots only (older files), 2 = `tracks` (see `upgrade`). Files are upgraded on load.
+ * Spec version: 1 = shots only (older files), 2 = `tracks`, 3 = keyframes, effects, transitions (see `upgrade`). Files are upgraded on load.
  */
 version: number, 
 /**
  * The timeline, bottom track first.
  */
 tracks: Array<Track>, 
+/**
+ * Transitions between adjacent clips (spec version 3, ADR-0011).
+ */
+transitions?: Array<Transition>, 
 /**
  * Poster frame (JPEG data URL) taken by the studio for "Place on canvas".
  */

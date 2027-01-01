@@ -124,7 +124,7 @@ fn validate_shot(shot: &Shot) -> Vec<String> {
     issues
 }
 
-fn is_hex_color(c: &str) -> bool {
+pub(crate) fn is_hex_color(c: &str) -> bool {
     c.len() == 7 && c.starts_with('#') && c[1..].bytes().all(|b| b.is_ascii_hexdigit())
 }
 

@@ -49,6 +49,7 @@ pub fn timeline_issues(spec: &VideoSpec) -> Vec<String> {
             issues.extend(clip_issues(spec, clip));
         }
     }
+    issues.extend(crate::animation_check::animation_issues(spec));
     issues
 }
 
@@ -150,8 +151,8 @@ mod tests {
             asset_path: Some("images/a.png".to_owned()),
             text: None,
             layout: ClipLayout::default(),
-        keyframes: std::collections::BTreeMap::new(),
-        effects: Vec::new(),
+            keyframes: std::collections::BTreeMap::new(),
+            effects: Vec::new(),
         }
     }
 
