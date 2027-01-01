@@ -1,4 +1,5 @@
 import type { Track, VideoSpec } from '@archa/bindings';
+import { sanitizeAnimation } from '../animation';
 import { newId, usedTrackIds } from './ids';
 
 export function addTrack(spec: VideoSpec, name?: string): VideoSpec {
@@ -25,7 +26,7 @@ export function removeTrack(spec: VideoSpec, trackId: string): VideoSpec {
     }
   }
   if (removedShotIds.size === 0) {
-    return { ...spec, tracks };
+    return sanitizeAnimation({ ...spec, tracks });
   }
 
   const stillUsed = new Set<string>();
@@ -37,7 +38,11 @@ export function removeTrack(spec: VideoSpec, trackId: string): VideoSpec {
     }
   }
   const shots = spec.shots.filter((s) => !removedShotIds.has(s.id) || stillUsed.has(s.id));
-  return { ...spec, tracks, shots: shots.length === spec.shots.length ? spec.shots : shots };
+  return sanitizeAnimation({
+    ...spec,
+    tracks,
+    shots: shots.length === spec.shots.length ? spec.shots : shots,
+  });
 }
 
 export function setTrackHidden(spec: VideoSpec, trackId: string, hidden: boolean): VideoSpec {

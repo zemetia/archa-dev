@@ -1,4 +1,5 @@
-import type { Clip, VideoSpec } from '@archa/bindings';
+import type { Clip, ClipEffect, Keyframe, VideoSpec } from '@archa/bindings';
+import { sanitizeAnimation } from '../animation';
 import { EPS } from './constants';
 import { newId, usedClipIds, usedTrackIds } from './ids';
 import { resolveStart } from './place';
@@ -6,6 +7,22 @@ import { clipEnd, findClip } from './query';
 
 function sortClips(clips: Clip[]): Clip[] {
   return [...clips].sort((a, b) => a.start - b.start);
+}
+
+function cloneKeyframes(
+  keyframes: Record<string, Keyframe[]> | undefined,
+): Record<string, Keyframe[]> | undefined {
+  if (!keyframes) return undefined;
+  const out: Record<string, Keyframe[]> = {};
+  for (const [k, list] of Object.entries(keyframes)) {
+    out[k] = list.map((kf) => ({ ...kf }));
+  }
+  return out;
+}
+
+function cloneEffects(effects: ClipEffect[] | undefined): ClipEffect[] | undefined {
+  if (!effects) return undefined;
+  return effects.map((fx) => ({ ...fx, params: { ...fx.params } }));
 }
 
 export function moveClip(
@@ -44,7 +61,7 @@ export function moveClip(
     }
     return tr;
   });
-  return { ...spec, tracks };
+  return sanitizeAnimation({ ...spec, tracks });
 }
 
 export function duplicateClip(spec: VideoSpec, clipId: string): VideoSpec {
@@ -54,12 +71,17 @@ export function duplicateClip(spec: VideoSpec, clipId: string): VideoSpec {
   const resolved = resolveStart(found.track, found.clip.duration, clipEnd(found.clip));
   if (resolved === null) return spec;
 
+  const clonedKfs = cloneKeyframes(found.clip.keyframes);
+  const clonedFx = cloneEffects(found.clip.effects);
+  const { keyframes: _k, effects: _e, ...base } = found.clip;
   const copy: Clip = {
-    ...found.clip,
+    ...base,
     id: newId(found.clip.id, usedClipIds(spec)),
     start: resolved,
     layout: { ...found.clip.layout },
     ...(found.clip.text ? { text: { ...found.clip.text } } : {}),
+    ...(clonedKfs ? { keyframes: clonedKfs } : {}),
+    ...(clonedFx ? { effects: clonedFx } : {}),
   };
   const tracks = spec.tracks.map((tr, i) =>
     i === found.trackIndex ? { ...tr, clips: sortClips([...tr.clips, copy]) } : tr,
@@ -91,10 +113,10 @@ export function removeClip(spec: VideoSpec, clipId: string, ripple = false): Vid
     );
     if (!stillUsed) {
       const shots = spec.shots.filter((s) => s.id !== removed.shotId);
-      return { ...spec, tracks, shots };
+      return sanitizeAnimation({ ...spec, tracks, shots });
     }
   }
-  return { ...spec, tracks };
+  return sanitizeAnimation({ ...spec, tracks });
 }
 
 export function addClip(

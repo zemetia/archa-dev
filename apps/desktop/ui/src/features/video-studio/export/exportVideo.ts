@@ -8,8 +8,8 @@ import {
 } from '../api/videoApi';
 import { exportSize } from '../engine/aspect';
 import { cameraAt } from '../engine/camera/index';
-import { overlayLayers, sceneAt, totalFrames } from '../engine/clips/index';
-import type { Size } from '../engine/compose/index';
+import { totalFrames } from '../engine/clips/index';
+import { planFrame, type Size } from '../engine/compose/index';
 import { SandboxHost } from '../engine/sandbox/SandboxHost';
 import { paramsFromShot } from '../state/playhead';
 import { loadShotInto } from '../state/shotLoader';
@@ -97,28 +97,30 @@ async function renderFrames(
   for (let n = 0; n < total; n += 1) {
     if (signal.aborted) throw new DOMException('Export cancelled', 'AbortError');
     const t = n / spec.fps;
-    const scene = sceneAt(spec, t);
-    let sceneJpeg: ArrayBuffer | null = null;
+    const plan = planFrame(spec, t);
+    const sceneJpegs: ArrayBuffer[] = [];
 
-    if (scene) {
-      const { shot, layer } = scene;
+    for (const layer of plan.scenes) {
+      const shot = spec.shots.find((s) => s.id === layer.clip.shotId);
+      if (!shot) continue;
       if (shot.id !== loadedShotId) {
         await loadShotInto(host, shot, project.scenes[shot.id] ?? '', (file) =>
           readVideoAsset(spec.id, file),
         );
         loadedShotId = shot.id;
       }
-      sceneJpeg = await host.snapshot({
-        t: layer.localT,
-        pose: cameraAt(shot.camera, layer.localT, shot.duration),
-        params: paramsFromShot(shot),
-        mime: 'image/jpeg',
-        quality: JPEG_QUALITY,
-      });
+      sceneJpegs.push(
+        await host.snapshot({
+          t: layer.sourceT,
+          pose: cameraAt(shot.camera, layer.sourceT, shot.duration),
+          params: { ...paramsFromShot(shot), ...layer.params },
+          mime: 'image/jpeg',
+          quality: JPEG_QUALITY,
+        }),
+      );
     }
 
-    const overlays = overlayLayers(spec, t);
-    const bytes = await compositeFrame(size, spec.fps, sceneJpeg, overlays, assets);
+    const bytes = await compositeFrame(size, spec.fps, plan, sceneJpegs, assets);
     await queue.push(() => pushVideoExportFrame(jobId, bytes));
     opts.onProgress(n + 1, total);
   }

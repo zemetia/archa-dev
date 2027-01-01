@@ -1,10 +1,11 @@
 import type { Clip } from '@archa/bindings';
-import type { Layer } from '../engine/clips/index';
 import {
   type Canvas2DLike,
   type DrawItem,
   drawLayers,
+  type FramePlan,
   type PlannedLayer,
+  sceneNeedsSnapshot,
   type Size,
 } from '../engine/compose/index';
 import type { DecodedBitmap } from './layerAssets';
@@ -75,44 +76,6 @@ async function defaultDecodeJpeg(bytes: ArrayBuffer): Promise<DecodedBitmap> {
 }
 
 /**
- * Resolves overlay `Layer`s to `DrawItem`s for a single frame using cached export assets.
- */
-export async function resolveOverlayItems(
-  layers: readonly Layer[],
-  fps: number,
-  assets: FrameAssetResolver,
-): Promise<DrawItem[]> {
-  const items: DrawItem[] = [];
-  for (const layer of layers) {
-    const { clip } = layer;
-    if (clip.kind === 'image' && clip.assetPath) {
-      const img = assets.getImage(clip.assetPath);
-      if (img) {
-        items.push({
-          kind: 'bitmap',
-          source: img.source,
-          natural: img.natural,
-          layout: clip.layout,
-        });
-      }
-    } else if (clip.kind === 'video' && clip.assetPath) {
-      const frame = await assets.getVideoFrame(clip, layer.localT, fps);
-      if (frame) {
-        items.push({
-          kind: 'bitmap',
-          source: frame.source,
-          natural: frame.natural,
-          layout: clip.layout,
-        });
-      }
-    } else if (clip.kind === 'text' && clip.text) {
-      items.push({ kind: 'text', style: clip.text, layout: clip.layout });
-    }
-  }
-  return items;
-}
-
-/**
  * Resolves `PlannedLayer`s (with keyframed layout, text color, and evaluated style)
  * to `DrawItem`s for a single frame using cached export assets.
  */
@@ -161,36 +124,55 @@ export async function resolvePlannedItems(
 }
 
 /**
- * Composites a single export frame: base scene JPEG (or black) plus overlay layers.
- * When there are no overlay layers and a scene JPEG is provided, returns the bytes untouched.
+ * Composites one export frame from the frame plan: every scene picture (already rendered to a JPEG, aligned with
+ * `plan.scenes`) and then the overlay layers, through the same `drawLayers` the preview uses.
+ * A lone scene with no style, layout change or overlay is returned untouched (the common, fast case).
  */
 export async function compositeFrame(
   frame: Size,
   fps: number,
-  sceneJpeg: ArrayBuffer | null,
-  overlays: readonly Layer[],
+  plan: FramePlan,
+  sceneJpegs: readonly ArrayBuffer[],
   assets: FrameAssetResolver,
   deps: CompositeDeps = {},
 ): Promise<ArrayBuffer> {
-  if (overlays.length === 0 && sceneJpeg !== null) {
-    return sceneJpeg;
+  const first = plan.scenes[0];
+  const firstJpeg = sceneJpegs[0];
+  if (
+    plan.overlays.length === 0 &&
+    plan.scenes.length === 1 &&
+    first &&
+    firstJpeg &&
+    !sceneNeedsSnapshot(first, plan)
+  ) {
+    return firstJpeg;
   }
   const surface = (deps.createSurface ?? defaultCreateSurface)(frame);
   const decodeJpeg = deps.decodeJpeg ?? defaultDecodeJpeg;
+  surface.ctx.fillStyle = '#000000';
+  surface.ctx.fillRect(0, 0, frame.width, frame.height);
 
-  if (sceneJpeg !== null) {
-    const base = await decodeJpeg(sceneJpeg);
-    try {
-      surface.ctx.drawImage(base.source, 0, 0, frame.width, frame.height);
-    } finally {
-      base.close?.();
+  const decoded: DecodedBitmap[] = [];
+  try {
+    const sceneItems: DrawItem[] = [];
+    for (let i = 0; i < plan.scenes.length; i += 1) {
+      const layer = plan.scenes[i];
+      const jpeg = sceneJpegs[i];
+      if (!layer || !jpeg) continue;
+      const bitmap = await decodeJpeg(jpeg);
+      decoded.push(bitmap);
+      sceneItems.push({
+        kind: 'bitmap',
+        source: bitmap.source,
+        natural: bitmap.natural,
+        layout: layer.layout,
+        style: layer.style,
+      });
     }
-  } else {
-    surface.ctx.fillStyle = '#000000';
-    surface.ctx.fillRect(0, 0, frame.width, frame.height);
+    drawLayers(surface.ctx, frame, sceneItems);
+    drawLayers(surface.ctx, frame, await resolvePlannedItems(plan.overlays, fps, assets));
+    return await surface.toJpeg(JPEG_QUALITY);
+  } finally {
+    for (const bitmap of decoded) bitmap.close?.();
   }
-
-  const items = await resolveOverlayItems(overlays, fps, assets);
-  drawLayers(surface.ctx, frame, items);
-  return surface.toJpeg(JPEG_QUALITY);
 }

@@ -1,4 +1,5 @@
 import type { Clip, VideoSpec } from '@archa/bindings';
+import { sanitizeAnimation } from '../animation';
 import { EPS, MIN_CLIP_SECONDS } from './constants';
 
 /**
@@ -53,5 +54,5 @@ export function retimeShot(spec: VideoSpec, shotId: string, newDuration: number)
     return { ...track, clips };
   });
 
-  return { ...spec, shots, tracks };
+  return sanitizeAnimation({ ...spec, shots, tracks });
 }

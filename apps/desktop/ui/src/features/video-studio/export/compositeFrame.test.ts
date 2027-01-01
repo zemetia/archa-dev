@@ -1,6 +1,5 @@
 import type { Clip } from '@archa/bindings';
 import { describe, expect, it, vi } from 'vitest';
-import type { Layer } from '../engine/clips/index';
 import type { PlannedLayer } from '../engine/compose/index';
 import { IDENTITY_STYLE } from '../engine/effects/style';
 import {
@@ -55,13 +54,29 @@ const textClip: Clip = {
   layout: { x: 0.5, y: 0.5, scale: 1, rotation: 0, opacity: 1 },
 };
 
+function planned(clip: Clip, extra: Partial<PlannedLayer> = {}): PlannedLayer {
+  return {
+    clip,
+    trackIndex: 1,
+    sourceT: 0.5,
+    clipT: 0.5,
+    layout: clip.layout,
+    params: {},
+    style: IDENTITY_STYLE,
+    ...extra,
+  };
+}
+
+const sceneClip: Clip = { ...textClip, id: 's1', kind: 'scene', shotId: 'a', text: undefined };
+
 describe('compositeFrame', () => {
-  it('returns scene JPEG bytes untouched when there are no overlays', async () => {
+  const size = { width: 640, height: 360 };
+
+  it('returns a lone plain scene JPEG untouched', async () => {
     const raw = new ArrayBuffer(8);
     const createSurface = vi.fn();
-    const out = await compositeFrame({ width: 640, height: 360 }, 30, raw, [], emptyAssets, {
-      createSurface,
-    });
+    const plan = { scenes: [planned(sceneClip)], overlays: [] };
+    const out = await compositeFrame(size, 30, plan, [raw], emptyAssets, { createSurface });
     expect(out).toBe(raw);
     expect(createSurface).not.toHaveBeenCalled();
   });
@@ -69,8 +84,8 @@ describe('compositeFrame', () => {
   it('fills black and draws text when there is no scene', async () => {
     const encoded = new ArrayBuffer(12);
     const { surface, ops } = fakeSurface(encoded);
-    const layer: Layer = { clip: textClip, trackIndex: 1, localT: 0.5 };
-    const out = await compositeFrame({ width: 640, height: 360 }, 30, null, [layer], emptyAssets, {
+    const plan = { scenes: [], overlays: [planned(textClip)] };
+    const out = await compositeFrame(size, 30, plan, [], emptyAssets, {
       createSurface: () => surface,
     });
     expect(out).toBe(encoded);
@@ -78,30 +93,43 @@ describe('compositeFrame', () => {
     expect(ops).toContain('fillText:Hi');
   });
 
-  it('draws base scene bitmap and closes it before drawing overlays', async () => {
+  it('draws scenes before overlays and closes the decoded scene bitmaps', async () => {
     const encoded = new ArrayBuffer(16);
     const { surface, ops } = fakeSurface(encoded);
     const close = vi.fn();
-    const layer: Layer = { clip: textClip, trackIndex: 1, localT: 0.5 };
+    const plan = { scenes: [planned(sceneClip)], overlays: [planned(textClip)] };
+    const out = await compositeFrame(size, 30, plan, [new ArrayBuffer(4)], emptyAssets, {
+      createSurface: () => surface,
+      decodeJpeg: async () => ({
+        source: {} as CanvasImageSource,
+        natural: { width: 640, height: 360 },
+        close,
+      }),
+    });
+    expect(out).toBe(encoded);
+    expect(ops.findIndex((o) => o.startsWith('drawImage:'))).toBeLessThan(
+      ops.indexOf('fillText:Hi'),
+    );
+    expect(close).toHaveBeenCalledOnce();
+  });
+
+  it('re-draws a scene with a styled layer instead of returning the JPEG', async () => {
+    const encoded = new ArrayBuffer(16);
+    const { surface, ops } = fakeSurface(encoded);
+    const styled = planned(sceneClip, { style: { ...IDENTITY_STYLE, opacity: 0.5 } });
     const out = await compositeFrame(
-      { width: 640, height: 360 },
+      size,
       30,
-      new ArrayBuffer(4),
-      [layer],
+      { scenes: [styled], overlays: [] },
+      [new ArrayBuffer(4)],
       emptyAssets,
       {
         createSurface: () => surface,
-        decodeJpeg: async () => ({
-          source: {} as CanvasImageSource,
-          natural: { width: 640, height: 360 },
-          close,
-        }),
+        decodeJpeg: async () => ({ source: {} as CanvasImageSource, natural: size }),
       },
     );
     expect(out).toBe(encoded);
-    expect(ops[0]).toBe('drawImage:0,0,640,360');
-    expect(ops).toContain('fillText:Hi');
-    expect(close).toHaveBeenCalledOnce();
+    expect(ops.some((o) => o.startsWith('drawImage:'))).toBe(true);
   });
 });
 

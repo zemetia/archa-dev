@@ -5,12 +5,13 @@ import { readVideoAsset } from '../api/videoApi';
 import { fitRect } from '../engine/aspect';
 import { cameraAt } from '../engine/camera/index';
 import { compositionDuration, sceneAt } from '../engine/clips/index';
+import { planFrame, sceneNeedsSnapshot } from '../engine/compose/index';
 import { SandboxHost } from '../engine/sandbox/SandboxHost';
 import { useLayerSources } from '../hooks/useLayerSources';
 import { advancePlayhead, paramsFromShot } from '../state/playhead';
 import { loadShotInto } from '../state/shotLoader';
 import { useStudioStore } from '../state/studioStore';
-import { OverlayCanvas } from './viewport/OverlayCanvas';
+import { OverlayCanvas, type SceneFrame } from './viewport/OverlayCanvas';
 
 export interface ViewportProps {
   project: VideoProject;
@@ -31,6 +32,8 @@ export function Viewport({ project, playhead, playing }: ViewportProps) {
   const [sceneError, setSceneError] = useState<string | null>(null);
   const [deterministic, setDeterministic] = useState<boolean>(true);
   const layerSources = useLayerSources(project);
+  const [sceneFrames, setSceneFrames] = useState<SceneFrame[]>([]);
+  const sceneFramesRef = useRef<SceneFrame[]>([]);
 
   const rect =
     boxSize.width > 0 && boxSize.height > 0
@@ -96,22 +99,55 @@ export function Viewport({ project, playhead, playing }: ViewportProps) {
   const currentShot = currentScene?.shot ?? null;
   const currentCode = currentShot ? (project.scenes[currentShot.id] ?? '') : '';
 
-  const renderAtTime = async (host: SandboxHost, targetProject: VideoProject, t: number) => {
-    const scene = sceneAt(targetProject.spec, t);
-    if (!scene) return;
-    const { shot, layer } = scene;
+  /** Makes the sandbox hold `shot`'s code, reloading only when something it depends on changed. */
+  const ensureShotLoaded = async (
+    host: SandboxHost,
+    targetProject: VideoProject,
+    shot: VideoProject['spec']['shots'][number],
+  ) => {
     const code = targetProject.scenes[shot.id] ?? '';
-    const paramsKey = JSON.stringify(shot.params);
-    const loadKey = `${targetProject.spec.id}:${shot.id}:${shot.duration}:${code}:${paramsKey}`;
-    if (loadedKeyRef.current !== loadKey) {
-      loadedKeyRef.current = loadKey;
-      setSceneError(null);
-      await loadShotInto(host, shot, code, (file) => readVideoAsset(targetProject.spec.id, file));
-      const isDet = await host.probe();
-      setDeterministic(isDet);
+    const loadKey = `${targetProject.spec.id}:${shot.id}:${shot.duration}:${code}:${JSON.stringify(shot.params)}`;
+    if (loadedKeyRef.current === loadKey) return;
+    loadedKeyRef.current = loadKey;
+    setSceneError(null);
+    await loadShotInto(host, shot, code, (file) => readVideoAsset(targetProject.spec.id, file));
+    setDeterministic(await host.probe());
+  };
+
+  const publishSceneFrames = (frames: SceneFrame[]) => {
+    for (const old of sceneFramesRef.current) old.bitmap.close();
+    sceneFramesRef.current = frames;
+    setSceneFrames(frames);
+  };
+
+  const renderAtTime = async (host: SandboxHost, targetProject: VideoProject, t: number) => {
+    const plan = planFrame(targetProject.spec, t);
+    const first = plan.scenes[0];
+    if (!first) {
+      if (sceneFramesRef.current.length > 0) publishSceneFrames([]);
+      return;
     }
-    const pose = cameraAt(shot.camera, layer.localT, shot.duration);
-    await host.render({ t: layer.localT, pose, params: paramsFromShot(shot) });
+    // Styled layers and transitions go through a snapshot so `drawLayers` applies them (as in the export);
+    // a plain scene stays live in the iframe.
+    const composed = plan.scenes.some((layer) => sceneNeedsSnapshot(layer, plan));
+    const frames: SceneFrame[] = [];
+    for (const layer of composed ? plan.scenes : [first]) {
+      const shot = targetProject.spec.shots.find((s) => s.id === layer.clip.shotId);
+      if (!shot) continue;
+      await ensureShotLoaded(host, targetProject, shot);
+      const args = {
+        t: layer.sourceT,
+        pose: cameraAt(shot.camera, layer.sourceT, shot.duration),
+        params: { ...paramsFromShot(shot), ...layer.params },
+      };
+      if (!composed) {
+        await host.render(args);
+        continue;
+      }
+      const buffer = await host.snapshot({ ...args, mime: 'image/jpeg', quality: 0.95 });
+      frames.push({ layer, bitmap: await createImageBitmap(new Blob([buffer])) });
+    }
+    publishSceneFrames(frames);
   };
 
   useEffect(() => {
@@ -171,7 +207,7 @@ export function Viewport({ project, playhead, playing }: ViewportProps) {
       >
         <div
           ref={sandboxMountRef}
-          style={{ visibility: currentScene ? 'visible' : 'hidden' }}
+          style={{ visibility: currentScene && sceneFrames.length === 0 ? 'visible' : 'hidden' }}
           className="h-full w-full"
         />
         <OverlayCanvas
@@ -181,6 +217,7 @@ export function Viewport({ project, playhead, playing }: ViewportProps) {
           width={rect.width}
           height={rect.height}
           sources={layerSources}
+          sceneFrames={sceneFrames}
         />
       </div>
       {!deterministic && !sceneError && (

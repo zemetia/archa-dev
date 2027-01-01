@@ -1,6 +1,7 @@
 import type { VideoProject, VideoSpec } from '@archa/bindings';
 import { create } from 'zustand';
 import { getVideo, saveVideo, setActiveVideo } from '../api/videoApi';
+import { sanitizeAnimation } from '../engine/animation';
 import {
   canRedo,
   canUndo,
@@ -202,8 +203,9 @@ export const useStudioStore = create<StudioState>((set, get) => {
     updateSpec(fn: (spec: VideoSpec) => VideoSpec, opts?: { coalesceKey?: string }) {
       const prev = get();
       if (!prev.project) return;
-      const nextSpec = fn(prev.project.spec);
-      if (nextSpec === prev.project.spec) return;
+      const rawNext = fn(prev.project.spec);
+      if (rawNext === prev.project.spec) return;
+      const nextSpec = sanitizeAnimation(rawNext);
       const nextProject = pruneScenes({ ...prev.project, spec: nextSpec });
       const history = pushHistory(prev.history ?? createHistory(prev.project), nextProject, {
         key: opts?.coalesceKey,

@@ -1,8 +1,12 @@
 import type { VideoProject } from '@archa/bindings';
 import { useEffect, useRef } from 'react';
-import { overlayLayers } from '../../engine/clips/index';
-import type { Size } from '../../engine/compose/index';
-import { type DrawItem, drawLayers } from '../../engine/compose/index';
+import {
+  type DrawItem,
+  drawLayers,
+  type PlannedLayer,
+  planFrame,
+  type Size,
+} from '../../engine/compose/index';
 
 export interface PreviewImageSource {
   source: CanvasImageSource;
@@ -23,6 +27,12 @@ export interface LayerSourcesState {
   getVideo: (clipId: string) => PreviewVideoSource | null;
 }
 
+/** A scene picture rendered by the sandbox for a planned scene layer (snapshot path). */
+export interface SceneFrame {
+  layer: PlannedLayer;
+  bitmap: ImageBitmap;
+}
+
 export interface OverlayCanvasProps {
   project: VideoProject;
   playhead: number;
@@ -30,6 +40,7 @@ export interface OverlayCanvasProps {
   width: number;
   height: number;
   sources: LayerSourcesState;
+  sceneFrames: readonly SceneFrame[];
 }
 
 const VIDEO_DRIFT_SECONDS = 0.15;
@@ -45,6 +56,7 @@ export function OverlayCanvas({
   width,
   height,
   sources,
+  sceneFrames,
 }: OverlayCanvasProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const activeVideoIdsRef = useRef(new Set<string>());
@@ -65,8 +77,15 @@ export function OverlayCanvas({
     if (!ctx) return;
     ctx.clearRect(0, 0, targetW, targetH);
 
-    const layers = overlayLayers(project.spec, playhead);
+    const layers = planFrame(project.spec, playhead).overlays;
     const nextActiveVideos = new Set<string>();
+    const sceneItems: DrawItem[] = sceneFrames.map(({ layer, bitmap }) => ({
+      kind: 'bitmap',
+      source: bitmap,
+      natural: { width: bitmap.width, height: bitmap.height },
+      layout: layer.layout,
+      style: layer.style,
+    }));
     const items: DrawItem[] = [];
 
     for (const layer of layers) {
@@ -78,7 +97,8 @@ export function OverlayCanvas({
             kind: 'bitmap',
             source: img.source,
             natural: img.natural,
-            layout: clip.layout,
+            layout: layer.layout,
+            style: layer.style,
           });
         }
       } else if (clip.kind === 'video' && clip.assetPath) {
@@ -86,10 +106,10 @@ export function OverlayCanvas({
         if (!vid?.ready) continue;
         nextActiveVideos.add(clip.id);
         const el = vid.element;
-        const drift = Math.abs(el.currentTime - layer.localT);
+        const drift = Math.abs(el.currentTime - layer.sourceT);
         if (playing) {
           if (drift > VIDEO_DRIFT_SECONDS) {
-            el.currentTime = layer.localT;
+            el.currentTime = layer.sourceT;
           }
           if (el.paused) {
             void el.play().catch(() => undefined);
@@ -97,17 +117,24 @@ export function OverlayCanvas({
         } else {
           if (!el.paused) el.pause();
           if (drift > 0.01 && !el.seeking) {
-            el.currentTime = layer.localT;
+            el.currentTime = layer.sourceT;
           }
         }
         items.push({
           kind: 'bitmap',
           source: el,
           natural: { width: el.videoWidth || 1, height: el.videoHeight || 1 },
-          layout: clip.layout,
+          layout: layer.layout,
+          style: layer.style,
         });
       } else if (clip.kind === 'text' && clip.text) {
-        items.push({ kind: 'text', style: clip.text, layout: clip.layout });
+        items.push({
+          kind: 'text',
+          style: clip.text,
+          layout: layer.layout,
+          layerStyle: layer.style,
+          ...(layer.textColor !== undefined ? { colorOverride: layer.textColor } : {}),
+        });
       }
     }
 
@@ -119,8 +146,8 @@ export function OverlayCanvas({
     }
     activeVideoIdsRef.current = nextActiveVideos;
 
-    drawLayers(ctx, { width: targetW, height: targetH }, items);
-  }, [project, playhead, playing, width, height, sources]);
+    drawLayers(ctx, { width: targetW, height: targetH }, [...sceneItems, ...items]);
+  }, [project, playhead, playing, width, height, sources, sceneFrames]);
 
   useEffect(() => {
     if (playing) return;

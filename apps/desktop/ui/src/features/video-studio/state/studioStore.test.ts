@@ -230,6 +230,26 @@ describe('useStudioStore', () => {
       expect(useStudioStore.getState().canUndo).toBe(false);
     });
 
+    it('drops invalid transitions via sanitizeAnimation on updateSpec', () => {
+      const project = withTimeline();
+      project.spec.transitions = [
+        { id: 'tr-1', from: 'c-s1', to: 'c-s2', kind: 'crossfade', duration: 0.8, easing: '' },
+      ];
+      useStudioStore.getState().applyExternal(project);
+      expect(useStudioStore.getState().project?.spec.transitions).toHaveLength(1);
+
+      // Move c-s2 away without going through moveClip so updateSpec's sanitize catches it.
+      useStudioStore.getState().updateSpec((spec) => ({
+        ...spec,
+        tracks: spec.tracks.map((tr) => ({
+          ...tr,
+          clips: tr.clips.map((c) => (c.id === 'c-s2' ? { ...c, start: 10 } : c)),
+        })),
+      }));
+
+      expect(useStudioStore.getState().project?.spec.transitions).toBeUndefined();
+    });
+
     it('keeps the history when the agent refreshes an unchanged project', async () => {
       useStudioStore.getState().applyExternal(withTimeline());
       useStudioStore.getState().updateSpec((spec) => ({ ...spec, fps: 24 }));
