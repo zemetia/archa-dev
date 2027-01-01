@@ -309,10 +309,17 @@ world"
         let store = store(&tmp);
         let mut newer = project("v9");
         newer.spec.version = crate::spec::SPEC_VERSION + 1;
-        assert!(store.save(&newer).is_err(), "a newer format must not be written");
+        assert!(
+            store.save(&newer).is_err(),
+            "a newer format must not be written"
+        );
         let dir = tmp.path().join("videos/v9");
         fs::create_dir_all(&dir).unwrap();
-        fs::write(dir.join(SPEC_FILE), serde_json::to_vec(&newer.spec).unwrap()).unwrap();
+        fs::write(
+            dir.join(SPEC_FILE),
+            serde_json::to_vec(&newer.spec).unwrap(),
+        )
+        .unwrap();
         let err = store.load("v9").unwrap_err().to_string();
         assert!(err.contains("newer ArchaDev"), "{err}");
     }
