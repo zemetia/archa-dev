@@ -1,5 +1,7 @@
 import { ArrowLeft, ImagePlus } from 'lucide-react';
 import { type ReactNode, useMemo, useState } from 'react';
+import { type AssetEntry, AssetsPanel } from '../../assets';
+import { addShotAsset } from '../engine/specEdit';
 import { useSpaceToggle } from '../hooks/useSpaceToggle';
 import { useVideoProjects } from '../hooks/useVideoProjects';
 import { useVideoSync } from '../hooks/useVideoSync';
@@ -19,7 +21,7 @@ export interface VideoStudioProps {
   onClose: () => void;
 }
 
-type RightTab = 'properties' | 'storyboard';
+type RightTab = 'properties' | 'storyboard' | 'assets';
 
 export function VideoStudio({ leftSlot, onExport, onPlaceOnCanvas, onClose }: VideoStudioProps) {
   const project = useStudioStore((s) => s.project);
@@ -41,6 +43,11 @@ export function VideoStudio({ leftSlot, onExport, onPlaceOnCanvas, onClose }: Vi
     void reload();
   });
   useSpaceToggle(Boolean(project));
+
+  const useInScene = (entry: AssetEntry) => {
+    const shotId = selectedShotId ?? project?.spec.shots[0]?.id;
+    if (shotId) updateSpec((spec) => addShotAsset(spec, shotId, entry.path));
+  };
 
   const selectedShot = useMemo(() => {
     if (!project) return null;
@@ -133,9 +140,14 @@ export function VideoStudio({ leftSlot, onExport, onPlaceOnCanvas, onClose }: Vi
           )}
         </main>
 
-        <aside className="flex w-72 shrink-0 flex-col border-l border-line bg-panel-2">
-          <div className="grid shrink-0 grid-cols-2 border-b border-line bg-panel p-1">
-            {(['properties', 'storyboard'] as const).map((tab) => (
+        <aside
+          className={cn(
+            'flex shrink-0 flex-col border-l border-line bg-panel-2',
+            rightTab === 'assets' ? 'w-[460px]' : 'w-72',
+          )}
+        >
+          <div className="grid shrink-0 grid-cols-3 border-b border-line bg-panel p-1">
+            {(['properties', 'storyboard', 'assets'] as const).map((tab) => (
               <button
                 key={tab}
                 type="button"
@@ -151,7 +163,9 @@ export function VideoStudio({ leftSlot, onExport, onPlaceOnCanvas, onClose }: Vi
             ))}
           </div>
           <div className="min-h-0 flex-1 overflow-y-auto">
-            {!project ? (
+            {rightTab === 'assets' ? (
+              <AssetsPanel onUse={project ? useInScene : undefined} />
+            ) : !project ? (
               <div className="p-4 text-[11px] text-fg-muted">Open or create a video project.</div>
             ) : rightTab === 'properties' ? (
               <Properties spec={project.spec} shot={selectedShot} onUpdateSpec={updateSpec} />

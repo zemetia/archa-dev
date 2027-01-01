@@ -26,9 +26,11 @@ execFileSync(
     '-p',
     'archa-video',
     '-p',
+    'archa-assets',
+    '-p',
     'archa-api',
     '--features',
-    'archa-core/ts,archa-models/ts,archa-export/ts,archa-video/ts,archa-api/ts',
+    'archa-core/ts,archa-models/ts,archa-export/ts,archa-video/ts,archa-assets/ts,archa-api/ts',
     'export_bindings',
   ],
   {

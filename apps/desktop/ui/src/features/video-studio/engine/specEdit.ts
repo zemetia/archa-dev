@@ -135,3 +135,26 @@ export function removeShot(spec: VideoSpec, shotId: string): VideoSpec {
   const shots = spec.shots.filter((shot) => shot.id !== shotId);
   return { ...spec, shots };
 }
+
+function assetNameFor(file: string, taken: ReadonlySet<string>): string {
+  const base = file.split(/[\\/]/).pop() ?? file;
+  const stem = base.replace(/\.[^.]+$/, '');
+  const clean = stem.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || 'picture';
+  if (!taken.has(clean)) return clean;
+  let n = 2;
+  while (taken.has(`${clean}-${n}`)) n += 1;
+  return `${clean}-${n}`;
+}
+
+/**
+ * Adds an asset-library picture to a shot (`ctx.assets[name]`). The name comes from the file name and is unique in the
+ * shot; the same file is never added twice. 2.5D shots start the layer at mid depth.
+ */
+export function addShotAsset(spec: VideoSpec, shotId: string, file: string): VideoSpec {
+  return updateShot(spec, shotId, (shot) => {
+    if (shot.assets.some((a) => a.file === file)) return shot;
+    const name = assetNameFor(file, new Set(shot.assets.map((a) => a.name)));
+    const ref = spec.style === '2.5d' ? { name, file, depth: 0.5 } : { name, file };
+    return { ...shot, assets: [...shot.assets, ref] };
+  });
+}

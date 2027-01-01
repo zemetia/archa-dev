@@ -124,3 +124,34 @@ fn resolution_is_stored_validated_and_drives_the_export_size() {
             .is_err()
     );
 }
+
+#[test]
+fn asset_usage_names_the_videos_that_use_a_picture() {
+    let dir = tempfile::tempdir().unwrap();
+    let api = Api::open_in_dir(dir.path()).unwrap();
+    let id = create(&api);
+    let photo = dir.path().join("p.png");
+    std::fs::write(&photo, [0x89, b'P', b'N', b'G']).unwrap();
+    let file = api
+        .call_tool(
+            None,
+            "video_add_picture",
+            json!({ "id": id, "path": photo.display().to_string() }),
+        )
+        .unwrap()["file"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    assert_eq!(api.asset_usage(&file).unwrap().len(), 0);
+    api.call_tool(
+        None,
+        "video_update",
+        json!({ "id": id, "shots": [{ "id": "s1", "assets": [{ "name": "p", "file": file }] }] }),
+    )
+    .unwrap();
+    let used = api.asset_usage(&file).unwrap();
+    assert_eq!(used.len(), 1);
+    assert_eq!(used[0].video_id, id);
+    // A folder that contains the picture counts too.
+    assert_eq!(api.asset_usage("images").unwrap().len(), 1);
+}

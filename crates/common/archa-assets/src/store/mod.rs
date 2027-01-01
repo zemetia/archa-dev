@@ -7,7 +7,7 @@ mod ops;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 use crate::error::{AssetError, Result};
 use crate::layout;
@@ -39,7 +39,9 @@ impl ImportRequest {
 }
 
 /// Filter applied to `list` and `search`.
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
+#[serde(rename_all = "camelCase", default)]
 pub struct Filter {
     pub kinds: Vec<AssetKind>,
     pub origin: Option<Origin>,
@@ -60,7 +62,9 @@ impl Filter {
 }
 
 /// Sort order for `list` and `search`.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
+#[serde(rename_all = "camelCase")]
 pub enum Sort {
     #[default]
     NameAsc,
@@ -97,7 +101,8 @@ impl Sort {
 }
 
 /// Folder tree node returned by [`AssetStore::tree`].
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
 pub struct FolderNode {
     pub name: String,
     pub path: String,

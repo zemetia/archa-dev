@@ -77,7 +77,7 @@ pub struct ParamSpec {
     pub step: Option<f64>,
 }
 
-/// An image a shot can use (`ctx.assets[name]`). `file` lives in the video cache dir, never in the project.
+/// An image a shot can use (`ctx.assets[name]`). `file` is an asset-library path such as `images/photo.png` (older projects: a bare name in the video cache). The bytes never live in the project.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 #[cfg_attr(feature = "ts", ts(export))]

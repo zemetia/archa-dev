@@ -22,6 +22,10 @@ import type {
   RemoveBackgroundRequest,
   RemoveBackgroundResult,
   UpdateStatus,
+  AssetEntry,
+  AssetQuery,
+  AssetUse,
+  FolderNode,
   VideoProject,
   VideoSummary,
   WebsiteWriteOutcome,
@@ -333,6 +337,34 @@ export interface GlossaryApi {
 }
 
 /** The only door from UI code to the system. Features import this, never `window.archa` or `@tauri-apps/*`. */
+/** The asset library (`<data dir>/assets`). Paths are library-relative with `/`; Rust checks every one. */
+export interface AssetsApi {
+  tree(): Promise<FolderNode>;
+  /** A folder listing, or a search when `query.text` is set. */
+  query(query: AssetQuery): Promise<AssetEntry[]>;
+  mkdir(path: string): Promise<void>;
+  /** Returns the new path. */
+  rename(path: string, newName: string): Promise<string>;
+  /** Returns the new path. */
+  move(path: string, destFolder: string): Promise<string>;
+  /** Deletes a file or folder; resolves to how many indexed files went. */
+  remove(path: string): Promise<number>;
+  /** Video projects that use this file or folder. */
+  usage(path: string): Promise<AssetUse[]>;
+  /** Copies a file from the computer into the library (`folder` optional). */
+  importFile(sourcePath: string, folder?: string): Promise<AssetEntry>;
+  /** File bytes for previews (capped at 64 MB). */
+  read(path: string): Promise<ArrayBuffer>;
+  /** JPEG thumbnail of an image; rejects for other kinds. */
+  thumbnail(path: string): Promise<ArrayBuffer>;
+  /** Absolute path, for "show in folder" and "copy path". */
+  absPath(path: string): Promise<string>;
+  /** Native multi-file picker; `[]` when cancelled. */
+  pickFiles(): Promise<string[]>;
+  /** Files dropped on the window (absolute paths). */
+  onFilesDropped(cb: (paths: string[]) => void): Unsubscribe;
+}
+
 export interface PlatformAdapter {
   readonly kind: PlatformKind;
   // TAURI-PORT: legacy Electron preload shape (stubbed in Tauri/web until each stage lands).
@@ -341,6 +373,7 @@ export interface PlatformAdapter {
   files: FilesApi;
   export: ExportApi;
   video: VideoApi;
+  assets: AssetsApi;
   imaging: ImagingApi;
   glossary: GlossaryApi;
   plugins: PluginsApi;

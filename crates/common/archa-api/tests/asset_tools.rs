@@ -81,3 +81,16 @@ fn paths_outside_the_library_are_refused() {
     assert!(api.asset_delete("../archa.db").is_err());
     assert!(api.asset_mkdir("C:/evil").is_err());
 }
+
+/// Regression: an https URL used to panic ("provider is Rustls but feature is not enabled") before any request was made.
+#[test]
+fn https_downloads_do_not_panic_even_when_offline() {
+    let data = tempfile::tempdir().unwrap();
+    let api = Api::open_in_dir(data.path()).unwrap();
+    let result = api.call_tool(
+        None,
+        "asset_download",
+        json!({ "url": "https://archa-invalid.invalid/x.png" }),
+    );
+    assert!(result.is_err());
+}

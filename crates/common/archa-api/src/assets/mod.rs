@@ -2,6 +2,7 @@
 //! Thin wrappers over `archa-assets` plus the parts that need other domains (downloads, usage in videos).
 
 mod download;
+mod thumb;
 pub(crate) mod tools;
 
 use std::path::{Path, PathBuf};
@@ -36,12 +37,35 @@ impl AssetRuntime {
 
 /// A project that uses an asset (shown before a delete).
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
+#[serde(rename_all = "camelCase")]
 pub struct AssetUse {
     pub video_id: String,
     pub video_name: String,
 }
 
+/// What the explorer asks for: a folder (optionally with everything below it) or a text search, filtered and sorted.
+#[derive(Debug, Clone, Default, serde::Deserialize)]
+#[cfg_attr(feature = "ts", derive(serde::Serialize, ts_rs::TS), ts(export))]
+#[serde(rename_all = "camelCase", default)]
+pub struct AssetQuery {
+    pub folder: String,
+    pub recursive: bool,
+    pub text: String,
+    pub filter: Filter,
+    pub sort: Sort,
+}
+
 impl Api {
+    /// One call for the explorer: a search when `text` is set, otherwise the folder listing.
+    pub fn asset_query(&self, q: &AssetQuery) -> Result<Vec<AssetEntry>> {
+        if q.text.trim().is_empty() {
+            self.asset_list(&q.folder, q.recursive, &q.filter, q.sort)
+        } else {
+            Ok(self.asset_search(&q.text, &q.filter, q.sort))
+        }
+    }
+
     pub fn asset_tree(&self) -> Result<FolderNode> {
         Ok(self.assets.store.tree()?)
     }

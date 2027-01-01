@@ -34,12 +34,12 @@ tokio = { workspace = true }
 tracing = { workspace = true }
 ureq = { workspace = true }
 ts-rs = { workspace = true, optional = true }
+image = { workspace = true }
 
 [target.'cfg(windows)'.dependencies]
 windows-acl = { workspace = true }
 
 [dev-dependencies]
 tempfile = { workspace = true }
-image = { workspace = true }
 zip = { workspace = true }
 flate2 = { workspace = true }

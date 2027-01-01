@@ -422,6 +422,26 @@ export function createTauriAdapter(): PlatformAdapter {
       cancel: (jobId) => call<boolean>('cancel_export', { jobId }),
       onProgress: (cb) => subscribe<ExportProgress>(EVENT_EXPORT_PROGRESS, cb),
     },
+    assets: {
+      tree: () => call('asset_tree'),
+      query: (query) => call('asset_query', { query }),
+      mkdir: (path) => call('asset_mkdir', { path }),
+      rename: (path, newName) => call('asset_rename', { path, newName }),
+      move: (path, destFolder) => call('asset_move', { path, destFolder }),
+      remove: (path) => call('asset_delete', { path }),
+      usage: (path) => call('asset_usage', { path }),
+      importFile: (sourcePath, folder) => call('asset_import', { sourcePath, folder: folder ?? null }),
+      read: async (path) => toBuffer(await call<ArrayBuffer | number[]>('asset_read', { path })),
+      thumbnail: async (path) => toBuffer(await call<ArrayBuffer | number[]>('asset_thumbnail', { path })),
+      absPath: (path) => call('asset_abs_path', { path }),
+      pickFiles: () => call('asset_pick_files'),
+      onFilesDropped: (cb) => {
+        const pending = getCurrentWindow().onDragDropEvent((event) => {
+          if (event.payload.type === 'drop') cb(event.payload.paths);
+        });
+        return () => void pending.then((off) => off());
+      },
+    },
     video: {
       list: () => call('video_list'),
       get: (id) => call('video_get', { id }),

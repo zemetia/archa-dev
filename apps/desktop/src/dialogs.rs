@@ -33,3 +33,15 @@ pub fn pick_folder_path(app: &AppHandle, title: &str) -> Option<String> {
     let path = picked.into_path().ok()?;
     Some(path.display().to_string())
 }
+
+/// Blocks until the person picks one or more files of any type (call from an `async` command).
+pub fn pick_files(app: &AppHandle) -> Vec<String> {
+    app.dialog()
+        .file()
+        .blocking_pick_files()
+        .unwrap_or_default()
+        .into_iter()
+        .filter_map(|f| f.into_path().ok())
+        .map(|p| p.display().to_string())
+        .collect()
+}

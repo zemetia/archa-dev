@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  addShotAsset,
   removeShot,
   renameShot,
   setAspect,
@@ -126,5 +127,22 @@ describe('specEdit', () => {
     expect(removed.shots.map((s) => s.id)).toEqual(['s2']);
     expect(spec.shots.map((s) => s.id)).toEqual(['s1', 's2']);
     expect(removeShot(spec, 'missing')).toBe(spec);
+  });
+});
+
+describe('addShotAsset', () => {
+  it('adds a named picture once and keeps names unique', () => {
+    const spec = makeSpec();
+    const a = addShotAsset(spec, 's1', 'images/My Photo.png');
+    expect(a.shots[0]?.assets).toEqual([{ name: 'my-photo', file: 'images/My Photo.png' }]);
+    expect(addShotAsset(a, 's1', 'images/My Photo.png')).toBe(a);
+    const b = addShotAsset(a, 's1', 'svg/my-photo.jpg');
+    expect(b.shots[0]?.assets.map((x) => x.name)).toEqual(['my-photo', 'my-photo-2']);
+  });
+
+  it('gives 2.5D layers a starting depth and ignores unknown shots', () => {
+    const spec = { ...makeSpec(), style: '2.5d' as const };
+    expect(addShotAsset(spec, 's2', 'images/bg.png').shots[1]?.assets[0]?.depth).toBe(0.5);
+    expect(addShotAsset(spec, 'nope', 'images/bg.png')).toBe(spec);
   });
 });

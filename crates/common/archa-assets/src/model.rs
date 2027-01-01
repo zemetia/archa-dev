@@ -39,10 +39,12 @@ pub struct AssetEntry {
     pub path: String,
     pub kind: AssetKind,
     pub origin: Origin,
+    #[cfg_attr(feature = "ts", ts(type = "number"))]
     pub size: u64,
     /// Hex SHA-256 of the content (deduplication and thumbnail cache key).
     pub sha256: String,
     /// Unix seconds when it entered the library.
+    #[cfg_attr(feature = "ts", ts(type = "number"))]
     pub added_at: u64,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub width: Option<u32>,
