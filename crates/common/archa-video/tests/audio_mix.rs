@@ -209,3 +209,40 @@ fn the_gain_curve_shapes_the_sound_and_no_audio_means_no_audio_stream() {
             .all(|s| s["codec_type"] != "audio")
     );
 }
+
+/// The longest mix the studio can ask for (every sound with a full gain curve) makes a filter graph far over the
+/// Windows command line limit; it reaches FFmpeg as a file, so the export still works.
+#[test]
+fn the_biggest_allowed_mix_still_encodes() {
+    use archa_video::encode::{MAX_GAIN_POINTS, MAX_SEGMENTS};
+    let Ok(ffmpeg) = locate_ffmpeg(Path::new("__none__")) else {
+        eprintln!("skipping audio mix test: ffmpeg not found");
+        return;
+    };
+    if !ffprobe(&ffmpeg).is_file() {
+        return;
+    }
+    let dir = tempfile::tempdir().expect("tempdir");
+    let a = tone(&ffmpeg, dir.path(), "a.wav", 440, 4);
+    let audio: Vec<AudioSegment> = (0..MAX_SEGMENTS)
+        .map(|i| AudioSegment {
+            path: a.clone(),
+            #[allow(clippy::cast_precision_loss)]
+            start: (i % 3) as f64 * 0.5,
+            duration: 1.5,
+            trim_in: 0.0,
+            gain: (0..MAX_GAIN_POINTS)
+                .map(|p| {
+                    #[allow(clippy::cast_precision_loss)]
+                    let t = p as f64 * 1.5 / MAX_GAIN_POINTS as f64;
+                    [t, if p % 2 == 0 { 0.1 } else { 0.6 }]
+                })
+                .collect(),
+        })
+        .collect();
+    let out = dir.path().join("big mix.mp4");
+    export(&ffmpeg, &out, audio);
+    let info = streams(&ffmpeg, &out);
+    let list = info["streams"].as_array().expect("streams");
+    assert!(list.iter().any(|s| s["codec_type"] == "audio"), "{info}");
+}

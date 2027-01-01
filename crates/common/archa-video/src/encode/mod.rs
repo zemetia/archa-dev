@@ -7,7 +7,7 @@ mod ffmpeg;
 mod request;
 mod session;
 
-pub use args::build_args;
+pub use args::{FfmpegPlan, build_args};
 pub use audio::{
     AudioGraph, AudioSegment, MAX_GAIN_POINTS, MAX_SEGMENTS, audio_graph, audio_issues,
 };

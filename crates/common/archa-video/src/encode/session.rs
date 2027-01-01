@@ -3,6 +3,7 @@
 use std::io::{ErrorKind, Read, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Child, ChildStdin, Command, Stdio};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::thread::{self, JoinHandle};
 
@@ -37,6 +38,27 @@ pub struct Encoder {
     frame_kind: FrameKind,
     frames: u32,
     finished: bool,
+    /// The audio filter graph FFmpeg reads (`-filter_complex_script`); removed when the encode ends.
+    filter_script: Option<PathBuf>,
+}
+
+/// A fresh file in the temp folder for one export's filter graph.
+fn filter_script_path() -> PathBuf {
+    static NEXT: AtomicU64 = AtomicU64::new(0);
+    let n = NEXT.fetch_add(1, Ordering::Relaxed);
+    let nanos = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| d.subsec_nanos());
+    std::env::temp_dir().join(format!(
+        "archa-ffmpeg-{}-{n}-{nanos}.txt",
+        std::process::id()
+    ))
+}
+
+fn remove_script(script: Option<PathBuf>) {
+    if let Some(path) = script {
+        let _ = std::fs::remove_file(path);
+    }
 }
 
 impl Encoder {
@@ -51,8 +73,19 @@ impl Encoder {
             std::fs::create_dir_all(parent).map_err(|e| VideoError::io(parent, &e))?;
         }
 
+        let script_path = filter_script_path();
+        let plan = build_args(req, &script_path);
+        let filter_script = match &plan.filter_script {
+            Some(graph) => {
+                std::fs::write(&script_path, graph)
+                    .map_err(|e| VideoError::io(&script_path, &e))?;
+                Some(script_path)
+            }
+            None => None,
+        };
+
         let mut cmd = Command::new(ffmpeg);
-        cmd.args(build_args(req))
+        cmd.args(plan.args)
             .stdin(Stdio::piped())
             .stdout(Stdio::null())
             .stderr(Stdio::piped());
@@ -63,7 +96,13 @@ impl Encoder {
             cmd.creation_flags(CREATE_NO_WINDOW);
         }
 
-        let mut child = cmd.spawn().map_err(|e| VideoError::io(ffmpeg, &e))?;
+        let mut child = match cmd.spawn() {
+            Ok(child) => child,
+            Err(e) => {
+                remove_script(filter_script);
+                return Err(VideoError::io(ffmpeg, &e));
+            }
+        };
         let stdin = child
             .stdin
             .take()
@@ -86,6 +125,7 @@ impl Encoder {
             frame_kind: req.frame_kind,
             frames: 0,
             finished: false,
+            filter_script,
         })
     }
 
@@ -131,6 +171,7 @@ impl Encoder {
             ));
         };
         let status = child.wait().map_err(|e| VideoError::io(&self.path, &e))?;
+        remove_script(self.filter_script.take());
 
         if let Some(handle) = self.stderr_thread.take() {
             let _ = handle.join();
@@ -178,6 +219,7 @@ impl Encoder {
             let _ = handle.join();
         }
         let _ = std::fs::remove_file(&self.path);
+        remove_script(self.filter_script.take());
         self.finished = true;
     }
 }

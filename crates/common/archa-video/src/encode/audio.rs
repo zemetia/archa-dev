@@ -9,7 +9,7 @@ use serde::{Deserialize, Serialize};
 
 /// Sample rate of the mix.
 const SAMPLE_RATE: u32 = 48_000;
-/// At most this many points per clip keep the filter expression short (Windows command line limit).
+/// At most this many points per clip keep the filter graph a sane size (it goes to FFmpeg as a file).
 pub const MAX_GAIN_POINTS: usize = 64;
 /// Most sounds one export mixes.
 pub const MAX_SEGMENTS: usize = 32;
