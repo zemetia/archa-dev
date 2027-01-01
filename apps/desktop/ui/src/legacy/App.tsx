@@ -25,6 +25,7 @@ import { OrchestraView } from './ui/OrchestraView';
 import { SlidesView, closeSlidesView } from './ui/SlidesView';
 import { BrowserPanel, toggleBrowser, useBrowserSync } from './ui/BrowserPanel';
 import { VideoExportBridge, VideoStudioHost } from './ui/video/VideoStudioHost';
+import { isVideoStudioOpen, saveVideoProject } from '../features/video-studio';
 
 const blockFileDrop = (e: DragEvent) => { if (e.dataTransfer?.types.includes('Files')) e.preventDefault(); };
 
@@ -103,6 +104,8 @@ function onPaste(e: ClipboardEvent) {
 function onKey(e: KeyboardEvent) {
   // Hidden gesture diagnostics (works from any field, like the browser toggle).
   if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key.toLowerCase() === 'd') { e.preventDefault(); useGestureDiag.getState().toggle(); return; }
+  // Save in the video studio saves the video project (not a .archa document), also from a text field.
+  if ((e.ctrlKey || e.metaKey) && !e.shiftKey && e.key.toLowerCase() === 's' && isVideoStudioOpen()) { e.preventDefault(); void saveVideoProject(); return; }
   // The browser toggle works from the address bar too.
   if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key.toLowerCase() === 'b') { e.preventDefault(); toggleBrowser(); return; }
   const t = e.target as HTMLElement | null;

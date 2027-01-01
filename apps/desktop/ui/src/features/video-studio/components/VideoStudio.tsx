@@ -15,6 +15,7 @@ import { EmptyState } from './EmptyState';
 import { ExportMenu, type ExportOptions } from './ExportMenu';
 import { ProjectMenu } from './ProjectMenu';
 import { Properties } from './Properties';
+import { SaveControl } from './SaveControl';
 import { Storyboard } from './Storyboard';
 import { Timeline } from './Timeline';
 import { Viewport } from './Viewport';
@@ -37,6 +38,10 @@ export function VideoStudio({ leftSlot, onExport, onPlaceOnCanvas, onClose }: Vi
   const canUndo = useStudioStore((s) => s.canUndo);
   const canRedo = useStudioStore((s) => s.canRedo);
   const status = useStudioStore((s) => s.status);
+  const dirty = useStudioStore((s) => s.dirty);
+  const saving = useStudioStore((s) => s.saving);
+  const lastSavedAt = useStudioStore((s) => s.lastSavedAt);
+  const saveNow = useStudioStore((s) => s.saveNow);
   const error = useStudioStore((s) => s.error);
   const openProject = useStudioStore((s) => s.openProject);
   const closeProject = useStudioStore((s) => s.closeProject);
@@ -45,7 +50,6 @@ export function VideoStudio({ leftSlot, onExport, onPlaceOnCanvas, onClose }: Vi
   const redo = useStudioStore((s) => s.redo);
   const togglePlay = useStudioStore((s) => s.togglePlay);
   const seek = useStudioStore((s) => s.seek);
-  const selectShot = useStudioStore((s) => s.selectShot);
   const selectClip = useStudioStore((s) => s.selectClip);
 
   const [rightTab, setRightTab] = useState<RightTab>('properties');
@@ -99,6 +103,14 @@ export function VideoStudio({ leftSlot, onExport, onPlaceOnCanvas, onClose }: Vi
         />
 
         <div className="ml-auto flex items-center gap-2">
+          <SaveControl
+            disabled={!project}
+            dirty={dirty}
+            saving={saving}
+            failed={status === 'error'}
+            lastSavedAt={lastSavedAt}
+            onSave={() => void saveNow()}
+          />
           <button
             type="button"
             disabled={!project}
@@ -203,10 +215,10 @@ export function VideoStudio({ leftSlot, onExport, onPlaceOnCanvas, onClose }: Vi
               </>
             ) : (
               <Storyboard
-                shots={project.spec.shots}
-                selectedShotId={selectedShot?.id ?? null}
-                onSelectShot={(id, start) => {
-                  selectShot(id);
+                spec={project.spec}
+                selectedClipId={selectedClipId}
+                onSelectClip={(id, start) => {
+                  selectClip(id);
                   seek(start);
                 }}
               />

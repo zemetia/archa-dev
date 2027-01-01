@@ -29,12 +29,18 @@ export interface StudioState {
   canUndo: boolean;
   canRedo: boolean;
   dirty: boolean;
+  /** A write to disk is running. */
+  saving: boolean;
+  /** When the project was last written (ms since epoch), null until the first write in this session. */
+  lastSavedAt: number | null;
   status: StudioStatus;
   error: string | null;
   openProject: (id: string) => Promise<void>;
   applyExternal: (project: VideoProject) => void;
   /** Applies an edit; edits with the same `coalesceKey` within a second become one undo step (slider drags). */
   updateSpec: (fn: (spec: VideoSpec) => VideoSpec, opts?: { coalesceKey?: string }) => void;
+  /** Writes a pending edit now and resolves when it is on disk (Save button, Ctrl+S). */
+  saveNow: () => Promise<void>;
   undo: () => void;
   redo: () => void;
   selectClip: (id: string | null) => void;
@@ -85,36 +91,42 @@ function errorMessage(err: unknown): string {
 }
 
 export const useStudioStore = create<StudioState>((set, get) => {
+  /** Writes `current`; an edit that lands during the write keeps the project dirty (and has its own save queued). */
+  const write = async (current: VideoProject): Promise<void> => {
+    set({ saving: true });
+    try {
+      await saveVideo(current);
+      if (get().project?.spec.id !== current.spec.id) {
+        set({ saving: false });
+        return;
+      }
+      set({
+        saving: false,
+        dirty: get().project !== current,
+        lastSavedAt: Date.now(),
+        error: null,
+      });
+    } catch (err: unknown) {
+      set({ saving: false, status: 'error', error: errorMessage(err) });
+    }
+  };
+
   const scheduleSave = () => {
     clearSaveTimer();
     saveTimer = setTimeout(() => {
       saveTimer = null;
       const current = get().project;
       if (!current || !get().dirty) return;
-      void saveVideo(current).then(
-        () => {
-          if (get().project?.spec.id === current.spec.id) {
-            set({ dirty: false, error: null });
-          }
-        },
-        (err: unknown) => {
-          set({ status: 'error', error: errorMessage(err) });
-        },
-      );
+      void write(current);
     }, SAVE_DEBOUNCE_MS);
   };
 
-  /** Writes an edit that is still waiting for the debounce, so switching or closing never drops it. */
+  /** Writes an edit that is still waiting for the debounce, so switching, closing or Save never drops it. */
   const flushPendingSave = async (): Promise<void> => {
     clearSaveTimer();
     const current = get().project;
     if (!current || !get().dirty) return;
-    try {
-      await saveVideo(current);
-      if (get().project?.spec.id === current.spec.id) set({ dirty: false });
-    } catch (err: unknown) {
-      set({ status: 'error', error: errorMessage(err) });
-    }
+    await write(current);
   };
 
   /** Selection and playhead that still make sense for `project`. */
@@ -149,6 +161,8 @@ export const useStudioStore = create<StudioState>((set, get) => {
     canUndo: false,
     canRedo: false,
     dirty: false,
+    saving: false,
+    lastSavedAt: null,
     status: 'idle',
     error: null,
 
@@ -168,6 +182,8 @@ export const useStudioStore = create<StudioState>((set, get) => {
           canUndo: false,
           canRedo: false,
           dirty: false,
+          saving: false,
+          lastSavedAt: null,
           status: 'idle',
           error: null,
         });
@@ -224,6 +240,12 @@ export const useStudioStore = create<StudioState>((set, get) => {
         error: null,
       });
       scheduleSave();
+    },
+
+    async saveNow() {
+      await flushPendingSave();
+      // Nothing was waiting: say "saved" anyway, the project is on disk.
+      if (get().project && !get().dirty && !get().error) set({ lastSavedAt: Date.now() });
     },
 
     undo() {
@@ -297,6 +319,8 @@ export const useStudioStore = create<StudioState>((set, get) => {
         canUndo: false,
         canRedo: false,
         dirty: false,
+        saving: false,
+        lastSavedAt: null,
         status: 'idle',
         error: null,
       });

@@ -14,6 +14,11 @@ export function useStudioOpen(): boolean {
   return useVisibilityStore((state) => state.open);
 }
 
+/** Is the studio showing? (for shortcuts handled outside React) */
+export function isVideoStudioOpen(): boolean {
+  return useVisibilityStore.getState().open;
+}
+
 export function openVideoStudio(): void {
   useVisibilityStore.getState().setOpen(true);
 }
